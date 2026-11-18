@@ -4,7 +4,7 @@ Run `node server.js` and open http://127.0.0.1:8765/. Run checks with `node --te
 
 The workspace includes a dependency-free embeddable editor, experimental Ruby highlighting, a persistent Ruby session, JavaScript execution, result inspection, searchable reference cards, exercises, notes and local browser saves. Ruby values persist until the session is reset, times out, or the page reloads. History and notes survive in local storage, but live runtime objects are not restored. JavaScript runs in a persistent worker; use `var` or `globalThis` for bindings reused across submissions.
 
-Only run code you trust. Browser workers are not security sandboxes; code can use browser APIs available to workers. The 10-second timeout stops runaway execution, but is not a security boundary. Hosted execution, accounts, social features, Python, C#, C++ and Rust are not implemented. Ruby highlighting is incomplete (including interpolation and heredocs). Auto-indent undo behavior, mobile input and screen-reader support require further testing.
+Only run code you trust. Browser workers are not security sandboxes; code can use browser APIs available to workers. The 10-second timeout stops runaway execution, but is not a security boundary. Rust uses the public Rust Playground execution service: code is sent there only when Run is pressed, and each run starts a fresh program. Accounts, social features, Python, C#, C++ and our own hosted execution service are not implemented. Ruby highlighting is incomplete (including interpolation and heredocs). Auto-indent undo behavior, mobile input and screen-reader support require further testing.
 
 ## Embed the editor
 
@@ -23,10 +23,13 @@ Only run code you trust. Browser workers are not security sandboxes; code can us
 
 See [the product specification](docs/product-spec.md) and [technology evaluation](docs/technology-evaluation.md). Ruby runtime: [ruby.wasm](https://github.com/ruby/ruby.wasm), loaded separately from the editor.
 
-Method completion is available for simple Ruby local variables and string/array literals after the runtime starts. Use arrow keys, Enter or Tab to accept, and Escape to dismiss. JavaScript supports string/array literals and globals such as `var` bindings. Completion does not execute typed expressions. Common Ruby chains such as `word.chars.tally` and `word.split(" ").last` are inferred. Existing top-level constants are supported; unexecuted local variables, arbitrary chains, and richer semantic analysis are not yet supported. Only the small built-in reference library currently provides method descriptions.
+Method completion is available for simple Ruby local variables and string/array literals after the runtime starts. Use arrow keys, Enter or Tab to accept, and Escape to dismiss. JavaScript supports string/array literals and globals such as `var` bindings. Completion does not execute typed expressions. Common Ruby chains such as `word.chars.tally` and `word.split(" ").last` are inferred. Existing top-level constants are supported; simple unexecuted local assignments are inferred, but arbitrary chains, control flow, scopes and richer semantic analysis are not fully supported. Only the small built-in reference library currently provides method descriptions.
 
 The editor includes line numbers, Ruby and JavaScript highlighting, bracket pairing, indentation preservation, find (Ctrl/Cmd+F while editing), copy, download, resizing, and method suggestions. Browser editing and accessibility support varies; automated cross-browser and assistive-technology verification is still needed.
 
 
 Select a variable or supported expression to see its methods in the learning panel. Select a method name to explore the methods of its receiver and view the method guide when available.
+
+
+Rust support includes syntax coloring, selected standard-library method suggestions, guides and real compile-and-run through the public Rust Playground. The Rust method list is curated, not exhaustive. Type inference never executes code, is heuristic, and marks guesses after unknown chain steps as tentative. Auto-detected Ruby String, Array and Hash methods come from the Ruby runtime. The editor should not be used to execute untrusted code.
 
