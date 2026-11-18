@@ -1,0 +1,24 @@
+# Codefield — learning workspace
+
+Run `node server.js` and open http://127.0.0.1:8765/. Run checks with `node --test tests/*.test.js`. No npm installation or build is required. Ruby loads its WebAssembly runtime from jsDelivr on first use, so an internet connection is needed.
+
+The workspace includes a dependency-free embeddable editor, experimental Ruby highlighting, a persistent Ruby session, JavaScript execution, result inspection, searchable reference cards, exercises, notes and local browser saves. Ruby values persist until the session is reset, times out, or the page reloads. History and notes survive in local storage, but live runtime objects are not restored. JavaScript runs in a persistent worker; use `var` or `globalThis` for bindings reused across submissions.
+
+Only run code you trust. Browser workers are not security sandboxes; code can use browser APIs available to workers. The 10-second timeout stops runaway execution, but is not a security boundary. Hosted execution, accounts, social features, Python, C#, C++ and Rust are not implemented. Ruby highlighting is incomplete (including interpolation and heredocs). Auto-indent undo behavior, mobile input and screen-reader support require further testing.
+
+## Embed the editor
+
+```html
+<link rel="stylesheet" href="./src/editor.css">
+<div id="editor"></div>
+<script type="module">
+  import { createEditor } from './src/editor.js';
+  import { tokenizeRuby } from './src/languages/ruby.js';
+  const editor = createEditor('#editor', {
+    value: 'word = "hello"', tokenize: tokenizeRuby,
+    onChange: value => console.log(value)
+  });
+</script>
+```
+
+See [the product specification](docs/product-spec.md) and [technology evaluation](docs/technology-evaluation.md). Ruby runtime: [ruby.wasm](https://github.com/ruby/ruby.wasm), loaded separately from the editor.
