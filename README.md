@@ -23,6 +23,7 @@ Only run code you trust. Browser workers are not security sandboxes; code can us
 
 See [the product specification](docs/product-spec.md) and [technology evaluation](docs/technology-evaluation.md). Ruby runtime: [ruby.wasm](https://github.com/ruby/ruby.wasm), loaded separately from the editor.
 
-Method completion is available for simple Ruby local variables and string/array literals after the runtime starts. Use arrow keys, Enter or Tab to accept, and Escape to dismiss. JavaScript supports string/array literals and globals such as `var` bindings. Completion does not execute typed expressions; chained expressions, unexecuted local variables, constants, and richer semantic analysis are not yet supported. Only the small built-in reference library currently provides method descriptions.
+Method completion is available for simple Ruby local variables and string/array literals after the runtime starts. Use arrow keys, Enter or Tab to accept, and Escape to dismiss. JavaScript supports string/array literals and globals such as `var` bindings. Completion does not execute typed expressions. Common zero-argument Ruby chains such as `word.chars.tally` are inferred; unexecuted local variables, constants, arbitrary chains, and richer semantic analysis are not yet supported. Only the small built-in reference library currently provides method descriptions.
 
 The editor includes line numbers, Ruby and JavaScript highlighting, bracket pairing, indentation preservation, find (Ctrl/Cmd+F while editing), copy, download, resizing, and method suggestions. Browser editing and accessibility support varies; automated cross-browser and assistive-technology verification is still needed.
+
