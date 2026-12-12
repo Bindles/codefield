@@ -8,6 +8,9 @@ const compressGzip=promisify(gzip);
 const compressBrotli=promisify(brotliCompress);
 const compressed=new Map();
 const BROTLI_OPTIONS={params:{[constants.BROTLI_PARAM_QUALITY]:5}};
+// Content-hashed route files never change under their URL, so the one-time cost
+// of the slowest brotli setting is paid once and every later request is smaller.
+const BROTLI_IMMUTABLE_OPTIONS={params:{[constants.BROTLI_PARAM_QUALITY]:9,[constants.BROTLI_PARAM_LGWIN]:22}};
 let apiHandlerPromise;
 const loadApiHandler = () => (apiHandlerPromise ??= import('./server/api.js').then(module => module.handleApi));
 // Route output is content-addressed by the build. These files can live in the
@@ -80,6 +83,7 @@ async function serveStatic(req, res, pathname) {
     const encoding=compressible&&acceptsEncoding('br')?'br':compressible&&acceptsEncoding('gzip')?'gzip':null;
     const etag='W/"'+info.size+'-'+info.mtimeMs+'"';
     res.setHeader('Vary','Accept-Encoding');
+    const immutable=IMMUTABLE_ROUTE.test(basename(path));
     res.setHeader('ETag',etag);
     if(req.headers['if-none-match']===etag){res.writeHead(304).end();return;}
     let data;
@@ -88,7 +92,7 @@ async function serveStatic(req, res, pathname) {
       let cached=compressed.get(key);
       if(cached?.etag!==etag){
         if(compressed.size>=400)compressed.delete(compressed.keys().next().value);
-        cached={etag,bytes:readFile(path).then(raw=>encoding==='br'?compressBrotli(raw,BROTLI_OPTIONS):compressGzip(raw,{level:4}))};
+        cached={etag,bytes:readFile(path).then(raw=>encoding==='br'?compressBrotli(raw,immutable?BROTLI_IMMUTABLE_OPTIONS:BROTLI_OPTIONS):compressGzip(raw,{level:immutable?9:4}))};
         compressed.set(key,cached);
       }
       try{data=await cached.bytes;}catch(error){compressed.delete(key);throw error;}
@@ -98,7 +102,7 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(200, {
       'Content-Type': types[extension] || 'application/octet-stream',
       'Content-Length': data.length,
-      'Cache-Control': IMMUTABLE_ROUTE.test(basename(path)) ? 'public, max-age=31536000, immutable' : ['.html', '.js', '.mjs', '.css'].includes(extension) ? 'no-cache' : 'public, max-age=60',
+      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : ['.html', '.js', '.mjs', '.css'].includes(extension) ? 'no-cache' : 'public, max-age=60',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer'
     });

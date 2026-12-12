@@ -32,11 +32,27 @@ test('generated route HTML points at content-hashed, existing assets', async () 
     assert.equal(source.match(/\.([A-Z0-9]+)\.bundle\.js$/)[1], digest(bundle), `${page} bundle hash is current`);
 
     const styles = [...markup.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi)].map(match => match[0]);
-    if (styles.length) {
-      assert.equal(styles.length, 1, `${page} has one route stylesheet`);
-      const name = attribute(styles[0], 'href').replace(/^\.\//, '');
+    // The Playground also links one shared shell sheet (route-core) that the
+    // build folds out of its head @import chain. It is hashed like a route
+    // sheet, and the build must not leave a serial @import fetch behind.
+    const coreSheets = styles.filter(tag => attribute(tag, 'data-core-sources'));
+    const routeSheets = styles.filter(tag => !attribute(tag, 'data-core-sources'));
+    assert.ok(coreSheets.length <= 1, `${page} has at most one shared core stylesheet`);
+    for (const tag of coreSheets) {
+      const name = attribute(tag, 'href').replace(/^\.\//, '');
+      assert.match(name, /^route-core\.[A-Z0-9]+\.css$/, `${page} uses a hashed core stylesheet`);
+      for (const entry of attribute(tag, 'data-core-sources').split(',').filter(Boolean)) {
+        await access(resolve(appDirectory, entry.split(':')[0]));
+      }
+      const css = await readFile(resolve(appDirectory, name));
+      assert.equal(name.match(/\.([A-Z0-9]+)\.css$/)[1], digest(css), `${page} core stylesheet hash is current`);
+      assert.doesNotMatch(markup, /@import\s+url\(/, `${page} has no @import fetch chain`);
+    }
+    if (routeSheets.length) {
+      assert.equal(routeSheets.length, 1, `${page} has one route stylesheet`);
+      const name = attribute(routeSheets[0], 'href').replace(/^\.\//, '');
       assert.match(name, /^route-[\w-]+\.[A-Z0-9]+\.css$/, `${page} uses a hashed stylesheet`);
-      const sources = attribute(styles[0], 'data-sources').split(',').filter(Boolean);
+      const sources = attribute(routeSheets[0], 'data-sources').split(',').filter(Boolean);
       assert.ok(sources.length, `${page} records its stylesheet sources`);
       for (const stylesheet of sources) await access(resolve(appDirectory, stylesheet));
       const css = await readFile(resolve(appDirectory, name));

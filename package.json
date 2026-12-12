@@ -12,6 +12,7 @@
     "release:probe": "node tools/release-probe.js",
     "release:perf": "node tools/perf-benchmark.js --mode browser --out .cache/release/perf-raw.json",
     "perf:cold": "node tools/cold-load-benchmark.mjs --samples 7 --out .cache/perf/cold-load.json",
+    "perf:budget": "node tools/perf-budget.mjs --run --samples 5",
     "build": "node tools/copy-book-assets.js && node tools/build-ui-history.js && node tools/build-routes.js",
     "ui:capture": "node tools/capture-ui-history.js",
     "sites:stage": "node tools/stage-sites.js",

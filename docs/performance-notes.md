@@ -103,6 +103,51 @@ caret moves, and reads computed style once per overlay pass instead of once per
 overlay. Method colours and layout are unchanged in the focused tests,
 including a reassignment case.
 
+## Shell CSS bundle and byte budget — 12 December 2026
+
+The Playground head imported five shared shell sheets with `@import`
+(`workspace-frame`, `core-foundation`, `playground-cockpit`, `signature`,
+`lyra`). That is a serial fetch chain of unminified files with `?v=` query
+strings, so every visit revalidated five requests and rebuilt about 480 KiB of
+CSS text. `tools/build-routes.js` now folds them into one minified,
+content-hashed `route-core.<HASH>.css` that keeps the `layer(frame)` wrapper, so
+the cascade order is unchanged. `app/core-foundation.js` and `app/signature.js`
+read the new `link[data-core-sources]` as the "already in the head" signal
+instead of the old inline block, so they no longer inject a second copy under a
+different `?v=`.
+
+Cold load of `/app/` at 1440×900, service worker disabled, five samples, local
+server, build `route-index.9FEE7D8A68.bundle.js`:
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Transfer | 525.7 KiB | 498.3 KiB |
+| Requests | 63 | 58 |
+| Decoded bytes | 2,027 KiB | 1,904 KiB |
+| Shell CSS | 5 requests, 87 KiB | 1 request, 46 KiB |
+| Shell CSS cache | `no-cache`, revalidated | `immutable`, 1 year |
+
+Load and LCP were measured with an interleaved A/B (A, B, A, B; five samples
+each) to separate the change from machine drift. Load medians were 413/415 ms
+before and 403/463 ms after; LCP medians were 584/608 ms before and 572/640 ms
+after. The ranges overlap, so this pass claims the byte, request and caching
+reduction and makes **no timing claim** on the local server, which has almost
+no network cost.
+
+The Playground boot gate now also clears on `DOMContentLoaded` as well as
+`load`, because the route module has rendered the editor by then. This is a
+fallback, not a measured change in LCP.
+
+The local server compresses content-hashed route files with brotli quality 9
+and gzip level 9 (and keeps quality 5 for files that can change), because the
+result is cached per file and paid once.
+
+`npm run perf:budget` measures five cold samples and fails when a median passes
+the limits in `docs/perf-budget.json`: load 520 ms, LCP 700 ms, heap 4.2 MB,
+transfer 560 KiB, 62 requests, longest long task 320 ms. The current build
+reported 407 ms load, 580 ms LCP, 3.4 MB heap, 498.3 KiB transfer, 58 requests
+and a 265 ms long task, so all six measures pass.
+
 ## Changes
 
 1. Stopped loading `workspace-palette.js` eagerly on the 15 app pages that had it. The 37,803-byte minified colour index is now imported only when Appearance opens or a saved light/custom workspace needs it. Its source file is 41,417 bytes; the build minifies it.
@@ -139,3 +184,62 @@ startup long task, followed by lazy-mounting the method rail and code map.
 `node tools/perf-benchmark.js --mode browser --base http://127.0.0.1:8765 --out .cache/perf/final-lazy-palette.json` passes. The method list render budget still passes in `tools/method-render-budget.mjs`.
 
 The larger `PERF-01` target (3× speed, 2.5× less memory) is not met by this pass. The board keeps that card queued rather than claiming it.
+
+## Startup, signature hooks and paint containment — 12 December 2026
+
+This pass implements ranks 1–4 of `docs/performance-ranking.md` on the
+Playground. The card table is in `docs/perf-tasks.md`.
+
+1. **Startup split (`app/app.js`).** The hidden method reader, its collapsible
+   card tab, the studio shelf and the reference drawer are now built by
+   `mountSecondaryWorkspace()`. It runs at the first `pointerdown`, `keydown` or
+   `focusin`, or from `requestIdleCallback` with a 900 ms timeout. Every other
+   reader lookup was already null-safe, so the boot path does not wait for the
+   deferred nodes. The reference rail link mounts the workspace first, then
+   opens the drawer.
+2. **Signature hooks (`app/signature.js`).** The `MutationObserver` on
+   `document.body` is gone. Seven named mounts are observed with the narrowest
+   options that catch their real replacement, an observer re-attaches when its
+   container is replaced, and four bounded retries (120/500/1400/2600 ms) cover
+   mounts that land late. The seven enhancement passes and the 60 ms resize
+   handler are unchanged.
+3. **Paint containment (`app/signature.css`).** `content-visibility: auto` with
+   an explicit `contain-intrinsic-size` applies to three panels that start below
+   the first viewport: the Playground insights panel, the Playground reference
+   panel and the Practice output panel. A `@media print` block restores normal
+   visibility. These rules add 501 bytes of minified core CSS.
+4. **The CSS purge (rank 5) was measured and reverted.** Removing 61 rules that
+   no page or script text can match cut 4,788 bytes of raw source but only 74
+   bytes of minified `route-index` CSS, because the same rules also ship from
+   the core shell sheet. No byte gain for a change that touches 15 shared sheets
+   is not worth the risk on pages outside the audited set, so those sources are
+   unchanged.
+
+Two budget runs on the same build (`route-index.D8C9A22F80.bundle.js`, 1440×900,
+five cold samples, local server) reported:
+
+| Measure | Run 1 | Run 2 | Limit |
+| --- | ---: | ---: | ---: |
+| Load | 393 ms | 444 ms | 520 ms |
+| LCP | 584 ms | 628 ms | 700 ms |
+| JS heap | 3.4 MB | 3.4 MB | 4.2 MB |
+| Transfer | 498.7 KiB | 498.7 KiB | 560 KiB |
+| Requests | 58 | 58 | 62 |
+| Longest long task | 243 ms | 245 ms | 320 ms |
+
+The two runs differ by 51 ms of load and 44 ms of LCP, so this pass makes **no
+timing claim**. The startup long task still measures about 245 ms and is
+dominated by parsing and running the shared route graph, not by the mounts that
+moved. Transfer bytes and request count are unchanged.
+
+Checks on the combined tree: `npm run test:unit` ran 1,072 tests with 1,068
+pass, 0 fail and 4 skipped; `tools/layout-audit.js` at 1512×950, 1440×900,
+1024×768, 390×844 and 320×568 on the Playground and Practice reported
+`failed: []`; `tools/browser-smoke.js` reported all checks passed;
+`npm run perf:budget` kept all six measures inside budget; `npm run sites:stage`
+and `npm run sites:check` matched 770 files and passed 37 worker checks.
+
+The Playground frame in `app/ui-history/2026-12-12/` was re-captured after
+these changes and still shows the rail tabs, method explorer, code insights and
+studio. The deferred reader is not in that frame because no method is selected
+there.

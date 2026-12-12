@@ -11,7 +11,9 @@ const LYRA_STYLESHEET = new URL('./lyra.css?v=20261204-7', import.meta.url);
 const PAGE = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index';
 document.documentElement.dataset.sigPage = PAGE;
 
-const preloaded = Boolean(document.querySelector('style[data-codefield-core]'));
+// The build replaces the Playground's inline core block with one hashed
+// link[data-core-sources] that already contains this sheet and lyra.css.
+const preloaded = Boolean(document.querySelector('style[data-codefield-core],link[data-core-sources]'));
 
 if (!preloaded && !document.querySelector('link[data-codefield-signature]')) {
   const link = document.createElement('link');
@@ -321,9 +323,6 @@ function enhance() {
   addPageLabel();
 }
 
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance, {once: true});
-else enhance();
-
 let responsiveJob = 0;
 window.addEventListener('resize', () => {
   clearTimeout(responsiveJob);
@@ -334,22 +333,65 @@ window.addEventListener('resize', () => {
   }, 60);
 }, {passive: true});
 
-// App code can replace a rail when it loads a different workspace. Keep the
-// tabs and docs action attached without polling or rerendering the page.
-if ('MutationObserver' in window) {
-  let queued = 0;
-  const observer = new MutationObserver(() => {
-    if (queued) return;
-    queued = setTimeout(() => {
-      queued = 0;
-      addRailTabs();
-      addPlaygroundDocs();
-      addPracticeDocs();
-      addPracticeCompare();
-      addPracticeBrief();
-      addLearnDocs();
-      addPageLabel();
-    });
-  });
-  observer.observe(document.body, {childList: true, subtree: true});
+// App code can replace a rail or a panel when it loads a different workspace,
+// and the shared header mounts its nav after the first pass. Watch only those
+// named mounts instead of every DOM change under body. A mount that leaves the
+// page is released, and the next pass attaches to whatever replaced it.
+const MOUNT_HOOKS = [
+  ['body > header', { childList: true, subtree: true }],
+  ['.execution-rail', { childList: true }],
+  ['.editor-panel > .editor-tools', { childList: true }],
+  ['.problem-head', { childList: true, subtree: true }],
+  ['#results', { childList: true, subtree: true }],
+  ['.problem-grid', { childList: true }],
+  ['.learn-workbench', { childList: true }]
+];
+
+const observedMounts = new Map();
+let enhanceJob = 0;
+
+function enhanceNow() {
+  enhance();
+  attachMountHooks();
 }
+
+// One pending pass at a time. A mount can change several times in one frame, so
+// the run waits for the page's own render pass to settle.
+function scheduleEnhance(delay = 60) {
+  if (enhanceJob) return;
+  enhanceJob = setTimeout(() => {
+    enhanceJob = 0;
+    enhanceNow();
+  }, delay);
+}
+
+function attachMountHooks() {
+  if (!('MutationObserver' in window)) return;
+  for (const [selector, options] of MOUNT_HOOKS) {
+    const node = document.querySelector(selector);
+    const attached = observedMounts.get(selector);
+    if (attached?.node === node && node?.isConnected) continue;
+    attached?.observer.disconnect();
+    observedMounts.delete(selector);
+    if (!node) continue;
+    const observer = new MutationObserver(() => {
+      if (!node.isConnected) {
+        observer.disconnect();
+        observedMounts.delete(selector);
+        scheduleEnhance();
+        return;
+      }
+      scheduleEnhance();
+    });
+    observer.observe(node, options);
+    observedMounts.set(selector, { node, observer });
+  }
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhanceNow, {once: true});
+else enhanceNow();
+
+// The header nav, the practice panes and the learn workbench mount after the
+// first pass. Four bounded retries cover those mounts without polling.
+window.addEventListener('load', () => scheduleEnhance(0), {once: true});
+for (const delay of [120, 500, 1400, 2600]) setTimeout(enhanceNow, delay);

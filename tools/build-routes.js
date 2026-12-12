@@ -53,6 +53,10 @@ const sourcePattern = /\bsrc\s*=\s*["']([^"']+)["']/i;
 const stylePattern = /<link\b[^>]*\brel\s*=\s*["']stylesheet["'][^>]*>/gi;
 const hrefPattern = /\bhref\s*=\s*["']([^"']+)["']/i;
 const sourceStylesPattern = /\bdata-sources\s*=\s*["']([^"']*)["']/i;
+const coreSourceAttribute = /\bdata-core-sources\s*=/i;
+const coreStylePattern = /<style data-codefield-core>([\s\S]*?)<\/style>/i;
+const coreLinkPattern = /<link\b[^>]*\bdata-core-sources\s*=\s*["']([^"']*)["'][^>]*>/i;
+const coreImportPattern = /@import\s+url\(\s*["']?([^"')]+)["']?\s*\)\s*(?:layer\(\s*([\w.-]+)\s*\))?\s*;?/gi;
 const dataModulesPattern = /\bdata-modules\s*=\s*["']([^"']*)["']/i;
 function sourceOf(tag) {
   return tag.match(sourcePattern)?.[1]?.replace(/^\.\//, '') || null;
@@ -61,7 +65,9 @@ function sourceOf(tag) {
 async function syncStyles(route, modules) {
   const htmlPath = join(appDirectory, route + '.html');
   const markup = await readFile(htmlPath, 'utf8');
-  const tags = [...markup.matchAll(stylePattern)].map(match => match[0]);
+  // The shared shell stylesheet is bundled by syncCoreStyles. It is not a
+  // source for this route, or the build would fold its own output back in.
+  const tags = [...markup.matchAll(stylePattern)].map(match => match[0]).filter(tag => !coreSourceAttribute.test(tag));
   if (!tags.length) return { changed: false, name: null, bytes: 0 };
 
   // A bundled link records the original files in data-sources, so later
@@ -101,7 +107,10 @@ async function syncStyles(route, modules) {
 
   const bundled = `<link rel="stylesheet" href="./${name}" data-sources="${sources.join(',')}">`;
   let inserted = false;
-  const next = markup.replace(stylePattern, () => {
+  const next = markup.replace(stylePattern, tag => {
+    // The shared core stylesheet is already bundled and hashed by
+    // syncCoreStyles. Leave it in place instead of folding it in or dropping it.
+    if (coreSourceAttribute.test(tag)) return tag;
     if (inserted) return '';
     inserted = true;
     return bundled;
@@ -137,6 +146,47 @@ async function syncMarkup(route, modules, bundle) {
   if (!inserted) throw new Error(`Could not insert the bundle script into ${route}.html`);
   await writeFile(htmlPath, next);
   return true;
+}
+
+// The Playground head imports five shared shell sheets with @import, which is a
+// serial fetch chain of unminified, unhashed files that every visit revalidates.
+// Fold them into one minified, content-hashed, immutable stylesheet, and keep
+// the declared layer wrapping so the cascade is unchanged.
+async function syncCoreStyles() {
+  const htmlPath = join(appDirectory, 'index.html');
+  const markup = await readFile(htmlPath, 'utf8');
+  const block = markup.match(coreStylePattern);
+  const link = markup.match(coreLinkPattern);
+  if (!block && !link) return { changed: false, name: null };
+
+  const sources = [];
+  if (block) {
+    for (const match of block[1].matchAll(coreImportPattern)) {
+      sources.push({ href: match[1].replace(/^\.\//, '').split('?')[0], layer: match[2] || '' });
+    }
+  } else {
+    for (const entry of link[1].split(',').map(value => value.trim()).filter(Boolean)) {
+      const [href, layer] = entry.split(':');
+      sources.push({ href, layer: layer || '' });
+    }
+  }
+  if (!sources.length) return { changed: false, name: null };
+
+  const sheets = [];
+  for (const source of sources) {
+    const css = await readFile(join(appDirectory, source.href), 'utf8');
+    sheets.push(source.layer ? `@layer ${source.layer}{${css}}` : css);
+  }
+  const output = await transform(sheets.join('\n'), { loader: 'css', minify: true });
+  const digest = createHash('sha256').update(output.code).digest('hex').slice(0, 10).toUpperCase();
+  const name = `route-core.${digest}.css`;
+  await writeFile(join(appDirectory, name), output.code);
+
+  const recorded = sources.map(source => (source.layer ? `${source.href}:${source.layer}` : source.href)).join(',');
+  const bundled = `<link rel="stylesheet" href="./${name}" data-core-sources="${recorded}">`;
+  const next = block ? markup.replace(coreStylePattern, bundled) : markup.replace(coreLinkPattern, bundled);
+  if (next !== markup) await writeFile(htmlPath, next);
+  return { changed: next !== markup, name, raw: sheets.reduce((total, sheet) => total + sheet.length, 0), bytes: output.code.length, sources: sources.length };
 }
 
 const packPreloadStart = '<!-- cf-learn-pack-preload:start -->';
@@ -270,6 +320,12 @@ async function main() {
 
   const changedMarkup = new Set();
   const styleNames = [];
+  const core = await syncCoreStyles();
+  if (core.name) styleNames.push(core.name);
+  if (core.changed) changedMarkup.add('index.html');
+  if (core.name) {
+    console.log(`Core shell CSS: ${core.sources} sheets, ${(core.raw / 1024).toFixed(0)} KiB -> ${core.name} (${(core.bytes / 1024).toFixed(0)} KiB minified).`);
+  }
   for (const [route, modules] of Object.entries(routes)) {
     const styles = await syncStyles(route, modules);
     if (styles.name) styleNames.push(styles.name);

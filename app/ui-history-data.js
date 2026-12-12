@@ -7,8 +7,8 @@ export const uiHistory = Object.freeze({
     "routes": 28,
     "surfaces": 11,
     "sourceFiles": 361,
-    "bytes": 5971041,
-    "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
+    "bytes": 5977578,
+    "fingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6",
     "capturedAt": "2026-12-12"
   },
   "surfaces": [
@@ -23,9 +23,9 @@ export const uiHistory = Object.freeze({
           "file": "index.html",
           "href": "./index.html",
           "title": "Codefield — See your code think.",
-          "bytes": 34787,
+          "bytes": 34791,
           "modules": 4,
-          "styles": 15,
+          "styles": 0,
           "label": "Playground",
           "surface": "playground"
         }
@@ -397,9 +397,9 @@ export const uiHistory = Object.freeze({
       "file": "index.html",
       "href": "./index.html",
       "title": "Codefield — See your code think.",
-      "bytes": 34787,
+      "bytes": 34791,
       "modules": 4,
-      "styles": 15,
+      "styles": 0,
       "label": "Playground",
       "surface": "playground"
     },
@@ -868,20 +868,20 @@ export const uiHistory = Object.freeze({
       "images": []
     },
     {
-      "id": "9437ed006794",
+      "id": "fc728b49b5a6",
       "capturedAt": "2026-12-12",
       "routes": 28,
       "surfaces": 11,
       "sourceFiles": 361,
-      "bytes": 5971041,
-      "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
+      "bytes": 5977578,
+      "fingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6",
       "images": [
         {
           "id": "playground",
           "label": "Playground",
           "src": "./ui-history/2026-12-12/playground.png",
           "alt": "The editor, live run rail, and reference shelf.",
-          "bytes": 477379
+          "bytes": 479135
         },
         {
           "id": "practice",
@@ -933,7 +933,7 @@ export const uiHistory = Object.freeze({
           "bytes": 441228
         }
       ],
-      "visualFingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46"
+      "visualFingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6"
     }
   ]
 });

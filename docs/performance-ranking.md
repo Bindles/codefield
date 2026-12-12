@@ -2,6 +2,22 @@
 
 Status: **analysis only**. No application code changed for this ranking.
 
+Follow-up (12 December 2026): rank 5 is partly done. The Playground's five
+head `@import` sheets are now one minified, immutable `route-core.<HASH>.css`
+(5 requests, 87 KiB → 1 request, 46 KiB). Route-index CSS is unchanged and
+still the next cut. The "per-route budget" idea at the end of this page is now
+`npm run perf:budget`, which checks load, LCP, heap, transfer, requests and the
+longest long task against `docs/perf-budget.json`. Ranks 1–4 are still open.
+
+Follow-up (12 December 2026, second pass): ranks 1–4 are implemented on the
+Playground — the startup task builds the method reader, studio shelf and
+reference drawer after paint or on intent; `app/signature.js` uses named mount
+hooks instead of a body-wide `MutationObserver`; and three below-fold panels
+skip paint with `content-visibility`. Rank 5 was measured as a wash (rank 5's
+raw 4,788-byte cut became 74 bytes after minification, because the same rules
+ship from the core shell sheet) and was reverted. Two budget runs differ by
+51 ms, so no timing claim is made. See `docs/performance-notes.md`.
+
 Follow-up (11 December 2026, later): the machine was carrying about 2,000
 leaked headless browsers when this table was recorded. After cleanup, the
 unchanged build measured 287 ms load and 396 ms LCP, with 114–139 ms long

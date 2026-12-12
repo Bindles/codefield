@@ -1,0 +1,23 @@
+{
+  "note": "Cold-load budget for /app/ at 1440x900 with the service worker disabled. Medians of five samples on the local server. Raise a limit only with a measured reason in docs/performance-notes.md.",
+  "measured": {
+    "at": "2026-12-12",
+    "build": "route-index.9FEE7D8A68.bundle.js",
+    "viewport": "1440x900",
+    "samples": 5,
+    "loadMs": 403,
+    "lcpMs": 572,
+    "heapUsedMB": 3.4,
+    "transferKiB": 498.3,
+    "resources": 58,
+    "longTaskMs": 254
+  },
+  "limits": {
+    "loadMs": 520,
+    "lcpMs": 700,
+    "heapUsedMB": 4.2,
+    "transferKiB": 560,
+    "resources": 62,
+    "longTaskMs": 320
+  }
+}

@@ -216,6 +216,7 @@ async function runSample(index, executable) {
         lcpElement: window.__cfCold?.lcpElement || '',
         longTasks: window.__cfCold?.longTasks || 0,
         longTaskMs: window.__cfCold?.longTaskMs || 0,
+        transferBytes: resources.reduce((total, entry) => total + (entry.transferSize || 0), 0),
         serviceWorkerInNavigator: 'serviceWorker' in navigator,
         resources: resources.length,
         domNodes: document.getElementsByTagName('*').length,
@@ -307,6 +308,10 @@ async function main() {
     results: {
       loadMs: summary(runs, 'loadMs'),
       lcpMs: summary(runs, 'lcpMs'),
+      transferKiB: {
+        median: round(median(runs.map(run => (Number(run.transferBytes) || 0) / 1024)), 1),
+        max: round(Math.max(...runs.map(run => (Number(run.transferBytes) || 0) / 1024)), 1)
+      },
       heapUsedMB: {
         median: round(median(heapMB), 2),
         min: round(Math.min(...heapMB), 2),

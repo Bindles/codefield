@@ -1966,6 +1966,10 @@ if(editorTools){
 }
 // The method list stays above; the reading window below it shows the selected
 // method without covering the list or opening a separate browser window.
+// Built by mountSecondaryWorkspace after the first paint, because the reader is
+// hidden until a method is chosen and its nodes and styles are pure startup
+// cost before that point.
+function mountMethodReader(){
 const methodReader=document.createElement('section');methodReader.className='method-reader';methodReader.setAttribute('aria-label','Method learning material');
 const methodReaderHead=document.createElement('div');methodReaderHead.className='method-reader-head';
 methodReaderTitle=document.createElement('strong');methodReaderTitle.className='method-reader-title';methodReaderTitle.textContent='Method details';
@@ -2021,6 +2025,9 @@ methodCardTab=createCollapsibleTab({
 methodRail.id='method-rail';
 methodRail.append(methodReader);
 methodRail.prepend(methodRail.querySelector('.value-flow'));
+const methodDetail=$('#selected-detail');
+if(methodDetail){methodDetail.classList.add('method-reader-detail');methodReaderBody.append(methodDetail);}
+}
 // The compact stack gives the method explorer the full column. Older compact
 // rules still set a 42% flex/max-width on this rail; an inline important value
 // is the reliable way to release it at the phone/tablet breakpoint.
@@ -2038,11 +2045,18 @@ const syncCompactMethodRail=()=>{
 };
 syncCompactMethodRail();
 window.addEventListener('resize',syncCompactMethodRail);
-const methodDetail=$('#selected-detail');
-if(methodDetail){methodDetail.classList.add('method-reader-detail');methodReaderBody.append(methodDetail);}
 problemControl=initPlaygroundProblem({editor:()=>editor,language:()=>state.language,changeLanguage:selectLanguage,backup:captureVersion});
-initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}});
-const referenceDrawer = mountPanelDrawer({
+// The method reader, the studio shelf and the reference drawer all sit below
+// the first viewport, so build them after paint or at the first sign of intent.
+// Nothing above depends on them: every reader access is a null-safe lookup.
+let secondaryMounted = false;
+let referenceDrawer = null;
+function mountSecondaryWorkspace(){
+ if(secondaryMounted)return;
+ secondaryMounted=true;
+ mountMethodReader();
+ initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}});
+ referenceDrawer = mountPanelDrawer({
   panel: document.querySelector('.side-column'),
   trigger: '#reference-toggle',
   title: 'Reference and inspector',
@@ -2050,9 +2064,26 @@ const referenceDrawer = mountPanelDrawer({
   side: 'right',
   modal: 'auto',
   initialFocus: '#search'
-});
+ });
+}
+function scheduleSecondaryWorkspace(){
+ if(secondaryMounted)return;
+ const cleanup=()=>{
+  document.removeEventListener('pointerdown',run,true);
+  document.removeEventListener('keydown',run,true);
+  document.removeEventListener('focusin',run,true);
+ };
+ const run=()=>{cleanup();mountSecondaryWorkspace();};
+ document.addEventListener('pointerdown',run,true);
+ document.addEventListener('keydown',run,true);
+ document.addEventListener('focusin',run,true);
+ if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:900});
+ else setTimeout(run,200);
+}
+scheduleSecondaryWorkspace();
 document.querySelector('.rail a[href="#reference"]')?.addEventListener('click', event => {
   event.preventDefault();
+  mountSecondaryWorkspace();
   referenceDrawer?.open();
 });
 
