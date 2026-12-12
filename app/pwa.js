@@ -25,6 +25,7 @@ const APP_SHELL_TITLES = {
 if (isStandalone()) document.documentElement.classList.add('cf-standalone');
 let deferredInstallPrompt = null;
 let installEntry = null;
+let installBanner = null;
 let installStyleAdded = false;
 let nativeStyleAdded = false;
 let nativeShellMounted = false;
@@ -298,9 +299,25 @@ function addInstallStyle() {
   const style = document.createElement('style');
   style.id = 'cf-install-style';
   style.textContent = `
-.cf-install-more{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:8px 10px;border:0;border-radius:5px;background:transparent;color:#e7f3ef;text-align:left;font:650 12.5px/1.2 system-ui,sans-serif;cursor:pointer}
+.cf-install-more{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:5px;background:transparent;color:#e7f3ef;text-align:left;font:650 13px/1.2 system-ui,sans-serif;cursor:pointer}
 .cf-install-more:hover,.cf-install-more:focus-visible{background:#30453f;outline:2px solid #c9b6ff;outline-offset:-2px}
 .cf-install-more-icon{display:grid;place-items:center;width:20px;height:20px;border:1px solid #6d5a91;border-radius:5px;color:#d8c5ff;font:800 12px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cf-install-note{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.cf-install-banner{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:9px max(12px,env(safe-area-inset-left,0px)) 9px max(12px,env(safe-area-inset-right,0px));border-bottom:1px solid rgba(201,182,255,.24);background:linear-gradient(105deg,#2a1b45,#16242a 72%);color:#f8f3ff;box-shadow:0 10px 24px #0003;font:400 12px/1.35 system-ui,sans-serif}
+.cf-install-banner-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid #6d5a91;border-radius:10px;background:#241737;color:#e6d8ff;font:800 19px/1 system-ui,sans-serif}
+.cf-install-banner-copy{flex:1 1 auto;min-width:0}
+.cf-install-banner-copy strong{display:block;color:#fff;font:750 13px/1.25 system-ui,sans-serif;letter-spacing:-.01em}
+.cf-install-banner-copy span{display:block;margin-top:2px;color:#c8bdd9;font:500 13px/1.35 system-ui,sans-serif}
+.cf-install-banner-action{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:9px;background:linear-gradient(135deg,#ffe8b5,#ffcfe8 50%,#c9e9ff);color:#251934;font:800 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.cf-install-banner-action:hover,.cf-install-banner-action:focus-visible{filter:brightness(1.04);outline:2px solid #fff;outline-offset:2px}
+.cf-install-banner-close{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:1px solid rgba(201,182,255,.22);border-radius:9px;background:transparent;color:#c8bdd9;font:400 20px/1 system-ui,sans-serif;cursor:pointer}
+.cf-install-banner-close:hover,.cf-install-banner-close:focus-visible{border-color:#c9b6ff;color:#fff;outline:2px solid #c9b6ff;outline-offset:1px}
+html.cf-booting .cf-install-banner,html.cf-standalone .cf-install-banner{display:none!important}
+@media(max-width:360px){.cf-install-banner{gap:8px;padding-left:10px;padding-right:10px}.cf-install-banner-icon{display:none}.cf-install-banner-action{padding:0 10px}}
+.cf-install-actions{display:flex;gap:8px;align-items:stretch}
+.cf-install-actions>*{flex:1 1 0;width:auto;margin:0}
+.cf-install-copy{min-height:44px;border:1px solid rgba(201,182,255,.32);border-radius:9px;background:transparent;color:#e7ddf5;font:700 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.cf-install-copy:hover,.cf-install-copy:focus-visible{border-color:#c9b6ff;color:#fff;outline:2px solid #c9b6ff;outline-offset:2px}
 .unified-more>summary.cf-install-available::after{content:'';display:inline-block;width:6px;height:6px;margin-left:4px;border-radius:50%;background:#c9b6ff;vertical-align:middle;box-shadow:0 0 0 2px rgba(201,182,255,.18)}
 .cf-install-dialog{width:min(390px,calc(100vw - 24px));margin:auto;padding:0;border:1px solid rgba(201,182,255,.32);border-radius:16px;background:linear-gradient(155deg,#1b1230,#120c21 72%);color:#f8f3ff;box-shadow:0 28px 80px #000b;font:400 14px/1.5 system-ui,sans-serif}
 .cf-install-dialog::backdrop{background:rgba(4,2,10,.76);backdrop-filter:blur(3px)}
@@ -312,9 +329,9 @@ function addInstallStyle() {
 .cf-install-dialog li{margin:0 0 9px;padding-left:3px}
 .cf-install-dialog li:last-child{margin-bottom:0}
 .cf-install-dialog strong{color:#fff}
-.cf-install-close{display:grid;place-items:center;flex:none;width:34px;height:34px;padding:0;border:1px solid rgba(201,182,255,.22);border-radius:8px;background:transparent;color:#c8bdd9;font:400 18px/1 system-ui,sans-serif;cursor:pointer}
+.cf-install-close{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:1px solid rgba(201,182,255,.22);border-radius:8px;background:transparent;color:#c8bdd9;font:400 18px/1 system-ui,sans-serif;cursor:pointer}
 .cf-install-close:hover,.cf-install-close:focus-visible{border-color:#c9b6ff;color:#fff;outline:2px solid #c9b6ff;outline-offset:1px}
-.cf-install-gotit{width:100%;min-height:42px;border:0;border-radius:9px;background:linear-gradient(135deg,#ffe8b5,#ffcfe8 50%,#c9e9ff);color:#251934;font:800 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.cf-install-gotit{width:100%;min-height:44px;border:0;border-radius:9px;background:linear-gradient(135deg,#ffe8b5,#ffcfe8 50%,#c9e9ff);color:#251934;font:800 13px/1.2 system-ui,sans-serif;cursor:pointer}
 .cf-install-gotit:hover,.cf-install-gotit:focus-visible{filter:brightness(1.04);outline:2px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion: no-preference){.cf-install-dialog[open]{animation:cf-install-in .16s ease-out}}
 @keyframes cf-install-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
@@ -323,16 +340,21 @@ function addInstallStyle() {
 }
 
 function removeInstallEntry() {
-  installEntry?.closest('.unified-more')?.querySelector('summary')?.classList.remove('cf-install-available');
+  const summary = installEntry?.closest('.unified-more')?.querySelector('summary');
+  summary?.classList.remove('cf-install-available');
+  summary?.querySelector('.cf-install-note')?.remove();
   installEntry?.remove();
   installEntry = null;
 }
 
+const isIosThirdPartyBrowser = () => /crios|fxios|edgios/i.test(navigator.userAgent);
+
 function installInstructions() {
   if (isApplePhone()) {
-    if (/crios|fxios|edgios/i.test(navigator.userAgent)) {
+    if (isIosThirdPartyBrowser()) {
       return {
         lead: 'Open this page in Safari to install Codefield.',
+        copyLink: true,
         steps: [
           'Copy the address from this browser.',
           'Open Safari and paste the address.',
@@ -343,9 +365,9 @@ function installInstructions() {
     return {
       lead: 'Add Codefield to your Home Screen. It opens full screen, with no browser bars.',
       steps: [
-        'Tap the Share button.',
+        'Tap the Share button in Safari. It is the square with an arrow pointing up.',
         'Scroll and tap Add to Home Screen.',
-        'Tap Add.'
+        'Tap Add in the top-right corner.'
       ]
     };
   }
@@ -359,8 +381,85 @@ function installInstructions() {
   };
 }
 
+const INSTALL_BANNER_UNTIL = 'cf-install-banner-until';
+function installBannerSnoozed() {
+  try {
+    return Number(localStorage.getItem(INSTALL_BANNER_UNTIL)) > Date.now();
+  } catch {
+    return false;
+  }
+}
+function snoozeInstallBanner() {
+  try {
+    localStorage.setItem(INSTALL_BANNER_UNTIL, String(Date.now() + 30 * 24 * 60 * 60 * 1000));
+  } catch {}
+}
+function removeInstallBanner() {
+  installBanner?.remove();
+  installBanner = null;
+}
+
+function mountInstallBanner() {
+  if (installBanner || isStandalone() || !isApplePhone() || installBannerSnoozed()) return;
+  const existing = document.getElementById('cf-install-banner');
+  if (existing) {
+    installBanner = existing;
+    return;
+  }
+  const header = document.querySelector('body > header');
+  if (!header) return;
+  addInstallStyle();
+  const thirdParty = isIosThirdPartyBrowser();
+  const banner = document.createElement('aside');
+  banner.id = 'cf-install-banner';
+  banner.className = 'cf-install-banner';
+  banner.setAttribute('role', 'region');
+  banner.setAttribute('aria-labelledby', 'cf-install-banner-title');
+
+  const icon = document.createElement('span');
+  icon.className = 'cf-install-banner-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = '⌂';
+
+  const copy = document.createElement('div');
+  copy.className = 'cf-install-banner-copy';
+  const title = document.createElement('strong');
+  title.id = 'cf-install-banner-title';
+  title.textContent = thirdParty ? 'Use Safari to install' : 'Install Codefield';
+  const note = document.createElement('span');
+  note.textContent = thirdParty
+    ? 'Copy this address, open it in Safari, then tap Share.'
+    : 'Full screen. No browser bars.';
+  copy.append(title, note);
+
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'cf-install-banner-action';
+  action.textContent = thirdParty ? 'How' : 'Add';
+  action.addEventListener('click', () => showInstallHelp());
+
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'cf-install-banner-close';
+  close.setAttribute('aria-label', 'Not now');
+  close.title = 'Not now';
+  close.textContent = '×';
+  close.addEventListener('click', () => {
+    snoozeInstallBanner();
+    removeInstallBanner();
+    mountInstallEntry();
+    const next = document.querySelector('.unified-more > summary') || document.querySelector('body > header a[href], body > header button');
+    next?.focus({ preventScroll: true });
+  });
+
+  banner.append(icon, copy, action, close);
+  header.after(banner);
+  installBanner = banner;
+}
+
 function showInstallHelp() {
   addInstallStyle();
+  const opener = document.activeElement;
   const previous = document.querySelector('.cf-install-dialog');
   previous?.remove();
   const info = installInstructions();
@@ -394,12 +493,36 @@ function showInstallHelp() {
   done.className = 'cf-install-gotit';
   done.textContent = 'Got it';
   done.addEventListener('click', () => dialog.close());
-  body.append(head, lead, list, done);
+  const actions = document.createElement('div');
+  actions.className = 'cf-install-actions';
+  if (info.copyLink) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'cf-install-copy';
+    copy.textContent = 'Copy link';
+    copy.addEventListener('click', async () => {
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(location.href);
+        copy.textContent = 'Link copied';
+      } catch {
+        copy.textContent = 'Copy the address above';
+      }
+    });
+    actions.append(copy);
+  }
+  actions.append(done);
+  body.append(head, lead, list, actions);
   dialog.append(body);
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
   });
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+      opener.focus({preventScroll: true});
+    }
+  }, { once: true });
   document.body.append(dialog);
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
@@ -407,21 +530,22 @@ function showInstallHelp() {
 }
 
 function mountInstallEntry() {
-  if (installEntry || isStandalone() || !isPhoneWidth()) return;
+  if (installEntry || isStandalone()) return;
   if (!isApplePhone() && !isAndroidPhone() && !deferredInstallPrompt) return;
   const menu = document.querySelector('.unified-more > div');
   if (!menu) return;
   addInstallStyle();
+  const apple = isApplePhone();
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'cf-install-more';
-  button.setAttribute('aria-label', 'Install Codefield on this phone');
+  button.setAttribute('aria-label', apple ? 'Add Codefield to your Home Screen' : 'Install Codefield on this phone');
   const icon = document.createElement('span');
   icon.className = 'cf-install-more-icon';
   icon.setAttribute('aria-hidden', 'true');
-  icon.textContent = '↓';
+  icon.textContent = apple ? '⌂' : '↓';
   const label = document.createElement('span');
-  label.textContent = 'Install app';
+  label.textContent = apple ? 'Add to Home Screen' : 'Install app';
   button.append(icon, label);
   button.addEventListener('click', async () => {
     menu.closest('details').open = false;
@@ -438,7 +562,16 @@ function mountInstallEntry() {
     removeInstallEntry();
   });
   menu.prepend(button);
-  menu.closest('details')?.querySelector('summary')?.classList.add('cf-install-available');
+  const summary = menu.closest('details')?.querySelector('summary');
+  if (summary) {
+    summary.classList.add('cf-install-available');
+    if (!summary.querySelector('.cf-install-note')) {
+      const note = document.createElement('span');
+      note.className = 'cf-install-note';
+      note.textContent = ' Install available';
+      summary.append(note);
+    }
+  }
   installEntry = button;
 }
 
@@ -450,6 +583,7 @@ window.addEventListener('beforeinstallprompt', event => {
 
 window.addEventListener('appinstalled', () => {
   removeInstallEntry();
+  removeInstallBanner();
 });
 
 // The shared header mounts after the route module runs. Wait for its More
@@ -458,9 +592,11 @@ window.addEventListener('appinstalled', () => {
 function watchInstallEntry() {
   if (isStandalone()) return;
   if (isApplePhone() || isAndroidPhone() || deferredInstallPrompt) mountInstallEntry();
+  mountInstallBanner();
   if (installEntry) return;
   const observer = new MutationObserver(() => {
     mountInstallEntry();
+    mountInstallBanner();
     if (installEntry) observer.disconnect();
   });
   observer.observe(document.documentElement, {childList: true, subtree: true});

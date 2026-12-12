@@ -262,9 +262,12 @@ export function mountPlaygroundStage(options = {}) {
     drawerTabsElement.className = 'live-preview-tabs';
     drawerTabsElement.setAttribute('role', 'group');
     drawerTabsElement.setAttribute('aria-label', 'Result view');
+    // The phone rail is 40% of the editor row. Full labels do not fit at 360px,
+    // so use short visible labels and keep the full meaning in the title.
+    const phone = window.matchMedia?.('(max-width: 699px)').matches;
     for (const [id, label, title] of [
-      ['auto', 'Live result', 'Show the auto-run result'],
-      ['run', 'Run & atlas', 'Show the full run atlas and output']
+      ['auto', phone ? 'Result' : 'Live result', 'Show the auto-run result'],
+      ['run', phone ? 'Atlas' : 'Run & atlas', 'Show the full run atlas and output']
     ]) {
       const tab = document.createElement('button');
       tab.type = 'button';

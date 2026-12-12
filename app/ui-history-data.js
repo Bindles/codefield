@@ -7,8 +7,8 @@ export const uiHistory = Object.freeze({
     "routes": 28,
     "surfaces": 11,
     "sourceFiles": 361,
-    "bytes": 5962197,
-    "fingerprint": "585a0348d2534220e7c18a444ca8e0cb6b4f3c3c750a6b520e85aa5f8682a53a",
+    "bytes": 5971041,
+    "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
     "capturedAt": "2026-12-12"
   },
   "surfaces": [
@@ -23,7 +23,7 @@ export const uiHistory = Object.freeze({
           "file": "index.html",
           "href": "./index.html",
           "title": "Codefield — See your code think.",
-          "bytes": 25027,
+          "bytes": 34787,
           "modules": 4,
           "styles": 15,
           "label": "Playground",
@@ -397,7 +397,7 @@ export const uiHistory = Object.freeze({
       "file": "index.html",
       "href": "./index.html",
       "title": "Codefield — See your code think.",
-      "bytes": 25027,
+      "bytes": 34787,
       "modules": 4,
       "styles": 15,
       "label": "Playground",
@@ -868,14 +868,72 @@ export const uiHistory = Object.freeze({
       "images": []
     },
     {
-      "id": "585a0348d253",
+      "id": "9437ed006794",
       "capturedAt": "2026-12-12",
       "routes": 28,
       "surfaces": 11,
       "sourceFiles": 361,
-      "bytes": 5962197,
-      "fingerprint": "585a0348d2534220e7c18a444ca8e0cb6b4f3c3c750a6b520e85aa5f8682a53a",
-      "images": []
+      "bytes": 5971041,
+      "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
+      "images": [
+        {
+          "id": "playground",
+          "label": "Playground",
+          "src": "./ui-history/2026-12-12/playground.png",
+          "alt": "The editor, live run rail, and reference shelf.",
+          "bytes": 477379
+        },
+        {
+          "id": "practice",
+          "label": "Practice",
+          "src": "./ui-history/2026-12-12/practice.png",
+          "alt": "A problem, examples, and the run rail.",
+          "bytes": 416727
+        },
+        {
+          "id": "learn",
+          "label": "Learn",
+          "src": "./ui-history/2026-12-12/learn.png",
+          "alt": "A lesson with its workbench and study tools.",
+          "bytes": 426199
+        },
+        {
+          "id": "book-studio",
+          "label": "Book Studio",
+          "src": "./ui-history/2026-12-12/book-studio.png",
+          "alt": "The Book Studio shelf, with import and a private local library.",
+          "bytes": 422033
+        },
+        {
+          "id": "reference",
+          "label": "Language Reference",
+          "src": "./ui-history/2026-12-12/reference.png",
+          "alt": "Official docs beside a runnable editor.",
+          "bytes": 315036
+        },
+        {
+          "id": "delivery-board",
+          "label": "Delivery Board",
+          "src": "./ui-history/2026-12-12/delivery-board.png",
+          "alt": "The weighted Delivery Pulse, category radar, critical path, and living card list.",
+          "bytes": 240629
+        },
+        {
+          "id": "project-map",
+          "label": "Project Map",
+          "src": "./ui-history/2026-12-12/project-map.png",
+          "alt": "The project tree, area canvas, and proof inspector built from the delivery data.",
+          "bytes": 435276
+        },
+        {
+          "id": "ui-history",
+          "label": "UI History",
+          "src": "./ui-history/2026-12-12/ui-history.png",
+          "alt": "The living map itself.",
+          "bytes": 441228
+        }
+      ],
+      "visualFingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46"
     }
   ]
 });

@@ -111,7 +111,7 @@ The project uses checks that match the way the UI can break:
 - **UI history** snapshots recorded by the build and clean browser captures of the shipped routes.
 - **Browser smoke checks** for the coach and Brain on a running server.
 
-Generated route bundles are content-hashed. The build only writes files whose bytes changed, so a clean rebuild does not invalidate every cache. The UI history tool records a structural snapshot only when the UI source changes. The 12 December gate reported 100/100, 1,261/1,261 layout checks, and 1,067 passing tests with 4 skipped.
+Generated route bundles are content-hashed. The build only writes files whose bytes changed, so a clean rebuild does not invalidate every cache. The UI history tool records a structural snapshot only when the UI source changes. The 12 December gate reported 100/100, 1,261/1,261 layout checks, and 1,069 passing tests with 4 skipped.
 
 ## Hosting and performance
 

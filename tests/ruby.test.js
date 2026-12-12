@@ -16,6 +16,11 @@ test('classifies method colors by inferred receiver and finds completion after a
  const tokens=tokenizeRuby(source);assert.ok(tokens.some(t=>t.text==='chars'&&t.type==='method-string'));assert.ok(tokens.some(t=>t.text==='each_cons'&&t.type==='method-array'));assert.ok(tokens.some(t=>t.text==='joi'&&t.type==='method-array'));
  assert.equal(tokens.map(t=>t.text).join(''),source);
 });
+test('rechecks a method colour after a receiver is reassigned', () => {
+  const source = 'word = "hello"\nword.chars\nword = [1]\nword.chars';
+  const types = tokenizeRuby(source).filter(token => token.text === 'chars').map(token => token.type);
+  assert.deepEqual(types, ['method-string', 'method-array']);
+});
 test('keeps markup as text and handles an empty input', () => {
   assert.equal(tokenizeRuby('<script>alert(1)</script>').map(token => token.text).join(''), '<script>alert(1)</script>');
   assert.deepEqual(tokenizeRuby(''), []);

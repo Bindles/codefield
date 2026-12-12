@@ -68,6 +68,29 @@ export function createEditor(target, options = {}) {
     display.setAttribute('aria-hidden', 'true');
     root.append(display);
   }
+  let cachedTokenValue = null, cachedTokens = null;
+  // At phone widths the editor shares the screen with the live runner. Keep
+  // only odd line numbers so the gutter needs a fraction of its usual width;
+  // blank lines preserve the line height for every row.
+  const compactGutter = options.playground && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(max-width: 430px)')
+    : null;
+  const renderGutter = () => {
+    const lineCount = input.value.split('\n').length;
+    const hideEven = !!compactGutter?.matches;
+    gutter.textContent = Array.from({ length: lineCount }, (_, index) => hideEven && (index + 1) % 2 === 0 ? '' : index + 1).join('\n');
+    gutter.scrollTop = input.scrollTop;
+  };
+  const onGutterModeChange = () => { renderGutter(); positionOverlays(); };
+  compactGutter?.addEventListener?.('change', onGutterModeChange);
+  const tokensFor = value => {
+    if (value !== cachedTokenValue) {
+      const tokens = [...options.tokenize(value)];
+      cachedTokenValue = value;
+      cachedTokens = tokens;
+    }
+    return cachedTokens;
+  };
   root.append(input);
   container.append(root);
   let completion, completionItems = [], completionIndex = 0, completionRequest = 0, completionTimer, selectionTimer;
@@ -171,54 +194,35 @@ export function createEditor(target, options = {}) {
     completion.style.top = (spaceBelow >= height ? below : Math.max(4, y - height - 4)) + 'px';
     mirror.remove();
   };
-  const positionCurrentLine = () => {
-    if (options.highlightCurrentLine === false) { currentLine.hidden = true; return; }
+  const measureInput = () => {
     const style = getComputedStyle(input);
-    const lineHeight = parseFloat(style.lineHeight) || 26;
-    const paddingTop = parseFloat(style.paddingTop) || 16;
-    const paddingLeft = parseFloat(style.paddingLeft) || 0;
-    const line = input.value.slice(0, input.selectionStart).split('\n').length - 1;
-    currentLine.hidden = false;
-    currentLine.style.top = (paddingTop + line * lineHeight - input.scrollTop) + 'px';
-    currentLine.style.height = lineHeight + 'px';
-    currentLine.style.left = paddingLeft + 'px';
+    return {
+      lineHeight: parseFloat(style.lineHeight) || 26,
+      paddingTop: parseFloat(style.paddingTop) || 16,
+      paddingLeft: parseFloat(style.paddingLeft) || 0
+    };
   };
-  const positionErrorLine = () => {
-    if (!errorLineNumber) { errorLine.hidden = true; return; }
-    const style = getComputedStyle(input);
-    const lineHeight = parseFloat(style.lineHeight) || 26;
-    const paddingTop = parseFloat(style.paddingTop) || 16;
-    const top = paddingTop + (errorLineNumber - 1) * lineHeight - input.scrollTop;
-    if (top + lineHeight < 0 || top > input.clientHeight) { errorLine.hidden = true; return; }
-    errorLine.hidden = false;
-    errorLine.style.top = top + 'px';
-    errorLine.style.height = lineHeight + 'px';
+  const placeLine = (node, line, metrics, {clip = false, left = false} = {}) => {
+    if (!line) { node.hidden = true; return; }
+    const top = metrics.paddingTop + (line - 1) * metrics.lineHeight - input.scrollTop;
+    const outside = top + metrics.lineHeight < 0 || top > input.clientHeight;
+    if (clip && outside) { node.hidden = true; return; }
+    node.hidden = false;
+    node.style.top = top + 'px';
+    node.style.height = metrics.lineHeight + 'px';
+    if (left) node.style.left = metrics.paddingLeft + 'px';
   };
-  const positionTraceLine = () => {
-    if (!traceLineNumber) { traceLine.hidden = true; return; }
-    const style = getComputedStyle(input);
-    const lineHeight = parseFloat(style.lineHeight) || 26;
-    const paddingTop = parseFloat(style.paddingTop) || 16;
-    const top = paddingTop + (traceLineNumber - 1) * lineHeight - input.scrollTop;
-    if (top + lineHeight < 0 || top > input.clientHeight) { traceLine.hidden = true; return; }
-    traceLine.hidden = false;
-    traceLine.style.top = top + 'px';
-    traceLine.style.height = lineHeight + 'px';
-  };
-  const positionReviewLines = () => {
-    if (!reviewNodes.size) return;
-    const style = getComputedStyle(input);
-    const lineHeight = parseFloat(style.lineHeight) || 26;
-    const paddingTop = parseFloat(style.paddingTop) || 16;
-    for (const [line, node] of reviewNodes) {
-      const top = paddingTop + (line - 1) * lineHeight - input.scrollTop;
-      const outside = top + lineHeight < 0 || top > input.clientHeight;
-      node.hidden = outside;
-      if (!outside) {
-        node.style.top = top + 'px';
-        node.style.height = lineHeight + 'px';
-      }
+  const positionOverlays = (metrics = null) => {
+    if (options.highlightCurrentLine === false && !errorLineNumber && !traceLineNumber && !reviewNodes.size) {
+      currentLine.hidden = errorLine.hidden = traceLine.hidden = true;
+      return;
     }
+    metrics ||= measureInput();
+    if (options.highlightCurrentLine === false) currentLine.hidden = true;
+    else placeLine(currentLine, input.value.slice(0, input.selectionStart).split('\n').length, metrics, {left: true});
+    placeLine(errorLine, errorLineNumber, metrics, {clip: true});
+    placeLine(traceLine, traceLineNumber, metrics, {clip: true});
+    for (const [line, node] of reviewNodes) placeLine(node, line, metrics, {clip: true});
   };
   // Escape followed by Tab lets keyboard users leave an editor that traps Tab.
   const allowTabOut = () => {
@@ -445,23 +449,19 @@ export function createEditor(target, options = {}) {
     return ranges;
   };
   const render = () => {
-    const lineCount = input.value.split('\n').length;
-    gutter.textContent = Array.from({ length: lineCount }, (_, index) => index + 1).join('\n');
-    gutter.scrollTop = input.scrollTop;
-    positionCurrentLine();
-    positionErrorLine();
-    positionReviewLines();
+    renderGutter();
+    positionOverlays();
     renderedValue = input.value;
     renderedCaret = input.selectionStart;
     if (!display) return;
-    const ranges = decorations();
+    const ranges = decorations().sort((a, b) => a.start - b.start);
     const fragment = document.createDocumentFragment();
     let offset = 0;
-    for (const token of options.tokenize(input.value)) {
+    for (const token of tokensFor(input.value)) {
       const text = token.text;
       if (!text) continue;
       const start = offset, end = offset + text.length;
-      const hits = ranges.filter(range => range.start < end && range.end > start).sort((a, b) => a.start - b.start);
+      const hits = ranges.filter(range => range.start < end && range.end > start);
       if (!hits.length) appendToken(fragment, text, token.type);
       else {
         let cursor = start;
@@ -524,7 +524,7 @@ export function createEditor(target, options = {}) {
     render(); options.onChange?.(input.value, { caret: input.selectionStart }); if(!linked)requestCompletion();
     options.onCaret?.(input.value, input.selectionStart);
   };
-  const onScroll = () => { gutter.scrollTop = input.scrollTop; if (display) { display.scrollTop = input.scrollTop; display.scrollLeft = input.scrollLeft; } positionCurrentLine(); positionErrorLine(); positionTraceLine(); positionReviewLines(); positionCompletion(); };
+  const onScroll = () => { gutter.scrollTop = input.scrollTop; if (display) { display.scrollTop = input.scrollTop; display.scrollLeft = input.scrollLeft; } positionOverlays(); positionCompletion(); };
   const notifySelection = (value, start) => {
     const before = input.value.slice(0, start);
     const parent = before.endsWith('.') ? completionContext(before) : null;
@@ -836,17 +836,15 @@ export function createEditor(target, options = {}) {
     // Marking an error in a long file is only useful if the highlighted line is
     // actually in view. Scroll the editor text once when the mark is set; plain
     // scrolling afterwards must not snap back to the line.
-    const style = getComputedStyle(input);
-    const lineHeight = parseFloat(style.lineHeight) || 26;
-    const paddingTop = parseFloat(style.paddingTop) || 16;
-    const absoluteTop = paddingTop + (number - 1) * lineHeight;
+    const metrics = measureInput();
+    const absoluteTop = metrics.paddingTop + (number - 1) * metrics.lineHeight;
     if (absoluteTop < input.scrollTop) {
-      input.scrollTop = Math.max(0, absoluteTop - lineHeight * 2);
-    } else if (absoluteTop + lineHeight > input.scrollTop + input.clientHeight) {
-      input.scrollTop = Math.max(0, absoluteTop - input.clientHeight + lineHeight * 2);
+      input.scrollTop = Math.max(0, absoluteTop - metrics.lineHeight * 2);
+    } else if (absoluteTop + metrics.lineHeight > input.scrollTop + input.clientHeight) {
+      input.scrollTop = Math.max(0, absoluteTop - input.clientHeight + metrics.lineHeight * 2);
     }
     errorLineNumber = number;
-    positionErrorLine();
+    positionOverlays(metrics);
   };
   const clearErrorLine = () => {
     errorLineNumber = null;
@@ -867,17 +865,15 @@ export function createEditor(target, options = {}) {
       return false;
     }
     traceLineNumber = value;
+    const metrics = measureInput();
     if (scroll) {
-      const style = getComputedStyle(input);
-      const lineHeight = parseFloat(style.lineHeight) || 26;
-      const paddingTop = parseFloat(style.paddingTop) || 16;
-      const top = paddingTop + (value - 1) * lineHeight;
-      if (top < input.scrollTop + lineHeight) input.scrollTop = Math.max(0, top - lineHeight * 2);
-      else if (top + lineHeight * 2 > input.scrollTop + input.clientHeight) input.scrollTop = top - input.clientHeight + lineHeight * 3;
+      const top = metrics.paddingTop + (value - 1) * metrics.lineHeight;
+      if (top < input.scrollTop + metrics.lineHeight) input.scrollTop = Math.max(0, top - metrics.lineHeight * 2);
+      else if (top + metrics.lineHeight * 2 > input.scrollTop + input.clientHeight) input.scrollTop = top - input.clientHeight + metrics.lineHeight * 3;
       if (display) display.scrollTop = input.scrollTop;
       gutter.scrollTop = input.scrollTop;
     }
-    positionTraceLine();
+    positionOverlays(metrics);
     return true;
   }
   function setReviewLines(markers = []) {
@@ -902,7 +898,7 @@ export function createEditor(target, options = {}) {
       reviewLines.append(node);
       reviewNodes.set(marker.line, node);
     }
-    positionReviewLines();
+    positionOverlays();
   }
   function clearReviewLines() {
     reviewMarkers = [];
@@ -1005,6 +1001,7 @@ export function createEditor(target, options = {}) {
       input.removeEventListener('keyup', scheduleHints);
       input.removeEventListener('mouseup', scheduleHints);
       input.removeEventListener('focus', scheduleHints);
+      compactGutter?.removeEventListener?.('change', onGutterModeChange);
       document.removeEventListener('selectionchange', onSelectionChange);
       root.remove(); completion?.remove();
     }

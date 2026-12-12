@@ -17,20 +17,20 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
   <script defer src="./pwa.js"></script>
-  <link rel="canonical" href="https://codefield-y3obq4.freebuff.site/app/blog">
+  <link rel="canonical" href="https://codefield-gz63gc.freebuff.site/app/blog">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Codefield">
   <meta property="og:title" content="See your code think — the Codefield launch story">
   <meta property="og:description" content="A local-first coding workspace that keeps the program visible while you learn, run, and practice.">
-  <meta property="og:url" content="https://codefield-y3obq4.freebuff.site/app/blog">
-  <meta property="og:image" content="https://codefield-y3obq4.freebuff.site/app/og-codefield.png">
+  <meta property="og:url" content="https://codefield-gz63gc.freebuff.site/app/blog">
+  <meta property="og:image" content="https://codefield-gz63gc.freebuff.site/app/og-codefield.png">
   <meta property="og:image:width" content="1000">
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="The Codefield editor beside LeetCode, with live values and a recorded trace.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="See your code think — the Codefield launch story">
   <meta name="twitter:description" content="A local-first coding workspace that keeps the program visible while you learn, run, and practice.">
-  <meta name="twitter:image" content="https://codefield-y3obq4.freebuff.site/app/og-codefield.png">
+  <meta name="twitter:image" content="https://codefield-gz63gc.freebuff.site/app/og-codefield.png">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -39,12 +39,12 @@
       "description": "A local-first coding workspace that keeps the program visible while you learn, run, and practice.",
       "datePublished": "2026-12-09",
       "dateModified": "2026-12-11",
-      "mainEntityOfPage": "https://codefield-y3obq4.freebuff.site/app/blog",
-      "image": "https://codefield-y3obq4.freebuff.site/app/og-codefield.png",
+      "mainEntityOfPage": "https://codefield-gz63gc.freebuff.site/app/blog",
+      "image": "https://codefield-gz63gc.freebuff.site/app/og-codefield.png",
       "publisher": {
         "@type": "Organization",
         "name": "Codefield",
-        "url": "https://codefield-y3obq4.freebuff.site/app/"
+        "url": "https://codefield-gz63gc.freebuff.site/app/"
       }
     }
   </script>
@@ -316,7 +316,7 @@
 
       <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12 December pass.</p>
 
-      <div class="note"><strong>12 December update</strong>This story was first published on 11 December. It now covers the Learn first-paint work, local-first account sync, the Program Board, compact run errors, and the phone and editor-split layout cards.</div>
+      <div class="note"><strong>12 December update</strong>This story was first published on 11 December. It now covers the Learn first-paint work, local-first account sync, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide.</div>
 
       <h2>The problem with “it works”</h2>
       <p>When a run only returns output, a learner has very little to hold. A string becomes an array; an array becomes a tally; a loop visits one more element than expected. The final line can be right while the mental model is wrong.</p>
@@ -369,6 +369,10 @@
 
       <h3>Read the error, not the wall</h3>
       <p>Run errors now become one compact card: the error code, a line and column that jump back to the editor, the source line, and one short help line. The full compiler or runtime diagnostic is still there under a disclosure. The card does not guess a line when the runner mapped the error to a generated wrapper.</p>
+
+      <h3>An install path that fits the phone</h3>
+      <p>On iPhone, Codefield now meets the learner at the point of install. A first-open banner says <strong>Install Codefield</strong>. <strong>Add</strong> opens the real Safari steps: Share, then <strong>Add to Home Screen</strong>. <strong>Not now</strong> hides the banner for 30 days, and the More menu keeps the action for later. iOS Chrome, Firefox, and Edge get a <strong>Use Safari</strong> note and a <strong>Copy link</strong> button. Already-installed windows do not show the banner.</p>
+      <p>The guide was checked in Edge with an iPhone user agent at 390×844: the banner fitted without side-scroll, its controls were 44 px, Learn and Practice kept their content, and a dismissed banner stayed hidden after reload. A physical iPhone and the final Safari share-sheet tap are still open checks.</p>
 
       <p>The phone and editor-split layout cards passed in the same pass. Safe-area and soft-keyboard work remains queued. The layout probe records 1,261 checks across 20 surfaces and five widths, all passing. The release gate is 100/100. These are headless local-browser results, not a real-phone result.</p>
 

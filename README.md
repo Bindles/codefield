@@ -6,7 +6,7 @@ Codefield is a local-first coding workspace for learning, experimenting, and pra
 
 ![Codefield for LeetCode: editor, live values, trace, and method explorer](docs/images/leetcode-workspace.png)
 
-**[Open the live cockpit](https://codefield-y3obq4.freebuff.site/app/)** · **[Read the launch story](https://codefield-y3obq4.freebuff.site/app/blog)** · **[Delivery Pulse](https://codefield-y3obq4.freebuff.site/app/delivery-board.html)** · **[Wave 1 Kanban](https://codefield-y3obq4.freebuff.site/app/delivery-board.html#wave)** · **[How it was made](docs/creation-process.md)** · **[Launch kit](docs/marketing/launch-kit.md)** · **[GitHub](https://github.com/bindlez/codefield-learning)**
+**[Open the live cockpit](https://codefield-gz63gc.freebuff.site/app/)** · **[Read the launch story](https://codefield-gz63gc.freebuff.site/app/blog)** · **[Delivery Pulse](https://codefield-gz63gc.freebuff.site/app/delivery-board.html)** · **[Wave 1 Kanban](https://codefield-gz63gc.freebuff.site/app/delivery-board.html#wave)** · **[How it was made](docs/creation-process.md)** · **[Launch kit](docs/marketing/launch-kit.md)** · **[GitHub](https://github.com/bindlez/codefield-learning)**
 
 **[What’s new](docs/release-0.6.2-alpha.md)** · **[Install the LeetCode extension](leetcode-extension/README.md)** · **[Living UI map](app/ui-history.html)** · **[Language reference guide](docs/language-reference.md)** · **[Rustlings, rebuilt and preserved](docs/rustlings-rebuilt.md)** · **[Next steps](docs/next-pass.md)**
 
@@ -60,6 +60,7 @@ Open <http://127.0.0.1:8765/>. The per-page bundles under `app/` ship with the a
 - **Drafts can follow the account.** On the local server, a one-time email code signs in and syncs Playground drafts and named versions. Each saved item has its own timestamp and a durable retry queue. Signing out keeps the local copy, and a different account never receives it. The public site is static, so this service is local-only.
 - **The pipeline is visible.** `app/program-board.html` attaches up to eight pure scripts to one source value, runs each step on every edit, stops on a failed guard, and copies the pipeline as pseudocode. It has four presets and saves in this browser. The model and code renderer are tested without a browser.
 - **Errors are compact.** Run failures become one card with the error code, a line and column that jump to the editor, the source line, and one short help line. The full diagnostic stays under a disclosure, and a generated wrapper never highlights an unrelated editor line.
+- **The phone workspace is real.** Small phones keep a 60/40 editor/result split from 360 to 699 px, put the live result first, offer a Live / Methods switch, and use 14 px code at 430 px and below. An **Install Codefield** banner opens Safari’s Share → Add to Home Screen steps, snoozes for 30 days, and leaves an **Add to Home Screen** entry in More; iOS Chrome, Firefox, and Edge get a Copy link path. Tested in mobile emulation at 390×844; a physical-iPhone check is still open.
 
 ### Hosting and quality
 
@@ -77,7 +78,7 @@ Static assets are served before the Worker. Never stage a root `index.html` or a
 
 Then deploy `sites/codefield/manifest.json` from this checkout with the Sites uploader: preview first, then publish production. Never deploy an unstaged `public/`; a deploy that skips `npm run sites:stage` can ship an old page. Check `/`, `/app/`, `/robots.txt`, `/sitemap.xml` and `/healthz` on the live host.
 
-The earlier host, `codefield-gz63gc.freebuff.site`, is a December 9 mirror that this account cannot update. It still serves a self-canonical copy. Retire it or redirect it from the account that owns it.
+The separate host, `codefield-y3obq4.freebuff.site`, is a newer mirror owned by another account and is not updated by this checkout. Retire it or redirect it from that account.
 
 ```bash
 node tools/layout-audit.js http://127.0.0.1:8765 --routes=playground
@@ -92,7 +93,7 @@ The first testable demo has one evidence-based gate:
 npm run release:check
 ```
 
-It builds the app, runs the full tests, checks the responsive matrix, measures phone load and memory, drives the real method/run path, and verifies the static tree. The score is 100 only when every measured gate passes. The 12 December gate reported **100/100 READY**, **1,261/1,261 layout checks**, **1,067 tests passing with 0 failures and 4 skipped**, and **11/11 browser checks**. Read the [demo readiness contract](docs/demo-readiness.md) and the [live scorecard](docs/release-scorecard.html). A green gate covers the first demo, not PWA, real-phone or security work.
+It builds the app, runs the full tests, checks the responsive matrix, measures phone load and memory, drives the real method/run path, and verifies the static tree. The score is 100 only when every measured gate passes. The 12 December gate reported **100/100 READY**, **1,261/1,261 layout checks**, **1,069 tests passing with 0 failures and 4 skipped**. Read the [demo readiness contract](docs/demo-readiness.md) and the [live scorecard](docs/release-scorecard.html). A green gate covers the first demo, not PWA, real-phone or security work.
 
 See the [creation process](docs/creation-process.md) for the architecture and the build history, and the [launch kit](docs/marketing/launch-kit.md) for positioning, copy, and channel plans.
 
@@ -120,7 +121,7 @@ The extension runs published examples automatically where supported. A green exa
 
 To use the Codefield editor directly beside a problem on the LeetCode website, install the separate [Codefield for LeetCode extension](leetcode-extension/README.md). Its bundled local runners provide step replay for JavaScript, Ruby and Python without starting the app server.
 
-This cockpit release keeps the completion explorer on the method's receiver, keeps the Run Atlas on the same step as the live result, shows values in short bands, and keeps the code tools on one row. The playground, practice and learning workspaces share the editor. The 12 December pass adds Learn pack preload and a first-paint test, optional local account sync, the Program Board, compact run errors, and the phone and editor-split layout cards. The workspace palette and language runtime now load only when a learner needs them; see the performance notes for the measured request counts. See the [0.6.2 notes](docs/release-0.6.2-alpha.md), the [launch story](https://codefield-y3obq4.freebuff.site/app/blog), and the [next-pass backlog](docs/next-pass.md) for remaining work.
+This cockpit release keeps the completion explorer on the method's receiver, keeps the Run Atlas on the same step as the live result, shows values in short bands, and keeps the code tools on one row. The playground, practice and learning workspaces share the editor. The 12 December pass adds Learn pack preload and a first-paint test, optional local account sync, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide. The workspace palette and language runtime now load only when a learner needs them; see the performance notes for the measured request counts. See the [0.6.2 notes](docs/release-0.6.2-alpha.md), the [launch story](https://codefield-gz63gc.freebuff.site/app/blog), and the [next-pass backlog](docs/next-pass.md) for remaining work.
 
 On Windows, double-click `Start Codefield.cmd` for this computer only, or `Start Codefield LAN.cmd` to pair a phone or another device on the same trusted network. To enable the website's **Start local server** link, run `Enable site launcher.ps1` once. The launcher uses the project directory containing that script. Rust, C, C++ and Go use an installed local toolchain when available and otherwise fall back to remote services. Java, Crystal and C# use remote services. Speech recognition depends on browser support and may require a network connection. A third-party recognizer such as Lyra can register through the voice provider contract; see [the Lyra SDK handoff](docs/lyra-integration-handoff.md), [boundaries](docs/lyra-boundaries.md), [status](docs/lyra-status.json), [tasklist](docs/lyra-tasklist.md) and [real-device test plan](docs/lyra-real-device-test-plan.md). The `1.1.0` Lyra canary loads on the voice page with `?lyra=1` or after you choose Lyra once. Browser speech remains the fallback. The canary is unreleased until the real-device plan passes.
 

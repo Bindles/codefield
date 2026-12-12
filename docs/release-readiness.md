@@ -35,7 +35,7 @@ Every measured gate passes.
 
 ## Evidence
 
-Generated: 2026-12-12T13:00:46.771Z
-Source fingerprint: 88dae13066bf50dd32ba64f07b9f0d045132b61e9119d025f9481dee3ef3fcfb
+Generated: 2026-12-12T17:12:56.462Z
+Source fingerprint: 9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46
 
 Run `npm run release:check` after the code is built. Missing evidence never earns points.

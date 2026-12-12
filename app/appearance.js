@@ -17,16 +17,21 @@ function readSize() {
 }
 let size = readSize();
 const narrow = window.matchMedia('(max-width: 759px)');
+const compact = window.matchMedia('(max-width: 430px)');
 function apply() {
-  // Phones keep code at 16px to avoid focus zoom, so report the size that is
-  // actually rendered rather than a preference the layout cannot honour.
-  if (narrow.matches) size = Math.max(16, size);
+  // The Playground split view gives code a smaller column, so very small phones
+  // use 14px there. Other editors keep the 16px phone floor. Report the size
+  // that is actually rendered.
+  const playgroundCompact = compact.matches && document.body.classList.contains('playground-page');
+  if (playgroundCompact) size = Math.max(14, size);
+  else if (narrow.matches) size = Math.max(16, size);
   document.documentElement.style.setProperty('--editor-font-size', size + 'px');
   button.title = 'Editor text size ' + size + 'px. Click to change.';
   button.setAttribute('aria-label', 'Editor text size, currently ' + size + ' pixels. Click to change.');
 }
 button.onclick = () => {
-  size = size >= 22 ? (narrow.matches ? 16 : 12) : size + 2;
+  const playgroundCompact = compact.matches && document.body.classList.contains('playground-page');
+  size = size >= 22 ? (playgroundCompact ? 14 : narrow.matches ? 16 : 12) : size + 2;
   try {
     const saved = JSON.parse(localStorage.getItem(themeKey) || 'null');
     const theme = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
@@ -36,6 +41,7 @@ button.onclick = () => {
   apply();
 };
 narrow.addEventListener('change', apply);
+compact.addEventListener('change', apply);
 document.querySelector('.top')?.append(button);
 apply();
 

@@ -70,9 +70,38 @@ Tested against the clean baseline:
 | Remove board CSS from the Playground bundle | — | — | Failed 3 code-map layout checks; reverted |
 | Static live-preview markup | — | — | No clean gain; reverted |
 
-No application performance change was kept. The only kept change is in
-`tools/cold-load-benchmark.mjs`: it now kills the full browser process tree
-per sample on Windows, so later runs do not leak thousands of Edge processes.
+No application performance change was kept in that test pass. The only kept
+change there is in `tools/cold-load-benchmark.mjs`: it now kills the full
+browser process tree per sample on Windows, so later runs do not leak thousands
+of Edge processes. The separate editor pass above is the change from this
+session.
+
+## Editor render — 12 December 2026
+
+This is an isolated editor A/B test, not a full Playground or phone claim. The sample is 500 copies of one Ruby line (23,889 characters), larger than most
+lessons and deliberately repeated. It stresses the same method chain, so it is a
+worst case for the old per-method inference; it is not a general file. The same
+local headless Edge 159.0.4402.55 opened a minimal editor page with the Ruby
+tokenizer and rendered the source 5 times to warm up, then 50 times. Numbers are
+medians. The before page used commit `f05a84d`; the after page used this working
+tree. This was a one-off local A/B, not a committed benchmark command; treat the
+numbers as directional.
+
+Ranges below are from three runs; each run reports the median of 50 renders.
+
+| Path | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Same text (caret-only render) | 588–603 ms | 27.6–27.8 ms | 21–22× faster |
+| Changed text (typing render) | 599–602 ms | 106–107 ms | 5.6× faster |
+
+The main cost was the Ruby tokenizer calling `inferContext` for every `.method`
+token, and each call rescanned the file from the start. A 500-method file took
+about 356 ms just to tokenize. The tokenizer now reuses a method colour for the
+same receiver/chain while the line that assigns that receiver is unchanged; a
+reassignment re-infers. The editor also reuses the token list when only the
+caret moves, and reads computed style once per overlay pass instead of once per
+overlay. Method colours and layout are unchanged in the focused tests,
+including a reassignment case.
 
 ## Changes
 

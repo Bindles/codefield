@@ -57,7 +57,7 @@ test('the shell caches the installed start route, offline page, runtimes, and ma
   assert.match(sw, /runtimeResponse/);
 });
 
-test('the install surface has a 180 icon, phone screenshots, and a More entry', async () => {
+test('the install surface has a 180 icon, phone screenshots, a More entry, and an iPhone banner', async () => {
   const manifest = JSON.parse(await read('manifest.webmanifest'));
   const shots = new Map(manifest.screenshots.map(shot => [shot.src, shot]));
   for (const [src, label] of [['./screenshots/playground-phone.png', 'Playground'], ['./screenshots/practice-phone.png', 'Practice']]) {
@@ -73,8 +73,14 @@ test('the install surface has a 180 icon, phone screenshots, and a More entry', 
   assert.deepEqual(icon, {width: 180, height: 180});
   const pwa = await read('pwa.js');
   assert.match(pwa, /cf-install-more/);
+  assert.match(pwa, /cf-install-banner/);
+  assert.match(pwa, /cf-install-banner-until/);
+  assert.match(pwa, /cf-install-note/);
+  assert.match(pwa, /Install available/);
+  assert.match(pwa, /Full screen\. No browser bars\./);
   assert.match(pwa, /beforeinstallprompt/);
   assert.match(pwa, /Add to Home Screen/);
+  assert.match(pwa, /square with an arrow pointing up/);
   assert.match(index, /apple-touch-startup-image/);
   assert.match(pwa, /cf-appbar/);
   assert.match(pwa, /cf-app-title/);

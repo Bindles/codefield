@@ -1,6 +1,6 @@
 # Phone polish and native-feel specification
 
-Status: **proposed, not shipped**  
+Status: **in progress — small-phone Playground layout and iPhone install guidance shipped; real-iPhone install, safe-area, and soft-keyboard proof remain open**  
 Applies to: Codefield 0.6.2-alpha and later  
 Owner: Shell (accountable), with surface owners  
 Related: [Layout master plan](./layout-master-plan.md) · [Mobile voice delivery backlog](./mobile-voice-delivery-backlog.md) · [UI history](./ui-history.md)
@@ -87,7 +87,7 @@ Current foundation that helps:
 Current gaps that block native feel:
 
 - `app/index.html` already uses `viewport-fit=cover` and `interactive-widget=resizes-content`; every route must be checked for the same head contract.
-- A manifest, 192/512 icons, `app/pwa.js`, `app/sw.js`, and `app/offline.html` already exist. The manifest lacks a maskable icon, an Apple 180 px icon, and phone screenshots. There is no install prompt or iOS Add to Home Screen guidance. Install, standalone, and offline behavior are not verified.
+- The manifest has maskable icons, an Apple 180 px icon, and phone screenshots. `app/pwa.js` now shows an iPhone Add to Home Screen banner and a permanent More fallback; install and standalone behavior are checked in emulation, while a real-device install and offline behavior remain open.
 - The main header can wrap to two rows under 760 px.
 - Several phone controls are intentionally 16–34 px, below a safe finger size.
 - `app/mobile-pad.js` and `app/language-reference.js` already listen to `visualViewport`. The shared shell, editor, and Playground do not use it to keep the caret and Run above the keyboard.

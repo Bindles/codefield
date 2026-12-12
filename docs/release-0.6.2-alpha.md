@@ -8,7 +8,8 @@ This release is about the moment after the code runs. The workspace had the feat
 - **Local account sync.** On the local server, a one-time email code signs in and syncs Playground drafts and named versions. Saves always write to the browser first; a per-item queue retries after an offline session. Signing out keeps the local copy, and a browser with another account's sync data pauses instead of uploading it. The public site is static and has no account service.
 - **Program Board.** `app/program-board.html` attaches up to eight pure scripts to one source value, runs each step on every edit, stops on a failed guard, and copies the pipeline as pseudocode. Four presets cover request, order state, number branch, and retry. The model and code renderer are tested without a browser.
 - **Compact errors.** Run failures render as one card with the code, a line and column that jump to the editor, the source line, and one short help line. The full diagnostic stays under a disclosure.
-- **Phone layout.** The phone and editor-split layout cards passed at their target widths. First-paint verification is still in progress; safe-area and keyboard work remains queued.
+- **Phone workspace.** The Playground keeps a 60/40 editor/result split from 360 to 699 px. The live result is the default, a Live / Methods switch opens the explorer, code is 14 px at 430 px and below, and the compact gutter keeps three-digit line numbers inside the code column. The small-phone acceptance cards pass 28/28 and 29/29, the focused focus/layout probe passes 133/133, and the full layout matrix stays at 1,261/1,261. Safe-area and soft-keyboard work remains queued.
+- **iPhone install.** On first open, a banner says **Install Codefield**. **Add** opens the Safari steps: Share → Add to Home Screen. **Not now** snoozes it for 30 days; the More menu keeps **Add to Home Screen** as the fallback and gives screen readers an “Install available” label. iOS Chrome, Firefox, and Edge get a **Use Safari** path with **Copy link**. The banner is hidden in standalone mode. Checked in Edge with an iPhone user agent at 390×844: the banner mounted automatically, had 44 px controls, no horizontal overflow, worked on Learn and Practice, persisted dismissal, and returned focus to More. A physical-iPhone check is still open.
 
 ## Playground
 
@@ -48,8 +49,9 @@ Measurements and limits are in [the performance notes](./performance-notes.md).
 ## Checks (12 December update)
 
 - Release gate: **100/100 READY**, exit 0.
+- iPhone install: automatic banner at 390×844, 44 px controls, no horizontal overflow, 30-day snooze, More fallback, and Learn/Practice fit; a physical iPhone remains open.
 - Layout matrix: **1,261/1,261** checks pass across 20 surfaces and five widths.
-- Gate tests: **1,067 pass, 0 fail, 4 skipped**; the browser suite passes **11/11**, including the first-paint test.
+- Gate tests: **1,069 pass, 0 fail, 4 skipped**.
 - UI history checks: **8/8**.
 - Learn CLS: **0.053**.
 - Normal 1440 measurements: default Learn loader clears in **359 ms** with **388 ms LCP**; arrays and loops **388 / 424 ms**; Rust **420 / 444 ms**.
@@ -58,8 +60,8 @@ Measurements and limits are in [the performance notes](./performance-notes.md).
 - Motion mode: **22/22** checks pass at 1440 and 390.
 - Method explorer: the browser contract passes at 1440, 900, and 780; the 390 px Browse-all dialog step remains open. The 100-row render budget passes; the seven captured states are in [the visual matrix](./method-visual-matrix.md).
 
-These results are from local headless browsers. They do not prove real-phone, screen-reader, PWA, or security behavior.
+These results are from local headless browsers. They do not prove real-phone, screen-reader, or security behavior; PWA install is checked in emulation only.
 
 ## Try it
 
-<https://codefield-y3obq4.freebuff.site/app/> · [Program Board](https://codefield-y3obq4.freebuff.site/app/program-board) · [Launch story](../app/blog.html) · [Creation process](./creation-process.md)
+<https://codefield-gz63gc.freebuff.site/app/> · [Program Board](https://codefield-gz63gc.freebuff.site/app/program-board) · [Launch story](../app/blog.html) · [Creation process](./creation-process.md)

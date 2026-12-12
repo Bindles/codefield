@@ -1,75 +1,5 @@
 [
   {
-    "at": "2026-12-10T18:15:04.037Z",
-    "total": 98,
-    "status": "partial",
-    "fingerprint": "5daaf83523dcfca7ad15d208f7fe335601bc8f7de95cdd3ef4c3fd0e7880e9a1",
-    "blockers": 0
-  },
-  {
-    "at": "2026-12-10T21:21:32.652Z",
-    "total": 84,
-    "status": "blocked",
-    "fingerprint": "b65224d12c1d9eeba5a14945571ec7afee2a30dde4219d7361dce56214b8a999",
-    "blockers": 2
-  },
-  {
-    "at": "2026-12-10T21:27:05.207Z",
-    "total": 84,
-    "status": "blocked",
-    "fingerprint": "b65224d12c1d9eeba5a14945571ec7afee2a30dde4219d7361dce56214b8a999",
-    "blockers": 2
-  },
-  {
-    "at": "2026-12-10T21:37:24.582Z",
-    "total": 98,
-    "status": "partial",
-    "fingerprint": "b65224d12c1d9eeba5a14945571ec7afee2a30dde4219d7361dce56214b8a999",
-    "blockers": 0
-  },
-  {
-    "at": "2026-12-10T21:49:43.653Z",
-    "total": 86,
-    "status": "blocked",
-    "fingerprint": "4efdca1bbe79b85090774e499d56833f6b99eae63cb17deb77ecb16d60486242",
-    "blockers": 1
-  },
-  {
-    "at": "2026-12-10T22:03:08.350Z",
-    "total": 98,
-    "status": "partial",
-    "fingerprint": "4efdca1bbe79b85090774e499d56833f6b99eae63cb17deb77ecb16d60486242",
-    "blockers": 0
-  },
-  {
-    "at": "2026-12-10T22:50:03.822Z",
-    "total": 98,
-    "status": "partial",
-    "fingerprint": "e3e46d74d5aeaf06f6838cddf3de2b11d8a738f680011382173a31578b681516",
-    "blockers": 0
-  },
-  {
-    "at": "2026-12-10T23:08:39.762Z",
-    "total": 97.9,
-    "status": "blocked",
-    "fingerprint": "34ee7b749eb62bdb7e416bebfd31c19674b4dfd7e38ffe41624b4ccf994d9a60",
-    "blockers": 1
-  },
-  {
-    "at": "2026-12-10T23:17:10.061Z",
-    "total": 98,
-    "status": "partial",
-    "fingerprint": "6f9bc59b6eb097d996e38ae2a7229e54f50e1ff55b2abba55d4867e42f9d5186",
-    "blockers": 0
-  },
-  {
-    "at": "2026-12-10T23:47:20.580Z",
-    "total": 89,
-    "status": "blocked",
-    "fingerprint": "01dbcbdb6ca6df9ef7fb12e3ded6617d5e211c8470a6d4f5ef156fb2d56db41e",
-    "blockers": 3
-  },
-  {
     "at": "2026-12-10T23:54:52.482Z",
     "total": 84,
     "status": "blocked",
@@ -207,6 +137,76 @@
     "total": 100,
     "status": "ready",
     "fingerprint": "88dae13066bf50dd32ba64f07b9f0d045132b61e9119d025f9481dee3ef3fcfb",
+    "blockers": 0
+  },
+  {
+    "at": "2026-12-12T14:00:34.002Z",
+    "total": 86,
+    "status": "blocked",
+    "fingerprint": "31887244fb96d0e3c30bb07cb1c5ad6902835cc1c8b6ff0f24de45b4fc4889a7",
+    "blockers": 2
+  },
+  {
+    "at": "2026-12-12T14:12:56.825Z",
+    "total": 100,
+    "status": "ready",
+    "fingerprint": "31887244fb96d0e3c30bb07cb1c5ad6902835cc1c8b6ff0f24de45b4fc4889a7",
+    "blockers": 0
+  },
+  {
+    "at": "2026-12-12T14:32:32.085Z",
+    "total": 100,
+    "status": "ready",
+    "fingerprint": "d09b1284aa45075a655191e35faf7d83dc14cd7aa58739766f61bf9bd487f281",
+    "blockers": 0
+  },
+  {
+    "at": "2026-12-12T14:33:04.649Z",
+    "total": 88,
+    "status": "blocked",
+    "fingerprint": "d09b1284aa45075a655191e35faf7d83dc14cd7aa58739766f61bf9bd487f281",
+    "blockers": 1
+  },
+  {
+    "at": "2026-12-12T14:41:24.420Z",
+    "total": 100,
+    "status": "ready",
+    "fingerprint": "d09b1284aa45075a655191e35faf7d83dc14cd7aa58739766f61bf9bd487f281",
+    "blockers": 0
+  },
+  {
+    "at": "2026-12-12T15:40:58.686Z",
+    "total": 99,
+    "status": "blocked",
+    "fingerprint": "f54a78c1be8ff6eb854a897837553332b0d88f18e138feb9ccf65d79c99537ae",
+    "blockers": 1
+  },
+  {
+    "at": "2026-12-12T16:09:53.405Z",
+    "total": 86,
+    "status": "blocked",
+    "fingerprint": "6b9b3e6547add245c8df781642993f901e182bcd983ca4208130dad82cad664e",
+    "blockers": 2
+  },
+  {
+    "at": "2026-12-12T16:20:03.147Z",
+    "total": 88,
+    "status": "blocked",
+    "fingerprint": "6b9b3e6547add245c8df781642993f901e182bcd983ca4208130dad82cad664e",
+    "blockers": 1
+  },
+  {
+    "at": "2026-12-12T17:00:55.644Z",
+    "total": 85.9,
+    "status": "blocked",
+    "fingerprint": "8516206e611ef1d2ec9252b352f087190639cb76a1491d0214b82b4c9e676bee",
+    "blockers": 3
+  },
+  {
+    "at": "2026-12-12T17:12:56.462Z",
+    "total": 100,
+    "status": "ready",
+    "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
     "blockers": 0
   }
 ]

@@ -157,11 +157,12 @@ function addRailTabs() {
   tabs.className = 'sig-rail-tabs';
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Execution panes');
+  const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 699px)').matches;
   const panes = [
-    ['result', rail.querySelector('.live-preview'), 'Result'],
+    ['result', rail.querySelector('.live-preview'), phone ? 'Live' : 'Result'],
     ['run', rail.querySelector('.compact-runner-panel'), 'Run'],
     ['methods', rail.querySelector('.method-rail'), 'Methods']
-  ].filter(([, element]) => element);
+  ].filter(([id, element]) => element && (id !== 'run' || !phone));
   for (const [id, pane, label] of panes) {
     pane.dataset.sigPane = id;
     const tab = button('sig-rail-tab', label, () => setActive(id));
@@ -179,6 +180,18 @@ function addRailTabs() {
   function setActive(id) {
     if (!panes.some(([paneId]) => paneId === id)) id = 'result';
     rail.dataset.sigActive = id;
+    // On a phone the same rail holds the live result and the method explorer.
+    // Check the width here, not only at load, so a resized window still opens
+    // Methods instead of leaving the tab pointing at a hidden pane.
+    const phoneNow = window.matchMedia?.('(max-width: 699px)').matches;
+    if (phoneNow) {
+      rail.classList.toggle('is-phone-methods', id === 'methods');
+      // The Live tab means the live result. Reset the inner drawer too, because
+      // it may still be showing Run & atlas from an earlier visit.
+      if (id === 'result') rail.querySelector('.live-preview-tabs [data-drawer="auto"]')?.click();
+    } else {
+      rail.classList.remove('is-phone-methods');
+    }
     for (const tab of tabs.querySelectorAll('button')) {
       const active = tab.dataset.sigTarget === id;
       tab.setAttribute('aria-selected', String(active));

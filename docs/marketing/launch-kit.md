@@ -10,8 +10,8 @@ This is the copy layer for the public launch. It keeps one voice across the READ
 
 **Codefield** is a local-first coding workspace for learning, experimenting, and practicing problems. It keeps the program visible: live values beside the code, a run atlas built from real trace steps, method previews at the cursor, and guided practice in 11 languages. The core works in the browser without an account. The optional Node server adds live imports, local model connections, documentation proxying, and account sync for Playground drafts and versions.
 
-**Live:** <https://codefield-y3obq4.freebuff.site/app/>  
-**Blog:** <https://codefield-y3obq4.freebuff.site/app/blog>  
+**Live:** <https://codefield-gz63gc.freebuff.site/app/>  
+**Blog:** <https://codefield-gz63gc.freebuff.site/app/blog>  
 **Source:** <https://github.com/bindlez/codefield-learning>
 
 ## Who it is for
@@ -89,7 +89,7 @@ The published post lives at `/app/blog`. The source is `app/blog.html`. Its arti
 >
 > 11 languages. 12 guided paths. A free offline coach.
 >
-> See your code think → https://codefield-y3obq4.freebuff.site/app/
+> See your code think → https://codefield-gz63gc.freebuff.site/app/
 
 ### LinkedIn
 
@@ -99,7 +99,7 @@ The published post lives at `/app/blog`. The source is `app/blog.html`. Its arti
 >
 > The core is local-first and works in the browser without an account. Learn includes 12 paths and hundreds of tutorials; Practice brings LeetCode-style problems into the same editor; the free coach works without a model.
 >
-> It is alpha, and the limits are stated in the product. If you learn by running code, try it: https://codefield-y3obq4.freebuff.site/app/
+> It is alpha, and the limits are stated in the product. If you learn by running code, try it: https://codefield-gz63gc.freebuff.site/app/
 
 ### Show HN
 
@@ -139,7 +139,7 @@ The published post lives at `/app/blog`. The source is `app/blog.html`. Its arti
 >
 > The core is local-first and free to try: 11 languages, 12 paths, LeetCode-style practice, and an offline coach.
 >
-> Open the cockpit → https://codefield-y3obq4.freebuff.site/app/
+> Open the cockpit → https://codefield-gz63gc.freebuff.site/app/
 
 ## Demo script
 
@@ -156,9 +156,9 @@ Use this for a 60–90 second screen recording.
 
 - **Title:** Codefield — See your code think.
 - **Description:** Codefield is a local-first coding workspace that shows how a program moves: live values, a run atlas, method previews, and guided practice in 11 languages.
-- **Canonical:** `https://codefield-y3obq4.freebuff.site/app/`
-- **Blog canonical:** `https://codefield-y3obq4.freebuff.site/app/blog`
-- **OG image:** `https://codefield-y3obq4.freebuff.site/app/og-codefield.png`
+- **Canonical:** `https://codefield-gz63gc.freebuff.site/app/`
+- **Blog canonical:** `https://codefield-gz63gc.freebuff.site/app/blog`
+- **OG image:** `https://codefield-gz63gc.freebuff.site/app/og-codefield.png`
 - **Primary terms:** coding workspace, learn programming, code visualization, run trace, method explorer, local-first coding practice, LeetCode practice, Rustlings.
 - **Crawl files:** `/robots.txt` and `/sitemap.xml` are served by the site Worker.
 

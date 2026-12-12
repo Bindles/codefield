@@ -154,6 +154,19 @@ body > header.unified-header .motion-more-toggle.is-active .unified-more-display
   }
 }
 
+/* At 320 px the brand and the phone controls cannot both keep their full
+   labels. Keep the icon and hide the word; the link still has its text for
+   screen readers and no label is clipped. */
+@media(max-width:340px){
+  body > header.unified-header .brand{
+    flex:0 0 28px!important;
+    gap:0!important;
+    overflow:visible!important;
+    font-size:0!important;
+  }
+  body > header.unified-header .brand .brand-icon{font-size:16px!important}
+}
+
 /* A new service worker waits until the learner opts in. */
 .cf-update-ready{
   position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:95;
