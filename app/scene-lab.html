@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scene Lab · Codefield × Iron</title>
+<link rel="icon" href="./favicon.svg">
+<link rel="stylesheet" href="../src/editor.css">
+<link rel="stylesheet" href="./scene-lab/lab.css">
+</head>
+<body>
+<header><a class="brand" href="./index.html"><b>⌘</b> codefield</a>
+<nav><a href="./scene-lab.html" aria-current="page">Scene Lab</a><a href="./scene-project.html" style="color:var(--a)">Project map ↗</a><a href="./index.html">Playground</a><a href="./learn.html">Learn</a><a href="./problems-v2.html?mode=problem">Practice</a><a href="./script-board.html">Original Board</a></nav>
+<span id="saved">On this device</span><button id="export">Export</button><button id="import">Import</button><input type="file" hidden id="file" accept=".json"></header>
+<main>
+<aside class="left panel">
+<div class="bar"><h2>Hierarchy</h2><button id="add" title="Add object">＋ New</button></div>
+<div id="objects"></div>
+<div class="bar"><h2>Scripts</h2><small>Iron IR</small></div>
+<p>Drop a script on an object, or tap to attach it.</p>
+<div id="library"></div>
+<section class="challenge"><small>Try it</small><strong id="mission"></strong><p id="hint"></p><button id="next">Next exercise →</button></section>
+</aside>
+<section class="center">
+<section class="stage panel">
+<div class="bar"><h2>Scene</h2><span class="chip" id="binding"></span><button id="solo">Solo</button><button id="pause">Pause</button><button id="restart" title="Restart animation">↺</button></div>
+<div id="screen"><canvas aria-label="Live preview of the current scene"></canvas><output id="overlay"></output></div>
+</section>
+<section class="source panel">
+<div class="bar"><h2 id="script-title">Ruby</h2><button id="edit-mode">Edit plan</button><button id="fork" title="Copy this object with its scripts">Duplicate</button><button id="verify" class="primary">Verify Rust</button></div>
+<div id="pad"></div>
+<div id="feedback" role="status">Loading the local Ruby parser…</div>
+</section>
+</section>
+<aside class="right">
+<section class="panel properties">
+<div class="bar"><h2>Inspector</h2><button id="delete">Remove object</button></div>
+<div class="form">
+<label>Object<input id="name" maxlength="36"></label><label>Renderer<select id="renderer"></select></label>
+<label class="wide">Input · integer array<input id="values" spellcheck="false"></label>
+</div>
+<div id="components"></div>
+<div class="form"><label>Drive property<select id="prop"></select></label><label>Multiply by<input id="factor" type="number" step="any" min="-1000" max="1000"></label></div>
+</section>
+<section class="panel analysis">
+<div class="bar"><h2>Execution</h2><select id="view" aria-label="Display"><option value="trace">Replay</option><option value="pseudo">Pseudocode</option><option value="rust">Rust</option><option value="go">Go</option><option value="python">Python</option><option value="ruby">Ruby</option><option value="ir">Iron IR</option></select></div>
+<div class="duo"><div><small>Method result</small><strong id="result">—</strong></div><div><small id="target">Property</small><strong id="out">—</strong></div></div>
+<div id="chart" aria-label="Step values"></div>
+<div class="steps"><button id="back" aria-label="Previous step">‹</button><button id="play">Play</button><input id="step" aria-label="Step" type="range" min="0" max="0"><button id="forward" aria-label="Next step">›</button><span id="position"></span></div>
+<div id="details"></div>
+</section>
+</aside>
+</main>
+<dialog id="create"><div class="bar"><h2>Add an object</h2><button id="cancel">Cancel</button></div><div id="choices"></div></dialog>
+<script type="module" src="./scene-lab/lab.js"></script>
+</body></html>

@@ -1,5 +1,15 @@
 # Codefield
 
+[Iron × Codefield roadmap](https://bindles.github.io/iron-core/) · [Public compiler demo](https://bindles.github.io/iron-core/#demo) · [Native setup and test guide](https://github.com/Bindles/iron/tree/codex/iron-core/tools/iron-core)
+
+## Scene Lab and Project map
+
+Start `node server.js` and open [Scene Lab](http://127.0.0.1:8765/app/scene-lab.html). Drag Energy onto Satellite to control a property with a Ruby method, scrub its history or change the generated plan. The original Board is independent. Use the Iron launcher for local Rust verification.
+
+[Project map](http://127.0.0.1:8765/app/scene-project.html) opens an example drawn from Scene Lab itself. Select a caller, jump to an import and add a line-linked task. Choose a source folder to use your own code. Only supported files within the size limits enter the local index. Static edges can miss aliases, packages and dynamic imports. The browser never executes the imported project. Tasks persist per folder name and file list in this browser. Edits live in memory, so download a file or save a patch before leaving. Use Report to export a Markdown handoff. Ruby methods within the portable subset can open as components in Scene Lab.
+
+## Learning workspace
+
 **See your code think.**
 
 Codefield is a local-first coding workspace for learning, experimenting, and practicing problems. It keeps the program visible: live values beside the source, a run atlas built from real trace steps, method previews at the cursor, and guided practice in 11 languages. The core works in the browser without an account. The optional Node server adds live imports, local model connections, documentation proxying, and account sync for Playground drafts and versions.

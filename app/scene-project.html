@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project map · Scene Lab</title>
+<link rel="icon" href="./favicon.svg">
+<link rel="stylesheet" href="../src/editor.css">
+<link rel="stylesheet" href="./scene-lab/lab.css">
+<link rel="stylesheet" href="./scene-lab/project.css">
+</head>
+<body>
+<header><a class="brand" href="./index.html"><b>⌘</b> codefield</a>
+<nav><a href="./scene-lab.html">Scene Lab</a><a href="./scene-project.html" aria-current="page">Project map</a><a href="./projects.html">Files</a><a href="./index.html">Playground</a></nav>
+<span id="summary"></span><button id="patch">Save patch</button><button id="folder" class="primary">Open folder</button><input type="file" hidden multiple webkitdirectory id="pick"></header>
+<main>
+<aside class="panel tree">
+<div class="bar"><h2 id="project">Scene Lab</h2><button id="sample">Demo</button></div>
+<div class="filters"><input type="search" id="filter" placeholder="Find file or symbol" aria-label="Find file or symbol">
+<select id="scope" aria-label="Filter files"><option value="all">All source</option><option value="changes">Edited</option><option value="affected">Affected by edits</option><option value="tests">Tests</option><option value="todo">TODOs</option></select></div>
+<div id="files"></div>
+<small id="limits">Local only · No code runs on import</small>
+</aside>
+<section class="center">
+<section class="panel stage">
+<div class="bar"><h2>Change impact</h2><small id="count"></small><button id="graph-mode">All callers</button></div>
+<div id="network"></div>
+<div id="map-note"></div>
+</section>
+<section class="source panel">
+<div class="bar"><h2 id="filename"></h2><button id="reset">Revert</button><button id="save">Download</button><button id="try" hidden>Try in scene ↗</button></div>
+<div id="pad"></div>
+<div id="feedback" role="status">Loading local examples…</div>
+</section>
+</section>
+<aside class="right">
+<section class="panel">
+<div class="bar"><h2>Code landmarks</h2><small id="loc"></small></div>
+<div id="symbols"></div>
+</section>
+<section class="panel tasks">
+<div class="bar"><h2>Project tasks</h2><small id="status"></small><button id="report">Report</button></div>
+<progress id="meter" max="1" value="0"></progress>
+<form id="add-task"><input id="task" required maxlength="180" placeholder="Task for this file…" aria-label="Task for current line"><button class="primary">＋ Add</button></form>
+<div id="tasks"></div>
+</section>
+</aside>
+</main>
+<script type="module" src="./scene-lab/project.js"></script>
+</body></html>

@@ -137,6 +137,10 @@ const server = createServer(async (req, res) => {
       return;
     }
     try {
+      if (url.pathname === '/api/iron/verify' && !lanMode && process.env.IRON_CORE_URL) {
+        const {verifyRequest}=await import(process.env.IRON_CORE_URL);
+        return await verifyRequest(req,res);
+      }
       const handleApi = await loadApiHandler();
       await handleApi(req, res, url);
     } catch (error) {
