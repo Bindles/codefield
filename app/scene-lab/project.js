@@ -59,7 +59,7 @@ function redraw(){
   if(!outline.childElementCount)outline.append(el('p','No named declarations found in this file.'));
 }
 function jump(line){
-  const lines=files.get(active).source.split('\n');
+  const lines=editor.getValue().split('\n');
   const row=Math.max(0,Math.min(line-1,lines.length-1));
   const at=lines.slice(0,row).reduce((n,l)=>n+l.length+1,0);
   editor.selectRange(at,at+lines[row].length);editor.focus();
@@ -103,7 +103,7 @@ function add(label,line){
   if(!label.trim())return;
   work.unshift({label,file:active,line,status:'To do'});tasks();$('task').value='';
 }
-$('add-task').onsubmit=e=>{e.preventDefault();if(active)add($('task').value,files.get(active).source.slice(0,editor.getCaret()).split('\n').length);};
+$('add-task').onsubmit=e=>{e.preventDefault();if(active)add($('task').value,editor.getValue().slice(0,editor.getCaret()).split('\n').length);};
 $('report').onclick=()=>download('review.md','# '+project+'\n\n'+work.map(t=>'- ['+(t.status==='Done'?'x':' ')+'] '+t.status+' · '+t.label+' ('+t.file+':'+t.line+')').join('\n')+'\n\n## Edited files\n'+changes().map(p=>'- '+p+' · '+impact(index,p).size+' downstream').join('\n'));
 $('filter').oninput=$('scope').onchange=()=>redraw();
 $('graph-mode').onclick=()=>{all=!all;redraw();};

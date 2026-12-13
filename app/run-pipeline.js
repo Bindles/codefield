@@ -8,7 +8,7 @@
 
 import {normalizeRubyError} from './ruby-error.js';
 import {extractOfficial} from '../src/official-error.js';
-import {rustCompilerBaseline} from '../src/compiler-baseline.js';
+import {compilerBaseline} from '../src/compiler-baseline.js';
 
 export const RUN_OUTPUT_LIMIT = 200_000;
 export const HISTORY_TEXT_LIMIT = 4_000;
@@ -143,11 +143,12 @@ function historyShort(value, limit) {
 export function historyResult(result, language = '') {
   if (!result || typeof result !== 'object') return result;
   const copy = {...result};
-  // A rustc failure is the one output that must survive a reload verbatim. Keep
-  // the field displayErrorText actually shows at full run-output length; the
-  // other copies stay bounded so the same diagnostic is not stored two or three
-  // times over. Non-compiler results keep the compact history excerpt.
-  const exactKey = rustCompilerBaseline(result, language || result.language)
+  // A compiler failure is the one output that must survive a reload verbatim,
+  // for every compiled language. Keep the field displayErrorText actually shows
+  // at full run-output length; the other copies stay bounded so the same
+  // diagnostic is not stored two or three times over. Non-compiler results keep
+  // the compact history excerpt.
+  const exactKey = compilerBaseline(result, language || result.language)
     ? ['officialMapped', 'officialRaw', 'stderr', 'error'].find(key => typeof result[key] === 'string' && result[key])
     : '';
   for (const key of ['output', 'stderr', 'error', 'officialRaw', 'officialMapped']) {
@@ -180,12 +181,12 @@ export function historyResult(result, language = '') {
 
 export function historyEntry(entry) {
   if (!entry || typeof entry !== 'object') return entry;
-  const compilerFailure = entry.result && rustCompilerBaseline(entry.result, entry.language);
+  const compilerFailure = entry.result && compilerBaseline(entry.result, entry.language);
   return {
     ...entry,
     // Keep the submitted source exact for compiler failures. It is the key used
     // to decide whether a saved diagnostic still belongs to the editor, and a
-    // 4,000-character excerpt made long Rust files lose both line focus and
+    // 4,000-character excerpt made long programs lose both line focus and
     // automatic reveal after a run.
     ...(typeof entry.code === 'string' ? {code: historyText(entry.code, compilerFailure ? RUN_OUTPUT_LIMIT : HISTORY_TEXT_LIMIT)} : {}),
     ...(entry.result ? {result: historyResult(entry.result, entry.language)} : {})

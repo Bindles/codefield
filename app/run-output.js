@@ -40,10 +40,11 @@ export function runOutputText(result, options) {
 }
 
 /**
- * Paint a run result into a single output node. Rust compiler failures keep
- * rustc's exact block (plus its provenance row); every other result uses the
- * shared de-duplicated text. One helper means a surface cannot accidentally
- * replace the compiler with a weaker summary.
+ * Paint a run result into a single output node. Compiler failures keep the
+ * compiler's block (plus its provenance row), with display-only boilerplate
+ * removed; every other result uses the shared de-duplicated text. One helper
+ * means a surface cannot accidentally replace the compiler with a weaker
+ * summary.
  */
 export function renderRunOutput(node, result, {language = '', value = true, onBaseline} = {}) {
   if (!node) return null;

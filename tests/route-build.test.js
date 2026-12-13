@@ -38,30 +38,56 @@ test('generated route HTML points at content-hashed, existing assets', async () 
     const coreSheets = styles.filter(tag => attribute(tag, 'data-core-sources'));
     const routeSheets = styles.filter(tag => !attribute(tag, 'data-core-sources'));
     assert.ok(coreSheets.length <= 1, `${page} has at most one shared core stylesheet`);
+    if (page === 'index.html') assert.equal(coreSheets.length, 1, 'index.html has one shared core stylesheet');
     for (const tag of coreSheets) {
       const name = attribute(tag, 'href').replace(/^\.\//, '');
       assert.match(name, /^route-core\.[A-Z0-9]+\.css$/, `${page} uses a hashed core stylesheet`);
-      for (const entry of attribute(tag, 'data-core-sources').split(',').filter(Boolean)) {
-        await access(resolve(appDirectory, entry.split(':')[0]));
+      const coreSources = attribute(tag, 'data-core-sources').split(',').filter(Boolean).map(entry => entry.split(':')[0]);
+      for (const stylesheet of coreSources) await access(resolve(appDirectory, stylesheet));
+      for (const sheet of ['compact-error.css', 'core-foundation.css', 'playground-cockpit.css', 'signature.css', 'lyra.css']) {
+        assert.ok(coreSources.includes(sheet), `${page} core bundle includes ${sheet}`);
       }
       const css = await readFile(resolve(appDirectory, name));
+      const cssText = css.toString('utf8');
       assert.equal(name.match(/\.([A-Z0-9]+)\.css$/)[1], digest(css), `${page} core stylesheet hash is current`);
-      assert.doesNotMatch(markup, /@import\s+url\(/, `${page} has no @import fetch chain`);
+      assert.doesNotMatch(cssText, /@import\s+url\(/, `${page} core stylesheet has no @import chain`);
+      assert.match(cssText, /\.compact-error/, `${page} core stylesheet includes the error card`);
     }
     if (routeSheets.length) {
-      assert.equal(routeSheets.length, 1, `${page} has one route stylesheet`);
-      const name = attribute(routeSheets[0], 'href').replace(/^\.\//, '');
-      assert.match(name, /^route-[\w-]+\.[A-Z0-9]+\.css$/, `${page} uses a hashed stylesheet`);
-      const sources = attribute(routeSheets[0], 'data-sources').split(',').filter(Boolean);
-      assert.ok(sources.length, `${page} records its stylesheet sources`);
-      for (const stylesheet of sources) await access(resolve(appDirectory, stylesheet));
-      const css = await readFile(resolve(appDirectory, name));
-      assert.equal(name.match(/\.([A-Z0-9]+)\.css$/)[1], digest(css), `${page} stylesheet hash is current`);
+      assert.ok(routeSheets.length <= 2, `${page} has at most two route stylesheets`);
+      const deferred = routeSheets.filter(tag => /\bdata-deferred\b/.test(tag));
+      assert.doesNotMatch(routeSheets[0], /\bdata-deferred\b/, `${page} starts with the blocking route stylesheet`);
+      assert.doesNotMatch(routeSheets[0], /\bdisabled\b/, `${page} starts with its blocking stylesheet enabled`);
+      if (routeSheets.length > 1) {
+        assert.match(routeSheets[1], /\bdata-deferred\b/, `${page} puts the deferred route stylesheet second`);
+        assert.equal(deferred.length, 1, `${page} marks one route stylesheet deferred`);
+        assert.match(deferred[0], /\bdisabled\b/, `${page} starts its deferred stylesheet disabled`);
+      } else {
+        assert.equal(deferred.length, 0, `${page} has no deferred stylesheet without a split`);
+      }
+      for (const tag of routeSheets) {
+        const name = attribute(tag, 'href').replace(/^\.\//, '');
+        assert.match(name, /^route-[\w-]+\.[A-Z0-9]+\.css$/, `${page} uses a hashed stylesheet`);
+        const sources = attribute(tag, 'data-sources').split(',').filter(Boolean);
+        assert.ok(sources.length, `${page} records its stylesheet sources`);
+        for (const stylesheet of sources) await access(resolve(appDirectory, stylesheet));
+        const css = await readFile(resolve(appDirectory, name));
+        assert.equal(name.match(/\.([A-Z0-9]+)\.css$/)[1], digest(css), `${page} stylesheet hash is current`);
+      }
     }
 
     assert.doesNotMatch(markup, /workspace-palette\.js/, `${page} does not load the palette eagerly`);
   }
   assert.equal(routed, 30, 'every routed page including the two Scene Lab views was checked');
+});
+
+test('Playground boot keeps method-info behind the lazy loader', async () => {
+  for (const file of ['app.js', 'workspace-editor.js']) {
+    const source = await readFile(resolve(appDirectory, file), 'utf8');
+    assert.doesNotMatch(source, /from\s*['"]\.\/method-info\.js['"]/, `${file} imports method-info statically`);
+  }
+  const loader = await readFile(resolve(appDirectory, 'method-info-loader.js'), 'utf8');
+  assert.match(loader, /import\('\.\/method-info\.js'\)/, 'the lazy loader owns the method-info dynamic import');
 });
 
 test('Learn pack preload covers every lesson and points at existing packs', async () => {

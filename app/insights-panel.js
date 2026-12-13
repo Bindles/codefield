@@ -45,12 +45,8 @@ export function mountInsights(host,language,getEditor,getObservation){
       if(area&&wasExpanded){area.style.setProperty('grid-template-rows','none','important');void area.offsetHeight;area.style.removeProperty('grid-template-rows');}
       return;
     }
-    /* Playground wide screens use inline rows; narrow screens use the fixed
-       sheet class. Other pages keep the height fallback. */
-    if(area&&document.body.classList.contains('playground-page')){
-      if(matchMedia('(min-width:1200px)').matches)area.style.setProperty('grid-template-rows','42px clamp(280px, 32dvh, 360px) minmax(440px, 56dvh) 0px','important');
-      return;
-    }
+    // Playground tracks are sized in CSS, including the expanded state.
+    if(area && document.body.classList.contains('playground-page'))return;
     if(matchMedia('(min-width:1200px)').matches&&area)area.style.setProperty('grid-template-rows','42px clamp(280px, 32dvh, 360px) minmax(440px, 56dvh) 0px','important');
     else root.style.setProperty('height','min(70dvh, 720px)','important');
   };
@@ -74,7 +70,7 @@ export function mountInsights(host,language,getEditor,getObservation){
     tabPrev.disabled=tabs.scrollLeft<=1;
     tabNext.disabled=tabs.scrollLeft>=max-1;
   }
-  function selectTab(name){if(name!=='Terminal')focusTerminal=false;active=name;refocusTab=true;render();}
+  function selectTab(name){if(name!=='Terminal')focusTerminal=false;active=name;refocusTab=tabs.contains(document.activeElement);render();}
   function tabbar(){tabs.replaceChildren();for(const name of names){const b=button(name,()=>selectTab(name));b.id='insights-tab-'+slug(name);b.setAttribute('role','tab');b.setAttribute('aria-controls','insights-view');b.setAttribute('aria-selected',String(name===active));b.tabIndex=name===active?0:-1;b.title=name+' view';tabs.append(b);if(name===active&&tabs.dataset.ready==='1')requestAnimationFrame(()=>{tabs.scrollTo({left:Math.max(0,b.offsetLeft-(tabs.clientWidth-b.offsetWidth)/2),behavior:'smooth'});syncTabScroll();});}tabs.dataset.ready='1';
     if(refocusTab){refocusTab=false;document.getElementById('insights-tab-'+slug(active))?.focus({preventScroll:true});}
     requestAnimationFrame(syncTabScroll);
@@ -176,6 +172,10 @@ export function mountInsights(host,language,getEditor,getObservation){
   }
 
   function openTerminalView(){
+    if(root.closest('#playground-editor-area') && matchMedia('(min-width:1100px)').matches){
+      if(document.documentElement.dataset.focus==='on')document.querySelector('.focus-toggle')?.click();
+      if(!root.classList.contains('insights-expanded'))expand.click();
+    }
     root.scrollIntoView({block:'nearest'});
     focusTerminal=true;
     if(active==='Terminal'&&terminalApi){terminalApi.focus();focusTerminal=false;return;}

@@ -240,6 +240,14 @@ const probe = (route) => ev(`(() => {
     // structure a failure. Below 10px they stop being readable.
     micro: [...document.querySelectorAll('.practice-result-pane *, .compact-runner *, .execution-rail *, .learn-workbench *')]
       .filter(el => el.children.length === 0 && visible(el) && (el.textContent || '').trim())
+      // An icon-only button keeps its accessible name in aria-label and draws
+      // the glyph with a masked ::before. Its hidden text is not a reading label.
+      .filter(el => {
+        const text = (el.textContent || '').trim();
+        if (!(el.getAttribute('aria-label') && text.length <= 2)) return true;
+        const before = getComputedStyle(el, '::before');
+        return !(parseFloat(getComputedStyle(el).fontSize) === 0 && before.content !== 'none' && before.maskImage !== 'none');
+      })
       .map(el => ({ c: (el.className || '').toString().split(' ')[0] || el.tagName.toLowerCase(), fs: Math.round(parseFloat(getComputedStyle(el).fontSize) * 10) / 10, t: el.textContent.trim().slice(0, 18) }))
       .filter(x => x.fs < 10).slice(0, 12),
     fonts: (() => {

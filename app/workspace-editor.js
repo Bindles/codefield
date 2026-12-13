@@ -4,7 +4,7 @@ import {inferVariables,inferContext} from '../src/inference.js';
 import {completeWithRuntime} from './shared-completion.js';
 import {content} from './content.js';
 import {methodGuide} from './method-guides.js';
-import {methodInfo} from './method-info.js';
+import {loadMethodInfo, loadedMethodInfo} from './method-info-loader.js';
 
 const genericMethodCopy = /^(?:Performs the .* operation on this .* value|Tests the .* value:|Returns the .* form of this .* value|Reads .* from this .* value|Updates this .* by |Removes .* from this .* value)/i;
 const usefulMethodCopy = value => typeof value === 'string' && value.length > 4 && !genericMethodCopy.test(value) ? value : '';
@@ -206,7 +206,7 @@ export function createEditor(target,options) {
   for(const doc of docs) picker.add(new Option(doc.name,doc.name));
   let referenceType='';
   let detailRevision=0;
-  function inspect(name,completionItem,explicitContext) {
+  async function inspect(name,completionItem,explicitContext) {
     if(typeof name!=='string' || /\s/.test(name) || name.length>80)return;
     const doc=docs.find(d=>d.name===name || d.name.split(/[.#]/).at(-1)===name);
     const method=doc?.name.split(/[.#]/).at(-1) || name;
@@ -221,11 +221,14 @@ export function createEditor(target,options) {
     if(doc)picker.value=doc.name;
     const infoType=completionItem?.receiverType || (language === 'c' ? 'String' : referenceType || '');
     const guide=completionItem?.preview || (language==='python'?pythonGuide(method,infoType):methodGuide(language,method,doc));
-    const info=methodInfo(language,infoType,method,doc,referenceOwner);
+    let methodInfo=null;
+    try{methodInfo=await loadMethodInfo()}catch{}
+    if(currentDetail!==detailRevision)return;
+    const info=methodInfo ? methodInfo(language,infoType,method,doc,referenceOwner) : {};
     const infoDescription=usefulMethodCopy(info.description);
-    let signature=completionItem?.replaceReceiver ? completionItem.insert : guide.signature || (infoDescription ? info.signature : '') || doc?.name || method;
-    let description=usefulMethodCopy(guide.description) || infoDescription || doc?.description || '';
-    let example=guide.example || (infoDescription ? info.example : '') || '';
+    let signature=completionItem?.replaceReceiver ? completionItem.insert : guide?.signature || (infoDescription ? info.signature : '') || doc?.name || method;
+    let description=usefulMethodCopy(guide?.description) || infoDescription || doc?.description || '';
+    let example=guide?.example || (infoDescription ? info.example : '') || '';
     detail.textContent=[doc?.name || method,description,example].filter(Boolean).join('\n');
     const referenceUrl=(infoDescription ? info.url : '') || documentationUrl(language,referenceType,method,referenceOwner);
     tools.querySelector('.editor-reference a').href=referenceUrl;
@@ -249,7 +252,7 @@ export function createEditor(target,options) {
         subtitle: [language.toUpperCase(), referenceOwner || referenceType].filter(Boolean).join(' · '),
         url: referenceUrl,
         signature: signature===method?'':signature,
-        summary: description || guide.description || '',
+        summary: description || guide?.description || '',
         example,
         source: (infoDescription ? info.source : '') || 'Official documentation'
       });
@@ -289,17 +292,19 @@ export function createEditor(target,options) {
     complete:options.complete || (async ctx=>{
       const items=await completeWithRuntime(language,editor.getValue(),editor.getCaret(),ctx,options.getBindings?.() || {});
       if(options.completionOverlay === false)return items;
+      let methodInfo=null;
+      try{methodInfo=await loadMethodInfo()}catch{}
       return items.map(item=>{
         const doc=(content[language]?.docs || []).find(entry=>entry.name.split(/[.#]/).at(-1)===item.label);
         const guide=language==='python'?pythonGuide(item.label,item.receiverType || referenceType || ''):methodGuide(language,item.label,doc);
-        const info=methodInfo(language,item.receiverType || (language === 'c' ? 'String' : referenceType || ''),item.label,doc);
-        return {...item,detail:item.preview?.description || usefulMethodCopy(info.description) || doc?.description || item.detail || guide.description};
+        const info=methodInfo ? methodInfo(language,item.receiverType || (language === 'c' ? 'String' : referenceType || ''),item.label,doc) : {};
+        return {...item,detail:item.preview?.description || usefulMethodCopy(info.description) || doc?.description || item.detail || guide?.description};
       });
     }),
     describeFunction:fn => {
       const doc=(content[language]?.docs || []).find(entry=>entry.name.split(/[.#]/).at(-1)===fn.label);
-      const info=methodInfo(language,language === 'c' ? 'String' : '',fn.label,doc);
-      return usefulMethodCopy(info.description) || doc?.description || '';
+      const info=loadedMethodInfo()?.(language,language === 'c' ? 'String' : '',fn.label,doc);
+      return usefulMethodCopy(info?.description) || doc?.description || '';
     },
     onCompletionHighlight:(item,meta)=>{if(item?.label && has('values')){referenceType=item.receiverType || item.preview?.owner || referenceType;peek.hidden=false;inspect(item.label,item);}options.onCompletionHighlight?.(item,meta);},
     onCompletionClose:data=>{options.onCompletionClose?.(data);},
@@ -403,13 +408,13 @@ export function createEditor(target,options) {
     if(optionalMounted)return;
     if(!host.isConnected)return;
     optionalMounted=true;
-    Promise.all([
+    Promise.resolve(window.__cfLoadDeferredWorkspaceCss?.()).then(()=>Promise.all([
       has('values')?import('./type-actions.js'):null,
       has('insights')?import('./insights-panel.js'):null,
       has('workspace')&&options.fileManager!==false?import('./file-manager.js'):null,
       has('values')?import('./value-explorer.js'):null,
       has('insights')?import('./model-panel.js'):null
-    ]).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{
+    ])).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{
       if(!host.isConnected)return;
       if(typeModule)typeActions=typeModule.mountTypeActions(host,language,editor,observation);
       if(filesModule)removeFiles=filesModule.mountFileManager(host,language,()=>editor);

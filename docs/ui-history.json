@@ -3,6 +3,25 @@
   "startedAt": "2026-12-08",
   "milestones": [
     {
+      "id": "desktop-workspace",
+      "date": "2026-12-13",
+      "kicker": "DESKTOP WORKSPACE",
+      "title": "Code, methods and results in one view",
+      "summary": "The Playground now uses the full desktop height. You can read the code, inspect a method and follow its output side by side.",
+      "highlights": [
+        "Find Files, Reference, Versions and Focus in the labeled side rail.",
+        "Search More to jump to a workspace.",
+        "Expand Code insights below the editor when you need a closer look.",
+        "Practice examples wrap to fit their column."
+      ],
+      "surfaces": [
+        "playground",
+        "practice",
+        "learn",
+        "board"
+      ]
+    },
+    {
       "id": "compiler-first",
       "date": "2026-12-08",
       "kicker": "ERRORS, UNEDITED",
@@ -261,6 +280,74 @@
         }
       ],
       "visualFingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6"
+    },
+    {
+      "id": "248e26e8f05c",
+      "capturedAt": "2026-12-13",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 367,
+      "bytes": 6015573,
+      "fingerprint": "248e26e8f05c0b7c869b37bdc3b5934e7aacb90d9780c4d9a9cc71213ebbd42b",
+      "images": [
+        {
+          "id": "playground",
+          "label": "Playground",
+          "src": "./ui-history/2026-12-13/playground.png",
+          "alt": "The editor, live run rail, and reference shelf.",
+          "bytes": 154350
+        },
+        {
+          "id": "practice",
+          "label": "Practice",
+          "src": "./ui-history/2026-12-13/practice.png",
+          "alt": "A problem, examples, and the run rail.",
+          "bytes": 165226
+        },
+        {
+          "id": "learn",
+          "label": "Learn",
+          "src": "./ui-history/2026-12-13/learn.png",
+          "alt": "A lesson with its workbench and study tools.",
+          "bytes": 107340
+        },
+        {
+          "id": "book-studio",
+          "label": "Book Studio",
+          "src": "./ui-history/2026-12-13/book-studio.png",
+          "alt": "The Book Studio shelf, with import and a private local library.",
+          "bytes": 121414
+        },
+        {
+          "id": "reference",
+          "label": "Language Reference",
+          "src": "./ui-history/2026-12-13/reference.png",
+          "alt": "Official docs beside a runnable editor.",
+          "bytes": 148413
+        },
+        {
+          "id": "delivery-board",
+          "label": "Delivery Board",
+          "src": "./ui-history/2026-12-13/delivery-board.png",
+          "alt": "The weighted Delivery Pulse, category radar, critical path, and living card list.",
+          "bytes": 111656
+        },
+        {
+          "id": "project-map",
+          "label": "Project Map",
+          "src": "./ui-history/2026-12-13/project-map.png",
+          "alt": "The project tree, area canvas, and proof inspector built from the delivery data.",
+          "bytes": 141745
+        },
+        {
+          "id": "ui-history",
+          "label": "UI History",
+          "src": "./ui-history/2026-12-13/ui-history.png",
+          "alt": "The living map itself.",
+          "bytes": 204789
+        }
+      ],
+      "visualFingerprint": "248e26e8f05c0b7c869b37bdc3b5934e7aacb90d9780c4d9a9cc71213ebbd42b"
     }
   ]
 }

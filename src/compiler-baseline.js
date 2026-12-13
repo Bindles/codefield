@@ -6,8 +6,9 @@ import {displayErrorText} from './official-error.js';
 //
 // Rust keeps its exact diagnostic and official error-code link. Every other
 // compiled language gets the same small shape: tool, location, code when the
-// compiler supplies one, the first human message, and its help line. Exact
-// output outside Rust is opt-in at the page level.
+// compiler supplies one, the first human message, and its help line. `exact`
+// records whether the runner supplied real compiler text; structured-only
+// records are useful, but must never be presented as verbatim output.
 
 const RUST_COMPILER_TEXT = /(?:^|\n)(?:error(?:\[[A-Z]\d{4}\])?:|--> )/m;
 const COMPILED = new Set(['rust', 'c', 'cpp', 'csharp', 'java', 'crystal', 'go', 'elixir']);
@@ -22,12 +23,46 @@ const TOOL_BY_LANGUAGE = Object.freeze({
   elixir: 'elixir'
 });
 const COMPILER_TOOL = /^(?:rustc|gcc|g\+\+|clang\+?|cc|dotnet|javac|go|crystal|elixir)$/i;
-const GENERIC_FAILURE = /^(?:compilation|build) failed\.?$/i;
+const GENERIC_FAILURE = /^(?:(?:compilation|build) failed|execution failed|compilation or execution failed|the runtime did not return a result|the compiler stopped)\.?$/i;
 
 function normalized(value) {
   return String(value ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(/^\n+|\n+$/g, '');
+}
+
+// Lines a compiler adds around the useful diagnostic. Keep them in the saved
+// exact record, but never spend screen space on them in the message view.
+const DISPLAY_BOILERPLATE = Object.freeze([
+  /^# command-line-arguments$/i,
+  /^In file included from .+$/i,
+  /^from .+:\d+[:,]?$/i,
+  /^.*:\s*In function .*:$/i,
+  /^error: aborting due to .+$/i,
+  /^error: could not compile .+$/i,
+  /^Some errors have detailed explanations: .+$/i,
+  /^For more information about (?:an|this) error, try .+$/i,
+  /^\d+ errors?$/i,
+  /^\d+ warnings? emitted$/i,
+  /^\d+\s+(?:errors?|warnings?)\(s\)$/i,
+  /^build (?:failed|succeeded)\.?$/i,
+  /^compilation terminated\.?$/i,
+  /^(?:compilation|build) failed\.?$/i,
+  /^time elapsed .+$/i
+]);
+
+function compilerDisplayText(value) {
+  const text = normalized(value);
+  const kept = text.split('\n').filter(line => {
+    const trimmed = line.trim();
+    return !DISPLAY_BOILERPLATE.some(pattern => pattern.test(trimmed));
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return kept
+    .replace(/^<source>:\d+(?::\d+)?:\s*/i, '')
+    .replace(/^<source>(?:\(\d+,\d+\))?:\s*/i, '')
+    .replace(/\n<source>:\d+(?::\d+)?:\s*/gi, '\n')
+    .replace(/\n<source>(?:\(\d+,\d+\))?:\s*/gi, '\n')
+    || text;
 }
 
 function clean(value, limit = 300) {
@@ -129,6 +164,8 @@ function rustBaseline(result) {
     location,
     label,
     help: helpFrom(text),
+    exact: true,
+    displayText: compilerDisplayText(text),
     reference: code ? `https://doc.rust-lang.org/error_codes/${code}.html` : '',
     language: 'rust'
   });
@@ -140,7 +177,13 @@ function genericBaseline(result, language) {
   if (phase === 'run') return null;
 
   const tool = clean(result.official?.tool || result.tool || TOOL_BY_LANGUAGE[language] || language, 40);
-  const raw = normalized(displayErrorText(result));
+  // Some remote runners append their own generic failure line to stderr. It is
+  // not compiler output, so keep it out of the exact block.
+  const raw = normalized(displayErrorText(result))
+    .split('\n')
+    .filter(line => !GENERIC_FAILURE.test(line.trim()))
+    .join('\n')
+    .trim();
   const issue = firstIssue(result);
   const compilerTool = COMPILER_TOOL.test(tool);
   const compilerPhase = /compile|compiler|build/.test(phase);
@@ -176,6 +219,8 @@ function genericBaseline(result, language) {
     location,
     label: [tool, code, location].filter(Boolean).join(' · '),
     help,
+    exact: Boolean(raw),
+    displayText: compilerDisplayText(text),
     reference: '',
     language
   });

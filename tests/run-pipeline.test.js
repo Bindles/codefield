@@ -187,6 +187,21 @@ test('history keeps bounded excerpts of verbose error text', () => {
   assert.ok(nested.observations[0].value.length <= 401);
 });
 
+test('history preserves every compiler diagnostic that the UI displays', () => {
+  const cppDiagnostic = [
+    "main.cpp:1:22: error: expected primary-expression before ';' token",
+    ...Array.from({length: 240}, (_, index) => `main.cpp:${index + 2}:1: error: later compiler detail ${index + 1}`),
+    'TAIL OF THE C++ DIAGNOSTIC'
+  ].join('\n');
+  assert.ok(cppDiagnostic.length > HISTORY_TEXT_LIMIT);
+  const cppSource = normalizeRunResult({ok: false, language: 'cpp', phase: 'compile', tool: 'g++', stderr: cppDiagnostic}, {language: 'cpp'});
+  const cppSaved = historyResult(cppSource, 'cpp');
+  const cppPreserved = cppSaved.officialMapped || cppSaved.officialRaw || cppSaved.stderr;
+  assert.equal(cppPreserved, cppDiagnostic);
+  assert.match(cppPreserved, /TAIL OF THE C\+\+ DIAGNOSTIC$/);
+  assert.doesNotMatch(cppPreserved, /history excerpt truncated/);
+});
+
 test('history preserves the rustc diagnostic that the UI displays', () => {
   const diagnostic = [
     'error[E0502]: cannot borrow `values` as mutable',

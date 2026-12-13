@@ -88,7 +88,8 @@ const SURFACES = [
     kicker: 'COMPOSE · CONNECT · ARRANGE',
     accent: '#8ef0c3',
     blurb: 'The spatial board for scripts, scenes, and connections.',
-    routes: [['script-board.html', 'Script Board'], ['program-board.html', 'Program Board']]
+    routes: [['script-board.html', 'Script Board'], ['program-board.html', 'Program Board'],
+      ['scene-lab.html', 'Scene Lab'], ['scene-project.html', 'Scene project map']]
   },
   {
     id: 'voice',
@@ -214,7 +215,7 @@ function cleanMilestone(milestone, surfacesById) {
   };
 }
 
-async function main() {
+export async function buildUiHistory() {
   const ledger = await readLedger();
   const surfaces = [];
   const routes = [];
@@ -313,11 +314,15 @@ async function main() {
     `export const uiHistory = Object.freeze(${JSON.stringify(payload, null, 2)});\n`;
   let previous = '';
   try { previous = await readFile(dataPath, 'utf8'); } catch {}
-  if (previous !== output) await writeFile(dataPath, output);
+  const changed = previous !== output;
+  if (changed) await writeFile(dataPath, output);
   console.log(`UI history: ${routes.length} routes across ${surfaces.length} surfaces · ${ledger.snapshots.length} snapshot(s).`);
+  return changed;
 }
 
-main().catch(error => {
-  console.error(error.message || error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  buildUiHistory().catch(error => {
+    console.error(error.message || error);
+    process.exitCode = 1;
+  });
+}

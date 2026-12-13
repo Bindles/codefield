@@ -13,15 +13,12 @@ function readSize() {
     const theme = JSON.parse(localStorage.getItem(themeKey) || 'null');
     if (Number.isInteger(theme?.size) && theme.size >= 12 && theme.size <= 22) return theme.size;
   } catch {}
-  return 14;
+  return 16;
 }
 let size = readSize();
 const narrow = window.matchMedia('(max-width: 759px)');
 const compact = window.matchMedia('(max-width: 430px)');
 function apply() {
-  // The Playground split view gives code a smaller column, so very small phones
-  // use 14px there. Other editors keep the 16px phone floor. Report the size
-  // that is actually rendered.
   const playgroundCompact = compact.matches && document.body.classList.contains('playground-page');
   if (playgroundCompact) size = Math.max(14, size);
   else if (narrow.matches) size = Math.max(16, size);
@@ -29,9 +26,9 @@ function apply() {
   button.title = 'Editor text size ' + size + 'px. Click to change.';
   button.setAttribute('aria-label', 'Editor text size, currently ' + size + ' pixels. Click to change.');
 }
-button.onclick = () => {
-  const playgroundCompact = compact.matches && document.body.classList.contains('playground-page');
-  size = size >= 22 ? (playgroundCompact ? 14 : narrow.matches ? 16 : 12) : size + 2;
+function setSize(next) {
+  const min = compact.matches && document.body.classList.contains('playground-page') ? 14 : narrow.matches ? 16 : 12;
+  size = Math.min(22, Math.max(min, next));
   try {
     const saved = JSON.parse(localStorage.getItem(themeKey) || 'null');
     const theme = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
@@ -39,10 +36,43 @@ button.onclick = () => {
   } catch {}
   try { localStorage.setItem('codefield.editor.size', String(size)); } catch {}
   apply();
+  updateSizeControls();
+}
+
+const sizes = document.createElement('dialog');
+sizes.className = 'text-size-dialog';
+sizes.setAttribute('aria-labelledby', 'text-size-title');
+sizes.innerHTML = `<form method="dialog">
+  <h2 id="text-size-title">Editor text size</h2>
+  <div class="size-stepper">
+    <button type="button" aria-label="Decrease text size">−</button>
+    <output aria-live="polite"></output>
+    <button type="button" aria-label="Increase text size">+</button>
+  </div>
+  <div><button type="button" class="text-button">Reset to 16 px</button><button class="run">Done</button></div>
+</form>`;
+document.body.append(sizes);
+const [smaller, larger, reset] = sizes.querySelectorAll('button');
+function updateSizeControls() {
+  const min = compact.matches && document.body.classList.contains('playground-page') ? 14 : narrow.matches ? 16 : 12;
+  smaller.disabled = size <= min;
+  larger.disabled = size >= 22;
+  const value = sizes.querySelector('output');
+  value.textContent = size + ' px';
+  value.style.fontSize = size + 'px';
+}
+smaller.onclick = () => setSize(size - 1);
+larger.onclick = () => setSize(size + 1);
+reset.onclick = () => setSize(16);
+button.onclick = () => {
+  size = readSize();
+  apply();
+  updateSizeControls();
+  sizes.showModal();
 };
 narrow.addEventListener('change', apply);
 compact.addEventListener('change', apply);
-document.querySelector('.top')?.append(button);
+
 apply();
 
 // Focus view is opt-in. It removes the secondary reading rails, leaving the
@@ -73,5 +103,18 @@ function applyFocus(on, save = true) {
 }
 
 focusButton.onclick = () => applyFocus(!focusOn);
-document.querySelector('.top')?.append(focusButton);
+const desktop = matchMedia('(min-width: 1100px)');
+function placeControls() {
+  const rail = desktop.matches && document.querySelector('.rail-view');
+  const menu = document.querySelector('.unified-more > div');
+  if (rail) rail.append(button, focusButton);
+  else if (menu) {
+    const divider = menu.querySelector('.unified-more-divider');
+    menu.insertBefore(button, divider);
+    menu.insertBefore(focusButton, divider);
+  }
+}
+desktop.addEventListener('change', placeControls);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeControls, {once:true});
+else placeControls();
 applyFocus(focusOn, false);

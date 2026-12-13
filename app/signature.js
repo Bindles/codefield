@@ -7,28 +7,21 @@
 import { createCollapsibleTab } from './collapsible-tab.js';
 
 const STYLESHEET = new URL('./signature.css?v=20261211-3', import.meta.url);
-const LYRA_STYLESHEET = new URL('./lyra.css?v=20261204-7', import.meta.url);
+const LYRA_STYLESHEET = new URL('./lyra.css?v=20261213-2', import.meta.url);
 const PAGE = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index';
 document.documentElement.dataset.sigPage = PAGE;
 
-// The build replaces the Playground's inline core block with one hashed
-// link[data-core-sources] that already contains this sheet and lyra.css.
-const preloaded = Boolean(document.querySelector('style[data-codefield-core],link[data-core-sources]'));
+// The Playground's hashed core link already contains this sheet and lyra.css.
+const preloaded = Boolean(document.querySelector('link[data-core-sources]'));
 
-if (!preloaded && !document.querySelector('link[data-codefield-signature]')) {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = STYLESHEET.href;
-  link.dataset.codefieldSignature = '';
-  document.head.append(link);
-}
-
-if (!preloaded && !document.querySelector('link[data-codefield-lyra]')) {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = LYRA_STYLESHEET.href;
-  link.dataset.codefieldLyra = '';
-  document.head.append(link);
+if (!preloaded) {
+  const signature = document.createElement('link');
+  signature.rel = 'stylesheet';
+  signature.href = STYLESHEET.href;
+  const lyra = document.createElement('link');
+  lyra.rel = 'stylesheet';
+  lyra.href = LYRA_STYLESHEET.href;
+  document.head.append(signature, lyra);
 }
 
 const TIERS = [

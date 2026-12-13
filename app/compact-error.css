@@ -9,6 +9,8 @@
 .compact-error .error-location {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;color:color-mix(in srgb,currentColor 30%,#fa536b)}
 .compact-error .error-location button,.compact-error summary {cursor:pointer;font:600 12px/1.5 system-ui!important;color:inherit!important;background:none!important;border:none!important;padding:2px!important;text-decoration:underline;text-underline-offset:3px}
 .compact-error .error-message {font:650 15px/1.4 system-ui!important;white-space:normal!important;color:inherit!important}
+.compact-error .error-reference {font:600 11px/1.4 system-ui!important;color:inherit!important;text-decoration:underline;text-underline-offset:3px}
+.compact-error .compiler-message-output {white-space:pre!important;tab-size:2;padding:7px!important;background:#0002!important;border-radius:6px}
 .compact-error pre {font:13px/1.5 ui-monospace,monospace!important;color:inherit!important;overflow:auto!important;white-space:pre-wrap!important;margin:0!important;overflow-wrap:anywhere!important}
 .compact-error .error-line {white-space:pre!important;tab-size:2;padding:7px!important;background:#0002!important;border-radius:6px}
 .compact-error .error-help {font:500 13px/1.5 system-ui!important;color:inherit!important;margin:0!important}

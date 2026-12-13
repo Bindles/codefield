@@ -61,6 +61,12 @@ input{accent-color:var(--a)}
 #details button:is(:hover,[aria-pressed=true]){color:var(--a);background:#1b3436}
 dialog{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:14px;width:min(390px,95vw)}
 dialog::backdrop{background:#060811b5}
+@media(max-width:735px){
+  header:has(#saved){height:auto;flex-wrap:wrap;gap:6px;padding:8px}
+  header:has(#saved) nav{order:3;flex-basis:100%;overflow-x:auto}
+  header:has(#saved) .brand{margin-right:auto}
+  header:has(#saved) nav a{padding:5px 8px}
+}
 @media(max-width:1070px){main{grid-template-columns:minmax(0,1fr) 325px;grid-template-rows:minmax(0,1fr) auto;height:auto}.left{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;max-height:250px}.left .bar:nth-of-type(3){grid-area:1/2}.left>p{display:none}.left .challenge{grid-column:1/-1}#objects,#library{grid-template-columns:repeat(2,minmax(0,1fr))}.center,.right{height:max(700px,86dvh)}}
 @media(max-width:735px){main{display:flex;flex-direction:column;padding:6px}.left{order:3;display:block;max-height:none}.center{height:600px;grid-template-rows:230px 1fr}.right{height:auto;grid-template-rows:auto 420px}.chip,#saved{display:none}.bar{padding:6px;gap:5px}.bar button{padding:6px}.bar h2{font-size:13px}#script-title{max-width:108px;overflow:hidden;text-overflow:ellipsis}header{padding:0 8px}.brand{font-size:16px}.form input{font-size:16px}#pad .code-input,#pad .code-highlight{font-size:16px;line-height:1.5}}
 

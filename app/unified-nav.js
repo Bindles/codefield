@@ -85,6 +85,9 @@ function buildNav() {
   for (const [name, href, pages] of GROUPS) {
     links.append(link(name, href, pages.includes(path)));
   }
+  const scene = link('Scene Lab', './scene-lab.html', path === 'scene-lab.html');
+  scene.className = 'scene-link';
+  links.append(scene);
   nav.append(links);
   const more = document.createElement('details');
   more.className = 'unified-more';
@@ -117,6 +120,16 @@ function buildNav() {
   display.addEventListener('pointerenter', warm, {once: true});
   display.addEventListener('focus', warm, {once: true});
   menu.append(display);
+  for (const item of Array.from(links.children)) {
+    if (['Books','Web Lab','Program Board','Voice'].includes(item.textContent) && !item.hasAttribute('aria-current')) {
+      menu.append(item);
+    }
+  }
+  // Only repeat destinations which remain on the primary rail.
+  for (const item of Array.from(menuGroups.children)) {
+    if (menu.querySelector('a[href="' + item.getAttribute('href') + '"]')) item.remove();
+  }
+  menuGroups.append(scene.cloneNode(true));
   const divider = document.createElement('div');
   divider.className = 'unified-more-divider';
   divider.setAttribute('aria-hidden', 'true');
@@ -126,6 +139,7 @@ function buildNav() {
     menu.append(link(name, href, page === path));
   }
   menu.append(menuGroups);
+  addMenuSearch(more, menu);
   if (DESTINATIONS.some(([, href]) => href.replace('./', '') === path)) {
     summary.classList.add('is-current');
     summary.setAttribute('aria-label', 'More, current page');
@@ -133,6 +147,50 @@ function buildNav() {
   more.append(menu);
   nav.append(more);
   return nav;
+}
+
+// Include the current page’s destinations. Only filter this menu, never the primary navigation.
+function addMenuSearch(more, menu) {
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = 'Find a workspace…';
+  search.className = 'workspace-search';
+  search.setAttribute('aria-label', 'Find a workspace');
+  const empty = document.createElement('p');
+  empty.className = 'workspace-search-empty';
+  empty.textContent = 'No matching workspaces';
+  empty.setAttribute('role', 'status');
+  empty.hidden = true;
+  menu.prepend(search, empty);
+  function filter() {
+    const value = search.value.trim().toLowerCase();
+    menu.classList.toggle('is-searching', Boolean(value));
+    let count = 0;
+    for (const item of menu.querySelectorAll('a,button')) {
+      const match = item.textContent.toLowerCase().includes(value);
+      item.classList.toggle('is-filtered-out', !match);
+      if (match && item.getClientRects().length) count++;
+    }
+    empty.hidden = !value || count > 0;
+  }
+  search.addEventListener('input', filter);
+  search.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+    const first = Array.from(menu.querySelectorAll('a,button')).find(item => item.getClientRects().length);
+    if (!first) return;
+    event.preventDefault();
+    if (event.key === 'Enter' && search.value.trim()) first.click();
+    else first.focus();
+  });
+  more.addEventListener('toggle', () => {
+    if (!more.open) {
+      search.value = '';
+      filter();
+    } else if (matchMedia('(min-width: 901px)').matches) {
+      menu.scrollTop = 0;
+      search.focus({preventScroll:true});
+    }
+  });
 }
 
 function ensureBrand(header) {
@@ -151,11 +209,9 @@ function ensureBrand(header) {
     icon = document.createElement('span');
     icon.className = 'brand-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = '⌘';
   }
-  icon.textContent = '⌘';
-  // One wordmark everywhere: no page-specific badges, casing, or stray links.
-  brand.replaceChildren(icon, document.createTextNode(' codefield'));
+  icon.textContent = '';
+  brand.replaceChildren(icon, document.createTextNode('Codefield'));
 }
 
 function mountSkipLink() {
@@ -242,7 +298,8 @@ function mount() {
     if (window.innerWidth > 900) {
       menu.style.removeProperty('top');
       menu.style.removeProperty('left');
-      menu.style.removeProperty('right');
+      const edge = more.getBoundingClientRect().right;
+      menu.style.right = Math.min(0, edge - menu.offsetWidth - 12) + 'px';
       return;
     }
     // The app zooms the body to .88, so viewport measurements are physical

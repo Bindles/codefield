@@ -2,13 +2,13 @@ import {inkControls} from './ink-controls.js';
 const activeKey = 'codefield.editor.appearance';
 const libraryKey = activeKey + '.library';
 const midnight = {
-  background:'#111827', foreground:'#e5ecf8', keyword:'#c7a4ff', string:'#a7d9a4',
+  background:'#101317', foreground:'#e5ecf8', keyword:'#c7a4ff', string:'#a8de98',
   number:'#f4c481', symbol:'#ffb6df', comment:'#91a2b9', method:'#8bd9ff', type:'#7fd1c8',
   function:'#a5c8ff', property:'#c9d6e8', constant:'#f0b7ff', identifier:'#e5ecf8',
-  operator:'#c9b6f2', punctuation:'#8fa3bd', gutter:'#151c29',
+  operator:'#c9b6f2', punctuation:'#8fa3bd', gutter:'#101317',
   methodString:'#70e6dd', methodArray:'#8ebfff', methodHash:'#ff9ee0',
   methodInteger:'#ffd38a', methodEnumerator:'#cbb0ff', methodGeneric:'#8bd9ff',
-  lineNumbers:'#99a9c2', caret:'#ffffff', selection:'#45649a', size:14
+  lineNumbers:'#99a9c2', caret:'#ffffff', selection:'#45649a', size:16
 };
 const presets = {
   midnight, forest:{...midnight, background:'#131a24', foreground:'#e2eef0', gutter:'#182130', keyword:'#dfa9ea',

@@ -25,7 +25,7 @@ function companionFor(baseline) {
   label.textContent = [baseline.code, baseline.location].filter(Boolean).join(' · ') || 'compiler diagnostic';
   const note = document.createElement('span');
   note.className = 'compiler-baseline-note';
-  note.textContent = '· Exact compiler output · no summary';
+  note.textContent = baseline.exact === false ? '· Structured compiler diagnostic' : '· Compiler output · boilerplate removed';
   identity.append(tool, label, note);
 
   const actions = document.createElement('div');
@@ -43,10 +43,10 @@ function companionFor(baseline) {
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'compiler-baseline-copy';
-  copy.textContent = 'Copy exact output';
+  copy.textContent = 'Copy compiler output';
   copy.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(baseline.text);
+      await navigator.clipboard.writeText(baseline.displayText || baseline.text);
       copy.textContent = 'Copied';
     } catch {
       copy.textContent = 'Select the text';
@@ -98,7 +98,7 @@ export function clearCompilerBaseline(node) {
 }
 
 function paint(node, baseline) {
-  node.textContent = baseline.text;
+  node.textContent = baseline.displayText || baseline.text;
   node.classList.add('compiler-baseline');
   node.dataset.compiler = baseline.tool;
   if (baseline.label) node.dataset.compilerLabel = baseline.label;
@@ -107,13 +107,14 @@ function paint(node, baseline) {
   if (baseline.reference) node.dataset.compilerReference = baseline.reference;
   if (Number.isInteger(baseline.line)) node.dataset.compilerLine = String(baseline.line);
   if (!originalTitles.has(node)) originalTitles.set(node, node.getAttribute?.('title') || '');
-  node.setAttribute('title', `${baseline.label || baseline.tool} — exact compiler output`);
+  node.setAttribute('title', `${baseline.label || baseline.tool} — ${baseline.exact === false ? 'compiler diagnostic' : 'compiler output'}`);
 }
 
 /**
  * Apply the compiler's own text to an existing output element and add a small
  * provenance row. The row never repeats the diagnostic; it only names the tool,
- * its source span, and the official error-code page, plus a copy action.
+ * its source span, and the official error-code page, plus a copy action. The
+ * displayed and copied text drops compiler banners and generic footer lines.
  */
 export function applyCompilerBaseline(node, result, language = '') {
   if (!node) return null;

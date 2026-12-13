@@ -1634,7 +1634,33 @@ function mountEditor() {
   const draftLanguage = languageSelect.value;
   const draftProblem = workspaceProblem();
   const bindings = Object.fromEntries((state.plan?.params || []).map(param => [param.name, typeForParam(param.type, languageSelect.value)]));
-  editor = createEditor('#practice-editor', {language:languageSelect.value,surface:'practice',ctrlEnter:'run',modelOpen:true,
+  const host = $('#practice-editor');
+  const workbench = host.parentElement;
+  const tools = document.createElement('details');
+  tools.className = 'practice-exploration';
+  tools.innerHTML = '<summary>Explore values, methods, and editor tools</summary>';
+  function moveOptionalPanels() {
+    const files = workbench.querySelector('.file-manager-trigger');
+    if (files) solutionBar.querySelector('.actions').prepend(files);
+    for (const item of host.querySelectorAll('.shared-editor-tools, .value-explorer')) tools.append(item);
+    const actions = host.querySelector('.type-actions');
+    if (actions) tools.append(actions);
+    const insights = host.querySelector('.insights-panel');
+    if (!insights) return;
+    insights.id = 'practice-insights';
+    if (!insights.querySelector('.collapse-insights')) {
+      const close = document.createElement('button');
+      close.className = 'collapse-insights';
+      close.type = 'button';
+      close.textContent = '−';
+      close.title = 'Collapse Code insights';
+      close.setAttribute('aria-label', close.title);
+      close.onclick = () => { setInsights(false); insightToggle.focus({preventScroll:true}); };
+      insights.querySelector('.insights-heading').append(close);
+    }
+    practiceBar.before(insights);
+  }
+  editor = createEditor('#practice-editor', {language:languageSelect.value,surface:'practice',ctrlEnter:'run',modelOpen:true,onOptionalMount:moveOptionalPanels,
     value: store.drafts[draftKey()] ?? libraryCode(languageSelect.value) ?? starter(problem),
     label: `${problem.title} solution editor`,
     tokenize: tokenizers[languageSelect.value],
@@ -1658,37 +1684,12 @@ function mountEditor() {
   // chrome. Keep the overflow scrollable instead of clipping the code surface.
   document.querySelector('#practice-editor .code-editor')?.style.setProperty('overflow-y', 'auto', 'important');
   v2Starter=starter(problem);
-  const host = $('#practice-editor');
-  const workbench = host.parentElement;
   resultRail.querySelector(':scope > .method-peek')?.remove();
   const methods=host.querySelector('.method-peek');
   if(methods)resultRail.append(methods);
   solutionName.textContent = content[languageSelect.value].filename.replace(/^playground/, 'solution');
-  const files = workbench.querySelector('.file-manager-trigger');
-  if (files) solutionBar.querySelector('.actions').prepend(files);
-  const tools = document.createElement('details');
-  tools.className = 'practice-exploration';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Explore values, methods, and editor tools';
-  tools.append(summary);
-  for (const item of workbench.querySelectorAll(':scope > .shared-editor-tools, :scope > .value-explorer, :scope > .file-manager-trigger')) tools.append(item);
   // Keep the Files dialog in the workbench: moving a closed <details> ancestor
   // around a top-layer dialog makes it open with zero size.
-  const actions = host.querySelector('.type-actions');
-  if (actions) host.querySelector('.insights-panel')?.after(actions);
-  const insights=host.querySelector('.insights-panel');
-  if(insights){
-    insights.id='practice-insights';
-    const close=document.createElement('button');
-    close.className='collapse-insights';
-    close.type='button';
-    close.textContent='−';
-    close.title='Collapse Code insights';
-    close.setAttribute('aria-label',close.title);
-    close.onclick=()=>{setInsights(false);insightToggle.focus({preventScroll:true});};
-    insights.querySelector('.insights-heading').append(close);
-    practiceBar.before(insights);
-  }
   practiceDock.append(tools);
   $('#draft-status').textContent = store.drafts[problem.slug] ? 'Draft restored' : 'New draft';
   publishBrainState({kind:'start',code:editor.getValue(),title:problem.title+' · prepare a solution',output:{statement:textOf(problem.content || '').slice(0,5000),examples:problem.examples || []},host:document.querySelector('.problem-head')});

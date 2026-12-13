@@ -1,20 +1,5 @@
 (()=>{
-// The original Board keeps its own navigation, canvas, controls and storage.
-function mountNav(nav){
-  const row=nav.querySelector('.unified-links'),menu=nav.querySelector('.unified-more > div');
-  if(!row||!menu||row.querySelector('.scene-link'))return;
-  const scene=document.createElement('a');
-  scene.href='./scene-lab.html';scene.className='scene-link';scene.textContent='Scene Lab';
-  for(const link of row.querySelectorAll('a')){
-    if(['Books','Web Lab','Program Board','Voice'].includes(link.textContent)&&!link.hasAttribute('aria-current')){
-      menu.insertBefore(link,menu.querySelector('.unified-more-divider'));
-    }
-  }
-  row.append(scene);menu.append(scene.cloneNode(true));
-}
 function setup(){
-  const nav=document.querySelector('.unified-nav');
-  if(nav)mountNav(nav);
   const panel=document.querySelector('.editor-area > .insights-panel, #practice-insights');
   const input=document.querySelector('#practice-editor .code-input,#editor .code-input');
   if(!panel||!input||panel.querySelector('.overview-pin'))return;

@@ -581,6 +581,12 @@ window.addEventListener('beforeinstallprompt', event => {
   mountInstallEntry();
 });
 
+// index.html captures this one-shot event before the deferred PWA script runs.
+if (window.__cfInstallPrompt) {
+  deferredInstallPrompt = window.__cfInstallPrompt;
+  window.__cfInstallPrompt = null;
+}
+
 window.addEventListener('appinstalled', () => {
   removeInstallEntry();
   removeInstallBanner();

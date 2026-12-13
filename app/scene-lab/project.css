@@ -26,5 +26,10 @@
 #tasks article select{padding:2px;font-size:12px}
 #tasks article.done button{text-decoration:line-through;opacity:.65}
 #tasks p,#symbols p{padding:10px;line-height:1.7;color:var(--soft)}
+@media(max-width:1070px){
+  #map-note{white-space:normal;line-height:1.4}
+  #network small{white-space:normal;overflow-wrap:anywhere}
+  #network strong{margin:5px 0}
+}
 @media(max-width:1070px){.tree{grid-column:1/-1;height:230px}.filters{flex-direction:row}.filters input{flex:1}#summary{display:none}}
 @media(max-width:735px){.tree{height:190px}.center{height:680px;grid-template-rows:290px 1fr}.right{grid-template-rows:250px 400px}#network{padding:5px}#network button{font-size:12px;padding:6px 3px}#network section:nth-child(2){padding:0 4px}header nav a:not(:first-child),header .brand{display:none}header{gap:5px}#patch,#folder{padding:5px}}

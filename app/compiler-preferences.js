@@ -1,6 +1,5 @@
-// The compiler surface should stay quiet by default. Rust always shows its
-// exact diagnostic; every other language gets a short human message until the
-// learner opts in to the full compiler text.
+// Compiler failures show their exact diagnostic by default. Runtime failures
+// stay compact until the learner opts in to the full text here.
 const KEY = 'codefield.compiler.plainAll';
 
 export function plainCompilerMessages() {
@@ -17,6 +16,3 @@ export function setPlainCompilerMessages(enabled) {
   } catch {}
 }
 
-export function compilerFirstFor(language) {
-  return String(language || '').toLowerCase() === 'rust' || plainCompilerMessages();
-}

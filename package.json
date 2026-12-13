@@ -15,7 +15,7 @@
     "perf:budget": "node tools/perf-budget.mjs --run --samples 5",
     "perf:deployed": "node tools/deployed-load-benchmark.mjs --samples 5 --out .cache/perf/deployed-load.json",
     "perf:encodings": "node tools/encoding-compare.mjs --samples 3 --out .cache/perf/encodings.json",
-    "build": "node tools/copy-book-assets.js && node tools/build-ui-history.js && node tools/build-routes.js",
+    "build": "node tools/copy-book-assets.js && node tools/build-routes.js",
     "ui:capture": "node tools/capture-ui-history.js",
     "sites:stage": "node tools/stage-sites.js",
     "sites:check": "node tools/stage-sites.js --check && node tools/worker-check.mjs",

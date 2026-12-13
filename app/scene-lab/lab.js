@@ -68,7 +68,7 @@ function getRun(s,o){
 function stop(){clearInterval(timer);timer=null;$('play').textContent='Play';}
 function goLine(line){
   if(!line)return;
-  const lines=active().source.split('\n'),at=lines.slice(0,line-1).reduce((a,s)=>a+s.length+1,0);
+  const lines=editor.getValue().split('\n'),at=lines.slice(0,line-1).reduce((a,s)=>a+s.length+1,0);
   editor.selectRange(at,at+(lines[line-1]?.length||0));editor.focus();
 }
 function draw(){
@@ -266,7 +266,10 @@ $('edit-mode').onclick=()=>{
     if(current.error)return say('Resolve the current error before converting.',true);
     const generated=emit(current.ir,next).code;
     if(next==='pseudo'){s.original=s.source;s.plan=generated;}
-    else if(s.original){
+    else if(s.language==='up'){
+      if(owner().scripts.length>=8)return say('Remove a script to keep the original UP source.',true);
+      owner().scripts.push({...s,label:'Original UP',enabled:false});
+    }else if(s.original){
       if(owner().scripts.length>=8)return say('Remove a script to keep the original Ruby as a backup.',true);
       owner().scripts.push({...s,language:'ruby',source:s.original,label:'Original Ruby',enabled:false,original:null,plan:null});
       delete s.original;delete s.plan;

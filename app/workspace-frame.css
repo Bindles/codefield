@@ -1,4 +1,3 @@
-@import url("./compact-error.css");
 /* First cascade layer owns the geometry, independent of theme, errors and active tabs. */
 .editor-area {
   display:grid!important;

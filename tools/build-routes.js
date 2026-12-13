@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PurgeCSS } from 'purgecss';
 import { routes } from './route-catalog.js';
+import { buildUiHistory } from './build-ui-history.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const appDirectory = join(root, 'app');
@@ -54,9 +55,7 @@ const stylePattern = /<link\b[^>]*\brel\s*=\s*["']stylesheet["'][^>]*>/gi;
 const hrefPattern = /\bhref\s*=\s*["']([^"']+)["']/i;
 const sourceStylesPattern = /\bdata-sources\s*=\s*["']([^"']*)["']/i;
 const coreSourceAttribute = /\bdata-core-sources\s*=/i;
-const coreStylePattern = /<style data-codefield-core>([\s\S]*?)<\/style>/i;
 const coreLinkPattern = /<link\b[^>]*\bdata-core-sources\s*=\s*["']([^"']*)["'][^>]*>/i;
-const coreImportPattern = /@import\s+url\(\s*["']?([^"')]+)["']?\s*\)\s*(?:layer\(\s*([\w.-]+)\s*\))?\s*;?/gi;
 const dataModulesPattern = /\bdata-modules\s*=\s*["']([^"']*)["']/i;
 function sourceOf(tag) {
   return tag.match(sourcePattern)?.[1]?.replace(/^\.\//, '') || null;
@@ -68,56 +67,59 @@ async function syncStyles(route, modules) {
   // The shared shell stylesheet is bundled by syncCoreStyles. It is not a
   // source for this route, or the build would fold its own output back in.
   const tags = [...markup.matchAll(stylePattern)].map(match => match[0]).filter(tag => !coreSourceAttribute.test(tag));
-  if (!tags.length) return { changed: false, name: null, bytes: 0 };
+  if (!tags.length) return { changed: false, names: [], bytes: 0 };
 
   // A bundled link records the original files in data-sources, so later
   // builds still read the real stylesheets instead of recursively minifying
-  // their own output. New links added beside it are picked up too.
-  const sources = [];
+  // their own output. New links added beside it are picked up too. Each tag is
+  // its own bundle; a data-deferred tag is fetched only when its panel is used.
+  const groups = [];
   for (const tag of tags) {
+    const sources = [];
     const recorded = tag.match(sourceStylesPattern)?.[1];
     if (recorded) sources.push(...recorded.split(',').map(value => value.trim()).filter(Boolean));
     else {
       const href = tag.match(hrefPattern)?.[1];
       if (href) sources.push(href);
     }
+    if (sources.length) groups.push({ tag, sources, deferred: /\bdata-deferred\b/.test(tag) });
   }
-  if (!sources.length) return { changed: false, name: null, bytes: 0 };
+  if (!groups.length) return { changed: false, names: [], bytes: 0 };
+  const purgeModules = markup.includes('studio-layout.js') ? [...modules, 'studio-layout.js'] : modules;
 
-  const sheets = [];
-  for (const href of sources) {
-    if (/^(?:[a-z]+:)?\/\//i.test(href)) throw new Error(`${route}.html links a remote stylesheet: ${href}`);
-    const sourcePath = resolve(appDirectory, href);
-    if (!sourcePath.startsWith(root + sep)) throw new Error(`${route}.html stylesheet escapes the project: ${href}`);
-    sheets.push(await readFile(sourcePath, 'utf8'));
+  const replacements = new Map();
+  const names = [];
+  let totalBytes = 0;
+  for (const group of groups) {
+    const sheets = [];
+    for (const href of group.sources) {
+      if (/^(?:[a-z]+:)?\/\//i.test(href)) throw new Error(`${route}.html links a remote stylesheet: ${href}`);
+      const sourcePath = resolve(appDirectory, href);
+      if (!sourcePath.startsWith(root + sep)) throw new Error(`${route}.html stylesheet escapes the project: ${href}`);
+      sheets.push(await readFile(sourcePath, 'utf8'));
+    }
+    let css = sheets.join('\n');
+    if (process.env.CODEFIELD_PURGE_CSS !== '0' && !route.startsWith('scene-')) {
+      const purged = await new PurgeCSS().purge({
+        content: [{ raw: markup, extension: 'html' }, ...await routeSources(purgeModules)],
+        css: [{ raw: css }],
+        safelist: purgeSafelist
+      });
+      css = purged[0]?.css || css;
+    }
+    const output = await transform(css, { loader: 'css', minify: true });
+    const digest = createHash('sha256').update(output.code).digest('hex').slice(0, 10).toUpperCase();
+    const name = `route-${route}${group.deferred ? '-deferred' : ''}.${digest}.css`;
+    await writeFile(join(appDirectory, name), output.code);
+    names.push(name);
+    totalBytes += output.code.length;
+    const bundled = `<link rel="stylesheet" href="./${name}" data-sources="${group.sources.join(',')}"${group.deferred ? ' data-deferred disabled' : ''}>`;
+    replacements.set(group.tag, bundled);
   }
-  let css = sheets.join('\n');
-  if (process.env.CODEFIELD_PURGE_CSS !== '0' && !route.startsWith('scene-')) {
-    if (markup.includes('studio-layout.js')) modules = [...modules,'studio-layout.js'];
-    const purged = await new PurgeCSS().purge({
-      content: [{ raw: markup, extension: 'html' }, ...await routeSources(modules)],
-      css: [{ raw: css }],
-      safelist: purgeSafelist
-    });
-    css = purged[0]?.css || css;
-  }
-  const output = await transform(css, { loader: 'css', minify: true });
-  const digest = createHash('sha256').update(output.code).digest('hex').slice(0, 10).toUpperCase();
-  const name = `route-${route}.${digest}.css`;
-  await writeFile(join(appDirectory, name), output.code);
 
-  const bundled = `<link rel="stylesheet" href="./${name}" data-sources="${sources.join(',')}">`;
-  let inserted = false;
-  const next = markup.replace(stylePattern, tag => {
-    // The shared core stylesheet is already bundled and hashed by
-    // syncCoreStyles. Leave it in place instead of folding it in or dropping it.
-    if (coreSourceAttribute.test(tag)) return tag;
-    if (inserted) return '';
-    inserted = true;
-    return bundled;
-  });
+  const next = markup.replace(stylePattern, tag => replacements.get(tag) ?? tag);
   if (next !== markup) await writeFile(htmlPath, next);
-  return { changed: next !== markup, name, bytes: output.code.length };
+  return { changed: next !== markup, names, bytes: totalBytes };
 }
 
 async function syncMarkup(route, modules, bundle) {
@@ -149,29 +151,24 @@ async function syncMarkup(route, modules, bundle) {
   return true;
 }
 
-// The Playground head imports five shared shell sheets with @import, which is a
-// serial fetch chain of unminified, unhashed files that every visit revalidates.
-// Fold them into one minified, content-hashed, immutable stylesheet, and keep
-// the declared layer wrapping so the cascade is unchanged.
+// The Playground head carries the shared shell sheets in one data-core-sources
+// link. Fold them into one minified, content-hashed, immutable stylesheet, and
+// keep the declared layer wrapping so the cascade is unchanged. The link keeps
+// the source list, so later builds read the real files, not this output.
 async function syncCoreStyles() {
   const htmlPath = join(appDirectory, 'index.html');
   const markup = await readFile(htmlPath, 'utf8');
-  const block = markup.match(coreStylePattern);
   const link = markup.match(coreLinkPattern);
-  if (!block && !link) return { changed: false, name: null };
+  if (!link) throw new Error('index.html has no link[data-core-sources] core stylesheet.');
 
-  const sources = [];
-  if (block) {
-    for (const match of block[1].matchAll(coreImportPattern)) {
-      sources.push({ href: match[1].replace(/^\.\//, '').split('?')[0], layer: match[2] || '' });
-    }
-  } else {
-    for (const entry of link[1].split(',').map(value => value.trim()).filter(Boolean)) {
+  const sources = link[1].split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
+    .map(entry => {
       const [href, layer] = entry.split(':');
-      sources.push({ href, layer: layer || '' });
-    }
-  }
-  if (!sources.length) return { changed: false, name: null };
+      return { href, layer: layer || '' };
+    });
+  if (!sources.length) throw new Error('index.html core stylesheet has no data-core-sources entries.');
 
   const sheets = [];
   for (const source of sources) {
@@ -185,7 +182,7 @@ async function syncCoreStyles() {
 
   const recorded = sources.map(source => (source.layer ? `${source.href}:${source.layer}` : source.href)).join(',');
   const bundled = `<link rel="stylesheet" href="./${name}" data-core-sources="${recorded}">`;
-  const next = block ? markup.replace(coreStylePattern, bundled) : markup.replace(coreLinkPattern, bundled);
+  const next = markup.replace(coreLinkPattern, bundled);
   if (next !== markup) await writeFile(htmlPath, next);
   return { changed: next !== markup, name, raw: sheets.reduce((total, sheet) => total + sheet.length, 0), bytes: output.code.length, sources: sources.length };
 }
@@ -256,8 +253,10 @@ async function syncLearnPackPreload(bundleSource) {
 // Keep the experiments isolated so they cannot invalidate the original Board's chunks.
 async function buildScenes() {
   const names=[];
+  const changedMarkup=new Set();
   for (const [route,entry] of [['scene-lab','scene-lab/lab.js'],['scene-project','scene-lab/project.js']]) {
     const styles=await syncStyles(route,[entry]);
+    if(styles.changed) changedMarkup.add(route+'.html');
     const {outputFiles:[file]}=await build({
       entryPoints:[join(appDirectory,entry)], bundle:true,format:'esm',minify:true,
       plugins:[{name:'shared-compiler',setup(ctx){
@@ -268,19 +267,12 @@ async function buildScenes() {
     const digest=createHash('sha256').update(file.contents).digest('hex').slice(0,10).toUpperCase();
     const name='route-'+route+'.'+digest+'.bundle.js';
     await writeFile(join(appDirectory,name),file.contents);
-    await syncMarkup(route,[entry],name);
-    names.push(styles.name,name);
+    if(await syncMarkup(route,[entry],name)) changedMarkup.add(route+'.html');
+    names.push(...styles.names,name);
   }
-  return names;
+  return {names,changedMarkup};
 }
-async function main() {
-  if (process.argv.includes('--studio-only')) {
-    await buildScenes();
-    for(const [route,modules] of Object.entries(routes)){
-      if((await readFile(join(appDirectory,route+'.html'),'utf8')).includes('studio-layout.js'))await syncStyles(route,modules);
-    }
-    return;
-  }
+async function buildRouteTree() {
   const temporaryDirectory = await mkdtemp(join(root, 'tools', '.route-build-'));
   let outputs;
   const bundleByRoute = new Map();
@@ -356,7 +348,7 @@ async function main() {
   }
   for (const [route, modules] of Object.entries(routes)) {
     const styles = await syncStyles(route, modules);
-    if (styles.name) styleNames.push(styles.name);
+    styleNames.push(...styles.names);
     if (styles.changed) changedMarkup.add(route + '.html');
     const bundle = bundleByRoute.get(route);
     if (!bundle) throw new Error(`No bundle was produced for ${route}.html`);
@@ -368,8 +360,18 @@ async function main() {
   }
 
   const generated = new Set(outputs.map(output => output.path.slice(appDirectory.length + 1)));
-  for (const name of await buildScenes()) generated.add(name);
+  const scenes = await buildScenes();
+  for (const name of scenes.names) generated.add(name);
+  for (const route of scenes.changedMarkup) changedMarkup.add(route);
   for (const name of styleNames) generated.add(name);
+  const scripts = outputs.filter(output => /\.js$/.test(output.path));
+  const stylesheets = await Promise.all(styleNames.map(name => readFile(join(appDirectory, name), 'utf8').then(text => text.length, () => 0)));
+  console.log(`Built ${Object.keys(routes).length} route entries (${scripts.length} JS files, ${(scripts.reduce((total, output) => total + output.contents.length, 0) / 1024).toFixed(0)} KiB; ${stylesheets.length} CSS files, ${(stylesheets.reduce((total, bytes) => total + bytes, 0) / 1024).toFixed(0)} KiB).`);
+  if (changedMarkup.size) console.log(`Updated ${[...changedMarkup].join(', ')}.`);
+  return {generated,changedMarkup};
+}
+
+async function removeStaleRoutes(generated) {
   const stale = (await readdir(appDirectory)).filter(file =>
     /^route-[\w.-]+\.bundle\.js$/.test(file) ||
     /^route-chunk-[A-Z0-9]+\.js$/.test(file) ||
@@ -377,12 +379,32 @@ async function main() {
     /^route-[\w.-]+\.css$/.test(file)
   ).filter(file => !generated.has(file));
   await Promise.all(stale.map(file => rm(join(appDirectory, file), { force: true })));
+  if (stale.length) console.log(`Removed ${stale.length} stale route file(s): ${stale.join(', ')}.`);
+}
 
-  const scripts = outputs.filter(output => /\.js$/.test(output.path));
-  const stylesheets = await Promise.all(styleNames.map(name => readFile(join(appDirectory, name), 'utf8').then(text => text.length, () => 0)));
-  console.log(`Built ${Object.keys(routes).length} route entries (${scripts.length} JS files, ${(scripts.reduce((total, output) => total + output.contents.length, 0) / 1024).toFixed(0)} KiB; ${stylesheets.length} CSS files, ${(stylesheets.reduce((total, bytes) => total + bytes, 0) / 1024).toFixed(0)} KiB).`);
-  if (changedMarkup.size) console.log(`Updated ${[...changedMarkup].join(', ')}.`);
-  if (stale.length) console.log(`Removed ${stale.length} stale route file(s).`);
+async function main() {
+  if (process.argv.includes('--studio-only')) {
+    await buildScenes();
+    for (const [route, modules] of Object.entries(routes)) {
+      if ((await readFile(join(appDirectory, route + '.html'), 'utf8')).includes('studio-layout.js')) await syncStyles(route, modules);
+    }
+    return;
+  }
+
+  // UI history counts the generated HTML. Record the source snapshot first,
+  // then record it again after the route pass settles the markup. If the counts
+  // changed, run the route pass once more so the page bundles the final data.
+  // A repeat build then finds nothing to change and leaves the tree identical.
+  await buildUiHistory();
+  let result = await buildRouteTree();
+  if (result.changedMarkup.size && await buildUiHistory()) {
+    result = await buildRouteTree();
+    if (result.changedMarkup.size && await buildUiHistory()) {
+      await removeStaleRoutes(result.generated);
+      throw new Error('UI history changed after the route build settled; the build did not converge.');
+    }
+  }
+  await removeStaleRoutes(result.generated);
 }
 
 main().catch(error => {

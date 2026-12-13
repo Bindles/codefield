@@ -13,11 +13,11 @@
 
 1. Change the UI.
 2. Add or update a milestone in `docs/ui-history.json` when the change has a user-facing story.
-3. Run `npm run build`. The history tool records one new snapshot if the UI source changed, then refreshes the route bundles.
+3. Run `npm run build`. The route build records the UI source snapshot, refreshes the route bundles, and records the snapshot again after the generated HTML settles. If those HTML counts changed, it runs the route pass once more so the page and the ledger agree.
 4. With the local server running, run `npm run ui:capture` to attach fresh visual frames to that snapshot, then run `npm run build` once more so the gallery is bundled.
 5. Commit the ledger, screenshots, generated `app/ui-history-data.js`, and route bundles together.
 
-`npm run build` runs `tools/build-ui-history.js` before `tools/build-routes.js`, so the page always bundles the snapshot it just recorded. The build is deterministic: the same UI source produces the same ledger and no generated-file diff.
+`npm run build` runs `tools/build-ui-history.js` before and after `tools/build-routes.js`. If the generated route HTML changes the snapshot, the build repeats the route pass once more. A second build with the same UI source finds nothing to change and leaves the tree byte-for-byte identical.
 
 ## What this is not
 

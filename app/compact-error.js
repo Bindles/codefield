@@ -25,9 +25,11 @@ export function diagnostic(result, language, source='') {
   const valid=Number.isInteger(line) && line>0 && line<=lines.length;
   const snippet=valid?lines[line-1]:'';
   const help=firstLine(issue?.help || baseline?.help || info.hint || raw.match(/^\s*(?:=\s*)?(?:help|did you mean\??):?\s+(.+)$/im)?.[1]);
-  return {code,message:message||'Execution failed',line:valid?line:null,
+  const exact=Boolean(baseline?.exact);
+  return {code,tool:baseline?.tool||'',compiler:exact,compilerText:exact?(baseline.displayText||baseline.text):'',
+    message:message||'Execution failed',line:valid?line:null,
     column:valid && column>0 && column<=snippet.length+1?column:null,
-    snippet,help,raw:raw||baseline?.text||message,reference:baseline?.reference};
+    snippet,help,raw:exact?baseline.text:(baseline?.text||raw||message),reference:baseline?.reference};
 }
 
 export function errorCard(data,onLine) {
@@ -41,11 +43,23 @@ export function errorCard(data,onLine) {
     return el;
   };
   const head=add(card,'div','','error-location');
-  add(head,'strong',data.code || 'Error');
+  add(head,'strong',data.code || data.tool || 'Error');
   if(data.line){
     const jump=add(head,'button','Line '+data.line+(data.column?' · Col '+data.column:''));
     jump.type='button';
     jump.onclick=()=>onLine(data.line);
+  }
+  if(data.compiler && data.reference){
+    const link=add(head,'a','Rust '+data.code+' ↗','error-reference');
+    link.href=data.reference;
+    link.target='_blank';
+    link.rel='noopener';
+  }
+  if(data.compiler && data.compilerText){
+    // The compiler's own block already carries the message, span and help.
+    // Showing a second summary above it is the boilerplate this path removes.
+    add(card,'pre',data.compilerText,'compiler-message-output');
+    return card;
   }
   add(card,'strong',data.message.length>220?data.message.slice(0,219)+'…':data.message,'error-message');
   if(data.snippet){
@@ -62,6 +76,8 @@ export function errorCard(data,onLine) {
     link.rel='noopener';
   }
   add(details,'pre',data.raw);
+  // Runtime errors stay compact until the learner asks for more. Compiler
+  // failures return above with a single cleaned compiler block.
   details.open=plainCompilerMessages();
   return card;
 }

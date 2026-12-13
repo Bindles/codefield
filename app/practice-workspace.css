@@ -2030,3 +2030,14 @@ html body.practice-page .code-editor .code-trace-line {
   background: linear-gradient(90deg, #7aa2ff2e, #c9b6ff12 55%, #7aa2ff05);
   box-shadow: inset 0 1px #7aa2ff2e, inset 0 -1px #7aa2ff1f;
 }
+
+/* On a phone the editor host can be shorter than its own code surface. Keep
+   the rest reachable with a host scroll instead of clipping it. This rule is
+   last and in the same layer as the fixed-height tier rules so it wins. */
+@layer practice-overrides {
+  @media (max-width: 759px) {
+    html body.practice-page.practice-problem-open .practice-pad-column[class] > #practice-editor {
+      overflow-y: auto !important;
+    }
+  }
+}

@@ -4,12 +4,12 @@ export const uiHistory = Object.freeze({
   "version": 1,
   "startedAt": "2026-12-08",
   "current": {
-    "routes": 28,
+    "routes": 30,
     "surfaces": 11,
-    "sourceFiles": 361,
-    "bytes": 5977578,
-    "fingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6",
-    "capturedAt": "2026-12-12"
+    "sourceFiles": 367,
+    "bytes": 6015573,
+    "fingerprint": "248e26e8f05c0b7c869b37bdc3b5934e7aacb90d9780c4d9a9cc71213ebbd42b",
+    "capturedAt": "2026-12-13"
   },
   "surfaces": [
     {
@@ -23,9 +23,9 @@ export const uiHistory = Object.freeze({
           "file": "index.html",
           "href": "./index.html",
           "title": "Codefield — See your code think.",
-          "bytes": 34791,
+          "bytes": 36149,
           "modules": 4,
-          "styles": 0,
+          "styles": 13,
           "label": "Playground",
           "surface": "playground"
         }
@@ -42,9 +42,9 @@ export const uiHistory = Object.freeze({
           "file": "learn.html",
           "href": "./learn.html",
           "title": "Learn — Codefield",
-          "bytes": 19239,
+          "bytes": 19176,
           "modules": 3,
-          "styles": 17,
+          "styles": 20,
           "label": "Learn",
           "surface": "learn"
         },
@@ -52,9 +52,9 @@ export const uiHistory = Object.freeze({
           "file": "learning-paths.html",
           "href": "./learning-paths.html",
           "title": "Problem paths · Codefield",
-          "bytes": 2924,
+          "bytes": 2936,
           "modules": 2,
-          "styles": 12,
+          "styles": 13,
           "label": "Learning paths",
           "surface": "learn"
         },
@@ -62,9 +62,9 @@ export const uiHistory = Object.freeze({
           "file": "skill-explorer.html",
           "href": "./skill-explorer.html",
           "title": "Skills explorer · Codefield",
-          "bytes": 1984,
+          "bytes": 2070,
           "modules": 2,
-          "styles": 6,
+          "styles": 8,
           "label": "Skill explorer",
           "surface": "learn"
         },
@@ -72,9 +72,9 @@ export const uiHistory = Object.freeze({
           "file": "original-track.html",
           "href": "./original-track.html",
           "title": "Original challenges · Codefield",
-          "bytes": 1857,
+          "bytes": 1869,
           "modules": 2,
-          "styles": 6,
+          "styles": 7,
           "label": "Original challenges",
           "surface": "learn"
         },
@@ -82,9 +82,9 @@ export const uiHistory = Object.freeze({
           "file": "learning-lab.html",
           "href": "./learning-lab.html",
           "title": "Learning Lab — Codefield",
-          "bytes": 17642,
+          "bytes": 17413,
           "modules": 2,
-          "styles": 7,
+          "styles": 9,
           "label": "Learning Lab",
           "surface": "learn"
         },
@@ -92,9 +92,9 @@ export const uiHistory = Object.freeze({
           "file": "rustlings.html",
           "href": "./rustlings.html",
           "title": "Rustlings, rebuilt and preserved — Codefield",
-          "bytes": 12761,
+          "bytes": 12577,
           "modules": 2,
-          "styles": 6,
+          "styles": 7,
           "label": "Rustlings, compared",
           "surface": "learn"
         }
@@ -111,9 +111,9 @@ export const uiHistory = Object.freeze({
           "file": "problems-v2.html",
           "href": "./problems-v2.html",
           "title": "Problems 2.0 — Codefield",
-          "bytes": 28372,
+          "bytes": 28476,
           "modules": 3,
-          "styles": 13,
+          "styles": 16,
           "label": "Practice",
           "surface": "practice"
         },
@@ -121,9 +121,9 @@ export const uiHistory = Object.freeze({
           "file": "problem-maker.html",
           "href": "./problem-maker.html",
           "title": "Problem Maker · Codefield",
-          "bytes": 5875,
+          "bytes": 5887,
           "modules": 2,
-          "styles": 5,
+          "styles": 6,
           "label": "Problem Maker",
           "surface": "practice"
         },
@@ -131,9 +131,9 @@ export const uiHistory = Object.freeze({
           "file": "bug-hunt.html",
           "href": "./bug-hunt.html",
           "title": "Bug Hunt — Codefield",
-          "bytes": 2623,
+          "bytes": 2577,
           "modules": 2,
-          "styles": 8,
+          "styles": 9,
           "label": "Bug Hunt",
           "surface": "practice"
         }
@@ -150,9 +150,9 @@ export const uiHistory = Object.freeze({
           "file": "problem-trails.html",
           "href": "./problem-trails.html",
           "title": "Problem trails · Codefield",
-          "bytes": 4256,
+          "bytes": 4342,
           "modules": 2,
-          "styles": 5,
+          "styles": 7,
           "label": "Problem trails",
           "surface": "programs"
         }
@@ -169,9 +169,9 @@ export const uiHistory = Object.freeze({
           "file": "language-reference.html",
           "href": "./language-reference.html",
           "title": "Language reference — Codefield",
-          "bytes": 6355,
+          "bytes": 6249,
           "modules": 2,
-          "styles": 8,
+          "styles": 9,
           "label": "Language reference",
           "surface": "reference"
         },
@@ -179,9 +179,9 @@ export const uiHistory = Object.freeze({
           "file": "documentation-lab.html",
           "href": "./documentation-lab.html",
           "title": "Documentation lab — Codefield",
-          "bytes": 2706,
+          "bytes": 2792,
           "modules": 2,
-          "styles": 5,
+          "styles": 7,
           "label": "Documentation Lab",
           "surface": "reference"
         }
@@ -198,9 +198,9 @@ export const uiHistory = Object.freeze({
           "file": "algorithm.html",
           "href": "./algorithm.html",
           "title": "Algorithm Studio · Codefield",
-          "bytes": 9710,
+          "bytes": 9615,
           "modules": 3,
-          "styles": 6,
+          "styles": 8,
           "label": "Algorithm Studio",
           "surface": "studio"
         },
@@ -208,9 +208,9 @@ export const uiHistory = Object.freeze({
           "file": "visualization.html",
           "href": "./visualization.html",
           "title": "Visual Studio · Codefield",
-          "bytes": 9672,
+          "bytes": 9565,
           "modules": 3,
-          "styles": 6,
+          "styles": 8,
           "label": "Visual Studio",
           "surface": "studio"
         },
@@ -218,9 +218,9 @@ export const uiHistory = Object.freeze({
           "file": "ruby-trail.html",
           "href": "./ruby-trail.html",
           "title": "Ruby Trail — Codefield",
-          "bytes": 3190,
+          "bytes": 3202,
           "modules": 3,
-          "styles": 6,
+          "styles": 7,
           "label": "Ruby Trail",
           "surface": "studio"
         }
@@ -237,9 +237,9 @@ export const uiHistory = Object.freeze({
           "file": "web-lab.html",
           "href": "./web-lab.html",
           "title": "Web Lab — Codefield",
-          "bytes": 8571,
+          "bytes": 8500,
           "modules": 3,
-          "styles": 8,
+          "styles": 10,
           "label": "Web Lab",
           "surface": "web-lab"
         }
@@ -256,9 +256,9 @@ export const uiHistory = Object.freeze({
           "file": "script-board.html",
           "href": "./script-board.html",
           "title": "Script Board · Codefield",
-          "bytes": 6948,
+          "bytes": 6821,
           "modules": 2,
-          "styles": 6,
+          "styles": 7,
           "label": "Script Board",
           "surface": "board"
         },
@@ -266,10 +266,30 @@ export const uiHistory = Object.freeze({
           "file": "program-board.html",
           "href": "./program-board.html",
           "title": "Program Board · Codefield",
-          "bytes": 6929,
+          "bytes": 6941,
           "modules": 2,
-          "styles": 7,
+          "styles": 8,
           "label": "Program Board",
+          "surface": "board"
+        },
+        {
+          "file": "scene-lab.html",
+          "href": "./scene-lab.html",
+          "title": "Scene Lab · Codefield × Iron",
+          "bytes": 4399,
+          "modules": 1,
+          "styles": 3,
+          "label": "Scene Lab",
+          "surface": "board"
+        },
+        {
+          "file": "scene-project.html",
+          "href": "./scene-project.html",
+          "title": "Project map · Scene Lab",
+          "bytes": 2679,
+          "modules": 1,
+          "styles": 4,
+          "label": "Scene project map",
           "surface": "board"
         }
       ]
@@ -285,9 +305,9 @@ export const uiHistory = Object.freeze({
           "file": "voice.html",
           "href": "./voice.html",
           "title": "Voice workspace — Codefield",
-          "bytes": 6075,
+          "bytes": 6161,
           "modules": 3,
-          "styles": 8,
+          "styles": 10,
           "label": "Voice",
           "surface": "voice"
         }
@@ -304,9 +324,9 @@ export const uiHistory = Object.freeze({
           "file": "book-studio.html",
           "href": "./book-studio.html",
           "title": "Book Studio · Codefield",
-          "bytes": 31416,
+          "bytes": 31017,
           "modules": 2,
-          "styles": 7,
+          "styles": 9,
           "label": "Book Studio",
           "surface": "books"
         }
@@ -323,9 +343,9 @@ export const uiHistory = Object.freeze({
           "file": "projects.html",
           "href": "./projects.html",
           "title": "Files · Codefield",
-          "bytes": 7991,
+          "bytes": 7941,
           "modules": 3,
-          "styles": 6,
+          "styles": 8,
           "label": "Files",
           "surface": "workspace"
         },
@@ -333,9 +353,9 @@ export const uiHistory = Object.freeze({
           "file": "content-pack-maker.html",
           "href": "./content-pack-maker.html",
           "title": "Content Pack Maker · Codefield",
-          "bytes": 4049,
+          "bytes": 4012,
           "modules": 2,
-          "styles": 5,
+          "styles": 6,
           "label": "Content Pack Maker",
           "surface": "workspace"
         },
@@ -343,9 +363,9 @@ export const uiHistory = Object.freeze({
           "file": "demo.html",
           "href": "./demo.html",
           "title": "Phase One demo · Codefield",
-          "bytes": 17596,
+          "bytes": 17296,
           "modules": 2,
-          "styles": 2,
+          "styles": 3,
           "label": "Phase One demo",
           "surface": "workspace"
         },
@@ -353,9 +373,9 @@ export const uiHistory = Object.freeze({
           "file": "floating.html",
           "href": "./floating.html",
           "title": "Codefield second display",
-          "bytes": 3122,
+          "bytes": 3134,
           "modules": 2,
-          "styles": 2,
+          "styles": 3,
           "label": "Second display",
           "surface": "workspace"
         },
@@ -363,9 +383,9 @@ export const uiHistory = Object.freeze({
           "file": "delivery-board.html",
           "href": "./delivery-board.html",
           "title": "Delivery Pulse · Codefield",
-          "bytes": 20702,
+          "bytes": 20714,
           "modules": 1,
-          "styles": 1,
+          "styles": 2,
           "label": "Delivery board",
           "surface": "workspace"
         },
@@ -373,9 +393,9 @@ export const uiHistory = Object.freeze({
           "file": "project-map.html",
           "href": "./project-map.html",
           "title": "Project Map · Codefield",
-          "bytes": 2995,
+          "bytes": 3007,
           "modules": 1,
-          "styles": 2,
+          "styles": 3,
           "label": "Project map",
           "surface": "workspace"
         },
@@ -383,9 +403,9 @@ export const uiHistory = Object.freeze({
           "file": "ui-history.html",
           "href": "./ui-history.html",
           "title": "UI history — Codefield",
-          "bytes": 6382,
+          "bytes": 6266,
           "modules": 2,
-          "styles": 7,
+          "styles": 8,
           "label": "UI history",
           "surface": "workspace"
         }
@@ -397,9 +417,9 @@ export const uiHistory = Object.freeze({
       "file": "index.html",
       "href": "./index.html",
       "title": "Codefield — See your code think.",
-      "bytes": 34791,
+      "bytes": 36149,
       "modules": 4,
-      "styles": 0,
+      "styles": 13,
       "label": "Playground",
       "surface": "playground"
     },
@@ -407,9 +427,9 @@ export const uiHistory = Object.freeze({
       "file": "learn.html",
       "href": "./learn.html",
       "title": "Learn — Codefield",
-      "bytes": 19239,
+      "bytes": 19176,
       "modules": 3,
-      "styles": 17,
+      "styles": 20,
       "label": "Learn",
       "surface": "learn"
     },
@@ -417,9 +437,9 @@ export const uiHistory = Object.freeze({
       "file": "learning-paths.html",
       "href": "./learning-paths.html",
       "title": "Problem paths · Codefield",
-      "bytes": 2924,
+      "bytes": 2936,
       "modules": 2,
-      "styles": 12,
+      "styles": 13,
       "label": "Learning paths",
       "surface": "learn"
     },
@@ -427,9 +447,9 @@ export const uiHistory = Object.freeze({
       "file": "skill-explorer.html",
       "href": "./skill-explorer.html",
       "title": "Skills explorer · Codefield",
-      "bytes": 1984,
+      "bytes": 2070,
       "modules": 2,
-      "styles": 6,
+      "styles": 8,
       "label": "Skill explorer",
       "surface": "learn"
     },
@@ -437,9 +457,9 @@ export const uiHistory = Object.freeze({
       "file": "original-track.html",
       "href": "./original-track.html",
       "title": "Original challenges · Codefield",
-      "bytes": 1857,
+      "bytes": 1869,
       "modules": 2,
-      "styles": 6,
+      "styles": 7,
       "label": "Original challenges",
       "surface": "learn"
     },
@@ -447,9 +467,9 @@ export const uiHistory = Object.freeze({
       "file": "learning-lab.html",
       "href": "./learning-lab.html",
       "title": "Learning Lab — Codefield",
-      "bytes": 17642,
+      "bytes": 17413,
       "modules": 2,
-      "styles": 7,
+      "styles": 9,
       "label": "Learning Lab",
       "surface": "learn"
     },
@@ -457,9 +477,9 @@ export const uiHistory = Object.freeze({
       "file": "rustlings.html",
       "href": "./rustlings.html",
       "title": "Rustlings, rebuilt and preserved — Codefield",
-      "bytes": 12761,
+      "bytes": 12577,
       "modules": 2,
-      "styles": 6,
+      "styles": 7,
       "label": "Rustlings, compared",
       "surface": "learn"
     },
@@ -467,9 +487,9 @@ export const uiHistory = Object.freeze({
       "file": "problems-v2.html",
       "href": "./problems-v2.html",
       "title": "Problems 2.0 — Codefield",
-      "bytes": 28372,
+      "bytes": 28476,
       "modules": 3,
-      "styles": 13,
+      "styles": 16,
       "label": "Practice",
       "surface": "practice"
     },
@@ -477,9 +497,9 @@ export const uiHistory = Object.freeze({
       "file": "problem-maker.html",
       "href": "./problem-maker.html",
       "title": "Problem Maker · Codefield",
-      "bytes": 5875,
+      "bytes": 5887,
       "modules": 2,
-      "styles": 5,
+      "styles": 6,
       "label": "Problem Maker",
       "surface": "practice"
     },
@@ -487,9 +507,9 @@ export const uiHistory = Object.freeze({
       "file": "bug-hunt.html",
       "href": "./bug-hunt.html",
       "title": "Bug Hunt — Codefield",
-      "bytes": 2623,
+      "bytes": 2577,
       "modules": 2,
-      "styles": 8,
+      "styles": 9,
       "label": "Bug Hunt",
       "surface": "practice"
     },
@@ -497,9 +517,9 @@ export const uiHistory = Object.freeze({
       "file": "problem-trails.html",
       "href": "./problem-trails.html",
       "title": "Problem trails · Codefield",
-      "bytes": 4256,
+      "bytes": 4342,
       "modules": 2,
-      "styles": 5,
+      "styles": 7,
       "label": "Problem trails",
       "surface": "programs"
     },
@@ -507,9 +527,9 @@ export const uiHistory = Object.freeze({
       "file": "language-reference.html",
       "href": "./language-reference.html",
       "title": "Language reference — Codefield",
-      "bytes": 6355,
+      "bytes": 6249,
       "modules": 2,
-      "styles": 8,
+      "styles": 9,
       "label": "Language reference",
       "surface": "reference"
     },
@@ -517,9 +537,9 @@ export const uiHistory = Object.freeze({
       "file": "documentation-lab.html",
       "href": "./documentation-lab.html",
       "title": "Documentation lab — Codefield",
-      "bytes": 2706,
+      "bytes": 2792,
       "modules": 2,
-      "styles": 5,
+      "styles": 7,
       "label": "Documentation Lab",
       "surface": "reference"
     },
@@ -527,9 +547,9 @@ export const uiHistory = Object.freeze({
       "file": "algorithm.html",
       "href": "./algorithm.html",
       "title": "Algorithm Studio · Codefield",
-      "bytes": 9710,
+      "bytes": 9615,
       "modules": 3,
-      "styles": 6,
+      "styles": 8,
       "label": "Algorithm Studio",
       "surface": "studio"
     },
@@ -537,9 +557,9 @@ export const uiHistory = Object.freeze({
       "file": "visualization.html",
       "href": "./visualization.html",
       "title": "Visual Studio · Codefield",
-      "bytes": 9672,
+      "bytes": 9565,
       "modules": 3,
-      "styles": 6,
+      "styles": 8,
       "label": "Visual Studio",
       "surface": "studio"
     },
@@ -547,9 +567,9 @@ export const uiHistory = Object.freeze({
       "file": "ruby-trail.html",
       "href": "./ruby-trail.html",
       "title": "Ruby Trail — Codefield",
-      "bytes": 3190,
+      "bytes": 3202,
       "modules": 3,
-      "styles": 6,
+      "styles": 7,
       "label": "Ruby Trail",
       "surface": "studio"
     },
@@ -557,9 +577,9 @@ export const uiHistory = Object.freeze({
       "file": "web-lab.html",
       "href": "./web-lab.html",
       "title": "Web Lab — Codefield",
-      "bytes": 8571,
+      "bytes": 8500,
       "modules": 3,
-      "styles": 8,
+      "styles": 10,
       "label": "Web Lab",
       "surface": "web-lab"
     },
@@ -567,9 +587,9 @@ export const uiHistory = Object.freeze({
       "file": "script-board.html",
       "href": "./script-board.html",
       "title": "Script Board · Codefield",
-      "bytes": 6948,
+      "bytes": 6821,
       "modules": 2,
-      "styles": 6,
+      "styles": 7,
       "label": "Script Board",
       "surface": "board"
     },
@@ -577,19 +597,39 @@ export const uiHistory = Object.freeze({
       "file": "program-board.html",
       "href": "./program-board.html",
       "title": "Program Board · Codefield",
-      "bytes": 6929,
+      "bytes": 6941,
       "modules": 2,
-      "styles": 7,
+      "styles": 8,
       "label": "Program Board",
+      "surface": "board"
+    },
+    {
+      "file": "scene-lab.html",
+      "href": "./scene-lab.html",
+      "title": "Scene Lab · Codefield × Iron",
+      "bytes": 4399,
+      "modules": 1,
+      "styles": 3,
+      "label": "Scene Lab",
+      "surface": "board"
+    },
+    {
+      "file": "scene-project.html",
+      "href": "./scene-project.html",
+      "title": "Project map · Scene Lab",
+      "bytes": 2679,
+      "modules": 1,
+      "styles": 4,
+      "label": "Scene project map",
       "surface": "board"
     },
     {
       "file": "voice.html",
       "href": "./voice.html",
       "title": "Voice workspace — Codefield",
-      "bytes": 6075,
+      "bytes": 6161,
       "modules": 3,
-      "styles": 8,
+      "styles": 10,
       "label": "Voice",
       "surface": "voice"
     },
@@ -597,9 +637,9 @@ export const uiHistory = Object.freeze({
       "file": "book-studio.html",
       "href": "./book-studio.html",
       "title": "Book Studio · Codefield",
-      "bytes": 31416,
+      "bytes": 31017,
       "modules": 2,
-      "styles": 7,
+      "styles": 9,
       "label": "Book Studio",
       "surface": "books"
     },
@@ -607,9 +647,9 @@ export const uiHistory = Object.freeze({
       "file": "projects.html",
       "href": "./projects.html",
       "title": "Files · Codefield",
-      "bytes": 7991,
+      "bytes": 7941,
       "modules": 3,
-      "styles": 6,
+      "styles": 8,
       "label": "Files",
       "surface": "workspace"
     },
@@ -617,9 +657,9 @@ export const uiHistory = Object.freeze({
       "file": "content-pack-maker.html",
       "href": "./content-pack-maker.html",
       "title": "Content Pack Maker · Codefield",
-      "bytes": 4049,
+      "bytes": 4012,
       "modules": 2,
-      "styles": 5,
+      "styles": 6,
       "label": "Content Pack Maker",
       "surface": "workspace"
     },
@@ -627,9 +667,9 @@ export const uiHistory = Object.freeze({
       "file": "demo.html",
       "href": "./demo.html",
       "title": "Phase One demo · Codefield",
-      "bytes": 17596,
+      "bytes": 17296,
       "modules": 2,
-      "styles": 2,
+      "styles": 3,
       "label": "Phase One demo",
       "surface": "workspace"
     },
@@ -637,9 +677,9 @@ export const uiHistory = Object.freeze({
       "file": "floating.html",
       "href": "./floating.html",
       "title": "Codefield second display",
-      "bytes": 3122,
+      "bytes": 3134,
       "modules": 2,
-      "styles": 2,
+      "styles": 3,
       "label": "Second display",
       "surface": "workspace"
     },
@@ -647,9 +687,9 @@ export const uiHistory = Object.freeze({
       "file": "delivery-board.html",
       "href": "./delivery-board.html",
       "title": "Delivery Pulse · Codefield",
-      "bytes": 20702,
+      "bytes": 20714,
       "modules": 1,
-      "styles": 1,
+      "styles": 2,
       "label": "Delivery board",
       "surface": "workspace"
     },
@@ -657,9 +697,9 @@ export const uiHistory = Object.freeze({
       "file": "project-map.html",
       "href": "./project-map.html",
       "title": "Project Map · Codefield",
-      "bytes": 2995,
+      "bytes": 3007,
       "modules": 1,
-      "styles": 2,
+      "styles": 3,
       "label": "Project map",
       "surface": "workspace"
     },
@@ -667,14 +707,33 @@ export const uiHistory = Object.freeze({
       "file": "ui-history.html",
       "href": "./ui-history.html",
       "title": "UI history — Codefield",
-      "bytes": 6382,
+      "bytes": 6266,
       "modules": 2,
-      "styles": 7,
+      "styles": 8,
       "label": "UI history",
       "surface": "workspace"
     }
   ],
   "milestones": [
+    {
+      "id": "desktop-workspace",
+      "date": "2026-12-13",
+      "kicker": "DESKTOP WORKSPACE",
+      "title": "Code, methods and results in one view",
+      "summary": "The Playground now uses the full desktop height. You can read the code, inspect a method and follow its output side by side.",
+      "highlights": [
+        "Find Files, Reference, Versions and Focus in the labeled side rail.",
+        "Search More to jump to a workspace.",
+        "Expand Code insights below the editor when you need a closer look.",
+        "Practice examples wrap to fit their column."
+      ],
+      "surfaces": [
+        "playground",
+        "practice",
+        "learn",
+        "board"
+      ]
+    },
     {
       "id": "compiler-first",
       "date": "2026-12-08",
@@ -934,6 +993,74 @@ export const uiHistory = Object.freeze({
         }
       ],
       "visualFingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6"
+    },
+    {
+      "id": "248e26e8f05c",
+      "capturedAt": "2026-12-13",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 367,
+      "bytes": 6015573,
+      "fingerprint": "248e26e8f05c0b7c869b37bdc3b5934e7aacb90d9780c4d9a9cc71213ebbd42b",
+      "images": [
+        {
+          "id": "playground",
+          "label": "Playground",
+          "src": "./ui-history/2026-12-13/playground.png",
+          "alt": "The editor, live run rail, and reference shelf.",
+          "bytes": 154350
+        },
+        {
+          "id": "practice",
+          "label": "Practice",
+          "src": "./ui-history/2026-12-13/practice.png",
+          "alt": "A problem, examples, and the run rail.",
+          "bytes": 165226
+        },
+        {
+          "id": "learn",
+          "label": "Learn",
+          "src": "./ui-history/2026-12-13/learn.png",
+          "alt": "A lesson with its workbench and study tools.",
+          "bytes": 107340
+        },
+        {
+          "id": "book-studio",
+          "label": "Book Studio",
+          "src": "./ui-history/2026-12-13/book-studio.png",
+          "alt": "The Book Studio shelf, with import and a private local library.",
+          "bytes": 121414
+        },
+        {
+          "id": "reference",
+          "label": "Language Reference",
+          "src": "./ui-history/2026-12-13/reference.png",
+          "alt": "Official docs beside a runnable editor.",
+          "bytes": 148413
+        },
+        {
+          "id": "delivery-board",
+          "label": "Delivery Board",
+          "src": "./ui-history/2026-12-13/delivery-board.png",
+          "alt": "The weighted Delivery Pulse, category radar, critical path, and living card list.",
+          "bytes": 111656
+        },
+        {
+          "id": "project-map",
+          "label": "Project Map",
+          "src": "./ui-history/2026-12-13/project-map.png",
+          "alt": "The project tree, area canvas, and proof inspector built from the delivery data.",
+          "bytes": 141745
+        },
+        {
+          "id": "ui-history",
+          "label": "UI History",
+          "src": "./ui-history/2026-12-13/ui-history.png",
+          "alt": "The living map itself.",
+          "bytes": 204789
+        }
+      ],
+      "visualFingerprint": "248e26e8f05c0b7c869b37bdc3b5934e7aacb90d9780c4d9a9cc71213ebbd42b"
     }
   ]
 });

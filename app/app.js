@@ -26,7 +26,6 @@ import { tokenizePython } from '../src/languages/python.js';
 import { tokenizeCpp } from '../src/languages/cpp.js';
 import { content } from './content.js';
 import { documentationUrl } from './documentation.js';
-import { methodInfo } from './method-info.js';
 import { cppProgram } from './cpp-snippet.js';
 import { createCollapsibleTab } from './collapsible-tab.js';
 import { rustProgram } from './rust-snippet.js';
@@ -44,7 +43,21 @@ import {requestOpenDisplay} from './second-display.js';
 import { clearLiveInsight, renderLiveInsight } from './live-insight.js';
 import {openDocReader} from './doc-reader.js';
 import {methodGuide} from './method-guides.js';
+import {loadMethodInfo} from './method-info-loader.js';
 import {startPlaygroundSync, playgroundDraftChanged, playgroundVersionsChanged} from './account-sync.js';
+let methodDetailRevision=0;
+function localMethodInfo(language,type,name,doc,owner=''){
+ const guide=methodGuide(language,name,doc);
+ return {
+  description: guide?.description || doc?.description || '',
+  signature: guide?.signature || doc?.name || (type?`${type}.${name}()`:name),
+  example: guide?.example || doc?.example || '',
+  returns: '',
+  owner,
+  url: '',
+  source: doc?.source || 'Local reference'
+ };
+}
 let traceRecorderPromise;
 const recordExecution = async (...args) => {
   traceRecorderPromise ??= import('./record-trace.js');
@@ -147,7 +160,6 @@ selectedFilter.querySelector('#selected-search').addEventListener('keydown',even
 });
 const previewPanel=document.querySelector('.editor-area .live-preview') || document.createElement('section');
 previewPanel.className='panel live-preview';
-if(!previewPanel.childElementCount) previewPanel.innerHTML='<div class="panel-bar"><div><span class="section-label">LIVE RESULT</span><p id="live-preview-status">Fresh run after you pause</p></div><label class="preview-toggle"><input id="live-preview-toggle" type="checkbox"> Auto-run</label></div><div class="live-preview-body"><section class="live-visualizer" aria-label="Code visualization"><div class="live-visualizer-head"><span>VISUALIZER</span><span>Current value</span></div><div id="live-preview-insight" class="live-insight" hidden></div><p class="live-visualizer-empty">Run code to see the current value here.</p></section><div class="live-output-wrap"><span class="live-output-label">OUTPUT</span><pre id="live-preview-output" role="status">Enable auto-run to preview your code as you type.</pre><div id="live-preview-diagnostic" class="live-diagnostic" aria-live="polite" hidden></div></div></div><p class="live-note">Use p age on its own line to inspect a value. Simple Go probes preview locally. Compiled auto-runs use online services.</p>';
 // Keep the live-result rail close to its original shape. The value focus is
 // already rendered inside the live iteration card, so a second history card
 // would only squeeze the auto-run output.
@@ -209,9 +221,10 @@ function displayHistory(open=false){
 }
 historyButton.onclick=()=>displayHistory(!outputView.classList.contains('show-history'));
 displayHistory();
+$('.shortcut-help').onclick = () => $('#editor-shortcuts').showModal();
 const padPosition = document.createElement('span');
 padPosition.className = 'pad-position';
-$('#save-status').after(padPosition);
+$('.editor-panel > .editor-foot').prepend(padPosition);
 let positionFrame;
 function updatePadPosition() {
  cancelAnimationFrame(positionFrame);
@@ -479,7 +492,7 @@ function renderParents(context){
  const path=$('#parent-path'),map=$('#code-map-path');path.replaceChildren();map.replaceChildren();if(!context){map.textContent='Select a value or type a method chain.';return}
  const title=document.createElement('span');title.className='parent-label';title.textContent='EXPRESSION PATH';path.append(title);
  const parts=[context.receiver,...context.chain];let expression='';
- parts.forEach((part,index)=>{expression+=index?(part.startsWith('[')?part:'.'+part):part;const current=expression;const type=inferContext(editor.getValue(),editor.getCaret(),state.language,context.receiver,context.chain.slice(0,index));const blockArray=context.blockResult&&index===parts.length-1&&['map','collect'].includes(part) && index===context.chain.indexOf(context.blockMethod)+1;const label=part+(blockArray?' · Array (block)':type?.type?' · '+type.type:'');for(const target of [path,map]){const button=document.createElement('button');button.type='button';button.className='map-chip';button.dataset.type=blockArray?'Array':type?.type||'';button.textContent=label;button.title='Inspect '+current;button.onclick=()=>blockArray?inspectSelection(current,null,'Array'):inspectSelection(current);target.append(button)}});
+   parts.forEach((part,index)=>{expression+=index?(part.startsWith('[')?part:'.'+part):part;const current=expression;const type=inferContext(editor.getValue(),editor.getCaret(),state.language,context.receiver,context.chain.slice(0,index));const blockArray=context.blockResult&&index===parts.length-1&&['map','collect'].includes(part) && index===context.chain.indexOf(context.blockMethod)+1;for(const target of [path,map]){const button=document.createElement('button');button.type='button';button.className='map-chip';button.dataset.type=blockArray?'Array':type?.type||'';button.textContent=part;button.title='Inspect '+current+(blockArray?' · Array (block)':type?.type?' · '+type.type:'');button.onclick=()=>blockArray?inspectSelection(current,null,'Array'):inspectSelection(current);target.append(button)}});
 }
 // The right rail has one visible pane at a time. Reveal Methods whenever an
 // explicit inspection starts so deep-code exploration is never hidden behind
@@ -628,10 +641,11 @@ function restorePreviewParent(){
 function visibleMethod(name){
  return visibleMethodName(name, $('#show-operators').checked);
 }
-function queueInference(value,caret){
+function queueInference(value,caret,localOnly=false){
+ const initialSelection=selectionId;
  clearTimeout(inferTimer);const language=state.language;
  inferTimer=setTimeout(async()=>{
-  if(language!==state.language)return;
+  if(language!==state.language || (localOnly && (selectionId!==initialSelection || editor.getValue()!==value)))return;
   // An explicit selection owns the explorer; do not let a pending edit update
   // cancel the inspection that selection just started.
   const range=editor?.getSelectionRange();
@@ -667,7 +681,9 @@ function queueInference(value,caret){
    return;
   }
   const id=++selectionId;
-  const result=await requestMethodsSoon({receiver:'',chain:[],staticType:inferred.type},inferred);
+  const result=localOnly
+   ? {methods:memberMethods(language,inferred.type),receiverType:inferred.type}
+   : await requestMethodsSoon({receiver:'',chain:[],staticType:inferred.type},inferred);
   if(id!==selectionId || language!==state.language)return;
   if(!result.methods.length){
    if(selectedIsInferred){
@@ -687,7 +703,8 @@ function queueInference(value,caret){
   if(!keepAccepted)$('#selected-detail').hidden=true;
   $('#search').value='';$('#selected-search').value='';
   $('#selected-message').textContent=`${inferred.uncertain?'Tentative':'Inferred'} ${selectedReceiver} · ${selectedType} · ${selectedItems.length} methods`;
-  renderSelectedMethods();markMethodsUpdated();
+  if(localOnly)$('#selected-message').textContent=selectedReceiver+' · '+selectedType;
+  renderSelectedMethods({localOnly});markMethodsUpdated();
   // An accepted call-style insertion (`word.charAt()`) moves the caret inside
   // the parentheses. Re-open the accepted method after the inference pass so
   // JavaScript and Python behave exactly like Ruby's `word.chars`.
@@ -735,7 +752,7 @@ function methodReaderIsOpen(){
  const reader=methodReaderBody?.closest('.method-reader');
  return !!reader&&!reader.hidden&&!reader.classList.contains('is-collapsed');
 }
-function previewMethodRow(button,hover=false){
+async function previewMethodRow(button,hover=false){
  if(!button||suppressMethodPreview)return;
  const name=button.dataset.method;
  if(name===selectedMethodName&&methodReaderIsOpen())return;
@@ -744,7 +761,7 @@ function previewMethodRow(button,hover=false){
  // shorter pane. Below that the reader stays closed and the page must not jump.
  const openCard=innerWidth>=760;
  suppressMethodScroll=!openCard;
- try{showMethodDetail(name,documentationFor(name,selectedType),openCard)}
+ try{await showMethodDetail(name,documentationFor(name,selectedType),openCard)}
  finally{suppressMethodScroll=false}
  // A pointer preview is temporary. Click, focus and arrow previews stay.
  if(hover)methodCard.pointer=methodReaderIsOpen();
@@ -760,13 +777,41 @@ function isGenericMethodSummary(text){
  const clean=String(text||'').trim();
  return /^Performs the .+ operation on this /i.test(clean)||/^Performs the [A-Za-z_]\w*[!?]?\.?$/i.test(clean)||/^Returns the .+ form of this /i.test(clean);
 }
-function renderSelectedMethods(){
+// Short hints for the default example while full reference data is still deferred.
+const starterHashHints = {
+ 'all?':'Check whether every pair passes a test.',
+ 'any?':'Check whether any pair passes a test.',
+ count:'Count entries or matching pairs.',
+ default:'Read the fallback for missing keys.',
+ delete:'Remove a key and return its value.',
+ dig:'Look up a value by nested keys.',
+ each:'Visit every key and value.',
+ 'empty?':'Check for an empty hash.',
+ fetch:'Read a key or use a fallback.',
+ group_by:'Group entries by a shared property.',
+ 'has_key?':'Check whether a key exists.',
+ 'include?':'Check whether a key exists.',
+ 'key?':'Check whether a key exists.',
+ keys:'List all keys in insertion order.',
+ map:'Build an array from each pair.',
+ merge:'Combine hashes into a new hash.',
+ select:'Keep pairs that pass a test.',
+ size:'Count all key-value pairs.',
+ sort_by:'Order entries by a computed value.',
+ to_a:'Convert pairs to an array.',
+ transform_keys:'Apply a change to every key.',
+ transform_values:'Apply a change to every value.',
+ values:'List the values in insertion order.'
+};
+async function renderSelectedMethods({localOnly=false}={}){
+ let methodInfo=null;
+ if(!localOnly)try{methodInfo=await loadMethodInfo()}catch{}
  const list=$('#selected-methods');list.replaceChildren();methodHoverPoint=null;list.onpointerleave=()=>{methodHoverPoint=null};const query=$('#selected-search').value.trim().toLowerCase();
  const placeholder=$('#method-list-empty');if(placeholder)placeholder.hidden=true;
  const matches=(selectedItems||[]).filter(name=>name.toLowerCase().includes(query) && (visibleMethod(name)||!!query)).sort((a,b)=>Number(!/^[A-Za-z]/.test(a))-Number(!/^[A-Za-z]/.test(b))||a.localeCompare(b));
  // The inline rail is a shortlist, not a scrollable copy of the full list.
  // Keep only the rows that fit beside the reader; Browse all has the rest.
- const inlineLimit=methodReaderIsOpen()?(innerWidth>=1000?4:2):innerWidth>=1200?6:innerWidth>=1000?4:2;
+ const inlineLimit=methodReaderIsOpen()?(innerWidth>=1000?4:2):innerWidth>=1100?Math.max(6,Math.ceil((innerHeight-510)/60)):innerWidth>=1000?4:2;
  const shownMatches=matches.slice(0,inlineLimit);
  const activeIndex=matches.indexOf(selectedMethodName);
  if(activeIndex>=shownMatches.length)shownMatches[shownMatches.length-1]=matches[activeIndex];
@@ -776,13 +821,14 @@ function renderSelectedMethods(){
   browseAllButton.setAttribute('aria-label',`Browse all ${matches.length} methods`);
  }
  if(!matches.length){const p=document.createElement('p');p.className='selected-empty';p.textContent=query?'No matching methods.':'No methods to show yet.';list.append(p);return}
-   if((state.language==='ruby'||state.language==='python') && matches.length) hydrateSelectedMethodDescriptions();
+   if(!localOnly && (state.language==='ruby'||state.language==='python') && matches.length) hydrateSelectedMethodDescriptions();
   for(const name of shownMatches){
   const button=document.createElement('button');button.type='button';button.className='selected-method';button.dataset.method=name;
   const label=document.createElement('span');label.className='selected-method-name';label.textContent=name;label.title=name;button.append(label);
   const doc=documentationFor(name,selectedType);
-  const info=methodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
-  const fullSummary=info.description||info.signature||'';
+  const info=methodInfo?.(state.language,selectedType,name,doc,selectedOwners[name]) || localMethodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
+  const hint=state.language==='ruby' && selectedType==='Hash' && !methodInfo && Object.hasOwn(starterHashHints,name) ? starterHashHints[name] : '';
+  const fullSummary=hint||info.description||info.signature||'';
   const summary=shortMethodSummary(fullSummary);
   const desc=document.createElement('small');desc.className='selected-method-description';desc.textContent=summary;if(fullSummary)desc.title=fullSummary;button.append(desc);
   const active=name===selectedMethodName;button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));button.tabIndex=active?0:-1;button.onclick=()=>{clearMethodPreview();showMethodDetail(name,doc)};
@@ -820,11 +866,13 @@ function renderSelectedMethods(){
 }
 /* Browse all is a reading surface, not a second explorer. The inline rail keeps
    a shortlist that fits its card; the dialog owns the full, untruncated list. */
-function openMethodExplorerModal(trigger=null){
+async function openMethodExplorerModal(trigger=null){
  if(methodModal?.dialog?.open){
   methodModal.close();
   return;
  }
+ let methodInfo=null;
+ try{methodInfo=await loadMethodInfo()}catch{}
  let items=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
  if(!items.length)return;
  const dialog=document.createElement('dialog');
@@ -866,7 +914,7 @@ function openMethodExplorerModal(trigger=null){
   }
   detail.replaceChildren();
   const doc=documentationFor(name,selectedType);
-  const info=methodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
+  const info=methodInfo?.(state.language,selectedType,name,doc,selectedOwners[name]) || localMethodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
   const heading=document.createElement('h3');heading.textContent=name;
   const meta=document.createElement('p');meta.className='method-modal-meta';meta.textContent=[selectedType,info.returns?`returns ${info.returns}`:''].filter(Boolean).join(' · ');
   const signature=document.createElement('code');signature.className='method-signature';signature.textContent=info.signature||'';signature.hidden=!signature.textContent;
@@ -903,7 +951,7 @@ function openMethodExplorerModal(trigger=null){
    const button=document.createElement('button');button.type='button';button.className='method-modal-row';button.dataset.method=name;button.setAttribute('role','option');
    const label=document.createElement('span');label.className='method-modal-name';label.textContent=name;
    const doc=documentationFor(name,selectedType);
-   const info=methodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
+   const info=methodInfo?.(state.language,selectedType,name,doc,selectedOwners[name]) || localMethodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
    const summary=document.createElement('small');summary.textContent=shortMethodSummary(info.description||info.signature||'');
    button.append(label,summary);button.onclick=()=>renderDetail(name);list.append(button);
   }
@@ -946,11 +994,13 @@ function openMethodExplorerModal(trigger=null){
    compare methods without repeatedly reopening the panel in the main page. */
 const docsWindowPrefix='codefield.docs.window.';
 let docsWindowEntryName='';
-function docsWindowEntries(currentName, live = {}) {
+async function docsWindowEntries(currentName, live = {}) {
+  let methodInfo=null;
+  try{methodInfo=await loadMethodInfo()}catch{}
   const methods=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
   return methods.map(method=>{
     const doc=documentationFor(method,selectedType);
-    const info=methodInfo(state.language,selectedType,method,doc,selectedOwners[method]);
+    const info=methodInfo?.(state.language,selectedType,method,doc,selectedOwners[method]) || localMethodInfo(state.language,selectedType,method,doc,selectedOwners[method]);
     const entry={name:method,url:documentationUrl(state.language,selectedType,method,selectedOwners[method]||doc?.name.split('#')[0]),signature:info.signature||'',summary:info.description||'',example:info.example||'',source:info.source||'Official documentation'};
     if(method===currentName){if(live.signature)entry.signature=live.signature;if(live.summary)entry.summary=live.summary;if(live.url)entry.url=live.url;if(live.source)entry.source=live.source;}
     return entry;
@@ -963,9 +1013,9 @@ function fallbackDocsEntries() {
     return {name:reference.name,url:method?documentationUrl(state.language,'',method,parts[0]):'',signature:'',summary:reference.description||'',example:reference.example||'',source:'Official documentation'};
   }).filter(entry=>entry.name&&entry.url);
 }
-function openDocsWindow({title='Official documentation',subtitle='',url='',signature='',summary='',example='',source='',name=''} = {}) {
+async function openDocsWindow({title='Official documentation',subtitle='',url='',signature='',summary='',example='',source='',name=''} = {}) {
   if (!window.open) return null;
-  let entries=docsWindowEntries(name,{signature,summary,url,source});
+  let entries=await docsWindowEntries(name,{signature,summary,url,source});
   if (!entries.length) entries=fallbackDocsEntries();
   if (!entries.length) return null;
   const chosenName=name||entries[0].name;
@@ -993,10 +1043,12 @@ function openDocsWindow({title='Official documentation',subtitle='',url='',signa
     close(){try{win.close()}catch{}}
   };
 }
-function openDocsForCurrent() {
+async function openDocsForCurrent() {
   const name=selectedMethodName || (selectedItems||[])[0] || '';
+  let methodInfo=null;
+  if(name){try{methodInfo=await loadMethodInfo()}catch{}}
   const doc=name?documentationFor(name,selectedType):null;
-  const info=name?methodInfo(state.language,selectedType,name,doc,selectedOwners[name]):null;
+  const info=name?(methodInfo?.(state.language,selectedType,name,doc,selectedOwners[name]) || localMethodInfo(state.language,selectedType,name,doc,selectedOwners[name])):null;
   const url=name?documentationUrl(state.language,selectedType,name,selectedOwners[name]||doc?.name?.split('#')[0]):'';
   const languageLabel=state.language==='cpp'?'C++':state.language==='csharp'?'C#':state.language==='javascript'?'JavaScript':(state.language||'Language')[0].toUpperCase()+(state.language||'language').slice(1);
   openDocReader({title:name?doc?.name||(selectedType?`${selectedType}#${name}`:name):`${languageLabel} documentation`,subtitle:[languageLabel,selectedType].filter(Boolean).join(' · '),url,signature:info?.signature||'',summary:info?.description||'',example:info?.example||'',source:info?.source||'Official documentation'});
@@ -1124,14 +1176,22 @@ document.addEventListener('pointermove',event=>{
 document.documentElement.addEventListener('pointerleave',()=>{
  if(methodCard.pointer)setMethodReaderOpen(false);
 });
-function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
+async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
+ const revision=++methodDetailRevision;
+ const skipScroll=suppressMethodScroll;
+ const language=state.language;
+ const owner=selectedOwners[name];
+ const receiver=selectedReceiver;
  selectedMethodName=name;
+ let methodInfo=null;
+ try{methodInfo=await loadMethodInfo()}catch{}
+ if(revision!==methodDetailRevision || language!==state.language || selectedMethodName!==name)return;
  revealRailPane('methods');
  const detail=$('#selected-detail');detail.replaceChildren();detail.hidden=false;
  // Quick-reference entries open here too; make sure the compact selected-value
  // block is visible even when no editor selection has happened yet.
  $('#selected-panel').hidden=false;
- if(!$('#selected-expression').textContent.trim()){$('#selected-expression').textContent=selectedType?`${selectedType}#${name}`:name;$('#selected-message').textContent='Quick reference';}
+ if(!$('#selected-expression').textContent.trim()){$('#selected-expression').textContent=methodType?`${methodType}#${name}`:name;$('#selected-message').textContent='Quick reference';}
  if(selectedItems?.includes(name) && ![...$('#selected-methods').children].some(row=>row.dataset.method===name))renderSelectedMethods();
  const methodButtons=[...$('#selected-methods').querySelectorAll('button')];
  for(const button of methodButtons){const active=button.dataset.method===name;button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));button.tabIndex=active?0:-1}
@@ -1141,12 +1201,12 @@ function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  // The reader changes the dock height. Wait for that layout before keeping
  // the clicked or highlighted row inside the pane; scrolling the pane avoids
  // moving the whole page away from the editor.
- if(!suppressMethodScroll){
+ if(!skipScroll){
   const completionOpen=document.querySelector('.code-completions')?.hidden===false;
   setTimeout(()=>keepMethodRowVisible(activeButton,completionOpen),0);
  }
- const methodReceiver=selectedReceiver.endsWith('.'+name)?selectedReceiver.slice(0,-(name.length+1)):selectedReceiver;
- const info=methodInfo(state.language,methodType,name,doc,selectedOwners[name]);
+ const methodReceiver=receiver.endsWith('.'+name)?receiver.slice(0,-(name.length+1)):receiver;
+ const info=methodInfo?.(language,methodType,name,doc,owner) || localMethodInfo(language,methodType,name,doc,owner);
  const methods=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
  const index=methods.indexOf(name);
  if(methodReaderPrev){methodReaderPrev.disabled=index<=0;methodReaderPrev.onclick=index>0?()=>showMethodDetail(methods[index-1],documentationFor(methods[index-1],selectedType)):null}
@@ -1157,7 +1217,7 @@ function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  // just a label: clicking it inspects the complete chain.
  const pathParts=(methodReceiver||'').split('.').filter(Boolean);
  if(pathParts.length){
-  const resultType=inferContext(editor.getValue(),editor.getCaret(),state.language,pathParts[0],[...pathParts.slice(1),name])?.type||'';
+  const resultType=inferContext(editor.getValue(),editor.getCaret(),language,pathParts[0],[...pathParts.slice(1),name])?.type||'';
   const booleanReturn=BOOLEAN_METHODS.has(name)||/\b(?:true|false|boolean)\b/i.test([info.returns,info.signature,doc?.signature].filter(Boolean).join(' '));
   const chipType=booleanReturn?'Boolean':resultType;
   const chipText=name+(chipType?' · '+chipType:'');
@@ -1185,6 +1245,7 @@ function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  // kicker, before the signature and example, so it stays visible in the
  // compact 60/40 split while the learner compares methods.
  detail.append(kicker);
+ if(!methodInfo){const note=document.createElement('p');note.className='method-transform-note';note.textContent='Detailed method notes could not load. Showing the local reference.';detail.append(note);}
  if(previewResult.available){
   const transform=document.createElement('div');transform.className='method-transform-preview';
   const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
@@ -1197,7 +1258,7 @@ function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  detail.append(signature);
  const text=document.createElement('p');text.className='method-description';text.textContent=info.description||'';text.hidden=!text.textContent;
  detail.append(text);
- const selectedLanguage=state.language,selectedOwner=selectedOwners[name],selectedReceiverType=methodType;
+ const selectedLanguage=language,selectedOwner=owner,selectedReceiverType=methodType;
  officialGuide(selectedLanguage,selectedReceiverType,name,selectedOwner).then(reference=>{
   if(!reference || !signature.isConnected || state.language!==selectedLanguage || selectedMethodName!==name)return;
   if(reference.signature){signature.textContent=reference.signature;signature.hidden=false;}
@@ -1212,11 +1273,11 @@ function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
    text.textContent=pythonDescription(docs[name]);text.hidden=false;
   }
  }).catch(()=>{});
- const exampleText=methodExample(state.language,methodType,name,info,methodGuide(state.language,name,doc));
+ const exampleText=methodExample(language,methodType,name,info,methodGuide(language,name,doc));
  if(exampleText){const example=document.createElement('pre');example.className='method-example';example.setAttribute('aria-label','Example for '+name);example.textContent=exampleText;detail.append(example)}
  const actions=document.createElement('div');actions.className='method-reader-actions';
  if(doc){const use=document.createElement('button');use.className='text-button method-use';use.type='button';use.textContent='Use example';use.onclick=()=>{editor.setValue(doc.insert);state.code[state.language]=doc.insert;save();editor.focus()};actions.append(use)}
- const docsUrl=documentationUrl(state.language,methodType,name,selectedOwners[name]||doc?.name?.split('#')[0]);
+ const docsUrl=documentationUrl(language,methodType,name,owner||doc?.name?.split('#')[0]);
  if(docsUrl){const docs=document.createElement('button');docs.type='button';docs.className='method-docs-link';docs.textContent='Read here';docs.onclick=()=>openDocReader({title:docsTitle,subtitle:[selectedLanguage,selectedReceiverType].filter(Boolean).join(' · '),url:docsUrl,signature:info.signature||'',summary:info.description||'',example:exampleText,source:info.source||'Official documentation'});actions.append(docs)}
  if(actions.children.length)detail.append(actions);
  if(scroll && methodDock)methodDock.show('methods');
@@ -1718,25 +1779,22 @@ function timeoutRun(id){
  status('TIMEOUT');$('#execution-note').textContent='Execution stopped after 10 seconds. The runtime was reset; press Run to start a fresh session.';
  if(playgroundStage?.isRunning())playgroundStage.fail('Execution timed out');
 }
-function inspectFirstBinding(language=state.language,{force=false}={}){
- if(!editor || state.language!==language)return;
- if(!force && $('#selected-expression')?.textContent.trim())return;
-   const firstName=[...visibleBindings(editor.getValue(),language).keys()][0];
-  if(!firstName)return;
-  // Build the method list without taking over the phone rail. The live result
-  // is the phone default; the visible Live / Methods switch opens the explorer.
-  const phone=window.matchMedia?.('(max-width: 699px)').matches;
-  inspectSelection(firstName,null,null,{reveal:!phone});
-  methodDock?.show('methods');
-}
 function selectLanguage(language){if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;save();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();save();setTimeout(()=>{if(latestCompilerFailure(language))revealCompilerOutput();},0);
  const previewHint=probePreview(editor.getValue());
  const previewOutput=$('#live-preview-output');
- if(previewOutput)previewOutput.textContent=previewHint||($('#live-preview-toggle').checked?'Press Run or start typing to preview.':'Auto-run is off');
+ if(previewOutput) {
+  const prompt = document.createElement('span');
+  prompt.className = 'output-prompt';
+  prompt.textContent = previewHint || ($('#live-preview-toggle').checked ? 'Run code or start typing to see output.' : 'Auto-run is off');
+  previewOutput.replaceChildren(prompt);
+ }
  const previewStatus=$('#live-preview-status');if(previewStatus)previewStatus.textContent='Idle';
  status('IDLE');
  $('#execution-note').textContent='Runtime starts on your first Run or edit.';
- setTimeout(()=>inspectFirstBinding(language,{force:true}),180);
+ // Populate the desktop starter from the built-in catalogue without booting a worker.
+ if(innerWidth>=1100 && editor.getValue()===data.starter && ['ruby','javascript','python'].includes(language)){
+  queueInference(data.starter,data.starter.length,true);
+ }
 }
 $('#language').onchange=e=>selectLanguage(e.target.value);$('#search').oninput=showReference;$('#method-search').oninput=renderMethods;
 $('#show-operators').onchange=()=>{renderSelectedMethods();editor?.focus?.()};
@@ -1839,6 +1897,7 @@ document.addEventListener('click',aiIntent,true);
 refreshProblems();
 $('#run').onclick=execute;document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();execute()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&document.activeElement.closest('.code-editor')){e.preventDefault();$('#find-toggle').click()}});
 function showMethods(){
+  if(innerWidth>=1100 && document.documentElement.dataset.focus==='on')document.querySelector('.focus-toggle')?.click();
   if(document.querySelector('.layout.writing-focus-layout'))document.querySelector('.editor-view-switch button:last-child')?.click();
   const selected=editor?.getSelection?.()?.trim();
   let name=/^[A-Za-z_$][\w$]*$/.test(selected||'')?selected:'';
@@ -1919,10 +1978,6 @@ syncMethodExplorerHint();
 window.addEventListener('resize',syncMethodExplorerHint,{passive:true});
 methodRail.prepend(methodExplorerHead);
 methodDock=mountMethodDock({host:methodRail,methods:learningPanel,inspector:$('#inspection')});
-// Open the explorer on the first live binding instead of making a learner
-// click before the page explains anything. This runs once per language mount;
-// completion highlights replace it as soon as they type.
-setTimeout(()=>inspectFirstBinding(),180);
 const methodsToolbarButton=document.createElement('button');
 methodsToolbarButton.type='button';
 methodsToolbarButton.className='text-button methods-toggle';
@@ -1931,17 +1986,17 @@ methodsToolbarButton.title='Open the method explorer for the selected value';
 methodsToolbarButton.onclick=showMethods;
 const editorTools=$('.editor-panel > .editor-tools');
 if(editorTools)editorTools.insertBefore(methodsToolbarButton,editorTools.querySelector('.tool-spacer')||null);
-// Exact compiler output is opt-in outside Rust. The compact compiler toast is
-// always shown when a build fails, so this only controls the saved Run card.
+ // Compiler failures show their exact output in the saved Run card. This
+ // preference expands runtime failures as well.
 if(editorTools){
  const compilerMode=document.createElement('label');
  compilerMode.className='compiler-mode-toggle';
- compilerMode.title='Expand full diagnostics by default';
+ compilerMode.title='Expand runtime diagnostics by default';
  compilerMode.style.cssText='display:inline-flex;align-items:center;gap:4px;font-size:10px;white-space:nowrap;color:inherit;';
  const compilerModeInput=document.createElement('input');
  compilerModeInput.type='checkbox';
  compilerModeInput.id='exact-compiler-messages';
- compilerModeInput.setAttribute('aria-label','Exact compiler errors for all languages');
+ compilerModeInput.setAttribute('aria-label','Expand runtime diagnostics');
  compilerModeInput.checked=plainCompilerMessages();
  const compilerModeText=document.createElement('span');
  compilerModeText.textContent='Expand diagnostics';
@@ -2088,35 +2143,58 @@ if(new URLSearchParams(location.search).has('problem'))ensureProblemControl();
 // cold load does not parse their modules until the learner acts.
 let referenceDrawer = null;
 let methodReaderMounted = false;
-let studioMounted = false;
+let studioPromise;
 let referenceMounted = false;
+let referencePromise = null;
+let deferredCssPromise = null;
+function loadDeferredWorkspaceCss(){
+ const link=document.querySelector('link[data-deferred]');
+ if(!link)return Promise.resolve();
+ if(deferredCssPromise)return deferredCssPromise;
+ if(!link.disabled)return Promise.resolve();
+ deferredCssPromise=new Promise(resolve=>{
+  const done=event=>{
+   link.removeEventListener('load',done);
+   link.removeEventListener('error',done);
+   // A failed sheet must not block the panel forever; the next intent retries.
+   if(event.type==='error'){deferredCssPromise=null;link.disabled=true;}
+   resolve();
+  };
+  link.addEventListener('load',done);
+  link.addEventListener('error',done);
+  link.disabled=false;
+ });
+ return deferredCssPromise;
+}
+window.__cfLoadDeferredWorkspaceCss=loadDeferredWorkspaceCss;
 function mountMethodReaderOnce(){
  if(methodReaderMounted)return;
  methodReaderMounted=true;
- mountMethodReader();
+ loadDeferredWorkspaceCss().then(mountMethodReader);
 }
 function mountStudioOnce(){
- if(studioMounted)return;
- studioMounted=true;
- import('./studio.js').then(({initStudio})=>initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}})).catch(()=>{});
+ return studioPromise ??= loadDeferredWorkspaceCss().then(()=>import('./studio.js')).then(({initStudio})=>initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}})).catch(()=>{});
 }
 function mountReferenceOnce(){
- if(referenceMounted)return;
+ if(referencePromise)return referencePromise;
  referenceMounted=true;
- referenceDrawer = mountPanelDrawer({
-  panel: document.querySelector('.side-column'),
-  trigger: '#reference-toggle',
-  title: 'Reference and inspector',
-  eyebrow: 'PLAYGROUND · REFERENCE',
-  side: 'right',
-  modal: 'auto',
-  initialFocus: '#search'
+ referencePromise=loadDeferredWorkspaceCss().then(()=>{
+  referenceDrawer = mountPanelDrawer({
+   panel: document.querySelector('.side-column'),
+   trigger: '#reference-toggle',
+   title: 'Reference and inspector',
+   eyebrow: 'PLAYGROUND · REFERENCE',
+   side: 'right',
+   modal: 'auto',
+   initialFocus: '#search'
+  });
  });
+ return referencePromise;
 }
 function mountSecondaryWorkspace(){
  mountMethodReaderOnce();
  mountStudioOnce();
- mountReferenceOnce();
+ return mountReferenceOnce();
 }
 function scheduleSecondaryWorkspace(){
  const run=()=>{cleanup();mountSecondaryWorkspace();};
@@ -2142,10 +2220,45 @@ function scheduleSecondaryWorkspace(){
  document.addEventListener('focusin',run,true);
 }
 scheduleSecondaryWorkspace();
+
+// Activate the nearest section as the user moves through the tool shelf.
+// Reference opens a drawer, so it does not take over the page location.
+const shelfLinks = [...document.querySelectorAll('.rail a[href^="#"]:not([href="#reference"])')];
+const shelfSections = shelfLinks.map(item => document.querySelector(item.hash));
+for (const link of shelfLinks.slice(1)) {
+  link.addEventListener('click', async event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    // The first click can mount the studio above the target and move the AI panel into a tab.
+    await mountStudioOnce();
+    if (link.hash === '#ai-studio') document.querySelector('.studio-tabs [data-tab="ai"]')?.click();
+    if (location.hash !== link.hash) location.hash = link.hash;
+    else document.querySelector(link.hash)?.scrollIntoView({block:'start'});
+    updateShelfLocation();
+  });
+}
+function updateShelfLocation() {
+  let current = shelfLinks[0];
+  shelfSections.forEach((section, index) => {
+    if (!section?.getClientRects().length) return;
+    const {top,bottom} = section.getBoundingClientRect();
+    if (top < innerHeight * .35 && bottom > 56) current = shelfLinks[index];
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2 &&
+        location.hash === shelfLinks[index].hash && top < innerHeight && bottom > 56) current = shelfLinks[index];
+  });
+  for (const item of shelfLinks) {
+    if (item.classList.contains('active') === (item === current)) continue;
+    item.classList.toggle('active', item === current);
+    if (item === current) item.setAttribute('aria-current', 'location');
+    else item.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('scroll', updateShelfLocation, {passive:true});
+window.addEventListener('hashchange', updateShelfLocation);
+updateShelfLocation();
 document.querySelector('.rail a[href="#reference"]')?.addEventListener('click', event => {
   event.preventDefault();
-  mountSecondaryWorkspace();
-  referenceDrawer?.open();
+  loadDeferredWorkspaceCss().then(() => mountSecondaryWorkspace()).then(() => referenceDrawer?.open()).catch(()=>{});
 });
 
 // The page intentionally renders before paying for a runtime. Warm the session

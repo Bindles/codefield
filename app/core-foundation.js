@@ -10,10 +10,9 @@ try { applySavedPalette(); } catch {}
 const layerOrder = document.createElement('style');
 layerOrder.textContent = '@layer playground-cockpit;';
 document.head.append(layerOrder);
-// The Playground puts these two sheets in its head so the cockpit grid is in
-// place before first paint. The build replaces that inline block with one
-// hashed link[data-core-sources]. Other routes still load them here.
-if (!document.querySelector('style[data-codefield-core],link[data-core-sources]')) {
+// The Playground loads these two sheets in one hashed core link so the cockpit
+// grid is in place before first paint. Other routes load them here.
+if (!document.querySelector('link[data-core-sources]')) {
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet';
   sheet.href = new URL('./core-foundation.css?v=20261210-3', import.meta.url).href;
