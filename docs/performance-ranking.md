@@ -18,6 +18,12 @@ raw 4,788-byte cut became 74 bytes after minification, because the same rules
 ship from the core shell sheet) and was reverted. Two budget runs differ by
 51 ms, so no timing claim is made. See `docs/performance-notes.md`.
 
+Follow-up (13 December 2026, startup split): the Playground now defers the AI
+studio, practice lab, studio shelf and optional editor panels until intent.
+Boot JS fell from 1.02 MB to 0.669 MB, load from 437 to 185 ms, and the longest
+long task from 263 to 77 ms; all six budget measures pass. See the startup
+module split note in `docs/performance-notes.md`.
+
 Follow-up (11 December 2026, later): the machine was carrying about 2,000
 leaked headless browsers when this table was recorded. After cleanup, the
 unchanged build measured 287 ms load and 396 ms LCP, with 114–139 ms long
@@ -55,6 +61,11 @@ paint; none changes the product contract.
 | 3 | Replace the body-wide `MutationObserver` with mount hooks | Load −15 to −45 ms (3–8%); lower interaction latency | S | Low | `app/signature.js` observes every DOM change under `body` and reruns five enhancement passes. The app already mounts the statement, practice rail, and method card at known points. Hook those points instead of watching the whole document. |
 | 4 | `content-visibility: auto` for below-fold rails and result panes | LCP −10 to −20 ms; less layout work on first paint | S | Low–medium | Off-screen method, insights, and result content still takes layout space. Apply it only to panels with a stable intrinsic size, and keep the visible statement and editor out of it. |
 | 5 | Split or purge the 270 KB route-index CSS | Load −20 to −40 ms (3–7%) | M | Low | The route-index stylesheet is larger than the JS bundle. Purge selectors that never match the route, then ship the shell CSS first and the panel CSS with the panel. Verify with the build's source map, not by eye. |
+
+Rank 4 was implemented and then measured flat on 13 December 2026: the three
+targets were on screen, hidden, or 0×0, and the Playground paint and layout
+traces did not move. The rules were removed. See the paint containment note in
+`docs/performance-notes.md`.
 
 ## Ideas worth testing after the top five
 

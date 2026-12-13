@@ -264,7 +264,6 @@ body.playground-page .shell {
 @media (min-width: 700px) {
   body.playground-page .workspace { min-height: 0; padding-bottom: 8px !important; }
 }
-body.playground-page .rail { display: none !important; }
 body.playground-page .workspace {
   display: flex;
   flex-direction: column;
@@ -2457,44 +2456,4 @@ body.playground-page.method-card-calling .method-card-tab .collapsible-tab-hint 
   body.playground-page.method-card-calling .method-card-tab,
   body.playground-page.method-card-calling .method-card-tab .collapsible-tab-hint { animation: none !important; }
   body.playground-page.method-card-calling .method-card-tab .collapsible-tab-hint { opacity: 1 !important; }
-}
-
-/* ── Deferred paint for panels that start outside the viewport ───────────── */
-/* content-visibility: auto skips style, layout, and paint for a panel until it
-   nears the viewport, and the browser renders it as usual once it is on screen.
-   Each target below is a self-contained panel whose size comes from its parent
-   (a grid or flex track), so skipping it cannot move content that is already
-   visible. contain-intrinsic-size: auto <size> remembers the real size after
-   the first render, so the scroll range stays close to the final one at once.
-   This follows the convention already used in language-reference.css. */
-
-/* Playground code insights: grid row 3 of .editor-area, under the editor and
-   the run rail, so it starts below the first viewport at 1440x900. */
-body.playground-page .editor-area > .insights-panel {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
-}
-
-/* Practice test results: the run output pane below the workbench, and a
-   scroll container of its own, so its content can wait for the viewport. */
-body.practice-page .practice-output-panel {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
-}
-
-/* Playground quick reference: the right column panel keeps a fixed height
-   (.reference is min(680px, calc(100vh - 160px))) and becomes a closed drawer
-   at phone widths, so it can skip paint while it is out of view. */
-body.playground-page .side-column > .panel.reference {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 640px;
-}
-
-/* A printed page has no viewport, so print every panel in full. */
-@media print {
-  body.playground-page .editor-area > .insights-panel,
-  body.practice-page .practice-output-panel,
-  body.playground-page .side-column > .panel.reference {
-    content-visibility: visible;
-  }
 }

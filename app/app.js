@@ -5,7 +5,6 @@ import {activeEditor as findActiveEditor} from '../src/editor.js';
 import {debugSource,probePreview} from '../src/debug-print.js';
 import {estimateProgram} from '../src/fast-estimate.js';
 import {previewVerdict} from '../src/preview-verdict.js';
-import {initPlaygroundProblem} from './playground-problem.js';
 import {methodPreview,previewText,visibleBindings} from '../src/method-preview.js';
 import {mountValueFlow} from './value-flow.js';
 import {sharedCompletion,memberMethods,methodInsert,sortMethodNames} from './shared-completion.js';
@@ -36,9 +35,8 @@ import { compilerBaseline } from '../src/compiler-baseline.js';
 import { plainCompilerMessages, setPlainCompilerMessages } from './compiler-preferences.js';
 import { diagnostic, errorCard } from './compact-error.js';
 import { visibleMethodName } from './method-filter.js';
-import { initStudio } from './studio.js';
 import { mountPanelDrawer } from './panel-drawer.js';
-import { initAI } from './ai-studio.js';
+import { lazyCoach } from './lazy-coach.js';
 import { runLocalProgram } from './local-execution.js';
 import { mountPlaygroundStage } from './run-stage-adapters.js';
 import {createRunGuard, historyEntry, normalizeRunResult} from './run-pipeline.js';
@@ -1731,7 +1729,7 @@ function inspectFirstBinding(language=state.language,{force=false}={}){
   inspectSelection(firstName,null,null,{reveal:!phone});
   methodDock?.show('methods');
 }
-function selectLanguage(language){if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;save();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();save();setTimeout(()=>{if(latestCompilerFailure(language))revealCompilerOutput();},0);
+function selectLanguage(language){if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;save();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();save();setTimeout(()=>{if(latestCompilerFailure(language))revealCompilerOutput();},0);
  const previewHint=probePreview(editor.getValue());
  const previewOutput=$('#live-preview-output');
  if(previewOutput)previewOutput.textContent=previewHint||($('#live-preview-toggle').checked?'Press Run or start typing to preview.':'Auto-run is off');
@@ -1803,16 +1801,41 @@ $('#problem-load').onclick=()=>{const problem=(state.problems||[]).find(p=>p.id=
 $('#problem-check').onclick=()=>{const problem=(state.problems||[]).find(p=>p.id===$('#problem-select').value);const last=state.history.filter(h=>h.language===state.language).at(-1);if(!problem||activeProblem?.id!==problem.id||problem.language!==state.language){$('#problem-status').textContent='Load the selected problem before checking.';return}if(!last||last.code!==editor.getValue()){$('#problem-status').textContent='Run the current code before checking.';return}$('#problem-status').textContent=!last.result.ok?'The last run failed. Check its error above.':last.result.output.trimEnd()===problem.expected.trimEnd()?'Passed: printed output matches.':'Not yet: printed output does not match the expected output.'};
 $('#problem-edit').onclick=()=>{const problem=(state.problems||[]).find(p=>p.id===$('#problem-select').value);if(!problem){$('#problem-status').textContent='Choose a saved problem first.';return}editingProblemId=problem.id;for(const field of ['title','description','hint','starter','expected'])$('#problem-'+field).value=problem[field]||'';$('#problem-title').closest('details').open=true;$('#problem-save').textContent='Save changes';$('#problem-status').textContent='Editing '+problem.title+' · '+problem.language;$('#problem-title').focus()};
 $('#problem-delete').onclick=()=>{const problem=(state.problems||[]).find(p=>p.id===$('#problem-select').value);if(!problem){$('#problem-status').textContent='Choose a saved problem first.';return}if(!confirm('Delete “'+problem.title+'” from this browser?'))return;const previous=state.problems;state.problems=previous.filter(p=>p.id!==problem.id);if(!save()){state.problems=previous;$('#problem-status').textContent='Could not delete this problem from browser storage.';return}if(activeProblem?.id===problem.id)activeProblem=null;if(editingProblemId===problem.id){editingProblemId=null;$('#problem-save').textContent='Save problem'}refreshProblems();$('#problem-status').textContent='Problem deleted.'};
-initAI({
- context:()=>({language:state.language,code:editor.getValue(),selection:editor.getSelection(),challenge:$('#challenge-text').textContent,lastRun:state.history.filter(h=>h.language===state.language).at(-1)||null}),
- saveProblems: drafts=>{
-   const previous=state.problems;
-   const problems=drafts.map(d=>({...d,id:crypto.randomUUID()}));
-   state.problems=[...(previous||[]),...problems];
-   if(!save()){state.problems=previous;return false}
-   refreshProblems();$('#problem-select').value=problems[0].id;return true;
- }
-});
+const aiContext=()=>({language:state.language,code:editor?.getValue?.() || '',selection:editor?.getSelection?.() || '',challenge:$('#challenge-text').textContent,lastRun:state.history.filter(h=>h.language===state.language).at(-1)||null});
+// The header toggle and its keyboard shortcut need only the small lazy-coach
+// facade. The AI studio controls and their model/offline imports load on the
+// first click inside the studio.
+lazyCoach({context:aiContext});
+let aiInitPromise=null;
+function ensureAI(){
+ aiInitPromise ??= import('./ai-studio.js').then(({initAI})=>{
+  initAI({
+   context:aiContext,
+   saveProblems: drafts=>{
+    const previous=state.problems;
+    const problems=drafts.map(d=>({...d,id:crypto.randomUUID()}));
+    state.problems=[...(previous||[]),...problems];
+    if(!save()){state.problems=previous;return false}
+    refreshProblems();$('#problem-select').value=problems[0].id;return true;
+   }
+  });
+ }).catch(error=>{aiInitPromise=null;throw error});
+ return aiInitPromise;
+}
+function aiIntent(event){
+ const target=event.target instanceof Element?event.target:null;
+ if(!target)return;
+ const trigger=target.closest('#ai-studio,#editor-coach,#studio-connect');
+ if(!trigger || aiInitPromise)return;
+ const opener=target.closest('#editor-coach,#studio-connect');
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ ensureAI().then(()=>{
+  if(opener)window.codefieldCoach?.open?.();
+  else if(trigger.isConnected)trigger.click();
+ }).catch(()=>{});
+}
+document.addEventListener('click',aiIntent,true);
 refreshProblems();
 $('#run').onclick=execute;document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();execute()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&document.activeElement.closest('.code-editor')){e.preventDefault();$('#find-toggle').click()}});
 function showMethods(){
@@ -2045,17 +2068,41 @@ const syncCompactMethodRail=()=>{
 };
 syncCompactMethodRail();
 window.addEventListener('resize',syncCompactMethodRail);
-problemControl=initPlaygroundProblem({editor:()=>editor,language:()=>state.language,changeLanguage:selectLanguage,backup:captureVersion});
+let problemInitPromise=null;
+function ensureProblemControl(){
+ problemInitPromise ??= import('./playground-problem.js').then(({initPlaygroundProblem})=>{
+  problemControl=initPlaygroundProblem({editor:()=>editor,language:()=>state.language,changeLanguage:selectLanguage,backup:captureVersion});
+  return problemControl;
+ }).catch(error=>{problemInitPromise=null;throw error});
+ return problemInitPromise;
+}
+function problemIntent(event){
+ const target=event.target instanceof Element?event.target:null;
+ if(target?.closest('#practice,.toolkit,.playground-problem,#problem-select,#problem-load'))ensureProblemControl();
+}
+document.addEventListener('pointerdown',problemIntent,true);
+document.addEventListener('focusin',problemIntent,true);
+if(new URLSearchParams(location.search).has('problem'))ensureProblemControl();
 // The method reader, the studio shelf and the reference drawer all sit below
-// the first viewport, so build them after paint or at the first sign of intent.
-// Nothing above depends on them: every reader access is a null-safe lookup.
-let secondaryMounted = false;
+// the first viewport, so build them at the first sign of intent. The normal
+// cold load does not parse their modules until the learner acts.
 let referenceDrawer = null;
-function mountSecondaryWorkspace(){
- if(secondaryMounted)return;
- secondaryMounted=true;
+let methodReaderMounted = false;
+let studioMounted = false;
+let referenceMounted = false;
+function mountMethodReaderOnce(){
+ if(methodReaderMounted)return;
+ methodReaderMounted=true;
  mountMethodReader();
- initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}});
+}
+function mountStudioOnce(){
+ if(studioMounted)return;
+ studioMounted=true;
+ import('./studio.js').then(({initStudio})=>initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}})).catch(()=>{});
+}
+function mountReferenceOnce(){
+ if(referenceMounted)return;
+ referenceMounted=true;
  referenceDrawer = mountPanelDrawer({
   panel: document.querySelector('.side-column'),
   trigger: '#reference-toggle',
@@ -2066,19 +2113,33 @@ function mountSecondaryWorkspace(){
   initialFocus: '#search'
  });
 }
+function mountSecondaryWorkspace(){
+ mountMethodReaderOnce();
+ mountStudioOnce();
+ mountReferenceOnce();
+}
 function scheduleSecondaryWorkspace(){
- if(secondaryMounted)return;
+ const run=()=>{cleanup();mountSecondaryWorkspace();};
+ const hover=event=>{
+  const target=event.target instanceof Element?event.target:null;
+  if(target?.closest('.selected-method')){
+   document.removeEventListener('pointerover',hover,true);
+   mountMethodReaderOnce();
+  }
+ };
  const cleanup=()=>{
-  document.removeEventListener('pointerdown',run,true);
+  document.removeEventListener('pointerover',hover,true);
+  document.removeEventListener('click',run,true);
   document.removeEventListener('keydown',run,true);
   document.removeEventListener('focusin',run,true);
  };
- const run=()=>{cleanup();mountSecondaryWorkspace();};
- document.addEventListener('pointerdown',run,true);
+ // A hover only needs the reading pane. Studio and the reference drawer load
+ // on the click, key or focus that actually uses them. Mount at click capture
+ // so a layout change cannot swallow the method's own click.
+ document.addEventListener('pointerover',hover,true);
+ document.addEventListener('click',run,true);
  document.addEventListener('keydown',run,true);
  document.addEventListener('focusin',run,true);
- if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:900});
- else setTimeout(run,200);
 }
 scheduleSecondaryWorkspace();
 document.querySelector('.rail a[href="#reference"]')?.addEventListener('click', event => {

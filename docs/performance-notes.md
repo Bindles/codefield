@@ -203,11 +203,38 @@ Playground. The card table is in `docs/perf-tasks.md`.
    container is replaced, and four bounded retries (120/500/1400/2600 ms) cover
    mounts that land late. The seven enhancement passes and the 60 ms resize
    handler are unchanged.
-3. **Paint containment (`app/signature.css`).** `content-visibility: auto` with
-   an explicit `contain-intrinsic-size` applies to three panels that start below
-   the first viewport: the Playground insights panel, the Playground reference
-   panel and the Practice output panel. A `@media print` block restores normal
-   visibility. These rules add 501 bytes of minified core CSS.
+3. **Paint containment (`app/signature.css`) was measured and removed.** A
+   seven-sample headless Edge A/B on 13 December 2026 compared the build with
+   the three `content-visibility: auto` rules and the same build without them.
+   The Playground was flat at 1440×900, 1366×768 and 390×844:
+
+   | Playground size | Paint on | Paint off | Layout on | Layout off | Scroll on / off |
+   | --- | ---: | ---: | ---: | ---: | ---: |
+   | 1440×900 | 3.8 ms | 3.9 ms | 127.3 ms | 127.6 ms | 2,273 / 2,273 |
+   | 1366×768 | 3.8 ms | 4.1 ms | 128.2 ms | 131.1 ms | 2,141 / 2,141 |
+   | 390×844 | 1.8 ms | 1.8 ms | 102.9 ms | 102.7 ms | 1,308 / 1,308 |
+
+   Paint and layout are the medians of the trace event sums for the load
+   window. The two builds ran in separate blocks; the off block ran on a busier
+   machine (Playground load 277 ms vs 206 ms at 1440×900), so read the small
+   deltas as noise. The 390×844 scroll height was 1,308 in all seven samples in
+   both blocks. The targets were not eligible to skip paint: the insights panel
+   was on screen, the reference panel was 0×0, and the Practice output panel was
+   hidden while the visible result pane was not targeted. Practice paint traces
+   differed between the blocks, but the output panel was hidden in every sample,
+   so the difference is not a deferred paint of that pane. Removing the rules cut
+   501 bytes from the shell CSS (358,726 to 358,225). The Learn bundle also
+   carried the insights and Practice rules (dead selectors); its sheet dropped
+   342 bytes (424,905 to 424,563) and was rehashed.
+
+   The first full build also refreshed unrelated route CSS and UI history; that
+   refresh produced five layout-audit failures. I reverted it, kept only the new
+   core sheet, the rehashed Learn sheet, and their two page links, and the
+   isolated Playground/Practice tree passes 116 of 116 checks at the three
+   sizes. The one-off harness and raw samples are in
+   `.cache/paint-ab/` (`benchmark.mjs`, `on.json`, `off.json`); it is not a
+   committed command. The live deploy at the time of the deployed-load
+   measurement still included the rules.
 4. **The CSS purge (rank 5) was measured and reverted.** Removing 61 rules that
    no page or script text can match cut 4,788 bytes of raw source but only 74
    bytes of minified `route-index` CSS, because the same rules also ship from
@@ -228,9 +255,8 @@ five cold samples, local server) reported:
 | Longest long task | 243 ms | 245 ms | 320 ms |
 
 The two runs differ by 51 ms of load and 44 ms of LCP, so this pass makes **no
-timing claim**. The startup long task still measures about 245 ms and is
-dominated by parsing and running the shared route graph, not by the mounts that
-moved. Transfer bytes and request count are unchanged.
+timing claim**. That pass left the startup long task at 243–245 ms; the next
+section splits the shared route graph that dominated it.
 
 Checks on the combined tree: `npm run test:unit` ran 1,072 tests with 1,068
 pass, 0 fail and 4 skipped; `tools/layout-audit.js` at 1512×950, 1440×900,
@@ -243,6 +269,64 @@ The Playground frame in `app/ui-history/2026-12-12/` was re-captured after
 these changes and still shows the rail tabs, method explorer, code insights and
 studio. The deferred reader is not in that frame because no method is selected
 there.
+
+## Startup module split — 13 December 2026
+
+The Playground boot graph parsed 1,023,561 bytes of minified JavaScript across
+43 files. The largest optional groups were the 218 KB shared editor chunk
+(method info, live values, insights, file manager and value explorer), the
+106 KB content/language chunk, the 58 KB AI/offline chunk and the 48 KB
+practice/judge chunk.
+
+- `app/app.js`: the AI studio loads on the first click in `#ai-studio` or on
+  `#editor-coach`/`#studio-connect`; the small `lazy-coach` facade still owns the
+  header toggle. The practice lab loads on the first intent in `#practice` or
+  `.toolkit`, and at boot only for a `?problem` handoff. The studio shelf loads on
+  the first interaction; the idle mount is gone. The shelf imports `modelSettings`
+  from `ai-studio`, so that first shelf interaction also loads the AI/offline
+  chunk; a cold load does not.
+- `app/workspace-editor.js`: on the Playground, insights, file manager, value
+  explorer, type actions and the model panel mount on the first pointer, key,
+  focus or scroll; other editor surfaces mount them as before. The editor, code
+  map and method rail stay eager.
+- `app/style.css`: the selected-method rows get a 24 px minimum target.
+
+Boot graph: 1,023,561 → 668,874 bytes (−354,687, 34.7%); 43 → 33 files. The
+218 KB chunk split into 93,856 + 47,128 + 33,314 bytes; the 58 KB AI and 48 KB
+practice chunks left the boot graph. The 106 KB content/language chunk stays
+because `content.js` is first-paint data; its language operations and shared
+completion are grouped with content in this build. The 93.8 KB chunk with
+`method-info` and live values also stays: the code map and the automatic first
+method detail use it. A future pass can split `method-info` and delay that
+automatic detail.
+
+Five-sample budget on the final tree (build
+`route-index.C95FEA81BE.bundle.js`, 1440×900, local server):
+
+| Measure | Before | After | Limit |
+| --- | ---: | ---: | ---: |
+| Load | 437 ms | 185 ms | 520 ms |
+| LCP | 656 ms | 276 ms | 700 ms |
+| JS heap | 3.5 MB | 2.7 MB | 4.2 MB |
+| Transfer | 502.3 KiB | 395.4 KiB | 560 KiB |
+| Resources | 60 | 52 | 62 |
+| Longest long task | 263 ms | 77 ms | 320 ms |
+
+All six measures pass. The long task is the maximum of five samples; the final
+run gave 77 ms, while earlier runs on this machine gave 144–200 ms, so treat
+the long-task change as noisy, not a precise point.
+
+A pointer event mounted all five Playground editor panels; the coach opened from
+`#studio-connect`; the practice bar mounted; no console errors. The layout audit
+at 1440×900, 1366×768 and 390×844 passed 116/116.
+
+The shared chunk graph was rebuilt, so every route module script was rehashed;
+26 route HTML pages and 110 route JS files changed in this tree for that reason.
+Route CSS links were restored to their pre-task hashes. The Playground route CSS
+(`route-index.9C417C0B11.css`) is the build output from `style.css` and
+`playground-workspace.css` with the 24 px selected-method target and a visible
+desktop rail. Core `route-core.385D9449E3.css` and Learn
+`route-learn.5EEB562B04.css` remain.
 
 ## Deployed cold, repeat and restart load — 13 December 2026
 
@@ -272,18 +356,18 @@ offline shell.
 The cache counts include the HTML navigation; the request row counts subresources
 only.
 
-Earlier five-sample runs of the same build measured 3,512/299 ms,
-3,776/433 ms and 3,634/400 ms for cold/same-session repeat, so read the
-wall-clock medians with about ±200 ms of run-to-run noise. The request and cache
-counts were identical in every run; byte totals varied by less than 1 KiB. These
-numbers come from this machine's route to the Cloudflare edge, not a global
-claim.
+Another five-sample run of the same build measured 3,776/433 ms, and a
+one-sample re-check measured 3,512/310 ms for cold/same-session repeat, so read
+the wall-clock medians with a range of about 0.3 s across runs and samples. The
+final report and the re-check agree on 60 subresource requests and 56 of 60
+cache hits, with subresource bytes within 0.5 KiB. These numbers come from this
+machine's route to the Cloudflare edge, not a global claim.
 
 The same-session repeat reuses 56 of 60 tracked responses from cache and saves
 547.8 KiB. The restart keeps the same 56 of 60 and the same 0.9 KiB subresource
 traffic. Its load is 456 ms against 3,621 ms cold, so the cache saving survives
 the new process; the 217 ms TTFB includes DNS, TLS and connection setup again.
-The three hashed shell files return in 3–5 ms with a 0-byte transfer and
+The three hashed shell files return with a 0-byte transfer and
 `deliveryType: "cache"` in both repeat phases.
 
 Four requests still go to the network: the HTML document (9.1 KiB,
@@ -296,7 +380,7 @@ About 515 KiB of that 547.8 KiB is the cached route assets, including the hashed
 shell. The rest is the 32.9 KiB Ruby docs body that is revalidated instead of
 downloaded again, so it is not an immutable-cache win.
 
-Cold LCP is not set by the shell CSS. The largest route chunk (76 KiB) starts
+Cold LCP is not set by the shell CSS. The largest route chunk (74.6 KiB) starts
 at about 1.3 s and ends at about 3.2 s, then LCP lands at about 3.8 s. The shell
 CSS and main bundle are already downloaded by about 1.4 s.
 
@@ -304,54 +388,70 @@ CSS and main bundle are already downloaded by about 1.4 s.
 
 The old head at `f05a84d` used five `@import` shell sheets. They are still
 deployed at their source URLs, so both paths can be measured on the same edge.
-The browser receives zstd for both paths:
+The five sheets on today's deploy are not the exact files at `f05a84d`:
+`app/signature.css` gained 40 lines in the paint-containment pass (removed from
+this source tree on 13 December after the flat paint check; the live deploy
+still has them), so this comparison slightly overstates what the old head would
+have saved. Command:
+`npm run perf:encodings`, which writes `.cache/perf/encodings.json`. It makes
+three requests per encoding and reports the median. The browser receives zstd
+for both paths:
 
-| Shell path | Requests | zstd | brotli |
+| Shell path | Requests | zstd | brotli (edge) |
 | --- | ---: | ---: | ---: |
-| Five source sheets | 5 | 85.7 KiB | 79.2 KiB |
-| One `route-core` sheet | 1 | 56.6 KiB | 51.6 KiB |
+| Five deployed source sheets | 5 | 85.7 KiB | 79.2 KiB |
+| One hashed `route-core` sheet | 1 | 56.7 KiB | 51.6 KiB |
 
-The single hashed sheet saves 29.1 KiB (33.9%) and four requests on the measured
-browser path, or 27.7 KiB against the edge's brotli. The comparison is the old
-five-file source path against the new minified bundle, so it measures the whole
-change, not bundling alone. It makes no wall-time claim for the four missing
-requests.
+The single hashed sheet saves about 29 KiB (about 34%) and four requests on the
+measured browser path, or about 27.5 KiB against the edge's brotli. The
+comparison is the five-file source path against the new minified bundle, so it
+measures the whole change, not bundling alone. It makes no wall-time claim for
+the four missing requests. Edge zstd is not byte-identical for every request:
+repeat requests measured the route-core sheet between 56.1 and 56.7 KiB and the
+three shell files between 163.2 and 163.8 KiB, so treat the last 0.5 KiB in
+these tables as noise.
 
 ### Immutable caching
 
 The cold responses for `route-core`, `route-index` CSS and `route-index` JS
 carry `Cache-Control: public, max-age=31536000, immutable` and arrived with
 `CF-Cache-Status: HIT`. On both repeat phases the browser reports
-`fromDiskCache: true` for all three, with 0 bytes and 3–5 ms. Subresource
-transfer falls from 548.7 KiB to 0.9 KiB, and load from 3,621 ms to 433 ms in
-the same session or 456 ms after a restart. The HTML document is still
-downloaded at 9.1 KiB every time. The old five source sheets are not
-content-hashed; they get one hour of caching, not one year of immutability.
+`fromDiskCache: true` for all three, with 0 bytes. Their durations were 2–19 ms
+in the same session (medians of 6–10 ms by file) and 5–10 ms after restart
+(medians of 5–6 ms). Subresource transfer falls from 548.7 KiB to 0.9 KiB, and
+load from 3,621 ms to 433 ms in the same session or 456 ms after a restart. The
+HTML document is still downloaded at 9.1 KiB every time. The old five source
+sheets are not content-hashed; they get one hour of caching, not one year of
+immutability.
 
 ### Brotli 9 on the real edge
 
 The deployed site is a Cloudflare Worker on `env.ASSETS`. `server.js` and its
 brotli quality 9 encoder are not in that path. The browser offers
-`gzip, deflate, br, zstd`, and the edge answers with zstd. On the same decoded
-bytes, the three shell files (two CSS, one JS) cost:
+`gzip, deflate, br, zstd`, and the edge answers with zstd. A request that asks
+for `br` or `gzip` gets that encoding instead, so the edge can serve all three.
+`npm run perf:encodings` measured the three hashed shell files (two CSS, one JS)
+with three requests per encoding and reports the median body size:
 
 | Encoding | Compressed body | Versus actual |
 | --- | ---: | ---: |
-| zstd (served to the browser) | 163.7 KiB | — |
-| brotli q4 (edge, via curl) | 154.1 KiB | 9.6 KiB less |
-| gzip (edge, via curl) | 149.0 KiB | 14.7 KiB less |
-| brotli q9 (local encode) | 133.0 KiB | 30.7 KiB less |
+| zstd (served to the browser) | 163.8 KiB | — |
+| brotli (edge) | 154.2 KiB | 9.5 KiB less |
+| gzip (edge) | 149.0 KiB | 14.8 KiB less |
+| brotli q9 (local encode) | 133.0 KiB | 30.8 KiB less |
 
-The local q4 encode matched the edge's brotli within about 150 bytes per file,
-so the edge's output matches quality 4, not 9. Brotli 9 therefore saves nothing
-on the deployed site today; the measured Edge path does not use brotli at all.
-A Safari or Firefox path can differ. If the deploy served the same bytes at q9,
-the three files would be 30.7 KiB smaller than the current zstd responses.
+The local q4 encode differed from the edge's brotli by 24–197 bytes per file in
+this run, so the edge's output behaves like quality 4, not 9. Brotli 9 therefore
+saves nothing on the deployed site today; the browser path does not use brotli
+at all. A Safari or Firefox path can differ. If the deploy served the same bytes
+at q9, the three files would be about 30 KiB smaller than the current zstd
+responses. Repeat requests measured 30.2–30.8 KiB, because only the zstd side
+moved.
 These are byte comparisons, not a claim about wall time: the cold load shares
 200 KB/s across parallel requests and is dominated by the route chunk. A
 worker-side fix would need precompressed q9 assets; removing `zstd` from the
-asset request would at best reach the edge's q4 brotli. Neither change is part
-of this measurement.
+request would move the browser to the edge's brotli, not to quality 9. Neither
+change is part of this measurement.
 
 `npm run perf:budget` remains a local budget. Do not compare its 498.7 KiB with
 the deployed 548.7 KiB: the local server uses q9 brotli, while the edge uses

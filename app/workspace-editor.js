@@ -1,5 +1,4 @@
 import {mobilePad} from './mobile-pad.js';
-import {mountTypeActions} from './type-actions.js';
 import {createEditor as mountInput} from '../src/editor.js';
 import {inferVariables,inferContext} from '../src/inference.js';
 import {completeWithRuntime} from './shared-completion.js';
@@ -10,7 +9,6 @@ import {methodInfo} from './method-info.js';
 const genericMethodCopy = /^(?:Performs the .* operation on this .* value|Tests the .* value:|Returns the .* form of this .* value|Reads .* from this .* value|Updates this .* by |Removes .* from this .* value)/i;
 const usefulMethodCopy = value => typeof value === 'string' && value.length > 4 && !genericMethodCopy.test(value) ? value : '';
 import {tokenizers} from './languages.js';
-import {modelPanel} from './model-panel.js';
 import {officialGuide} from './official-guide.js';
 import {documentationUrl} from './documentation.js';
 import {openDocReader} from './doc-reader.js';
@@ -18,10 +16,7 @@ import {pythonDocs} from './python-catalog.js';
 import {pythonGuide} from './python-methods.js';
 import {completionContext,selectionContext} from '../src/completion.js';
 import {methodPreview,previewText,expressionPreview,visibleBindings,previewKnownValue} from '../src/method-preview.js';
-import {mountFileManager} from './file-manager.js';
-import {mountValueExplorer} from './value-explorer.js';
 import {visibleMethodName,showOperatorsNow} from './method-filter.js';
-import {mountInsights} from './insights-panel.js';
 import {createValueHistoryPanel} from './value-history-panel.js';
 import {focusForStep} from './iteration-card.js';
 import {createEditorModel} from './editor-model.js';
@@ -369,7 +364,6 @@ export function createEditor(target,options) {
       button.onclick=()=>editor.find(name);symbols.append(button);
     }
   }
-  if(has('values'))typeActions=mountTypeActions(host,language,editor,observation);
   let expressionCard;
   function updateExpression(){
     const result=expressionPreview(editor.getValue(),editor.getCaret(),language,observation());
@@ -393,16 +387,9 @@ export function createEditor(target,options) {
     host.addEventListener('input',wakeExpression);host.addEventListener('keyup',wakeExpression);host.addEventListener('click',wakeExpression);
     queueMicrotask(updateExpression);
   }
-  const insights=has('insights')?mountInsights(host,language,()=>editor,observation):null;
+  let insights=null;
+  let removeFiles=()=>{};
   if(has('workspace') && !options.playground) host.before(tools);
-  const removeFiles = has('workspace') && options.fileManager !== false ? mountFileManager(host, language, () => editor) : () => {};
-  if (options.playground && previewLayout) {
-    const toolbar = host.parentElement.querySelector('.editor-tools');
-    const files = host.parentElement.querySelector('.file-manager-trigger');
-    if (toolbar && files) toolbar.prepend(files);
-    const actions = host.querySelector('.type-actions');
-    if (actions) host.querySelector('.insights-panel')?.after(actions);
-  }
   let explorerDock;
   let removeValueExplorer = () => {};
   if(has('values') || has('insights')){
@@ -410,16 +397,44 @@ export function createEditor(target,options) {
     explorerDock.className='editor-explorer-dock';
     explorerDock.setAttribute('aria-label','Code and value explorers');
     host.append(explorerDock);
-    if(has('values')){
-      removeValueExplorer=mountValueExplorer(host,language,()=>editor);
-      const valuePanel=host.previousElementSibling;
-      if(valuePanel?.classList.contains('value-explorer'))explorerDock.append(valuePanel);
-    }
-    if(has('insights'))model=modelPanel(host,language,()=>editor,name=>{inspect(name);if(!options.playground && !options.onReferenceUpdate)tools.open=true;},!!options.modelOpen,!!options.compactModel);
-    const codePanel=host.previousElementSibling;
-    if(codePanel?.classList.contains('semantic-panel'))explorerDock.prepend(codePanel);
   }
-  if(options.modelOpen) model?.schedule();
+  let optionalMounted=false;
+  function mountOptional(){
+    if(optionalMounted)return;
+    if(!host.isConnected)return;
+    optionalMounted=true;
+    Promise.all([
+      has('values')?import('./type-actions.js'):null,
+      has('insights')?import('./insights-panel.js'):null,
+      has('workspace')&&options.fileManager!==false?import('./file-manager.js'):null,
+      has('values')?import('./value-explorer.js'):null,
+      has('insights')?import('./model-panel.js'):null
+    ]).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{
+      if(!host.isConnected)return;
+      if(typeModule)typeActions=typeModule.mountTypeActions(host,language,editor,observation);
+      if(filesModule)removeFiles=filesModule.mountFileManager(host,language,()=>editor);
+      if(insightsModule)insights=insightsModule.mountInsights(host,language,()=>editor,observation);
+      if(valueModule&&explorerDock){removeValueExplorer=valueModule.mountValueExplorer(host,language,()=>editor);const valuePanel=host.previousElementSibling;if(valuePanel?.classList.contains('value-explorer'))explorerDock.append(valuePanel);}
+      if(modelModule&&explorerDock){model=modelModule.modelPanel(host,language,()=>editor,name=>{inspect(name);if(!options.playground&&!options.onReferenceUpdate)tools.open=true;},!!options.modelOpen,!!options.compactModel);const codePanel=host.previousElementSibling;if(codePanel?.classList.contains('semantic-panel'))explorerDock.prepend(codePanel);}
+      if(options.playground&&previewLayout){
+        const toolbar=host.parentElement.querySelector('.editor-tools');
+        const files=host.parentElement.querySelector('.file-manager-trigger');
+        if(toolbar&&files)toolbar.prepend(files);
+        const actions=host.querySelector('.type-actions');
+        if(actions)host.querySelector('.insights-panel')?.after(actions);
+      }
+      options.onOptionalMount?.();
+    }).catch(()=>{optionalMounted=false;armOptionalIntent()});
+  }
+  function armOptionalIntent(){
+    document.addEventListener('pointerdown',optionalIntent,{capture:true,once:true});
+    document.addEventListener('focusin',optionalIntent,{capture:true,once:true});
+    document.addEventListener('keydown',optionalIntent,{capture:true,once:true});
+    window.addEventListener('scroll',optionalIntent,{capture:true,once:true,passive:true});
+  }
+  const optionalIntent=()=>mountOptional();
+  armOptionalIntent();
+  if(options.modelOpen||!options.playground)mountOptional();
   tools.ontoggle=()=>{if(tools.open) renderMap();};
   const [find,indent,undo,redo,download]=tools.querySelectorAll('.edit-actions button');
   find.onclick=()=>editor.find(tools.querySelector('input').value);

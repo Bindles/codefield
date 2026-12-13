@@ -30,14 +30,17 @@ Playground entry. The integrator alone folds them into `route-core.<HASH>.css`,
 
 | Card | Result | Evidence |
 | --- | --- | --- |
-| `startup` | Done. `mountSecondaryWorkspace()` builds the reader, studio shelf and reference drawer after paint or on intent | `node --check app/app.js` exit 0; layout audit `failed: []` |
+| `startup` | Done. `mountSecondaryWorkspace()` builds the reader, studio shelf and reference drawer on intent | `node --check app/app.js` exit 0; layout audit `failed: []` |
+| `startup-split` | Done. AI, practice and studio load on first intent; optional editor panels defer only in the Playground | `npm run perf:budget`: all six pass; boot JS 1.02 → 0.669 MB; long task 263 → 77 ms; 116/116 layout checks |
 | `signature` | Done. Named mount hooks and four bounded retries replace the body-wide observer | `node --check app/signature.js` exit 0; zero `observe(document.body` matches |
-| `paint` | Done. Three below-fold panels use `content-visibility: auto` with an explicit intrinsic size | brace balance 0; audit green; +501 B minified core CSS |
+| `paint` | Reverted. The three `content-visibility: auto` panels never skipped a painted pane | seven-sample A/B: Playground paint and layout flat within load noise; −501 B core CSS, −342 B Learn bundle; isolated Playground/Practice tree passes 116/116 layout checks |
 | `purge` | Reverted. 61 dead rules cut 4,788 raw bytes but only 74 minified bytes, because the core shell sheet ships the same rules | `git checkout HEAD --` on the 15 owned sheets |
 
-No card produced a timing change that survives its own noise: two budget runs
-on the same build reported 393 ms and 444 ms of load. The budget guard exists
-so a later pass cannot make this worse without failing.
+The startup-split follow-up did produce a timing change: the final five-sample
+budget kept all six measures inside budget and cut the longest long task from
+263 to 77 ms. The paint pass still has no timing claim; its two runs reported
+393 ms and 444 ms of load. The budget guard exists so a later pass cannot make
+this worse without failing.
 
 ## Done means
 

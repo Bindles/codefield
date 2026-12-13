@@ -243,6 +243,7 @@ body.playground-page .reference-toggle { white-space: nowrap; }
 
 @media (min-width: 1100px) {
   body.playground-page .rail {
+    display: flex;
     width: 66px;
     padding: 24px 7px;
     align-items: center;
