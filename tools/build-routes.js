@@ -92,7 +92,8 @@ async function syncStyles(route, modules) {
     sheets.push(await readFile(sourcePath, 'utf8'));
   }
   let css = sheets.join('\n');
-  if (process.env.CODEFIELD_PURGE_CSS !== '0') {
+  if (process.env.CODEFIELD_PURGE_CSS !== '0' && !route.startsWith('scene-')) {
+    if (markup.includes('studio-layout.js')) modules = [...modules,'studio-layout.js'];
     const purged = await new PurgeCSS().purge({
       content: [{ raw: markup, extension: 'html' }, ...await routeSources(modules)],
       css: [{ raw: css }],
@@ -252,7 +253,34 @@ async function syncLearnPackPreload(bundleSource) {
   return true;
 }
 
+// Keep the experiments isolated so they cannot invalidate the original Board's chunks.
+async function buildScenes() {
+  const names=[];
+  for (const [route,entry] of [['scene-lab','scene-lab/lab.js'],['scene-project','scene-lab/project.js']]) {
+    const styles=await syncStyles(route,[entry]);
+    const {outputFiles:[file]}=await build({
+      entryPoints:[join(appDirectory,entry)], bundle:true,format:'esm',minify:true,
+      plugins:[{name:'shared-compiler',setup(ctx){
+        ctx.onResolve({filter:/^\.\.\/(workspace-editor|iron-engine\/core)\.js$/},args=>({path:args.path.slice(1),external:true}));
+      }}],write:false,
+      outdir:appDirectory,absWorkingDir:appDirectory
+    });
+    const digest=createHash('sha256').update(file.contents).digest('hex').slice(0,10).toUpperCase();
+    const name='route-'+route+'.'+digest+'.bundle.js';
+    await writeFile(join(appDirectory,name),file.contents);
+    await syncMarkup(route,[entry],name);
+    names.push(styles.name,name);
+  }
+  return names;
+}
 async function main() {
+  if (process.argv.includes('--studio-only')) {
+    await buildScenes();
+    for(const [route,modules] of Object.entries(routes)){
+      if((await readFile(join(appDirectory,route+'.html'),'utf8')).includes('studio-layout.js'))await syncStyles(route,modules);
+    }
+    return;
+  }
   const temporaryDirectory = await mkdtemp(join(root, 'tools', '.route-build-'));
   let outputs;
   const bundleByRoute = new Map();
@@ -340,6 +368,7 @@ async function main() {
   }
 
   const generated = new Set(outputs.map(output => output.path.slice(appDirectory.length + 1)));
+  for (const name of await buildScenes()) generated.add(name);
   for (const name of styleNames) generated.add(name);
   const stale = (await readdir(appDirectory)).filter(file =>
     /^route-[\w.-]+\.bundle\.js$/.test(file) ||

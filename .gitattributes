@@ -1,0 +1,3 @@
+# The hash in each generated filename covers LF bytes on every platform.
+app/route-*.js text eol=lf
+app/route-*.css text eol=lf

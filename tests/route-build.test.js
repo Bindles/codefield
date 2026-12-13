@@ -61,7 +61,7 @@ test('generated route HTML points at content-hashed, existing assets', async () 
 
     assert.doesNotMatch(markup, /workspace-palette\.js/, `${page} does not load the palette eagerly`);
   }
-  assert.equal(routed, 28, 'every routed page was checked');
+  assert.equal(routed, 30, 'every routed page including the two Scene Lab views was checked');
 });
 
 test('Learn pack preload covers every lesson and points at existing packs', async () => {
