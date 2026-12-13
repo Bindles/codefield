@@ -1,5 +1,11 @@
 # Codefield — learning workspace
 
+**Current development** · [Full workspace source](https://github.com/Bindles/codefield/tree/codex/iron-core) · [Scene Lab guide](https://github.com/Bindles/codefield/tree/codex/iron-core#scene-lab-and-project-map) · [Public demo and Kanban](https://bindles.github.io/iron-core/)
+
+Check out the `codex/iron-core` branch to work on the current editor, Scene Lab and local project impact map. The ZIP and instructions below document the original archive.
+
+## Archived release
+
 Run `node server.js` and open http://127.0.0.1:8765/. Run checks with `node --test tests/*.test.js`. No npm installation or build is required. Ruby loads its WebAssembly runtime from jsDelivr on first use, so an internet connection is needed.
 
 The workspace includes a dependency-free embeddable editor, experimental highlighting, interactive Ruby and JavaScript, Rust and C++ program execution, result inspection, method references, exercises, notes and local browser saves. Ruby values persist until the session is reset, times out, or the page reloads. History and notes survive in local storage, but live runtime objects are not restored. JavaScript runs in a persistent worker; use `var` or `globalThis` for bindings reused across submissions. Each visit starts with starter code. Prior drafts are kept as local versions when possible; users can also save named versions and restore or delete them. Up to 50 versions are stored on this browser, subject to local storage limits and clearing.
