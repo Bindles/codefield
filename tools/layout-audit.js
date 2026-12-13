@@ -422,6 +422,42 @@ for (const [width, height] of sizes) {
       check(`${label}: code map chips all reachable`, clippedChips.length === 0, JSON.stringify({ rows: p.styles.chipRows, map: p.styles.map }));
     }
 
+    if (route.id === 'practice' && width >= 1000) {
+      // Exercise the same toggles as the bottom bar and restore saved preferences.
+      const toggle = async selector => {
+        await ev('document.querySelector(' + JSON.stringify(selector) + ')?.click()');
+        await sleep(330);
+      };
+      const inspect = () => ev(`(() => {
+        const rect = sel => document.querySelector(sel)?.getBoundingClientRect();
+        return { statement: rect('.statement')?.width, grid: rect('.problem-grid')?.width,
+          work: rect('.workbench')?.width, bottom: rect('.workbench')?.bottom,
+          editor: rect('.practice-pad-column .code-input')?.width, insights: rect('#practice-insights')?.top, codeBottom: rect('.practice-pad-column .code-input')?.bottom,
+          main: rect('.problem-main')?.width, list: rect('.problem-list-panel')?.width };
+      })()`);
+      const initial = await inspect();
+      await toggle('.sig-brief-toggle');
+      const folded = await inspect();
+      check(label + ': folded statement releases the full column', !folded.statement && folded.work >= folded.grid - 3 && folded.editor > initial.editor, JSON.stringify(folded));
+      if (width >= 1200) {
+        await toggle('#problem-rail-tab');
+        const wide = await inspect();
+        check(label + ': folded search releases its column', !wide.list && wide.main > initial.main && wide.work >= wide.grid - 3, JSON.stringify(wide));
+      }
+      await toggle('.practice-insight-toggle');
+      const docked = await inspect();
+      check(label + ': insights clear the workbench', docked.insights >= docked.bottom, JSON.stringify(docked));
+      await toggle('#practice-insights .insights-expand');
+      const expanded = await inspect();
+      check(label + ': expanded insights leave code visible', expanded.insights < docked.insights && expanded.insights >= expanded.codeBottom, JSON.stringify(expanded));
+      await toggle('#practice-insights .insights-expand');
+      await toggle('.practice-insight-toggle');
+      if (width >= 1200) await toggle('#problem-rail-tab');
+      await toggle('.sig-brief-toggle');
+      const restored = await inspect();
+      check(label + ': restored statement and editor fit', restored.statement > 0 && Math.abs(restored.work - initial.work) < 3, JSON.stringify(restored));
+    }
+
     // Capture the split/single decision from the DOM, not from intent.
     const split = route.id === 'practice'
       ? (p.boxes['.statement']?.shown && p.boxes['.workbench']?.shown ? 'split' : 'single')

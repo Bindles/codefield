@@ -143,3 +143,70 @@
     .practice-pad-column .panel-bar, .practice-result-rail h2 { min-height: 52px !important; }
   }
 }
+
+@layer field {
+  .learn-shell .lesson-pane-head, .learn-shell .workbench-lesson,
+  .practice-page .statement-tabs, .practice-page .checkpoint-progress {
+    background: var(--trail-panel) !important; border-color: var(--trail-edge) !important;
+  }
+  .learn-shell .path-open-copy small, .learn-shell .lesson-top .crumb,
+  .practice-page .statement-tabs [aria-selected=true] {
+    color: var(--trail-violet) !important; border-bottom-color: currentColor !important;
+  }
+  /* Collapsing a pane must remove its track as well as its contents. */
+  @media (min-width: 761px) {
+    .practice-problem-open:is(.sig-brief-collapsed,.practice-code-focus) .problem-grid:not([hidden]) {
+      grid-template-columns: minmax(0,1fr) !important;
+    }
+    .practice-problem-open:is(.sig-brief-collapsed,.practice-code-focus) .problem-grid > .statement {
+      display: none !important;
+    }
+    .practice-problem-open:is(.sig-brief-collapsed,.practice-code-focus) .problem-grid > .workbench {
+      grid-column: 1 / -1 !important; grid-row: 1 !important;
+    }
+  }
+  @media (min-width:1200px) {
+    .practice-problem-open:is(.problem-rail-collapsed,.practice-code-focus) .practice-shell {
+      grid-template-columns: minmax(0,1fr) !important;
+    }
+    .practice-problem-open:is(.problem-rail-collapsed,.practice-code-focus) .problem-list-panel { display:none !important; }
+    .practice-problem-open:is(.problem-rail-collapsed,.practice-code-focus) .problem-main { grid-column: 1 / -1 !important; }
+  }
+}
+
+
+@layer field {
+  @media (min-width:761px) {
+    .practice-page .practice-status-strip :is(#problem-rail-tab,#statement-rail-tab,.practice-insight-toggle) {
+      display: inline-flex !important; align-items: center !important; flex-flow: row nowrap !important;
+      white-space: nowrap !important; width: auto !important; gap: 5px !important;
+    }
+    .practice-page.practice-problem-open.practice-insights-open .practice-shell {
+      padding-bottom: calc(52px + env(safe-area-inset-bottom) + var(--insight-height)) !important;
+    }
+    .practice-page.practice-insights-open:has(#practice-insights.insights-expanded) {
+      --insight-height: clamp(190px, min(47dvh, 100dvh - 510px), 620px) !important;
+    }
+    .practice-page.practice-insights-open :is(.problem-grid:not([hidden]),.practice-pad-column,.practice-display,.practice-editor,.code-editor) {
+      min-height: 0 !important;
+    }
+  }
+}
+
+
+@layer field {
+  @media (min-width:761px) {
+    .practice-page.practice-insights-open #practice-insights.insights-expanded {
+      height: var(--insight-height) !important; min-height: 0 !important;
+    }
+    .practice-insights-open .practice-pad-column #practice-editor {
+      flex: 1 1 0 !important; height: auto !important; min-height: 0 !important;
+    }
+    .practice-insights-open #practice-editor > .editor-preview-layout,
+    .practice-insights-open #practice-editor .code-editor {
+      min-height: 0 !important; flex: 1 1 0 !important; height: auto !important; max-height: 100% !important;
+    }
+    .practice-insights-open .practice-result-rail { overflow-y: auto !important; }
+    .practice-insights-open .practice-result-rail .practice-result-pane:not([hidden]) { min-height: 112px !important; }
+  }
+}

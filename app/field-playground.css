@@ -460,3 +460,17 @@
     #editor-hint { display: none !important; }
   }
 }
+
+@layer field {
+  .rail .rail-item[href="./projects.html"]::before { color: #9aceff !important; }
+  .rail .rail-item[href="#reference"]::before { color: #8fe6ca !important; }
+  .rail .rail-item[href="#ai-studio"]::before { color: var(--trail-violet) !important; }
+  .rail .rail-item[href="#practice"]::before { color: #ffd18a !important; }
+  .rail .rail-item[href="#versions"]::before { color: #ffafcf !important; }
+  .method-rail .method-explorer-head, .method-rail .method-dock-bar {
+    background: var(--trail-panel) !important; border-color: var(--trail-edge) !important;
+  }
+  .method-rail .method-explorer-head h2::before, .method-rail .method-dock-tab[aria-selected=true],
+  .editor-tools button.assist-toggle { color: var(--trail-violet) !important; border-bottom-color: currentColor !important; }
+  .method-rail .flow-head::before { color: var(--field-mint) !important; }
+}

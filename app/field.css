@@ -380,3 +380,44 @@
   .size-stepper button:disabled { opacity: .4; }
   .size-stepper button:hover, #editor-shortcuts button:hover { border-color: var(--field-accent) !important; }
 }
+
+@layer field {
+  :root {
+    --trail-violet: #d2b9ff;
+    --trail-panel: #201731;
+    --trail-edge: #49375f;
+    --field-spectrum: linear-gradient(115deg,#ffd5ac,#ffcae4 26%,#c8b5ff 53%,#b6dcff 77%,#a3f3d8);
+  }
+  body > .unified-header .unified-actions .coach-toggle,
+  body > .unified-header .coach-toggle:not(:disabled), body .brain-launch:not(:disabled) {
+    background: var(--field-spectrum) !important;
+    border-color: transparent !important;
+    color: #1a102b !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  body > .unified-header .coach-toggle:hover, body .brain-launch:hover { filter: brightness(1.09); }
+  .unified-header .brand .brand-icon {
+    background: linear-gradient(145deg,#ff9849 18%,#ffb594 38%,#f7abdc 52%,#bfaaff 65%,#89e7df 84%) !important;
+    mask: url("./favicon.svg") center/contain no-repeat;
+  }
+  #tracks .track, #trail .panel, #trail .stop, .intro .score, #catalog .summary-card {
+    background: var(--trail-panel) !important;
+    border-color: var(--trail-edge) !important;
+    color: #faf6ff !important;
+  }
+  #tracks .track { border-top: 3px solid var(--accent) !important; border-radius: 9px !important; }
+  #tracks .track:is(:hover,[aria-pressed=true]), #trail .stop:is(:hover,[aria-pressed=true]) {
+    border-color: var(--accent) !important; background: #302248 !important;
+  }
+  #tracks .track small, #trail .label, #trail small, #catalog .summary-card strong,
+  body:has(#tracks) .intro .label { color: var(--trail-violet) !important; }
+  #trail .panel { background: linear-gradient(150deg,#291e40,#171126) !important; }
+  #trail .panel summary, #trail .feedback { color: var(--accent) !important; }
+  #trail .action { background: var(--trail-violet) !important; color:#190f2b !important; }
+  #tracks progress, .intro .score progress { accent-color: var(--accent,var(--trail-violet)) !important; }
+  .lab-loop-card, .uih-map-card, .bh-pack-choice, .path-lesson-rail {
+    border-top: 2px solid var(--trail-violet) !important;
+  }
+  :is(.lab-loop-card,.uih-map-card,.bh-pack-choice):nth-child(3n+1) { border-top-color: #93ead7 !important; }
+  :is(.lab-loop-card,.uih-map-card,.bh-pack-choice):nth-child(3n) { border-top-color: #ffbe92 !important; }
+}

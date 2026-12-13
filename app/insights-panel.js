@@ -45,6 +45,11 @@ export function mountInsights(host,language,getEditor,getObservation){
       if(area&&wasExpanded){area.style.setProperty('grid-template-rows','none','important');void area.offsetHeight;area.style.removeProperty('grid-template-rows');}
       return;
     }
+    // Desktop practice reserves the same CSS height in the shell and the dock.
+    if(root.id==='practice-insights' && matchMedia('(min-width:761px)').matches){
+      root.style.removeProperty('height');
+      return;
+    }
     // Playground tracks are sized in CSS, including the expanded state.
     if(area && document.body.classList.contains('playground-page'))return;
     if(matchMedia('(min-width:1200px)').matches&&area)area.style.setProperty('grid-template-rows','42px clamp(280px, 32dvh, 360px) minmax(440px, 56dvh) 0px','important');
