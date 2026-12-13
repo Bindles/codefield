@@ -1,5 +1,5 @@
 // Local source index. These are navigation hints, never evaluated imports.
-export const langs={js:'javascript',mjs:'javascript',cjs:'javascript',ts:'javascript',tsx:'javascript',jsx:'javascript',rb:'ruby',py:'python',rs:'rust',go:'go',c:'c',h:'c',cpp:'cpp',hpp:'cpp',java:'java',cs:'csharp',ex:'elixir',exs:'elixir'};
+export const langs={up:'pseudocode',js:'javascript',mjs:'javascript',cjs:'javascript',ts:'javascript',tsx:'javascript',jsx:'javascript',rb:'ruby',py:'python',rs:'rust',go:'go',c:'c',h:'c',cpp:'cpp',hpp:'cpp',java:'java',cs:'csharp',ex:'elixir',exs:'elixir'};
 export const ext=p=>p.split('.').pop().toLowerCase();
 export const base=p=>p.split('/').pop();
 export const eligible=p=>Object.hasOwn(langs,ext(p))&&!/(^|\/)(?:\.|target\/|vendor\/|node_modules\/|build\/|dist\/|coverage\/|__pycache__\/)|(?:\.min|\.bundle)\.js$|(?:^|\/)(secrets?|credentials?|private_key)\./i.test(p);

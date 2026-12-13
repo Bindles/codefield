@@ -123,7 +123,7 @@ function load(){
     layers:['language'],label:'Scene script editor',value:s.source,autoIndent:true,
     onChange:source=>{if(editing||active()!==s)return;s.source=source;update();}});
   editing=false;
-  $('script-title').textContent=s.language==='ruby'?'Ruby · '+s.label:'Pseudocode';
+  $('script-title').textContent=s.language==='ruby'?'Ruby · '+s.label:s.language==='up'?'UP Lang':'Pseudocode';
   $('edit-mode').textContent=s.language==='ruby'?'Edit plan':'Edit Ruby';
   $('name').value=owner().name;$('values').value=JSON.stringify(owner().values);
   $('renderer').value=owner().type;
@@ -271,11 +271,12 @@ const tasks=[['Predict the radius','Select Satellite. Add 5 to the input array. 
 function lesson(){[$('mission').textContent,$('hint').textContent]=tasks[task];}
 $('next').onclick=()=>{task=(task+1)%tasks.length;lesson();};lesson();
 if(location.hash==='#try'&&sessionStorage.getItem('iron.try')){
-  const {source,name}=JSON.parse(sessionStorage.getItem('iron.try'));
+  const {source,name,language}=JSON.parse(sessionStorage.getItem('iron.try'));
   sessionStorage.removeItem('iron.try');
   if(objects.length<9&&typeof source==='string'&&typeof name==='string'){
     const preview=object('orbit',name);
     preview.scripts[0].source=source;
+    preview.scripts[0].language=language==='up'?'up':'ruby';
     preview.scripts[0].label=name;
     selected=objects.push(preview)-1;
   }else alert('The scene is full. Remove an object first.');

@@ -70,7 +70,7 @@ function open(path,line){
   clearTimeout(timer);editor?.destroy();$('pad').replaceChildren();active=path;
   const f=files.get(path);
   $('filename').textContent=path;$('filename').title=path;
-  $('try').hidden=ext(path)!=='rb';
+  $('try').hidden=!['rb','up'].includes(ext(path));
   editor=createEditor('#pad',{surface:'studio',language:langs[ext(path)],layers:['language'],label:'Project source',value:f.source,autoIndent:true,
     onChange:s=>{
       if(active!==path)return;
@@ -115,8 +115,8 @@ $('patch').onclick=()=>{
 };
 $('try').onclick=async()=>{
   try{
-    const source=files.get(active).source;compile(source);
-    sessionStorage.setItem('iron.try',JSON.stringify({source,name:base(active)}));
+    const source=files.get(active).source,language=ext(active)==='up'?'up':'ruby';compile(source,language);
+    sessionStorage.setItem('iron.try',JSON.stringify({source,language,name:base(active)}));
     if(!window.open('./scene-lab.html#try','_blank'))message('Allow opening a new tab to try this script.');
     sessionStorage.removeItem('iron.try');
   }catch(e){message(e.detail?.message||e.message);}
@@ -157,6 +157,7 @@ async function demo(){
   const paths=['scene-lab/model.js','scene-lab/script-board-model.js','scene-lab/script-board-scene.js','scene-lab/lab.js','scene-lab/project-model.js','scene-lab/project.js'];
   const items=await Promise.all(paths.map(async p=>[p,await (await fetch('./'+p)).blob()]));
   items.push(['services/positive_total.rb',new Blob(['def positive_total(nums)\n  total = 0\n  nums.each do |n|\n    if n > 0\n      total += n\n    end\n  end\n  total\nend\n'])]);
+  items.push(['services/positive.up',new Blob(['fn positive(nums: [i32]) -> i32\n  return sum(nums)\nend\n'])]);
   await load(items,'Scene Lab demo',true);
 }
 $('sample').onclick=demo;
