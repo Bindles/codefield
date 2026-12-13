@@ -1,5 +1,7 @@
 #summary,#count,#loc,#status,#limits,#map-note{color:var(--soft);font-size:12px}
 .tree,.tasks{display:flex;flex-direction:column}
+.workspace-actions{display:flex;flex-wrap:wrap;gap:4px;padding:5px 8px}
+.workspace-actions button{flex:1;padding:6px 3px;font-size:12px}
 .filters,#add-task{display:flex;gap:6px;padding:10px}
 .filters{flex-direction:column}
 #add-task input{flex:1}
@@ -32,4 +34,4 @@
   #network strong{margin:5px 0}
 }
 @media(max-width:1070px){.tree{grid-column:1/-1;height:230px}.filters{flex-direction:row}.filters input{flex:1}#summary{display:none}}
-@media(max-width:735px){.tree{height:190px}.center{height:680px;grid-template-rows:290px 1fr}.right{grid-template-rows:250px 400px}#network{padding:5px}#network button{font-size:12px;padding:6px 3px}#network section:nth-child(2){padding:0 4px}header nav a:not(:first-child),header .brand{display:none}header{gap:5px}#patch,#folder{padding:5px}}
+@media(max-width:735px){.tree{height:272px}.center{height:680px;grid-template-rows:290px 1fr}.right{grid-template-rows:250px 400px}#network{padding:5px}#network button{font-size:12px;padding:6px 3px}#network section:nth-child(2){padding:0 4px}header nav a:not(:first-child),header .brand{display:none}header{gap:5px}#patch,#folder{padding:5px}}

@@ -581,7 +581,8 @@ function mountBridge() {
   const payload = readStudioBridge();
   if (from !== 'blocks' || !payload || payload.origin !== 'blocks') return;
   bridge = payload;
-  const language = validLanguage(payload.language) ? payload.language : 'javascript';
+  if(!validLanguage(payload.language))return;
+  const language = payload.language;
   state.importSource = payload.code;
   appliedSource = payload.code;
   state.importLanguage = language;

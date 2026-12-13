@@ -1,5 +1,6 @@
 import {createEditor} from '../workspace-editor.js';
-import {compile} from '../iron-engine/core.js';
+import {compile,extensions} from '../iron-engine/core.js';
+import {snapshot,restore} from './workspace.js';
 import {base,ext,langs,analyze,impact,eligible,diff} from './project-model.js';
 const $=id=>document.getElementById(id);
 let files,index,active,editor,work,key,timer,all=false,project,loading=false;
@@ -70,7 +71,7 @@ function open(path,line){
   clearTimeout(timer);editor?.destroy();$('pad').replaceChildren();active=path;
   const f=files.get(path);
   $('filename').textContent=path;$('filename').title=path;
-  $('try').hidden=!['rb','up'].includes(ext(path));
+  $('try').hidden=!Object.hasOwn(extensions,ext(path));
   editor=createEditor('#pad',{surface:'studio',language:langs[ext(path)],layers:['language'],label:'Project source',value:f.source,autoIndent:true,
     onChange:s=>{
       if(active!==path)return;
@@ -108,6 +109,26 @@ $('report').onclick=()=>download('review.md','# '+project+'\n\n'+work.map(t=>'- 
 $('filter').oninput=$('scope').onchange=()=>redraw();
 $('graph-mode').onclick=()=>{all=!all;redraw();};
 $('save').onclick=()=>download(base(active),files.get(active).source);
+$('bundle').onclick=()=>{
+  const json=JSON.stringify(snapshot(project,files,work));
+  if(new Blob([json]).size>20000000)return message('Review exceeds 20 MB. Save a patch or select a smaller folder.');
+  if(confirm('Include source for edited files and files with tasks in a local review file?'))download('scene-review.json',json);
+};
+$('merge').onclick=()=>$('review').click();
+$('review').onchange=async e=>{
+  const file=e.target.files[0],before=files;
+  e.target.value='';
+  if(!file)return;
+  try{
+    if(file.size>20000000)throw Error('Choose a review under 20 MB.');
+    const data=JSON.parse(await file.text());
+    if(before!==files||loading)throw Error('The project changed. Select the review again.');
+    const {updates,tasks:next}=restore(data,project,files,work);
+    if(!confirm('Merge '+updates.size+' reviewed files and '+(next.length-work.length)+' new tasks into local drafts? Originals stay on disk.'))return;
+    for(const [p,value] of updates)files.get(p).source=value;
+    work=next;open(active);tasks();message('Review merged. Inspect edits and save a patch to keep them.');
+  }catch(error){message(error.message);}
+};
 $('reset').onclick=()=>{if(confirm('Revert this draft to the imported source?')){files.get(active).source=files.get(active).base;open(active);}};
 $('patch').onclick=()=>{
   try{download('scene-changes.patch',changes().map(p=>diff(p,files.get(p).base,files.get(p).source)).join(''));}
@@ -115,7 +136,7 @@ $('patch').onclick=()=>{
 };
 $('try').onclick=async()=>{
   try{
-    const source=files.get(active).source,language=ext(active)==='up'?'up':'ruby';compile(source,language);
+    const source=files.get(active).source,language=extensions[ext(active)];compile(source,language);
     sessionStorage.setItem('iron.try',JSON.stringify({source,language,name:base(active)}));
     if(!window.open('./scene-lab.html#try','_blank'))message('Allow opening a new tab to try this script.');
     sessionStorage.removeItem('iron.try');

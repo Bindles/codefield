@@ -1,13 +1,19 @@
 import {createEditor} from '../workspace-editor.js';
-import {compile,execute,emit} from '../iron-engine/core.js';
+import {compile,execute,emit,languages,switchSource} from '../iron-engine/core.js';
 import {scripts,renderers,fields,object,attach,normalize,scene} from './model.js';
 import {scriptById} from './script-board-model.js';
 import {createSceneRenderer} from './script-board-scene.js';
 
 const $=id=>document.getElementById(id);
 const store='codefield.iron.scene.v1';
+const modes=['up','pseudo',...languages];
+const label=lang=>({up:'UP Lang',pseudo:'Pseudocode',cpp:'C++',csharp:'C#',javascript:'JavaScript',typescript:'TypeScript'})[lang]||lang[0].toUpperCase()+lang.slice(1);
+for(const mode of modes){
+  $('edit-mode').add(new Option(label(mode),mode));
+  if(![...$('view').options].some(option=>option.value===mode))$('view').add(new Option(label(mode),mode));
+}
 let objects=[object('orbit','Satellite'),object('pulse','Beacon',3),object('particles','Stardust',2)];
-try{if(localStorage.getItem(store))objects=normalize(JSON.parse(localStorage.getItem(store)));}catch{}
+try{if(localStorage.getItem(store))objects=normalize(JSON.parse(localStorage.getItem(store)),modes);}catch{}
 let selected=0,index=0,editor,components=[],current,step=0,timer,revision=0,task=0,editing=false;
 const owner=()=>objects[selected], active=()=>owner().scripts[index];
 const cache=new WeakMap();
@@ -25,7 +31,7 @@ let serving,deploying=false;
 async function reloadGuest(action){
   if(deploying)return;
   deploying=true;
-  const panel=$('server-state'),base=serving;
+  const panel=$('server-state'),base=serving,ticket=revision;
   $('refresh').disabled=$('undo-guest').disabled=$('apply-guest').disabled=true;
   panel.textContent=action==='status'?'Checking running revision…':'Verifying and waiting for Iron to serve the change…';
   try{
@@ -36,7 +42,7 @@ async function reloadGuest(action){
     if(![200,422].includes(response.status))throw Error('Open Scene Lab using node serve.mjs --guest on port 8789.');
     const data=await response.json();
     if(data.error){
-      if(data.line){$('deploy').close();goLine(data.line);say('Line '+data.line+' · '+data.error,true);}
+      if(data.line&&ticket===revision){$('deploy').close();goLine(data.line);say('Line '+data.line+' · '+data.error,true);}
       throw Error(data.error);
     }
     serving=data.serving;
@@ -44,7 +50,7 @@ async function reloadGuest(action){
       'Serving '+serving+(data.previous?'\nPrevious '+data.previous:'');
     $('undo-guest').disabled=!data.previous;
     $('apply-guest').disabled=$('verify').disabled;
-    if(action!=='status')say((data.rolledBack?'Rolled back':'Serving')+' · '+serving);
+    if(action!=='status'&&ticket===revision)say((data.rolledBack?'Rolled back':'Serving')+' · '+serving);
   }catch(e){panel.textContent=e.message;}
   finally{$('refresh').disabled=false;deploying=false;}
 }
@@ -154,12 +160,13 @@ function load(){
   stop();editing=true;
   const s=active();
   editor?.destroy();$('pad').replaceChildren();
-  editor=createEditor('#pad',{surface:'studio',language:s.language==='ruby'?'ruby':'pseudocode',
+  const syntax=['ruby','rust','go','javascript','c','cpp','csharp','java','crystal','python','elixir'].includes(s.language)?s.language:'pseudocode';
+  editor=createEditor('#pad',{surface:'studio',language:syntax,
     layers:['language'],label:'Scene script editor',value:s.source,autoIndent:true,
     onChange:source=>{if(editing||active()!==s)return;s.source=source;update();}});
   editing=false;
-  $('script-title').textContent=s.language==='ruby'?'Ruby · '+s.label:s.language==='up'?'UP Lang':'Pseudocode';
-  $('edit-mode').textContent=s.language==='ruby'?'Edit plan':'Edit Ruby';
+  $('script-title').textContent=label(s.language)+' · '+s.label;
+  $('edit-mode').value=s.language;
   $('name').value=owner().name;$('values').value=JSON.stringify(owner().values);
   $('renderer').value=owner().type;
   $('prop').replaceChildren(...fields(owner().type).map(f=>new Option(f.label,f.key)));
@@ -258,25 +265,16 @@ $('play').onclick=()=>{
   $('play').textContent='Stop';
   timer=setInterval(()=>{if(step>=current.trace.length-1)return stop();inspect(step+1);},450);
 };
-$('edit-mode').onclick=()=>{
-  const s=active(),next=s.language==='ruby'?'pseudo':'ruby';
-  if(s.original&&s.language==='pseudo'&&s.source===s.plan){
-    s.source=s.original;delete s.original;delete s.plan;
-  }else{
-    if(current.error)return say('Resolve the current error before converting.',true);
-    const generated=emit(current.ir,next).code;
-    if(next==='pseudo'){s.original=s.source;s.plan=generated;}
-    else if(s.language==='up'){
-      if(owner().scripts.length>=8)return say('Remove a script to keep the original UP source.',true);
-      owner().scripts.push({...s,label:'Original UP',enabled:false});
-    }else if(s.original){
-      if(owner().scripts.length>=8)return say('Remove a script to keep the original Ruby as a backup.',true);
-      owner().scripts.push({...s,language:'ruby',source:s.original,label:'Original Ruby',enabled:false,original:null,plan:null});
-      delete s.original;delete s.plan;
-    }
-    s.source=generated;
-  }
-  s.language=next;load();
+$('edit-mode').onchange=()=>{
+  const s=active(),next=$('edit-mode').value,position=step;
+  try{
+    if(current.error)throw Error('Resolve the current error before converting.');
+    const generated=switchSource(current.ir,next,s.drafts?.[next]);
+    s.drafts??={};
+    s.drafts[s.language]=s.source;
+    s.source=generated;s.language=next;
+    load();inspect(position);
+  }catch(e){$('edit-mode').value=s.language;say(e.message,true);}
 };
 $('verify').onclick=async()=>{
   const id=revision;
@@ -301,7 +299,7 @@ $('file').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
   try{
     if(file.size>1500000)throw Error('Choose a smaller scene.');
-    const next=normalize(JSON.parse(await file.text()));
+    const next=normalize(JSON.parse(await file.text()),modes);
     if(confirm('Replace the current scene with the imported scene?')){objects=next;choose(0);}
   }catch(err){say(err.message,true);}finally{e.target.value='';}
 };
@@ -314,7 +312,8 @@ if(location.hash==='#try'&&sessionStorage.getItem('iron.try')){
   if(objects.length<9&&typeof source==='string'&&typeof name==='string'){
     const preview=object('orbit',name);
     preview.scripts[0].source=source;
-    preview.scripts[0].language=language==='up'?'up':'ruby';
+    if(!modes.includes(language))throw Error('Unknown source language.');
+    preview.scripts[0].language=language;
     preview.scripts[0].label=name;
     selected=objects.push(preview)-1;
   }else alert('The scene is full. Remove an object first.');

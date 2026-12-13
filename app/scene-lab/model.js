@@ -20,17 +20,19 @@ export function attach(obj,index){
 export function object(type,name,index=0){
   const obj={type,name,values:[2,-3,5,9,4],scripts:[]};attach(obj,index);return obj;
 }
-export function normalize(raw){
+export function normalize(raw,languages=['ruby','pseudo','up']){
   if(!Array.isArray(raw)||!raw.length||raw.length>9)throw Error('Choose a scene with 1–9 objects.');
   return raw.map(o=>{
     if(!renderers.includes(o.type)||!Array.isArray(o.values)||o.values.length>1024||!o.values.every(Number.isSafeInteger)||
       !Array.isArray(o.scripts)||o.scripts.length<1||o.scripts.length>8)throw Error('Invalid scene data.');
     return {name:String(o.name).slice(0,36),type:o.type,values:o.values,scripts:o.scripts.map(s=>{
-      if(typeof s.source!=='string'||s.source.length>16384||!['ruby','pseudo','up'].includes(s.language)||
+      if(typeof s.source!=='string'||s.source.length>16384||!languages.includes(s.language)||
         !fields(o.type).some(f=>f.key===s.key)||!Number.isFinite(s.scale)||Math.abs(s.scale)>1000)throw Error('Invalid script or property.');
       const original=typeof s.original==='string'&&s.original.length<=16384?s.original:undefined;
       const plan=typeof s.plan==='string'&&s.plan.length<=32768?s.plan:undefined;
-      return {label:String(s.label).slice(0,40),source:s.source,key:s.key,scale:s.scale,language:s.language,enabled:!!s.enabled,original,plan};
+      const drafts=Object.fromEntries(Object.entries(s.drafts||{}).filter(([lang,text])=>languages.includes(lang)&&typeof text==='string'&&text.length<=16384));
+      if(original!==undefined&&drafts.ruby===undefined)drafts.ruby=original;
+      return {label:String(s.label).slice(0,40),source:s.source,key:s.key,scale:s.scale,language:s.language,enabled:!!s.enabled,original,plan,drafts};
     })};
   });
 }

@@ -1,5 +1,6 @@
 // Local source index. These are navigation hints, never evaluated imports.
 export const langs={up:'pseudocode',js:'javascript',mjs:'javascript',cjs:'javascript',ts:'javascript',tsx:'javascript',jsx:'javascript',rb:'ruby',py:'python',rs:'rust',go:'go',c:'c',h:'c',cpp:'cpp',hpp:'cpp',java:'java',cs:'csharp',ex:'elixir',exs:'elixir'};
+Object.assign(langs,{cr:'crystal',plan:'pseudocode',kt:'pseudocode',swift:'pseudocode',lua:'pseudocode'});
 export const ext=p=>p.split('.').pop().toLowerCase();
 export const base=p=>p.split('/').pop();
 export const eligible=p=>Object.hasOwn(langs,ext(p))&&!/(^|\/)(?:\.|target\/|vendor\/|node_modules\/|build\/|dist\/|coverage\/|__pycache__\/)|(?:\.min|\.bundle)\.js$|(?:^|\/)(secrets?|credentials?|private_key)\./i.test(p);
@@ -79,6 +80,8 @@ export function diff(path,original,current){
   const start=Math.max(0,i-3),after=Math.min(j,3);
   const range=n=>(n?start+1:0)+','+n;
   const block=(rows,c)=>rows.map(s=>c+s+(s.endsWith('\n')?'':'\n\\ No newline at end of file\n')).join('');
-  return '--- a/'+path+'\t\n+++ b/'+path+'\t\n@@ -'+range(a.length-j+after-start)+' +'+range(b.length-j+after-start)+' @@\n'+
+  // Git uses a tab to terminate a path containing spaces.
+  const header=prefix=>[prefix+path,'\n'].join('\t');
+  return header('--- a/')+header('+++ b/')+'@@ -'+range(a.length-j+after-start)+' +'+range(b.length-j+after-start)+' @@\n'+
     block(a.slice(start,i),' ')+block(a.slice(i,a.length-j),'-')+block(b.slice(i,b.length-j),'+')+block(b.slice(b.length-j,b.length-j+after),' ');
 }

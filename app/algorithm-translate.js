@@ -32,8 +32,11 @@ export function algorithmStats(ast, generated = null) {
 }
 
 export function translateCode(source, from = 'javascript', to = 'javascript') {
-  const fromLanguage = supportedLanguages.includes(from) ? from : 'javascript';
-  const toLanguage = supportedLanguages.includes(to) ? to : 'javascript';
+  const fromLanguage = from, toLanguage = to;
+  if(!supportedLanguages.includes(from)||!supportedLanguages.includes(to)){
+    const errors=['Select a supported source and target language.'];
+    return {ok:false,from,to,errors,warnings:[],source:'',base:'',code:'',ast:{rows:[],errors},stats:algorithmStats(null)};
+  }
   if (!String(source ?? '').trim()) {
     return {
       ok: false,

@@ -105,6 +105,16 @@ test('translation reports unsupported source instead of inventing output', () =>
   assert.equal(result.code, '');
 });
 
+test('unknown source and target tags never silently select JavaScript',()=>{
+  const js='function total(nums) {\n  return 0;\n}';
+  assert.ok(convertCodeToBase(js,'unknown').errors.length);
+  for(const pair of [['unknown','ruby'],['javascript','unknown']]){
+    const result=translateCode(js,...pair);
+    assert.equal(result.ok,false);
+    assert.equal(result.code,'');
+  }
+});
+
 test('stats count loops, conditions, and mapped lines', () => {
   const ast = parseAlgorithm(algorithmExamples[3].plan);
   const generated = generateAlgorithm(ast, 'ruby');

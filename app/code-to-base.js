@@ -25,7 +25,11 @@ const rubyFamily = new Set(['ruby', 'crystal']);
 const braceLanguages = new Set(['javascript', 'rust', 'cpp', 'csharp', 'java']);
 
 export function convertCodeToBase(source, language) {
-  const lang = translatableLanguages.includes(language) ? language : 'javascript';
+  if(!translatableLanguages.includes(language)){
+    const errors=['Select a supported source language.'];
+    return {source:'',ast:{rows:[],errors},errors,warnings:[]};
+  }
+  const lang = language;
   const cleaned = stripComments(String(source ?? ''), lang);
   const events = python === lang ? pythonEvents(cleaned)
     : rubyFamily.has(lang) ? rubyEvents(cleaned, lang)
