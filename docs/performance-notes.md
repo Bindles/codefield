@@ -457,3 +457,69 @@ change is part of this measurement.
 the deployed 548.7 KiB: the local server uses q9 brotli, while the edge uses
 zstd, and the deployed run has a Cloudflare RUM request and a 32.9 KiB Ruby docs
 response that the local budget does not include line for line.
+
+## Route-index CSS split — 13 December 2026
+
+The Playground route-index stylesheet was one 283,034 B / 44,200 B brotli file.
+`app/index.html` now asks `tools/build-routes.js` for two route-index groups.
+The blocking sheet keeps 13 sources; the deferred sheet carries
+`trace-atlas.css`, `studio.css`, `compact-runner.css` and
+`space-workspace.css`. The deferred link has `data-deferred disabled`, so a cold
+load does not fetch it. `loadDeferredWorkspaceCss()` in `app/app.js` removes
+`disabled` and resolves when the sheet loads or errors. Every caller gets the
+same pending promise, so two early intents cannot mount a panel before the CSS
+arrives. The method reader, studio shelf, reference drawer, optional editor
+panels and reference-rail click await it before they mount.
+
+| Sheet | Raw | Brotli q11 (best case) | Gzip q9 (best case) | Served by local 8765 (br q5 / gzip q4) |
+| --- | ---: | ---: | ---: | ---: |
+| Blocking `route-index.02DF5104A9.css` | 252,279 B | 39,462 B | 48,029 B | 45,599 / 52,577 B |
+| Deferred `route-index-deferred.5DD4E4CD37.css` | 30,756 B | 6,341 B | 7,163 B | 6,882 / 7,584 B |
+| Both sheets | 283,035 B | 45,803 B | 55,192 B | 52,481 / 60,161 B |
+| Single sheet before | 283,034 B | 44,200 B | not measured | not measured |
+
+The q11/q9 columns are local best-case encodes, not what the running server
+sends. The server at 127.0.0.1:8765 serves brotli q5 and gzip q4; the
+five-sample budget below was measured against those bytes. At q11 the split
+loses about 1.6 KiB of shared brotli if both sheets load; at the served q5 the
+two files total 52,481 B, but the old single sheet's q5 total was not
+re-measured. A cold reader fetches only the blocking sheet: 45,599 B (44.5 KiB)
+served q5, or 39,462 B (38.5 KiB) at q11. The deferred sheet is 6,882 B (6.7
+KiB) served / 6,341 B (6.2 KiB) q11, and appears on the first intent that needs
+a late panel. At q11 the old single sheet was 44,200 B (43.2 KiB).
+
+Five-sample `npm run perf:budget`, build
+`route-index.043300B51B.bundle.js`, 1440×900, local server:
+
+| Measure | Median | Limit |
+| --- | ---: | ---: |
+| Load | 438 ms | 520 ms |
+| LCP | 604 ms | 700 ms |
+| JS heap | 2.6 MB | 4.2 MB |
+| Transfer | 387.9 KiB | 560 KiB |
+| Resources | 52 | 62 |
+| Longest long task | 246 ms | 320 ms |
+
+All six measures pass. Transfer is 6.2 KiB below the 394.1 KiB run on this tree
+before the split (395.4 KiB in the earlier startup-split run). Both budget runs
+used the same 8765 server at its q5 brotli setting, so the delta is a
+same-environment measurement. Load was 438 ms in the final run (417 ms in the
+previous run) against 409 ms in the budget run before the split; this pass
+claims the transfer cut, not a load-time win. The blocking sheet is still
+252,279 B raw. The resource count stays 52 because the deferred sheet is not in
+the cold log. The deferred CSS was force-enabled for a second audit; it did not
+add a request to the cold path.
+
+The Playground layout audit (`node tools/layout-audit.js ... --routes=playground`)
+passes 59/59 at 1440×900, 1366×768 and 390×844, both with the deferred link
+cold and with it force-enabled. The four failures in the pre-split tree were
+unrelated to the split: the icon-only `.core-expand` button kept a hidden `⤢`
+text for CSS, and the code map row was 50px against a 42px limit. The audit now
+ignores an icon-only leaf only when it has an `aria-label`, a 0px font size and
+a masked `::before` glyph; the Playground grid row is 40px in
+`field-playground.css` (three row templates, including the insights and
+expanded-insights variants).
+
+`tests/route-build.test.js` now checks each route stylesheet, allows a critical
+plus one disabled deferred sheet, and verifies both hashes and source lists. A
+repeat `npm run build` is byte-identical; no stale route files remain.
