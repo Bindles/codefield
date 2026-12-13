@@ -21,6 +21,38 @@ function button(text,action,pressed){
   if(pressed!==undefined)b.setAttribute('aria-pressed',String(pressed));return b;
 }
 function say(text,bad=false){$('feedback').textContent=text;$('feedback').classList.toggle('bad',bad);}
+let serving,deploying=false;
+async function reloadGuest(action){
+  if(deploying)return;
+  deploying=true;
+  const panel=$('server-state'),base=serving;
+  $('refresh').disabled=$('undo-guest').disabled=$('apply-guest').disabled=true;
+  panel.textContent=action==='status'?'Checking running revision…':'Verifying and waiting for Iron to serve the change…';
+  try{
+    const payload={action,base};
+    if(action==='apply')Object.assign(payload,{source:active().source,language:active().language,values:owner().values});
+    const response=await fetch('/api/iron/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(response.status===429)throw Error('Another check is running. Refresh in a moment.');
+    if(![200,422].includes(response.status))throw Error('Open Scene Lab using node serve.mjs --guest on port 8789.');
+    const data=await response.json();
+    if(data.error){
+      if(data.line){$('deploy').close();goLine(data.line);say('Line '+data.line+' · '+data.error,true);}
+      throw Error(data.error);
+    }
+    serving=data.serving;
+    panel.textContent=(data.rolledBack?'Rolled back to '+serving+'\n':data.unchanged?'Already current\n':data.staged?'Staged '+data.staged+'\n':'')+
+      'Serving '+serving+(data.previous?'\nPrevious '+data.previous:'');
+    $('undo-guest').disabled=!data.previous;
+    $('apply-guest').disabled=$('verify').disabled;
+    if(action!=='status')say((data.rolledBack?'Rolled back':'Serving')+' · '+serving);
+  }catch(e){panel.textContent=e.message;}
+  finally{$('refresh').disabled=false;deploying=false;}
+}
+$('guest').onclick=()=>{$('deploy').showModal();reloadGuest('status');};
+$('close-guest').onclick=()=>$('deploy').close();
+$('refresh').onclick=()=>reloadGuest('status');
+$('apply-guest').onclick=()=>reloadGuest('apply');
+$('undo-guest').onclick=()=>reloadGuest('undo');
 function save(){
   try{localStorage.setItem(store,JSON.stringify(objects));$('saved').textContent='Saved locally';}
   catch{$('saved').textContent='Export to save';}
@@ -108,7 +140,10 @@ function update(){
   }
   if(current.error){
     const {line,message}=current.error;say((line?'Line '+line+' · ':'')+message,true);
-    if(line)editor.setErrorLine?.(line);
+    if(line){
+      editor.setErrorLine?.(line);
+      $('feedback').replaceChildren(button('L'+line+' · '+message,()=>goLine(line)));
+    }
   }else{
     editor.clearErrorLine?.();
     say('Interpreted · '+current.steps+' steps   /   '+current.ir.signature+'   /   Select a bar to replay the source.');

@@ -119,7 +119,10 @@ $('try').onclick=async()=>{
     sessionStorage.setItem('iron.try',JSON.stringify({source,language,name:base(active)}));
     if(!window.open('./scene-lab.html#try','_blank'))message('Allow opening a new tab to try this script.');
     sessionStorage.removeItem('iron.try');
-  }catch(e){message(e.detail?.message||e.message);}
+  }catch(e){
+    if(e.detail?.line)jump(e.detail.line);
+    message((e.detail?.line?'L'+e.detail.line+' · ':'')+(e.detail?.message||e.message));
+  }
 };
 async function load(items,root,demo=false){
   if(loading||files&&changes().length&&!confirm('Replace drafts in memory? Save a patch first to keep edits.'))return;

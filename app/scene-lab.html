@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Scene Lab · Codefield × Iron</title>
 <link rel="icon" href="./favicon.svg">
-<link rel="stylesheet" href="./route-scene-lab.9E8001CB16.css" data-sources="../src/editor.css,./scene-lab/lab.css">
+<link rel="stylesheet" href="./route-scene-lab.275386EA2F.css" data-sources="../src/editor.css,./scene-lab/lab.css">
 
 </head>
 <body>
@@ -29,7 +29,7 @@
 <section class="source panel">
 <div class="bar"><h2 id="script-title">Ruby</h2><button id="edit-mode">Edit plan</button><button id="fork" title="Copy this object with its scripts">Duplicate</button><button id="verify" class="primary">Verify Rust</button></div>
 <div id="pad"></div>
-<div id="feedback" role="status">Loading the local Ruby parser…</div>
+<div class="runtime"><div id="feedback" role="status">Loading the local Ruby parser…</div><button id="guest">Hot reload</button></div>
 </section>
 </section>
 <aside class="right">
@@ -51,6 +51,10 @@
 </section>
 </aside>
 </main>
+<dialog id="deploy"><div class="bar"><h2>Local Iron guest</h2><button id="close-guest">Close</button></div>
+<p>Apply the selected script to the development server at 127.0.0.1:8792. Changes stay local.</p>
+<output id="server-state" aria-live="polite"></output>
+<div class="bar"><button id="refresh">Refresh</button><button id="undo-guest">Roll back</button><button class="primary" id="apply-guest">Apply</button></div></dialog>
 <dialog id="create"><div class="bar"><h2>Add an object</h2><button id="cancel">Cancel</button></div><div id="choices"></div></dialog>
-<script type="module" src="./route-scene-lab.E09C09C134.bundle.js" data-modules="scene-lab/lab.js"></script>
+<script type="module" src="./route-scene-lab.2B09AE4F8E.bundle.js" data-modules="scene-lab/lab.js"></script>
 </body></html>
