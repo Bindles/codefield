@@ -1,6 +1,8 @@
 # Codefield
 
-[Iron × Codefield roadmap](https://bindles.github.io/iron-core/) · [Public compiler demo](https://bindles.github.io/iron-core/#demo) · [Native setup and test guide](https://github.com/Bindles/iron/tree/codex/iron-core/tools/iron-core)
+[Live compiler](https://bindles.github.io/iron-core/#showcase) · [UP quick start](https://bindles.github.io/iron-core/#up) · [Practice lab](https://bindles.github.io/iron-core/#labs) · [Board](https://bindles.github.io/iron-core/#board) · [Native setup](https://github.com/Bindles/iron/tree/codex/iron-core/tools/iron-core)
+
+Start with **Positive total**. Change the comparison in Ruby, follow it into UP and Rust, and play the branch trace. **Save test** exports the program, input and observed steps for regression checks. **Save Rust app** exports a standalone command-line program. For new edits outside the precompiled set, start `node preview.mjs` from Iron’s tools/iron-core directory. Coverage is limited to the [documented language subset](https://github.com/Bindles/iron/blob/codex/iron-core/tools/iron-core/AUDIT.md).
 
 ## Scene Lab and Project map
 
