@@ -31,3 +31,17 @@ test('scene components attach, scale and honor overrides or disablement',()=>{
   assert.equal(scene([o],run)[1].values.radius,120);
   assert.throws(()=>normalize([{...o,type:'constructor'}]));
 });
+
+test('exported patch applies with git to a scratch project including spaces and CRLF',async()=>{
+  const {mkdtemp,writeFile,readFile,rm}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {execFileSync}=await import('node:child_process');
+  const cwd=await mkdtemp(join(tmpdir(),'scene-patch-'));
+  try{
+    const name='service total.rb',before='def total(xs)\r\n  xs.sum\r\nend\r\n',after=before.replace('sum','length');
+    await writeFile(join(cwd,name),before);
+    execFileSync('git',['apply','--whitespace=nowarn','-'],{cwd,input:diff(name,before,after)});
+    assert.equal(await readFile(join(cwd,name),'utf8'),after);
+  }finally{await rm(cwd,{recursive:true,force:true});}
+});

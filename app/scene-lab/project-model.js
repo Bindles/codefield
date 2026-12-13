@@ -79,6 +79,6 @@ export function diff(path,original,current){
   const start=Math.max(0,i-3),after=Math.min(j,3);
   const range=n=>(n?start+1:0)+','+n;
   const block=(rows,c)=>rows.map(s=>c+s+(s.endsWith('\n')?'':'\n\\ No newline at end of file\n')).join('');
-  return '--- a/'+path+'\n+++ b/'+path+'\n@@ -'+range(a.length-j+after-start)+' +'+range(b.length-j+after-start)+' @@\n'+
+  return '--- a/'+path+'\t\n+++ b/'+path+'\t\n@@ -'+range(a.length-j+after-start)+' +'+range(b.length-j+after-start)+' @@\n'+
     block(a.slice(start,i),' ')+block(a.slice(i,a.length-j),'-')+block(b.slice(i,b.length-j),'+')+block(b.slice(b.length-j,b.length-j+after),' ');
 }

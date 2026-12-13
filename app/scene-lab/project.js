@@ -67,14 +67,14 @@ function jump(line){
   if(input)input.scrollTop=Math.max(0,row*parseFloat(getComputedStyle(input).lineHeight)-input.clientHeight/3);
 }
 function open(path,line){
-  clearTimeout(timer);editor?.destroy();active=path;
+  clearTimeout(timer);editor?.destroy();$('pad').replaceChildren();active=path;
   const f=files.get(path);
   $('filename').textContent=path;$('filename').title=path;
   $('try').hidden=ext(path)!=='rb';
   editor=createEditor('#pad',{surface:'studio',language:langs[ext(path)],layers:['language'],label:'Project source',value:f.source,autoIndent:true,
     onChange:s=>{
       if(active!==path)return;
-      f.source=s;clearTimeout(timer);
+      f.source=f.base.includes('\r\n')?s.replace(/\r?\n/g,'\r\n'):s;clearTimeout(timer);
       timer=setTimeout(()=>{index.set(path,analyze(path,s,files));redraw();},140);
       message('Draft in memory · Save patch or download before leaving.');
     }});
@@ -141,7 +141,9 @@ async function load(items,root,demo=false){
     $('limits').textContent=next.size+' indexed · '+(items.length-next.size)+' skipped · local only';
     index=new Map([...files].map(([p,v])=>[p,analyze(p,v.source,files)]));
     $('filter').value='';$('scope').value='all';
-    work=JSON.parse(localStorage.getItem(key)||'null')??(demo?[{file:'scene-lab/model.js',line:5,label:'Tune the Hits threshold and inspect callers',status:'To do'},{file:'services/positive_total.rb',line:4,label:'Experiment with this service in Scene Lab',status:'To do'}]:[]);
+    let previous;
+    try{previous=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    work=Array.isArray(previous)?previous:(demo?[{file:'scene-lab/model.js',line:6,label:'Tune the Hits threshold and inspect callers',status:'To do'},{file:'services/positive_total.rb',line:4,label:'Experiment with this service in Scene Lab',status:'To do'}]:[]);
     open(files.keys().next().value);tasks();
   }catch(e){message(e.message);}finally{loading=false;}
 }

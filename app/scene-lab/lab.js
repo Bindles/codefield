@@ -273,7 +273,7 @@ $('next').onclick=()=>{task=(task+1)%tasks.length;lesson();};lesson();
 if(location.hash==='#try'&&sessionStorage.getItem('iron.try')){
   const {source,name}=JSON.parse(sessionStorage.getItem('iron.try'));
   sessionStorage.removeItem('iron.try');
-  if(objects.length<9){
+  if(objects.length<9&&typeof source==='string'&&typeof name==='string'){
     const preview=object('orbit',name);
     preview.scripts[0].source=source;
     preview.scripts[0].label=name;
