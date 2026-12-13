@@ -243,3 +243,117 @@ The Playground frame in `app/ui-history/2026-12-12/` was re-captured after
 these changes and still shows the rail tabs, method explorer, code insights and
 studio. The deferred reader is not in that frame because no method is selected
 there.
+
+## Deployed cold, repeat and restart load — 13 December 2026
+
+This measures the deployed site, not the local server. Command:
+`npm run perf:deployed`, which writes `.cache/perf/deployed-load.json`. Target:
+`https://codefield-gz63gc.freebuff.site/app/`, build
+`route-index.D8C9A22F80.bundle.js`, 1440×900, five fresh profiles in headless
+Edge 159.0.4402.55. The network shape is Lighthouse Fast 3G: 150 ms latency,
+1600 kbps down, 750 kbps up, with no CPU throttle. Each sample clears the HTTP
+cache and loads the route (cold). It then loads the same URL again with the
+cache enabled (repeat, same session), closes the browser, reopens the same
+profile and loads the URL once more (repeat after restart). The restart keeps
+the disk cache but pays DNS, TLS and connection setup again. The service worker
+API is removed before app scripts run, so this measures the HTTP cache, not the
+offline shell.
+
+| Measure | Cold | Repeat | Repeat after restart |
+| --- | ---: | ---: | ---: |
+| Load | 3,621 ms (3,606–3,819) | 433 ms (422–586) | 456 ms (443–610) |
+| LCP | 3,816 ms (3,796–4,076) | 592 ms (580–844) | 560 ms (532–760) |
+| TTFB | 218 ms (208–244) | 158 ms (156–165) | 217 ms (193–230) |
+| HTML document | 9.1 KiB | 9.1 KiB | 9.1 KiB |
+| Subresources | 548.7 KiB | 0.9 KiB | 0.9 KiB |
+| Subresource requests | 60 | 59 | 59 |
+| HTTP cache hits (CDP) | 0 of 61 | 56 of 60 | 56 of 60 |
+
+The cache counts include the HTML navigation; the request row counts subresources
+only.
+
+Earlier five-sample runs of the same build measured 3,512/299 ms,
+3,776/433 ms and 3,634/400 ms for cold/same-session repeat, so read the
+wall-clock medians with about ±200 ms of run-to-run noise. The request and cache
+counts were identical in every run; byte totals varied by less than 1 KiB. These
+numbers come from this machine's route to the Cloudflare edge, not a global
+claim.
+
+The same-session repeat reuses 56 of 60 tracked responses from cache and saves
+547.8 KiB. The restart keeps the same 56 of 60 and the same 0.9 KiB subresource
+traffic. Its load is 456 ms against 3,621 ms cold, so the cache saving survives
+the new process; the 217 ms TTFB includes DNS, TLS and connection setup again.
+The three hashed shell files return in 3–5 ms with a 0-byte transfer and
+`deliveryType: "cache"` in both repeat phases.
+
+Four requests still go to the network: the HTML document (9.1 KiB,
+`max-age=0, must-revalidate`), the web manifest, a Cloudflare RUM beacon, and
+`ruby-official-docs.json`. The manifest and Ruby docs are revalidated, and the
+RUM request is a 204 beacon. Each costs 300 bytes, 0.9 KiB together. The
+measured repeat saves about 3.2 s of load on this profile.
+
+About 515 KiB of that 547.8 KiB is the cached route assets, including the hashed
+shell. The rest is the 32.9 KiB Ruby docs body that is revalidated instead of
+downloaded again, so it is not an immutable-cache win.
+
+Cold LCP is not set by the shell CSS. The largest route chunk (76 KiB) starts
+at about 1.3 s and ends at about 3.2 s, then LCP lands at about 3.8 s. The shell
+CSS and main bundle are already downloaded by about 1.4 s.
+
+### Hashed shell CSS
+
+The old head at `f05a84d` used five `@import` shell sheets. They are still
+deployed at their source URLs, so both paths can be measured on the same edge.
+The browser receives zstd for both paths:
+
+| Shell path | Requests | zstd | brotli |
+| --- | ---: | ---: | ---: |
+| Five source sheets | 5 | 85.7 KiB | 79.2 KiB |
+| One `route-core` sheet | 1 | 56.6 KiB | 51.6 KiB |
+
+The single hashed sheet saves 29.1 KiB (33.9%) and four requests on the measured
+browser path, or 27.7 KiB against the edge's brotli. The comparison is the old
+five-file source path against the new minified bundle, so it measures the whole
+change, not bundling alone. It makes no wall-time claim for the four missing
+requests.
+
+### Immutable caching
+
+The cold responses for `route-core`, `route-index` CSS and `route-index` JS
+carry `Cache-Control: public, max-age=31536000, immutable` and arrived with
+`CF-Cache-Status: HIT`. On both repeat phases the browser reports
+`fromDiskCache: true` for all three, with 0 bytes and 3–5 ms. Subresource
+transfer falls from 548.7 KiB to 0.9 KiB, and load from 3,621 ms to 433 ms in
+the same session or 456 ms after a restart. The HTML document is still
+downloaded at 9.1 KiB every time. The old five source sheets are not
+content-hashed; they get one hour of caching, not one year of immutability.
+
+### Brotli 9 on the real edge
+
+The deployed site is a Cloudflare Worker on `env.ASSETS`. `server.js` and its
+brotli quality 9 encoder are not in that path. The browser offers
+`gzip, deflate, br, zstd`, and the edge answers with zstd. On the same decoded
+bytes, the three shell files (two CSS, one JS) cost:
+
+| Encoding | Compressed body | Versus actual |
+| --- | ---: | ---: |
+| zstd (served to the browser) | 163.7 KiB | — |
+| brotli q4 (edge, via curl) | 154.1 KiB | 9.6 KiB less |
+| gzip (edge, via curl) | 149.0 KiB | 14.7 KiB less |
+| brotli q9 (local encode) | 133.0 KiB | 30.7 KiB less |
+
+The local q4 encode matched the edge's brotli within about 150 bytes per file,
+so the edge's output matches quality 4, not 9. Brotli 9 therefore saves nothing
+on the deployed site today; the measured Edge path does not use brotli at all.
+A Safari or Firefox path can differ. If the deploy served the same bytes at q9,
+the three files would be 30.7 KiB smaller than the current zstd responses.
+These are byte comparisons, not a claim about wall time: the cold load shares
+200 KB/s across parallel requests and is dominated by the route chunk. A
+worker-side fix would need precompressed q9 assets; removing `zstd` from the
+asset request would at best reach the edge's q4 brotli. Neither change is part
+of this measurement.
+
+`npm run perf:budget` remains a local budget. Do not compare its 498.7 KiB with
+the deployed 548.7 KiB: the local server uses q9 brotli, while the edge uses
+zstd, and the deployed run has a Cloudflare RUM request and a 32.9 KiB Ruby docs
+response that the local budget does not include line for line.
