@@ -1,5 +1,5 @@
 import {mountPaneWidths} from './pane-widths.js';
-import {addProject,readProject} from './folder-import.js';
+import {addProject,previewProject,readProject,setIncluded,REASONS} from './folder-import.js';
 import {findFiles,indexFiles} from './file-finder.js';
 import {createEditor} from './workspace-editor.js';
 import {markdownToText, renderMarkdown} from './markdown.js';
@@ -1343,15 +1343,79 @@ $('#file-save-version').onclick = () => {
   setSaveState('Saved locally');
   setStatus('Saved a version in history.', 'success');
 };
+const folderPreviewDialog=$('#folder-preview');
+function formatFolderSize(bytes){
+  return bytes<1024?bytes+' B':(bytes/1024).toFixed(bytes<102400?1:0)+' KB';
+}
+function openFolderPreview(preview){
+  const dialog=folderPreviewDialog;
+  if(!dialog||typeof dialog.showModal!=='function')return Promise.resolve(preview);
+  return new Promise(resolve=>{
+    let settled=false;
+    const finish=value=>{if(settled)return;settled=true;if(dialog.open)dialog.close();resolve(value)};
+    const title=$('#folder-preview-title'),root=$('#folder-preview-root'),summary=$('#folder-preview-summary'),list=$('#folder-preview-list'),confirmButton=$('#folder-preview-confirm'),cancelButton=$('#folder-preview-cancel');
+    title.textContent='Choose files to add';
+    root.textContent=preview.root?'Folder · '+preview.root:'';
+    list.replaceChildren();
+    const shortPath=row=>row.path.slice(preview.root.length+1)||row.path;
+    const refresh=()=>{
+      const totals=preview.totals;
+      summary.dataset.over=String(preview.overLimit);
+      summary.textContent=totals.selected+' of '+totals.eligible+' files selected · '+formatFolderSize(totals.selectedBytes)+
+        (totals.excluded?' · '+totals.excluded+' excluded':'')+(totals.sensitive?' · '+totals.sensitive+' sensitive':'')+
+        (preview.overLimit?' · Over the limit: deselect files':'');
+      confirmButton.disabled=preview.overLimit||totals.selected===0;
+      confirmButton.textContent='Import '+totals.selected+' selected';
+    };
+    for(const row of preview.rows){
+      const item=document.createElement('li');
+      item.className='folder-preview-row'+(row.included?'':' is-off');
+      if(row.selectable){
+        const label=document.createElement('label');
+        const box=document.createElement('input');
+        box.type='checkbox';box.checked=row.included;
+        box.setAttribute('aria-label','Include '+shortPath(row));
+        box.onchange=()=>{setIncluded(preview,row.index,box.checked);item.classList.toggle('is-off',!box.checked);refresh()};
+        const path=document.createElement('span');path.className='folder-preview-path';path.textContent=shortPath(row);
+        label.append(box,path);
+        item.append(label);
+      }else{
+        const mark=document.createElement('span');mark.className='folder-preview-x';mark.textContent='✕';mark.setAttribute('aria-hidden','true');
+        const path=document.createElement('span');path.className='folder-preview-path';path.textContent=shortPath(row);
+        const holder=document.createElement('span');holder.append(path);
+        item.append(mark,holder);
+      }
+      const size=document.createElement('span');size.className='folder-preview-size';size.textContent=formatFolderSize(row.size);
+      item.append(size);
+      if(row.reason){const why=document.createElement('span');why.className='folder-preview-why';why.textContent=REASONS[row.reason]||row.reason;item.append(why)}
+      list.append(item);
+    }
+    cancelButton.onclick=()=>finish(null);
+    confirmButton.onclick=()=>{if(!confirmButton.disabled)finish(preview)};
+    dialog.oncancel=event=>{event.preventDefault();finish(null)};
+    dialog.onclose=()=>{if(!settled){settled=true;resolve(null)}};
+    refresh();
+    dialog.showModal();
+    requestAnimationFrame(()=>list.querySelector('input[type="checkbox"]:checked')?.focus());
+  });
+}
 $('#folder-import').onclick=()=>$('#folder-input').click();
 $('#folder-input').onchange=async event=>{
   const files=[...event.target.files];
   event.target.value='';
   if(!files.length)return;
+  const preview=previewProject(files);
+  if(!preview.rows.some(row=>row.selectable)){
+    setStatus('No supported text files found in this folder.','error');
+    return;
+  }
+  const chosen=await openFolderPreview(preview);
+  if(!chosen)return;
+  const selected=preview.rows.filter(row=>row.selectable&&row.included).map(row=>row.index);
+  if(!selected.length){setStatus('Select at least one file to import.','error');return;}
   try{
-    const {items,bytes,skipped}=await readProject(files);
+    const {items,bytes,skipped}=await readProject(files,{selected});
     if(!items.length)throw Error('No supported text files found in this folder.');
-    if(!confirm('Import '+items.length+' text files from '+items[0].parts[0]+' ('+Math.ceil(bytes/1024)+' KB, '+skipped+' skipped)? A new copy will be stored in this browser. Check for private data first.'))return;
     if(!flushEditor())return;
     const before=library.entries.length;
     const first=addProject(library,items);
@@ -1362,7 +1426,7 @@ $('#folder-input').onchange=async event=>{
       return;
     }
     setView('tree',true);revealEntry(first);renderStats();
-    setStatus('Imported '+items.length+' files · '+skipped+' skipped','success');
+    setStatus('Imported '+items.length+' files ('+formatFolderSize(bytes)+')'+(skipped?' · '+skipped+' skipped':''),'success');
   }catch(error){setStatus(error.message,'error')}
 };
 $('#file-import').onclick = () => $('#file-import-input').click();

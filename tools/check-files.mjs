@@ -15,6 +15,8 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
     q('#folder-input').files=transfer.files;
     q('#folder-input').dispatchEvent(new Event('change'));
   `);
+  await until("document.querySelector('#folder-preview')?.open === true");
+  await ev("document.querySelector('#folder-preview-confirm').click();true");
   await until("q('#file-breadcrumb').textContent.includes('README.md')");
   const flow=await ev(`(()=>{
     click('#quick-open');

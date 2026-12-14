@@ -31,7 +31,7 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 | FS07 | P0 | UI | FS06 | Resolve divergent edits | Compare both drafts, keep either or save both and reopen after refresh |
 | FS08 | P0 | QA | FS04 | Exercise damaged exports | Truncated, cyclic and future schemas leave existing data byte-identical | Review | buffy-fs08 | 6/6 damaged-export cases, existing data identical; 8 tests pass; 3 findings for owners |
 | FS09 | P1 | UI | FS02 | Reduce the cost of finding things | Five novices find a file from a snippet and return to editing in under 30 seconds each |
-| FS10 | P1 | Data | FS04 | Preview folder selection | List exclusions, sizes and sensitive paths before reading selected content, support deselection |
+| FS10 | P1 | Data | FS04 | Preview folder selection | List exclusions, sizes and sensitive paths before reading selected content, support deselection | Review | buffy-fs10 | docs/folder-preview.md: preview lists sizes, exclusions and sensitive files; 8 tests pass, 1280 and 390 |
 | FS11 | P1 | UI | FS02 | Manage groups of files | Keyboard range select, move, undo and restore a mixed set with collisions |
 | FS12 | P1 | UI | FS03 | Compare version history | Diff renamed Unicode files, restore one snapshot and undo that restore |
 
@@ -230,7 +230,7 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 | ID | Priority | Role | Needs | Outcome | Acceptance | State | Owner | Evidence |
 |---|---|---|---|---|---|---|---|---|
 | HV01 | P0 | Runtime | RUN02 | Re-run a keystroke in under 50 ms | 20 bursts on 200-line Python and JavaScript files show p95 result latency under 50 ms with no stale apply |
-| HV02 | P0 | Growth | - | Share a read-only visual snapshot | A copied link restores code, language and step state in a fresh profile and cannot edit the shared work |
+| HV02 | P0 | Growth | - | Share a read-only visual snapshot | A copied link restores code, language and step state in a fresh profile and cannot edit the shared work | Review | buffy-hv02 | docs/share-snapshot.md: 17/17 browser checks at 1280 and 390, 183-char payload, read-only viewer; 8 tests pass |
 | HV03 | P1 | Growth | HV02 | Embed a snapshot for authors | An iframe shows the same snapshot at 320 to 1024 px with no account and no console error |
 | HV04 | P1 | Runtime | RUN05 | Add a SQL cell | A SQL cell runs SQLite in a worker, renders a result table and stops a runaway query at the timeout |
 | HV05 | P1 | Runtime | RUN05 | Add a TypeScript preview | TypeScript strips types in the worker, runs the JavaScript and reports a type error on its line |
@@ -240,7 +240,7 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 ## M7 / Jun–Jul / Paid platform / server/billing.js, app/entitlements.js, app/tracks, docs
 | ID | Priority | Role | Needs | Outcome | Acceptance | State | Owner | Evidence |
 |---|---|---|---|---|---|---|---|---|
-| PA01 | P0 | Business | - | Define free and Pro entitlements | A matrix maps every gated feature to free or Pro and names the check that enforces it |
+| PA01 | P0 | Business | - | Define free and Pro entitlements | A matrix maps every gated feature to free or Pro and names the check that enforces it | Review | buffy-pa01 | docs/entitlements.md: 14 features, 8 free, 6 Pro, every gate tied to a card; 11 tests pass |
 | PA03 | P0 | Design | UX01 | Choose the flagship track | Five learners compare two outlines and pick one; the outline lists 15 to 20 modules |
 | PA02 | P0 | Business | PA01 SEC04 | Add checkout and webhooks | A test-mode checkout grants Pro once, a replay adds nothing and a refund removes it |
 | PA04 | P0 | Learning | PA03 PA01 | Author Track 1 modules | 15 to 20 modules each run, fail, recover and pass on a clean profile |

@@ -74,15 +74,26 @@ export function claimPaths(root, {card, owner, paths, now = Date.now(), staleMs 
   const files = [...new Set((paths || []).map(normalisePath))];
   if (!files.length) throw new Error('Name at least one path to claim.');
 
+  const existingClaim = readJson(claimFile(root, card));
+  if (existingClaim && existingClaim.owner !== owner) {
+    return {ok: false, conflicts: [{file: '(card)', owner: existingClaim.owner, card, at: existingClaim.at || '', kind: 'card-owner'}]};
+  }
+  // Keep only the earlier paths whose lock still names this claim. A stale
+  // takeover may have moved one to another card already.
+  const prior = new Set((existingClaim?.paths || []).filter(file => {
+    const holder = readJson(lockFile(root, file));
+    return holder?.owner === owner && holder?.card === card;
+  }));
+
   fs.mkdirSync(path.dirname(lockFile(root, files[0])), {recursive: true});
-  const taken = [];
+  const created = new Set();
   const conflicts = [];
   for (const file of files) {
     const target = lockFile(root, file);
     const holder = readJson(target);
     if (holder) {
       const same = holder.owner === owner && holder.card === card;
-      if (same && !isStale(holder, now, staleMs)) { taken.push(file); continue; }
+      if (same && !isStale(holder, now, staleMs)) continue;
       if (!isStale(holder, now, staleMs)) {
         conflicts.push({file, owner: holder.owner, card: holder.card, at: holder.at});
         continue;
@@ -92,18 +103,19 @@ export function claimPaths(root, {card, owner, paths, now = Date.now(), staleMs 
     }
     try {
       fs.writeFileSync(target, JSON.stringify({card, owner, path: file, at: new Date(now).toISOString()}, null, 2) + '\n', {flag: 'wx'});
-      taken.push(file);
+      created.add(file);
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       const other = readJson(target);
-      if (other && other.owner === owner && other.card === card) { taken.push(file); continue; }
+      if (other && other.owner === owner && other.card === card) continue;
       conflicts.push({file, owner: other?.owner || 'unknown', card: other?.card || 'unknown', at: other?.at || ''});
     }
   }
 
   if (conflicts.length) {
-    // Do not keep a half claim: a partial lock would block other agents.
-    for (const file of taken) {
+    // Remove only the locks this call created. Earlier paths stay held, and
+    // their claim file is untouched.
+    for (const file of created) {
       const target = lockFile(root, file);
       const holder = readJson(target);
       if (holder?.owner === owner && holder?.card === card) fs.rmSync(target, {force: true});
@@ -111,13 +123,16 @@ export function claimPaths(root, {card, owner, paths, now = Date.now(), staleMs 
     return {ok: false, conflicts};
   }
 
-  writeJson(claimFile(root, card), {card, owner, at: new Date(now).toISOString(), paths: files});
-  return {ok: true, paths: files};
+  const merged = [...new Set([...prior, ...files])];
+  writeJson(claimFile(root, card), {card, owner, at: new Date(now).toISOString(), paths: merged});
+  return {ok: true, paths: merged};
 }
 
 export function releasePaths(root, {card, owner}) {
   const claim = readJson(claimFile(root, card));
-  const files = new Set(claim?.paths || []);
+  if (!claim) return {ok: false, reason: 'no-claim', released: 0};
+  if (claim.owner !== owner) return {ok: false, reason: 'owner-mismatch', holder: claim.owner, released: 0};
+  const files = new Set(claim.paths || []);
   for (const file of files) {
     const target = lockFile(root, file);
     const holder = readJson(target);
@@ -174,8 +189,8 @@ export function activeCards(root = process.cwd()) {
   });
 }
 
-export function report(root = process.cwd(), {now = Date.now()} = {}) {
-  const {claims, problems} = checkWork(root, {now});
+export function report(root = process.cwd(), {now = Date.now(), staleMs = DEFAULT_STALE_MS} = {}) {
+  const {claims, problems} = checkWork(root, {now, staleMs});
   const active = activeCards(root);
   for (const card of active) {
     if (!claims.some(claim => claim.card === card.id)) {
@@ -206,10 +221,11 @@ function printStatus(root) {
 
 function runCli(argv, root = process.cwd()) {
   const [command = 'status', ...rest] = argv;
+  const staleMs = Number(process.env.AGENT_LOCK_STALE_MS) || DEFAULT_STALE_MS;
   if (command === 'claim') {
     const [card, owner, ...paths] = rest;
     try {
-      const result = claimPaths(root, {card, owner, paths});
+      const result = claimPaths(root, {card, owner, paths, staleMs});
       if (!result.ok) {
         console.error('Conflict: ' + result.conflicts.map(item => item.file + ' held by ' + item.owner + ' ' + item.card).join('; '));
         return 1;
@@ -224,10 +240,14 @@ function runCli(argv, root = process.cwd()) {
   if (command === 'release') {
     const [card, owner] = rest;
     const result = releasePaths(root, {card, owner});
+    if (!result.ok) {
+      console.error('Cannot release ' + card + ': ' + (result.reason === 'owner-mismatch' ? 'held by ' + result.holder : result.reason));
+      return 1;
+    }
     console.log('Released ' + card + ' (' + result.released + ' paths)');
     return 0;
   }
-  if (command === 'status') return printStatus(root).length ? 0 : 0;
+  if (command === 'status') { printStatus(root); return 0; }
   if (command === 'check') {
     const problems = printStatus(root);
     if (!problems.length) console.log('Work locks are consistent.');

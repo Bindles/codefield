@@ -55,7 +55,10 @@ node tools/roadmap.mjs review QA02 "tests pass, evidence path"
 ```
 
 Release on the same day. A lock older than four hours is treated as stale and
-can be taken over. Do not leave a claim on a card you have finished.
+can be taken over. Do not leave a claim on a card you have finished. Only the
+same owner can release or add paths to a claim; a different owner gets a named
+refusal. Set `AGENT_LOCK_STALE_MS` to change the stale window; it applies to
+both the claim and the check.
 
 ## What the lock protects
 

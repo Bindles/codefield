@@ -1,5 +1,6 @@
 import {mountPaneWidths} from './pane-widths.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
+import {decodeSnapshot,encodeSnapshot} from './share-snapshot.js';
 import {mountResultLinks} from './result-links.js';
 import {readBookHandoff} from './book-handoff.js';
 import {publishBrainState} from './brain-model.js';
@@ -141,6 +142,7 @@ let queuedRun = null;
 let activeRun = null;
 let valueRunEpoch = 0;
 let runButtonLabel = '';
+let lastTraceStep = null;
 let selectionId=0, selectedItems=null, selectedReceiver='', selectedType='', selectedOwners={}, selectedIsInferred=false, selectedMethodName='', acceptedCompletion=null, lastPreview=null, acceptedHold=null;
 let methodReaderTitle=null, methodReaderMeta=null, methodReaderEmpty=null, methodReaderBody=null, methodReaderPrev=null, methodReaderNext=null, methodCardTab=null;
 let methodHoverPoint=null, suppressMethodPreview=false, suppressMethodScroll=false;
@@ -2270,6 +2272,32 @@ function aiIntent(event){
 }
 document.addEventListener('click',aiIntent,true);
 refreshProblems();
+async function copyShareLink(text){
+ try{await navigator.clipboard.writeText(text);return true}catch{}
+ const area=document.createElement('textarea');
+ area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';
+ document.body.append(area);area.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch{}
+ area.remove();return ok;
+}
+async function shareSnapshotAction(){
+ const button=$('#share-snapshot');if(!button||!editor)return;
+ const note=$('#share-status'),field=$('#share-url');
+ button.disabled=true;
+ try{
+  const language=$('#language').value;
+  const payload=await encodeSnapshot({v:1,language,code:editor.getValue()||'',step:lastTraceStep||undefined,at:new Date().toISOString()});
+  const url=new URL('./snapshot.html',location.href);url.hash=payload;
+  window.__codefieldLastShare=url.href;
+  const copied=await copyShareLink(url.href);
+  if(note){note.textContent=copied?'Link copied':'Link ready — copy it below';note.dataset.state='ok'}
+  if(field){field.hidden=copied;if(!copied){field.value=url.href;field.focus();field.select()}}
+ }catch(error){
+  if(note){note.textContent=error.message;note.dataset.state='error'}
+  if(field)field.hidden=true;
+ }finally{button.disabled=false}
+}
+$('#share-snapshot').onclick=shareSnapshotAction;
 $('#run').onclick=execute;document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();execute()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&document.activeElement.closest('.code-editor')){e.preventDefault();$('#find-toggle').click()}});
 function showMethods(){
   if(innerWidth>=1100 && document.documentElement.dataset.focus==='on')document.querySelector('.focus-toggle')?.click();
@@ -2300,6 +2328,8 @@ async function mapPlaygroundRun(code,language,ok=true,recordedData=null){
     const steps=recorded.trace?.steps||[];
     let index=steps.length-1;
     while(index>0 && steps[index]?.event==='end')index--;
+    const currentStep=steps[Math.max(0,index)];
+    lastTraceStep={index:Math.max(0,index),total:steps.length,line:Number.isFinite(currentStep?.line)?currentStep.line:null};
     editor.setTrace(recorded.trace);
     editor.setTraceSteps(steps,Math.max(0,index),next=>editor.selectTraceStep?.(next));
     document.querySelector('#editor').exploreTrace={language,source:code,trace:recorded.trace};
@@ -2321,6 +2351,18 @@ if(requestedRuntime && Object.hasOwn(content,requestedRuntime) && !entryParams.h
 let deferredCssPromise = null;
 window.__cfLoadDeferredWorkspaceCss=loadDeferredWorkspaceCss;
 selectLanguage(state.language);
+try{
+ const handoff=sessionStorage.getItem('codefield.snapshot.handoff');
+ if(handoff){
+  sessionStorage.removeItem('codefield.snapshot.handoff');
+  decodeSnapshot(handoff).then(snapshot=>{
+   if(!content[snapshot.language]||!editor)return;
+   if(snapshot.language!==state.language){state.code[snapshot.language]=snapshot.code;selectLanguage(snapshot.language)}
+   else{state.code[snapshot.language]=snapshot.code;editor.setValue(snapshot.code);save()}
+   const note=$('#save-status');if(note)note.textContent='Snapshot opened as a copy';
+  }).catch(()=>{});
+ }
+}catch{}
 // The voice client and any external automation use this small command surface.
 // The editor is the single source of truth, so a spoken replace or select is
 // the same operation the learner gets, including undo and draft saving.

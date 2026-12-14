@@ -69,6 +69,43 @@ test('a stale claim can be taken over', async t => {
   releasePaths(root, {card: 'RUN02', owner: 'sam'});
 });
 
+test('release refuses a different owner and keeps the locks', async t => {
+  const root = await room(t);
+  claimPaths(root, {card: 'QA02', owner: 'alex', paths: ['app/app.js']});
+  const refused = releasePaths(root, {card: 'QA02', owner: 'stranger'});
+  assert.equal(refused.ok, false);
+  assert.equal(refused.reason, 'owner-mismatch');
+  assert.equal(checkWork(root).claims.length, 1);
+  assert.equal(checkWork(root).problems.length, 0);
+  releasePaths(root, {card: 'QA02', owner: 'alex'});
+});
+
+test('a card held by another owner cannot be rewritten', async t => {
+  const root = await room(t);
+  claimPaths(root, {card: 'AAA1', owner: 'alex', paths: ['app/a.js']});
+  const hijack = claimPaths(root, {card: 'AAA1', owner: 'sam', paths: ['app/b.js']});
+  assert.equal(hijack.ok, false);
+  assert.equal(hijack.conflicts[0].kind, 'card-owner');
+  const claims = checkWork(root).claims;
+  assert.equal(claims.length, 1);
+  assert.equal(claims[0].owner, 'alex');
+  assert.deepEqual(claims[0].paths, ['app/a.js']);
+});
+
+test('a failed re-claim keeps the paths that were already held', async t => {
+  const root = await room(t);
+  claimPaths(root, {card: 'QA02', owner: 'alex', paths: ['app/a.js']});
+  claimPaths(root, {card: 'RUN02', owner: 'sam', paths: ['app/c.js']});
+  const failed = claimPaths(root, {card: 'QA02', owner: 'alex', paths: ['app/b.js', 'app/c.js']});
+  assert.equal(failed.ok, false);
+  const claim = checkWork(root).claims.find(item => item.card === 'QA02');
+  assert.deepEqual(claim.paths, ['app/a.js']);
+  // The failed call must not leave the new lock for app/b.js behind.
+  assert.equal(checkWork(root).problems.length, 0);
+  releasePaths(root, {card: 'RUN02', owner: 'sam'});
+  releasePaths(root, {card: 'QA02', owner: 'alex'});
+});
+
 test('check reports an orphan lock', async t => {
   const root = await room(t);
   claimPaths(root, {card: 'QA02', owner: 'alex', paths: ['app/app.js']});

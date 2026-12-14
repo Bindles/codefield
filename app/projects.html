@@ -19,8 +19,8 @@
   <meta name="apple-mobile-web-app-title" content="Codefield">
   <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
   
-  <link rel="modulepreload" href="./route-projects.8E168E77F6.bundle.js">
-  <script type="module" src="./route-projects.8E168E77F6.bundle.js" data-modules="unified-nav.js,projects.js,section-coach.js"></script>
+  <link rel="modulepreload" href="./route-projects.7D5FBD7635.bundle.js">
+  <script type="module" src="./route-projects.7D5FBD7635.bundle.js" data-modules="unified-nav.js,projects.js,section-coach.js"></script>
 </head>
 <body class="files-page">
 <header class="top files-top">
@@ -66,7 +66,53 @@
         <button type="button" id="new-problem">＋ Problem</button>
         <button type="button" id="folder-import">Import folder</button>
         <input id="folder-input" type="file" webkitdirectory multiple hidden>
+        <dialog id="folder-preview" class="folder-preview" aria-labelledby="folder-preview-title">
+          <div class="folder-preview-shell">
+            <header class="folder-preview-head">
+              <p class="folder-preview-eyebrow">IMPORT FOLDER</p>
+              <h2 id="folder-preview-title">Choose files to add</h2>
+              <p id="folder-preview-root" class="folder-preview-root"></p>
+            </header>
+            <p id="folder-preview-summary" class="folder-preview-summary" role="status" aria-live="polite"></p>
+            <ul id="folder-preview-list" class="folder-preview-list" aria-label="Files in the chosen folder"></ul>
+            <p class="folder-preview-note">No file content is read until you press Import selected. Sensitive files stay off unless you tick them.</p>
+            <footer class="folder-preview-actions">
+              <button type="button" id="folder-preview-cancel" class="text-button">Cancel</button>
+              <button type="button" id="folder-preview-confirm">Import selected</button>
+            </footer>
+          </div>
+        </dialog>
       </div>
+      <style>
+        .folder-preview{border:1px solid var(--line,#2a3340);border-radius:14px;background:var(--panel,#141a21);color:inherit;padding:0;width:min(720px,94vw);max-height:88vh}
+        .folder-preview::backdrop{background:rgba(4,7,11,.62)}
+        .folder-preview-shell{display:flex;flex-direction:column;gap:10px;padding:16px 18px;max-height:88vh;min-height:0}
+        .folder-preview-head h2{margin:2px 0 0;font-size:20px}
+        .folder-preview-eyebrow{margin:0;color:var(--accent,#f3a24a);font-size:11px;letter-spacing:.12em}
+        .folder-preview-root{margin:2px 0 0;color:var(--muted,#94a3b8);font-size:13px;overflow-wrap:anywhere}
+        .folder-preview-summary{margin:0;font-size:13px;color:var(--muted,#94a3b8)}
+        .folder-preview-summary[data-over="true"]{color:#fca5a5}
+        .folder-preview-list{list-style:none;margin:0;padding:0;overflow:auto;border:1px solid var(--line,#2a3340);border-radius:10px;min-height:0;flex:1 1 auto}
+        .folder-preview-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line,#2a3340)}
+        .folder-preview-row:last-child{border-bottom:0}
+        .folder-preview-row.is-off{opacity:.62}
+        .folder-preview-row label{display:flex;gap:8px;align-items:center;min-width:0}
+        .folder-preview-row .folder-preview-path{overflow-wrap:anywhere;font-size:13px}
+        .folder-preview-row .folder-preview-size{font-size:12px;color:var(--muted,#94a3b8);white-space:nowrap}
+        .folder-preview-row .folder-preview-why{grid-column:2/4;font-size:11px;color:#fbbf24}
+        .folder-preview-row .folder-preview-x{color:#f87171;font-size:14px}
+        .folder-preview-note{margin:0;font-size:12px;color:var(--muted,#94a3b8)}
+        .folder-preview-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+        .folder-preview-actions #folder-preview-confirm{background:var(--accent,#f3a24a);color:#12161c;border:1px solid transparent;border-radius:9px;padding:9px 14px;font-weight:600}
+        .folder-preview-actions #folder-preview-confirm:disabled{opacity:.5;cursor:not-allowed}
+        @media (max-width:520px){
+          .folder-preview{width:96vw}
+          .folder-preview-shell{padding:12px}
+          .folder-preview-row{grid-template-columns:auto minmax(0,1fr);padding:8px}
+          .folder-preview-row .folder-preview-size{grid-column:2;justify-self:start}
+          .folder-preview-row .folder-preview-why{grid-column:2}
+        }
+      </style>
       <div class="files-filter">
         <label class="sr-only" for="file-search">Search files</label>
         <input id="file-search" type="search" placeholder="Filter by name, path or code" autocomplete="off">

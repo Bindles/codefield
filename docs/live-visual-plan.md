@@ -18,15 +18,15 @@ These facts come from the current checkout, not from a pitch.
 | Startup | Cold p50 223 ms, warm p50 155 ms on an i7-12700KF (docs/startup-baseline.md). |
 | Files | Local library, import/export, versions, trash. The Files workspace merges a concurrent write and keeps both revisions; other callers still use the strict save (docs/concurrent-saves.md). |
 | Server | `server.js` and the Start Codefield scripts form the local companion. Accounts and sync are optional and hosted (docs/account-sync.md). |
-| Sharing | No read-only snapshot link and no embeddable snippet. |
-| Money | No billing, no entitlements, no certificates. `book-entitlement.js` only checks a supplied access code for Books. |
+| Sharing | A read-only snapshot link ships in HV02 (currently in review). No embeddable snippet yet (HV03). |
+| Money | No billing and no certificates. An entitlement matrix defines free and Pro in `app/entitlements.js` (PA01, in review); `book-entitlement.js` only checks a supplied access code for Books. |
 
 ## Spec deltas
 
 | Sub-spec item | Today | Card |
 | --- | --- | --- |
 | Under-50 ms live re-run | 385–817 ms per step | HV01 |
-| Shareable read-only visual snapshot | Missing | HV02 |
+| Shareable read-only visual snapshot | Shipped in HV02, in review | HV02 |
 | Embeddable iframe snippet | Missing | HV03 |
 | SQL (SQLite WASM) | Missing | HV04 |
 | TypeScript | Missing | HV05 |

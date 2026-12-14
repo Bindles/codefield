@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101317">
+  <meta name="robots" content="noindex">
+  <title>Codefield snapshot</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; --bg:#101317; --panel:#171b21; --line:#2a313b; --text:#e6e9ef; --muted:#98a2b3; --accent:#ff8a3d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline; justify-content: space-between; padding: 18px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); }
+    .brand { font-weight: 700; letter-spacing: .02em; }
+    .brand span { color: var(--accent); }
+    .meta { color: var(--muted); font-size: 13px; }
+    main { padding: clamp(16px, 4vw, 40px); max-width: 1100px; margin: 0 auto; }
+    .note { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+    .note strong { color: var(--text); }
+    pre { margin: 0; padding: 18px; overflow: auto; max-height: 70vh; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; tab-size: 2; }
+    pre:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .error { padding: 18px; background: #2a1717; border: 1px solid #6b2b2b; border-radius: 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+    a.button { display: inline-block; padding: 10px 16px; border-radius: 999px; background: var(--accent); color: #121416; font-weight: 650; text-decoration: none; }
+    a.plain { color: var(--muted); padding: 10px 4px; }
+    [hidden] { display: none !important; }
+    @media (prefers-reduced-motion: no-preference) { a.button { transition: transform .12s ease; } a.button:hover { transform: translateY(-1px); } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Codefield <span>snapshot</span></div>
+    <div class="meta" id="snapshot-meta">Loading…</div>
+  </header>
+  <main>
+    <p class="note" id="snapshot-note" role="status">This is a read-only snapshot. It cannot be edited or run here.</p>
+    <p class="error" id="snapshot-error" hidden></p>
+    <pre id="snapshot-code" tabindex="0" aria-label="Snapshot code" hidden></pre>
+    <div class="actions" id="snapshot-actions" hidden>
+      <a class="button" id="snapshot-open" href="./">Open a copy in Playground</a>
+      <a class="plain" href="./">Playground</a>
+    </div>
+  </main>
+  <script type="module">
+    import {decodeSnapshot, LANGUAGE_LABELS} from './share-snapshot.js';
+    const meta = document.querySelector('#snapshot-meta');
+    const note = document.querySelector('#snapshot-note');
+    const code = document.querySelector('#snapshot-code');
+    const error = document.querySelector('#snapshot-error');
+    const actions = document.querySelector('#snapshot-actions');
+    const open = document.querySelector('#snapshot-open');
+    const payload = location.hash.replace(/^#/, '').trim();
+
+    function fail(message) {
+      error.textContent = message;
+      error.hidden = false;
+      note.hidden = true;
+      meta.textContent = 'Snapshot not available';
+    }
+
+    if (!payload) {
+      fail('This link has no snapshot. Ask the sender to copy the full link.');
+    } else {
+      try {
+        const snapshot = await decodeSnapshot(payload);
+        const label = LANGUAGE_LABELS[snapshot.language] || snapshot.language;
+        const step = snapshot.step
+          ? 'step ' + (snapshot.step.index + 1) + (snapshot.step.total ? ' of ' + snapshot.step.total : '') + (snapshot.step.line ? ' · line ' + snapshot.step.line : '')
+          : 'whole program';
+        meta.textContent = label + ' · ' + step;
+        code.textContent = snapshot.code;
+        code.hidden = false;
+        note.textContent = 'This is a read-only snapshot. It cannot be edited or run here. Opening a copy creates your own draft.';
+        actions.hidden = false;
+        open.addEventListener('click', event => {
+          event.preventDefault();
+          try {
+            sessionStorage.setItem('codefield.snapshot.handoff', payload);
+            location.href = './';
+          } catch {
+            location.href = './';
+          }
+        });
+      } catch (problem) {
+        fail(problem.message || 'This snapshot link is not valid.');
+      }
+    }
+  </script>
+</body>
+</html>
