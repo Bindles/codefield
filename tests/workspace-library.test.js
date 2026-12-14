@@ -192,3 +192,15 @@ test('named files remain findable across the shared library', () => {
   assert.equal(findSavedFile('example', 'go', storage), undefined);
   saveLibrary(loadLibrary(storage), storage);
 });
+
+test('a version keeps the Unicode file name from its save time', () => {
+  const library = emptyLibrary();
+  const file = createFile(library, {name: 'résumé.py', language: 'python', code: 'print(1)\n'});
+  const version = saveVersion(library, file.id, 'First save');
+  assert.equal(version.name, 'résumé.py');
+  renameEntry(library, file.id, 'résumé-🧪.py');
+  const storage = memoryStorage({[LIBRARY_KEY]: JSON.stringify(library)});
+  const restored = loadLibrary(storage);
+  assert.equal(restored.entries[0].name, 'résumé-🧪.py');
+  assert.equal(restored.entries[0].versions[0].name, 'résumé.py');
+});

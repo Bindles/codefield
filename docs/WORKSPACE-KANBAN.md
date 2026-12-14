@@ -30,10 +30,10 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 | FS06 | P0 | Data | FS05 | Make concurrent saves atomic | Race two windows at a barrier 100 times, retain both conflicting revisions | Review | buffy-fs06 | docs/concurrent-saves.md: app path 100/100, atomic 100/100, both revisions kept; 9 tests + 28 library tests pass |
 | FS07 | P0 | UI | FS06 | Resolve divergent edits | Compare both drafts, keep either or save both and reopen after refresh |
 | FS08 | P0 | QA | FS04 | Exercise damaged exports | Truncated, cyclic and future schemas leave existing data byte-identical | Review | buffy-fs08 | 6/6 damaged-export cases, existing data identical; 8 tests pass; 3 findings for owners |
-| FS09 | P1 | UI | FS02 | Reduce the cost of finding things | Five novices find a file from a snippet and return to editing in under 30 seconds each |
+| FS09 | P1 | UI | FS02 | Reduce the cost of finding things | Five novices find a file from a snippet and return to editing in under 30 seconds each | Blocked | buffy-fs09 | Needs five novice participants for a measured 30-second find-and-return task; no participants are available. Unblock when five sessions are booked. |
 | FS10 | P1 | Data | FS04 | Preview folder selection | List exclusions, sizes and sensitive paths before reading selected content, support deselection | Review | buffy-fs10 | docs/folder-preview.md: preview lists sizes, exclusions and sensitive files; 8 tests pass, 1280 and 390 |
-| FS11 | P1 | UI | FS02 | Manage groups of files | Keyboard range select, move, undo and restore a mixed set with collisions |
-| FS12 | P1 | UI | FS03 | Compare version history | Diff renamed Unicode files, restore one snapshot and undo that restore |
+| FS11 | P1 | UI | FS02 | Manage groups of files | Keyboard range select, move, undo and restore a mixed set with collisions | Review | buffy-fs11 | docs/file-batches.md: Shift+Arrow range, Ctrl+click mixed set, 2-file move with 1 collision renamed to a-2.txt, undo restores names and parents, folder carries its child; 17/17 browser checks, 9 tests pass, 0 errors; closing a tab moves the selection |
+| FS12 | P1 | UI | FS03 | Compare version history | Diff renamed Unicode files, restore one snapshot and undo that restore | Review | buffy-fs12 | docs/version-compare.md: Unicode rename note, line diff, restore and undo restore; 14/14 browser checks at 1280 and 390; 12 diff tests and storage name test pass; a repeated restore offers no false undo |
 
 ## M1 / Dec–Jan / Baselines / docs/WORKSPACE-READINESS.md, tests, tools
 | ID | Priority | Role | Needs | Outcome | Acceptance | State | Owner | Evidence |

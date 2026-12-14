@@ -1,6 +1,8 @@
 import {mountPaneWidths} from './pane-widths.js';
 import {addProject,previewProject,readProject,setIncluded,REASONS} from './folder-import.js';
 import {findFiles,indexFiles} from './file-finder.js';
+import {diffLines,diffStats,renameNote,versionTitle} from './version-diff.js';
+import {moveMany,nextSelection,undoMove} from './file-batch.js';
 import {createEditor} from './workspace-editor.js';
 import {markdownToText, renderMarkdown} from './markdown.js';
 import {
@@ -65,6 +67,9 @@ let expanded = new Set(library.ui.expandedFolderIds || []);
 let tabs = [...(library.ui.openTabIds || [])];
 let activeId = library.ui.activeFileId || '';
 let selectedId = activeId;
+let selectedIds = new Set(selectedId ? [selectedId] : []);
+let selectionAnchor = selectedId;
+let lastMoveUndo = null;
 let editor = null;
 let mountedId = '';
 let saveTimer = 0;
@@ -73,6 +78,81 @@ let query = '';
 let scope = 'all';
 let previewing = false;
 let draggedId = '';
+let lastRestore = null;
+
+const visibleTreeOrder = () => [...treeEl.querySelectorAll('.file-node')].map(node => node.dataset.id);
+
+function visibleSelectedIds() {
+  const order = visibleTreeOrder();
+  return [...selectedIds].filter(id => order.includes(id) && validEntry(id));
+}
+
+function focusTreeNode(id) {
+  requestAnimationFrame(() => {
+    treeEl.querySelector('.file-node[data-id="' + CSS.escape(id) + '"] .file-node-main')?.focus({preventScroll: true});
+  });
+}
+
+function applyTreeSelection(id, {shift = false, toggle = false} = {}) {
+  const order = visibleTreeOrder();
+  const next = nextSelection({ids: [...selectedIds], anchorId: selectionAnchor, order}, id, {shift, toggle, order});
+  selectedIds = new Set(next.ids);
+  selectionAnchor = next.anchorId;
+  if (selectedIds.has(id)) selectedId = id;
+  renderTree();
+  updateToolbar();
+  focusTreeNode(id);
+}
+
+// A direct change to selectedId replaces the group. A group selection keeps it.
+function syncSelection() {
+  selectedIds = new Set([...selectedIds].filter(validEntry));
+  if (validEntry(selectedId) && !selectedIds.has(selectedId)) {
+    selectedIds = new Set([selectedId]);
+    selectionAnchor = selectedId;
+  }
+  if (!validEntry(selectedId) && selectedIds.size) selectedId = [...selectedIds][0];
+  if (!selectedIds.size && validEntry(selectedId)) selectedIds.add(selectedId);
+}
+
+treeEl.addEventListener('keydown', event => {
+  const node = event.target.closest?.('.file-node');
+  if (!node) return;
+  const order = visibleTreeOrder();
+  const at = order.indexOf(node.dataset.id);
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+    event.preventDefault();
+    selectedIds = new Set(order);
+    selectionAnchor = order[0] || '';
+    if (order.length) selectedId = order[0];
+    renderTree();
+    updateToolbar();
+    return;
+  }
+  if (event.key === 'Escape') {
+    selectedIds = new Set(validEntry(selectedId) ? [selectedId] : []);
+    selectionAnchor = selectedId;
+    renderTree();
+    updateToolbar();
+    return;
+  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const next = order[at + (event.key === 'ArrowDown' ? 1 : -1)];
+  if (!next) return;
+  event.preventDefault();
+  if (event.shiftKey) {
+    const result = nextSelection({ids: [...selectedIds], anchorId: selectionAnchor, order}, next, {shift: true, order});
+    selectedIds = new Set(result.ids);
+    selectionAnchor = result.anchorId;
+  } else {
+    selectedIds = new Set([next]);
+    selectionAnchor = next;
+  }
+  selectedId = next;
+  renderTree();
+  updateToolbar();
+  focusTreeNode(next);
+});
 
 function setStatus(text, state = '') {
   if(saveFailure(library)){text=saveFailure(library);state='error'}
@@ -277,6 +357,9 @@ function setView(next,clear=false){
   treeEl.scrollTop=0;
 }
 function revealEntry(entry,line){
+  selectedId = entry.id;
+  selectedIds = new Set([entry.id]);
+  selectionAnchor = entry.id;
   if(entry.type==='file'){
     if(dirty&&!flushEditor())return;
     if(previewing&&activeId===entry.id)togglePreview();
@@ -556,7 +639,7 @@ async function dropInto(event, parentId) {
 function nodeFor(entry, depth) {
   const node = document.createElement('div');
   node.className = 'file-node' +
-    (entry.id === selectedId ? ' is-selected' : '') +
+    (selectedIds.has(entry.id) ? ' is-selected' : '') +
     (entry.id === activeId ? ' is-active' : '') +
     (entry.problem ? ' is-problem' : '');
   node.style.setProperty('--depth', depth);
@@ -564,6 +647,7 @@ function nodeFor(entry, depth) {
   node.dataset.id = entry.id;
   node.setAttribute('role', 'treeitem');
   node.setAttribute('aria-level', String(depth + 1));
+  node.setAttribute('aria-selected', String(selectedIds.has(entry.id)));
   node.draggable = true;
   if(library.pins.includes(entry.id))node.classList.add('pinned');
   node.title = 'Drag to move ' + entry.name;
@@ -613,12 +697,19 @@ function nodeFor(entry, depth) {
     count.textContent = String(fileCountInFolder(entry.id));
     count.title = `${count.textContent} files`;
     main.append(count);
-    main.onclick = () => {
+    main.onclick = event => {
+      if (event.shiftKey || event.metaKey || event.ctrlKey) {
+        applyTreeSelection(entry.id, {shift: event.shiftKey, toggle: event.metaKey || event.ctrlKey});
+        return;
+      }
       selectedId = entry.id;
+      selectedIds = new Set([entry.id]);
+      selectionAnchor = entry.id;
       if (expanded.has(entry.id)) expanded.delete(entry.id);
       else expanded.add(entry.id);
       persist();
       renderTree();
+      updateToolbar();
     };
     node.append(toggle, icon, main);
     return node;
@@ -638,7 +729,16 @@ function nodeFor(entry, depth) {
   meta.className = 'file-node-meta';
   meta.textContent = extensionFor(entry.language);
   main.append(name, meta);
-  main.onclick = () => revealEntry(entry);
+  main.onclick = event => {
+    if (event.shiftKey || event.metaKey || event.ctrlKey) {
+      applyTreeSelection(entry.id, {shift: event.shiftKey, toggle: event.metaKey || event.ctrlKey});
+      return;
+    }
+    selectedId = entry.id;
+    selectedIds = new Set([entry.id]);
+    selectionAnchor = entry.id;
+    revealEntry(entry);
+  };
   node.append(icon, main);
   return node;
 }
@@ -676,6 +776,100 @@ function renderMeta() {
     : '';
 }
 
+function restoreSnapshot(file, versionId) {
+  if (dirty && !flushEditor()) return false;
+  const result = restoreVersion(library, file.id, versionId);
+  const restored = Boolean(result.snapshot);
+  lastRestore = result.snapshot?.id ? {fileId: file.id, versionId: result.snapshot.id} : null;
+  editor?.setValue(file.code);
+  dirty = false;
+  persist();
+  renderAll();
+  setStatus(restored ? 'Version restored. Undo is above the list.' : 'That version is already current.', restored ? 'success' : '');
+  setSaveState('Saved locally');
+  return restored;
+}
+
+// Keep a changed line and two lines of context. A huge diff returns a window,
+// not the whole file.
+function diffWindow(lines, limit = 400) {
+  if (lines.length <= limit) return lines;
+  const keep = new Set();
+  lines.forEach((line, index) => {
+    if (line.type === 'same') return;
+    for (let at = Math.max(0, index - 2); at <= Math.min(lines.length - 1, index + 2); at += 1) keep.add(at);
+  });
+  const indexes = [...keep].sort((a, b) => a - b).slice(0, limit);
+  const output = [];
+  indexes.forEach((index, at) => {
+    if (at && index !== indexes[at - 1] + 1) output.push(null);
+    output.push(lines[index]);
+  });
+  return output;
+}
+
+function openVersionCompare(file, version) {
+  document.querySelector('dialog.version-compare')?.remove();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'version-compare';
+  dialog.setAttribute('aria-label', 'Compare ' + versionTitle(version) + ' with the current code');
+  dialog.onclose = () => dialog.remove();
+  const head = document.createElement('header');
+  const title = document.createElement('strong');
+  title.textContent = 'Compare: ' + versionTitle(version);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'text-button';
+  close.textContent = 'Close';
+  close.onclick = () => dialog.close();
+  head.append(title, close);
+
+  const note = renameNote(file.name, version);
+  const stats = diffStats(version.code, file.code);
+  const summary = document.createElement('p');
+  summary.className = 'version-compare-summary';
+  summary.textContent = (note ? note + ' · ' : '') + stats.added + ' added · ' + stats.removed + ' removed · current is on the right';
+
+  const list = document.createElement('div');
+  list.className = 'version-diff';
+  if (!stats.changed) {
+    const empty = document.createElement('p');
+    empty.className = 'file-tree-empty';
+    empty.textContent = 'The current code is identical to this version.';
+    list.append(empty);
+  } else {
+    const diff = diffLines(version.code, file.code);
+    for (const line of diffWindow(diff)) {
+      if (!line) {
+        const gap = document.createElement('p');
+        gap.className = 'version-diff-gap';
+        gap.textContent = '…';
+        list.append(gap);
+        continue;
+      }
+      const row = document.createElement('div');
+      row.className = 'version-diff-line diff-' + line.type;
+      const before = document.createElement('span');
+      before.className = 'version-diff-no';
+      before.textContent = line.type === 'add' ? '' : String(line.beforeLine);
+      const after = document.createElement('span');
+      after.className = 'version-diff-no';
+      after.textContent = line.type === 'remove' ? '' : String(line.afterLine);
+      const sign = document.createElement('span');
+      sign.className = 'version-diff-sign';
+      sign.textContent = line.type === 'add' ? '+' : line.type === 'remove' ? '−' : ' ';
+      const code = document.createElement('code');
+      code.className = 'version-diff-code';
+      code.textContent = line.text || ' ';
+      row.append(before, after, sign, code);
+      list.append(row);
+    }
+  }
+  dialog.append(head, summary, list);
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function renderVersions() {
   const file = validFile(activeId);
   versionsEl.replaceChildren();
@@ -686,6 +880,23 @@ function renderVersions() {
   historyEl.hidden = false;
   const versions = file.versions || [];
   $('#version-count').textContent = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
+  if (lastRestore?.fileId === file.id && versions.some(item => item.id === lastRestore.versionId)) {
+    const row = document.createElement('div');
+    row.className = 'file-version file-version-undo';
+    const copy = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = 'A version was restored';
+    const detail = document.createElement('small');
+    detail.textContent = 'The code from before the restore is kept as a version.';
+    copy.append(title, detail);
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'files-button';
+    undo.textContent = 'Undo restore';
+    undo.onclick = () => restoreSnapshot(file, lastRestore.versionId);
+    row.append(copy, undo);
+    versionsEl.append(row);
+  }
   if (!versions.length) {
     const empty = document.createElement('p');
     empty.className = 'file-tree-empty';
@@ -698,40 +909,47 @@ function renderVersions() {
     row.className = 'file-version';
     const details = document.createElement('div');
     const label = document.createElement('strong');
-    label.textContent = version.label || 'Version';
+    label.textContent = versionTitle(version);
     const date = document.createElement('small');
     date.textContent = version.createdAt ? new Date(version.createdAt).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : 'Unknown time';
     details.append(label, date);
+    const actions = document.createElement('div');
+    actions.className = 'file-version-actions';
+    const compare = document.createElement('button');
+    compare.type = 'button';
+    compare.className = 'files-button';
+    compare.textContent = 'Compare';
+    compare.onclick = () => openVersionCompare(file, version);
     const restore = document.createElement('button');
     restore.type = 'button';
     restore.className = 'files-button';
     restore.textContent = 'Restore';
     restore.onclick = () => {
-      if (!confirm(`Restore “${version.label || 'this version'}”? The current code is kept as a version first.`)) return;
-      if(dirty&&!flushEditor())return;
-      const result = restoreVersion(library, file.id, version.id);
-      editor?.setValue(file.code);
-      dirty = false;
-      persist();
-      renderVersions();
-      renderTree();
-      setStatus(result.changed ? 'Version restored.' : 'That version is already current.', result.changed ? 'success' : '');
-      setSaveState('Saved locally');
+      if (!confirm(`Restore “${versionTitle(version)}”? The current code is kept as a version first.`)) return;
+      restoreSnapshot(file, version.id);
     };
-    row.append(details, restore);
+    actions.append(compare, restore);
+    row.append(details, actions);
     versionsEl.append(row);
   }
 }
 
 function updateToolbar() {
-  const entry = findEntry(library, selectedId);
-  $('#file-pin').disabled=!entry;
+  const visible = visibleSelectedIds();
+  const primary = visible.includes(selectedId) ? selectedId : visible[0];
+  const entry = findEntry(library, primary);
+  const count = visible.length;
+  $('#file-pin').disabled=!entry || count !== 1;
   $('#file-pin').textContent=library.pins.includes(entry?.id)?'★ Pinned':'☆ Pin';
   $('#file-pin').setAttribute('aria-pressed',String(library.pins.includes(entry?.id)));
-  $('#file-save-version').disabled = !entry || entry.type !== 'file' || entry.id !== activeId;
-  for (const id of ['#file-rename', '#file-move', '#file-duplicate', '#file-delete']) {
-    $(id).disabled = !entry;
+  $('#file-save-version').disabled = count !== 1 || !entry || entry.type !== 'file' || entry.id !== activeId;
+  for (const id of ['#file-rename', '#file-duplicate', '#file-delete']) {
+    $(id).disabled = count !== 1 || !entry;
   }
+  const move = $('#file-move');
+  move.disabled = count === 0;
+  move.textContent = count > 1 ? `Move (${count})` : 'Move';
+  $('#file-undo-move').hidden = !lastMoveUndo;
 }
 
 function mountActive() {
@@ -812,6 +1030,8 @@ function openFile(id, {focus = false} = {}) {
   remember(id);
   activeId = id;
   selectedId = id;
+  selectedIds = new Set([id]);
+  selectionAnchor = id;
   tabs = [id, ...tabs.filter(tabId => tabId !== id)].slice(0, 12);
   expandAncestors(id);
   persist();
@@ -829,9 +1049,12 @@ function closeTab(id) {
   if (index < 0) return;
   if (activeId === id && !flushEditor())return;
   tabs.splice(index, 1);
-  if (activeId === id) {
-    activeId = tabs[Math.min(index, tabs.length - 1)] || '';
+  if (activeId === id) activeId = tabs[Math.min(index, tabs.length - 1)] || '';
+  selectedIds.delete(id);
+  if (!selectedIds.size || !validEntry(selectedId)) {
     selectedId = activeId || library.entries[0]?.id || '';
+    selectedIds = new Set(validEntry(selectedId) ? [selectedId] : []);
+    selectionAnchor = selectedId;
   }
   persist();
   syncUrl();
@@ -843,6 +1066,8 @@ function closeTab(id) {
 function selectEntry(id) {
   if (!findEntry(library, id)) return;
   selectedId = id;
+  selectedIds = new Set([id]);
+  selectionAnchor = id;
   renderTree();
   renderBreadcrumb();
   updateToolbar();
@@ -873,6 +1098,7 @@ function renderStats() {
 
 function renderAll() {
   if (!validEntry(selectedId)) selectedId = activeId || '';
+  syncSelection();
   renderStats();
   renderTree();
   renderTabs();
@@ -1102,24 +1328,42 @@ function renameDialog() {
 }
 
 function moveDialog() {
-  const entry = findEntry(library, selectedId);
-  if (!entry) return;
-  const options = folderOptions({excludeId: entry.type === 'folder' ? entry.id : '', rootLabel: 'Library root'});
+  const ids = visibleSelectedIds();
+  const entries = ids.map(id => findEntry(library, id)).filter(Boolean);
+  if (!entries.length) return;
+  const single = entries.length === 1 ? entries[0] : null;
+  const options = folderOptions({excludeId: single?.type === 'folder' ? single.id : '', rootLabel: 'Library root'});
   openFormDialog({
-    title: `Move ${entry.name}`,
-    description: 'Moving changes only the path. Language files and versions stay attached.',
+    title: single ? `Move ${single.name}` : `Move ${entries.length} items`,
+    description: single
+      ? 'Moving changes only the path. Language files and versions stay attached.'
+      : 'A folder carries its children, so a selected child travels with it. A name already in the target gets a number. Undo puts every item back.',
     submitLabel: 'Move here',
-    fields: [{name: 'parentId', label: 'Destination folder', type: 'select', value: entry.parentId, options}],
+    fields: [{name: 'parentId', label: 'Destination folder', type: 'select', value: single ? single.parentId : 'root', options}],
     onSubmit: values => {
-      moveEntry(library, entry.id, values.parentId);
+      if (single) {
+        moveEntry(library, single.id, values.parentId);
+        lastMoveUndo = null;
+        if (values.parentId !== 'root') expanded.add(values.parentId);
+        persist();
+        if (single.id === activeId) {
+          mountedId = '';
+          mountActive();
+        }
+        renderAll();
+        setStatus(`Moved to ${pathFor(library, single.id)}`, 'success');
+        return;
+      }
+      if (dirty && !flushEditor()) return;
+      const result = moveMany(library, ids, values.parentId);
+      lastMoveUndo = result.undo.entries.length ? result.undo : null;
       if (values.parentId !== 'root') expanded.add(values.parentId);
       persist();
-      if (entry.id === activeId) {
-        mountedId = '';
-        mountActive();
-      }
       renderAll();
-      setStatus(`Moved to ${pathFor(library, entry.id)}`, 'success');
+      const parts = [`Moved ${result.moved.length} item${result.moved.length === 1 ? '' : 's'}`];
+      if (result.collisions.length) parts.push(`${result.collisions.length} renamed to avoid a collision`);
+      if (result.skipped.length) parts.push(`${result.skipped.length} skipped`);
+      setStatus(parts.join(' · '), result.moved.length ? 'success' : '');
     }
   });
 }
@@ -1330,6 +1574,17 @@ $('#empty-new-problem').onclick = newProblemDialog;
 $('#file-rename').onclick = renameDialog;
 $('#file-preview').onclick = togglePreview;
 $('#file-move').onclick = moveDialog;
+
+$('#file-undo-move').onclick = () => {
+  if (!lastMoveUndo) return;
+  const result = undoMove(library, lastMoveUndo);
+  lastMoveUndo = null;
+  persist();
+  renderAll();
+  const parts = [`Restored ${result.restored.length} item${result.restored.length === 1 ? '' : 's'}`];
+  if (result.skipped.length) parts.push(`${result.skipped.length} skipped`);
+  setStatus(parts.join(' · '), 'success');
+};
 $('#file-duplicate').onclick = duplicateSelected;
 $('#file-delete').onclick = deleteSelected;
 $('#file-save-version').onclick = () => {

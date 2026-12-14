@@ -172,6 +172,8 @@ export function normalizeLibrary(raw) {
           .map(version => ({
             id: typeof version.id === 'string' ? version.id : newId(),
             code: version.code,
+            // The name at save time lets the compare view explain a rename.
+            name: typeof version.name === 'string' ? version.name : undefined,
             label: typeof version.label === 'string' ? version.label : 'Version',
             createdAt: version.createdAt || now()
           }))
@@ -461,7 +463,7 @@ export function mergeLibrary(base, mine, theirs) {
         const versions = Array.isArray(storedEntry.versions) ? storedEntry.versions : [];
         if (!versions.some(version => version.code === mineEntry.code)) {
           storedEntry.versions = [
-            {id: newId(), code: mineEntry.code, label: MERGE_LABEL, createdAt: now()},
+            {id: newId(), code: mineEntry.code, name: mineEntry.name, label: MERGE_LABEL, createdAt: now()},
             ...versions
           ].slice(0, MAX_VERSIONS);
           storedEntry.updatedAt = now();
@@ -865,7 +867,7 @@ export function writeFile(library, id, code, {version = false, label = 'Version'
   if (next === entry.code && !version) return {entry, changed: false, snapshot: null};
   let snapshot = null;
   if (version && entry.code && entry.code !== next) {
-    snapshot = {id: newId(), code: entry.code, label: label || 'Version', createdAt: now()};
+    snapshot = {id: newId(), code: entry.code, name: entry.name, label: label || 'Version', createdAt: now()};
     entry.versions = [snapshot, ...(entry.versions || [])].slice(0, MAX_VERSIONS);
   }
   entry.code = next;
@@ -877,7 +879,7 @@ export function writeFile(library, id, code, {version = false, label = 'Version'
 export function saveVersion(library, id, label = 'Manual save') {
   const entry = findEntry(library, id);
   if (!entry || entry.type !== 'file') throw new Error('Open a file before saving a version.');
-  const snapshot = {id: newId(), code: entry.code, label: label || 'Manual save', createdAt: now()};
+  const snapshot = {id: newId(), code: entry.code, name: entry.name, label: label || 'Manual save', createdAt: now()};
   entry.versions = [snapshot, ...(entry.versions || [])].slice(0, MAX_VERSIONS);
   entry.updatedAt = now();
   library.updatedAt = now();
