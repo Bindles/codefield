@@ -45,7 +45,7 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 | QA03 | P0 | QA | QA01 | Establish browser matrix | Record stable Chrome, Edge, Firefox, Safari and Android versions, owners and evidence links |
 | PF01 | P0 | Perf | QA01 | Measure startup and interaction | Record 20 cold and warm samples, p50 and p95, transfer bytes and long tasks on named hardware | Review | buffy-pf01 | 20 cold + 20 warm; p50 245/87 ms, p95 262/104 ms; 426/41 KB; Edge 159, i7-12700KF; 8 tests pass • refresh after quiet re-run • 20 cold + 20 warm, quiet run; p50 223/155 ms, p95 227/183 ms; 425/41 KB; 8 tests pass; docs/startup-baseline.md |
 | SEC01 | P0 | Security | - | Draw trust boundaries | Map code, book, key, extension and storage data flows with threat, mitigation and owner per boundary | Review | buffy-sec01 | 9 boundaries; 830 files, 0 secrets, 41 origins; 12 tests pass; docs/trust-boundaries.md |
-| OPS01 | P1 | Ops | QA01 | Make builds reproducible | Two clean builds serve the same routes with no missing hashed assets |
+| OPS01 | P1 | Ops | QA01 | Make builds reproducible | Two clean builds serve the same routes with no missing hashed assets | Review | buffy-ops01 | 39 routes, 118 files, two builds identical, 118/118 served byte-identical; blog hero now uses a tracked capture; docs/build-reproducibility.md |
 
 ## M1 / Dec–Jan / Execution / app/workspace-editor.js, app/algorithm-run.js, app/practice.js, server.js
 | ID | Priority | Role | Needs | Outcome | Acceptance | State | Owner | Evidence |
