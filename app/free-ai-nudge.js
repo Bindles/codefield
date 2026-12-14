@@ -6,10 +6,9 @@
 // the coach or pressing the close button remembers the dismissal in this
 // browser, so the hint does not return.
 import {ambientStatus} from './ai-ambient.js';
+import {AI_SETTINGS_KEY, AI_LEGACY_SETTINGS_KEY} from './ai-defaults.js';
 
-export const NUDGE_DISMISSED_KEY = 'codefield.ai.nudge.free.v1';
-const SETTINGS_KEY = 'codefield.ai.settings.v1';
-const LEGACY_KEY = 'codefield.ai.connection';
+const NUDGE_DISMISSED_KEY = 'codefield.ai.nudge.free.v1';
 
 export function shouldShowFreeNudge({dismissed = false, hasSavedChoice = false, online = true, serverReady = false} = {}) {
   return !dismissed && !hasSavedChoice && online && !serverReady;
@@ -25,7 +24,7 @@ function isDismissed() {
 
 function hasSavedChoice() {
   try {
-    return Boolean(localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(LEGACY_KEY));
+    return Boolean(localStorage.getItem(AI_SETTINGS_KEY) || localStorage.getItem(AI_LEGACY_SETTINGS_KEY));
   } catch {
     return false;
   }
@@ -88,8 +87,10 @@ async function mountOnce(status) {
     }
   });
   nudge.querySelector('.free-ai-nudge-dismiss').addEventListener('click', close);
-  // Using the coach button also makes the tip unnecessary.
+  // Using the coach button, the keyboard shortcut or a deep link also makes the
+  // tip unnecessary.
   toggle.addEventListener('click', close, {once: true});
+  document.addEventListener('codefield:coach-open', close, {once: true});
 
   toggle.insertAdjacentElement('afterend', nudge);
   return nudge;

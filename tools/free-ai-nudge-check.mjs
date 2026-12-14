@@ -14,6 +14,7 @@ import {openBrowser, sleep} from './lib/browser-session.mjs';
 
 const BASE = (process.argv[2] || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
 const results = [];
+let statusPump = null;
 
 function check(ok, label, detail = '') {
   results.push({ok, label, detail});
@@ -121,15 +122,84 @@ try {
       inside: Boolean(n) && n.left >= 0 && n.right <= innerWidth && n.bottom <= innerHeight,
       inHeader: Boolean(nudge && document.querySelector('body > header')?.contains(nudge)),
       editor: Boolean(e),
-      overlaps: Boolean(n && e && n.left < e.right && n.right > e.left && n.top < e.bottom && n.bottom > e.top)
+      overlaps: Boolean(n && e && n.left < e.right && n.right > e.left && n.top < e.bottom && n.bottom > e.top),
+      targets: [box(nudge?.querySelector('.free-ai-nudge-open')), box(nudge?.querySelector('.free-ai-nudge-dismiss'))]
+        .every(b => b && b.width >= 24 && b.height >= 24)
     };
   })()`);
   check(phone.inside && phone.inHeader, 'the nudge fits the header at 390 px');
   check(phone.editor && !phone.overlaps, 'the nudge keeps clear of the editor at 390 px');
+  check(phone.targets, 'both nudge buttons are at least 24 px');
+
+  // A ready server hides the chip, and the coach still opens on that server.
+  await session.page('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
+  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*']});
+  await session.page('Fetch.enable', {patterns: [{urlPattern: '*/api/ai/status*', requestStage: 'Request'}]});
+  const readyStatus = {ok: true, ready: true, provider: 'ollama', label: 'Llama 3.2', model: 'llama3.2', tasks: [], cache: {entries: 0, ttlSeconds: 0}, hint: 'Server AI is ready.'};
+  const handled = new Set();
+  statusPump = setInterval(() => {
+    for (const event of session.events) {
+      if (event.method !== 'Fetch.requestPaused') continue;
+      const {requestId, request} = event.params;
+      if (handled.has(requestId)) continue;
+      handled.add(requestId);
+      if (!request.url.includes('/api/ai/status')) { session.page('Fetch.continueRequest', {requestId}).catch(() => {}); continue; }
+      session.page('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{name: 'Content-Type', value: 'application/json'}, {name: 'Cache-Control', value: 'no-store'}],
+        body: Buffer.from(JSON.stringify(readyStatus)).toString('base64')
+      }).catch(() => {});
+    }
+  }, 25);
+  await session.evaluate(`localStorage.removeItem('codefield.ai.settings.v1'); localStorage.removeItem('codefield.ai.connection'); localStorage.removeItem('codefield.ai.nudge.free.v1'); true`);
+  await session.goto(BASE + '/app/');
+  await session.waitFor(`Boolean(window.codefieldCoach)`, {attempts: 200});
+  await sleep(800);
+  check(await session.evaluate(`!document.querySelector('.free-ai-nudge')`), 'a ready server hides the nudge');
+  await session.evaluate(`document.querySelector('#coach-toggle').click(); true`);
+  await session.waitFor(`document.querySelector('#coach-provider')?.value === 'ambient'`, {attempts: 400});
+  const server = await session.evaluate(`({
+    provider: document.querySelector('#coach-provider')?.value || '',
+    model: document.querySelector('#coach-model')?.value || ''
+  })`);
+  check(server.provider === 'ambient' && server.model === 'llama3.2', 'the coach opens on the ready server', server.provider + ' · ' + server.model);
+  clearInterval(statusPump);
+  statusPump = null;
+  await session.page('Fetch.disable');
+
+  // Offline: no chip and no promise of free online AI.
+  const offline = await session.page('Page.addScriptToEvaluateOnNewDocument', {
+    source: "Object.defineProperty(Navigator.prototype, 'onLine', {get: () => false, configurable: true});"
+  });
+  try {
+    await session.evaluate(`localStorage.removeItem('codefield.ai.settings.v1'); localStorage.removeItem('codefield.ai.nudge.free.v1'); true`);
+    await session.goto(BASE + '/app/');
+    await session.waitFor(`Boolean(window.codefieldCoach)`, {attempts: 200});
+    await sleep(800);
+    check(await session.evaluate(`!document.querySelector('.free-ai-nudge')`), 'an offline visit hides the nudge');
+  } finally {
+    await session.page('Page.removeScriptToEvaluateOnNewDocument', {identifier: offline.identifier});
+  }
+
+  // The coach toggle also removes the chip and remembers the dismissal.
+  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*']});
+  await session.evaluate(`localStorage.removeItem('codefield.ai.settings.v1'); localStorage.removeItem('codefield.ai.nudge.free.v1'); true`);
+  await session.goto(BASE + '/app/');
+  await session.waitFor(`Boolean(document.querySelector('.free-ai-nudge'))`, {attempts: 250});
+  await session.evaluate(`document.querySelector('#coach-toggle').click(); true`);
+  await session.waitFor(`!document.querySelector('.free-ai-nudge')`, {attempts: 50});
+  const viaToggle = await session.evaluate(`({
+    gone: !document.querySelector('.free-ai-nudge'),
+    dismissed: localStorage.getItem('codefield.ai.nudge.free.v1')
+  })`);
+  check(viaToggle.gone && viaToggle.dismissed === '1', 'the coach toggle removes the chip and remembers it');
+  await session.waitFor(`document.querySelector('#coach')?.classList.contains('open') === true`, {attempts: 400});
 
   const errors = session.consoleErrors();
   check(errors.length === 0, 'no console error', errors.join(' | '));
 } finally {
+  if (statusPump) clearInterval(statusPump);
   await session.close();
 }
 

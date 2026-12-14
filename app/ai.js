@@ -5,7 +5,7 @@ import {activeEditor} from '../src/editor.js';
 import {brainRecovery} from './brain-model.js';
 import {browserProviders, chatResponse, discover, askConnected} from './connection.js';
 import {FREE_ONLINE_PROVIDER, FREE_ONLINE_MODEL} from './free-ai.js';
-import {DEFAULT_AI_SETTINGS, savedChoiceFallsToFree} from './ai-defaults.js';
+import {AI_SETTINGS_KEY, AI_LEGACY_SETTINGS_KEY, DEFAULT_AI_SETTINGS, savedChoiceFallsToFree} from './ai-defaults.js';
 import {shouldFallbackToOffline} from './ai-fallback.js';
 import {ambientStatus, ambientTaskForLabel} from './ai-ambient.js';
 import {OFFLINE_PROVIDER, resetOfflineSession} from './offline-coach.js';
@@ -16,7 +16,7 @@ import { renderMarkdown } from './markdown.js';
 import { highlightCode } from './code-tokens.js';
 import { apiBase, modelCandidates, STRATA_DESKTOP, STRATA_TERMINAL } from './provider-utils.js';
 
-const settingsKey = 'codefield.ai.settings.v1';
+const settingsKey = AI_SETTINGS_KEY;
 const fallbackProviders = [
   ...LOCAL_PROVIDERS.slice(0, 3),
   { id: 'llamacpp', label: 'llama.cpp', kind: 'openai', baseUrl: 'http://127.0.0.1:8080/v1', note: 'llama-server.' },
@@ -66,7 +66,7 @@ function savedSettings() {
     }
     return current;
   }
-  const old = JSON.parse(localStorage.getItem('codefield.ai.connection') || 'null');
+  const old = JSON.parse(localStorage.getItem(AI_LEGACY_SETTINGS_KEY) || 'null');
   if (!old) return {};
   const provider = ['openai','remote'].includes(old.provider)
     ? (/^https:/.test(old.base) ? 'hosted' : 'strata') : old.provider;
@@ -1108,6 +1108,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     }
     aside.classList.add('open');
     document.body.classList.add('coach-open');
+    document.dispatchEvent(new CustomEvent('codefield:coach-open'));
     aside.removeAttribute('aria-hidden');
     applyDock();
     requestAnimationFrame(applyDock);

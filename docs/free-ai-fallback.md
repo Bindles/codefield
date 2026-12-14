@@ -33,8 +33,10 @@ provider does not change.
 - A small **Free AI ready** chip appears in the header next to **AI coach**.
   It stays in the header layout, so it does not cover the editor.
 - Click the chip to open the coach. The chip then leaves and does not return.
-  The **×** hides it at once. Either action saves the dismissal in this browser.
-- The chip stays away when a choice is already saved, when the browser is
+  The **×** hides it at once. Opening the coach from the coach button or the
+  keyboard shortcut also removes the chip. Each action saves the dismissal in
+  this browser.
+- The chip stays away when AI settings are already saved, when the browser is
   offline, or when a server model is ready. It never says "free" when the coach
   would choose something else.
 - The chip does not open the coach by itself and does not fetch a model answer.
@@ -81,11 +83,14 @@ so the free fallback cannot take over a live server. Result on 14 December
 model; the ambient path is in [ai-ambient.md](ai-ambient.md).
 
 The nudge check clears saved state and blocks the status endpoint, so free is
-the default. It proves the **Free AI ready** chip is in the header and does not
-overlap the editor at 1280 px and at 390 px. It opens the coach from the chip,
-reloads to prove the dismissal survives, hides the chip with **×**, reloads
-again, and proves a saved choice keeps the chip away. Result on 14 December
-2026: **18/18 checks, 0 console errors**.
+the default. It proves the **Free AI ready** chip is in the header, does not
+overlap the editor at 1280 px and at 390 px, and has two buttons of at least
+24 px. It opens the coach from the chip, reloads to prove the dismissal
+survives, hides the chip with **×**, reloads again, and proves a saved choice
+keeps the chip away. It then stubs a ready server and proves the chip stays
+away while the coach opens on that server. An offline pass proves the chip
+stays away, and a coach-button pass proves the chip leaves and remembers the
+dismissal. Result on 14 December 2026: **23/23 checks, 0 console errors**.
 
 On the same day the public endpoint returned HTTP 200 for a one-word test
 prompt, and the fixed `openai-fast` alias answered `ready`. The unit tests do

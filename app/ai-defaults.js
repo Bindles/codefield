@@ -3,6 +3,10 @@
 // server model is available.
 import {FREE_ONLINE_PROVIDER} from './free-ai.js';
 
+// Saved coach settings. The nudge reads the same keys, so both stay in step.
+export const AI_SETTINGS_KEY = 'codefield.ai.settings.v1';
+export const AI_LEGACY_SETTINGS_KEY = 'codefield.ai.connection';
+
 export const DEFAULT_AI_SETTINGS = Object.freeze({
   provider: FREE_ONLINE_PROVIDER.id,
   model: '',
