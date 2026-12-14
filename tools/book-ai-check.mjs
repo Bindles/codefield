@@ -1,0 +1,320 @@
+// Book Studio AI guide: free by default, cost shown, local fallback.
+//
+// The check opens Book Studio on a fresh profile, blocks the local server
+// status endpoint (so the free public model is the default), and imports a
+// small Markdown book in guided mode. Only the public endpoint is stubbed.
+// It proves the free guide is built, adds practice, leaves the book text
+// unchanged, and that reader questions use the free model and fall back to the
+// saved plan when the public service is rate-limited.
+//
+// Run: node tools/book-ai-check.mjs [http://127.0.0.1:8765]
+// Evidence: .cache/qa/book-ai.json
+
+import {mkdir, writeFile} from 'node:fs/promises';
+import {openBrowser} from './lib/browser-session.mjs';
+
+const BASE = (process.argv[2] || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
+const results = [];
+let statusPump = null;
+
+function check(ok, label, detail = '') {
+  results.push({ok, label, detail});
+  console.log((ok ? '  ✓ ' : '  ✗ ') + label + (detail ? ' · ' + detail : ''));
+  if (!ok) throw new Error(label);
+}
+
+const bookText = [
+  '# A Small Ruby Book',
+  '',
+  '# Chapter 1: First Steps',
+  '',
+  'A program is a list of instructions. Ruby runs them from top to bottom.',
+  '',
+  '```ruby',
+  'puts 2 + 2',
+  '```',
+  '',
+  '# Chapter 2: Names and Values',
+  '',
+  'A variable is a name for a value.',
+  '',
+  '```ruby',
+  'name = "Ada"',
+  'puts name',
+  '```'
+].join('\n');
+
+const guideOverview = 'A short guided path through two Ruby chapters.';
+
+const session = await openBrowser({url: BASE + '/app/book-studio.html', width: 1280, height: 900});
+try {
+  await session.page('Network.setBlockedURLs', {urls: ['*/api/ai/status*']});
+  await session.evaluate(`localStorage.clear(); sessionStorage.clear(); true`);
+  await session.goto(BASE + '/app/book-studio.html');
+  await session.waitFor(`Boolean(document.querySelector('#book-import-open'))`, {attempts: 200});
+
+  await session.evaluate(`document.querySelector('#book-import-open').click(); true`);
+  await session.waitFor(`document.querySelector('#book-import-view')?.hidden === false`, {attempts: 100});
+  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false`, {attempts: 250});
+
+  const nudge = await session.evaluate(`({
+    title: document.querySelector('#book-ai-nudge-title')?.textContent || '',
+    text: document.querySelector('#book-ai-nudge-text')?.textContent || '',
+    provider: document.querySelector('#book-provider')?.value || '',
+    note: document.querySelector('#book-provider-note')?.textContent || '',
+    standard: document.querySelector('[data-import-mode="standard"]')?.getAttribute('aria-pressed') === 'true'
+  })`);
+  check(/Free AI is ready/.test(nudge.title), 'the book import shows the free AI nudge', nudge.title);
+  check(/public, rate-limited/i.test(nudge.text), 'the nudge names the public rate limit', nudge.text);
+  check(nudge.provider === 'auto', 'the guide builder defaults to auto', nudge.provider);
+  check(/free public AI/i.test(nudge.note) && /No key needed/.test(nudge.note), 'the provider note names the free fallback', nudge.note);
+  check(nudge.standard, 'standard import stays the starting mode');
+
+  await session.evaluate(`document.querySelector('#book-ai-nudge-use').click(); true`);
+  await session.waitFor(`document.querySelector('[data-import-mode="guided"]')?.getAttribute('aria-pressed') === 'true'`, {attempts: 50});
+  await session.waitFor(`/free public AI/.test(document.querySelector('#book-import-mode-note')?.textContent || '')`, {attempts: 150});
+  const guided = await session.evaluate(`({
+    nudgeHidden: document.querySelector('#book-ai-nudge')?.hidden === true,
+    note: document.querySelector('#book-import-mode-note')?.textContent || ''
+  })`);
+  check(guided.nudgeHidden, 'the nudge leaves after it enables the AI guide');
+  check(/free public AI \(public and rate-limited\)/.test(guided.note), 'the guided mode names the public cost', guided.note);
+
+  // Stub only the public free endpoint. The local server status stays blocked.
+  await session.page('Fetch.enable', {patterns: [{urlPattern: 'https://text.pollinations.ai/*', requestStage: 'Request'}]});
+  let freeMode = 'ok';
+  const freeRequests = [];
+  const handled = new Set();
+  statusPump = setInterval(() => {
+    for (const event of session.events) {
+      if (event.method !== 'Fetch.requestPaused') continue;
+      const {requestId, request} = event.params;
+      if (handled.has(requestId)) continue;
+      handled.add(requestId);
+      if (!request.url.startsWith('https://text.pollinations.ai/')) {
+        session.page('Fetch.continueRequest', {requestId}).catch(() => {});
+        continue;
+      }
+      const cors = {name: 'Access-Control-Allow-Origin', value: '*'};
+      if (request.method === 'OPTIONS') {
+        session.page('Fetch.fulfillRequest', {
+          requestId, responseCode: 204,
+          responseHeaders: [cors, {name: 'Access-Control-Allow-Methods', value: 'POST, OPTIONS'}, {name: 'Access-Control-Allow-Headers', value: 'content-type'}]
+        }).catch(() => {});
+        continue;
+      }
+      let body = null;
+      try { body = JSON.parse(request.postData || '{}'); } catch {}
+      freeRequests.push(body);
+      if (freeMode === 'error') {
+        session.page('Fetch.fulfillRequest', {
+          requestId, responseCode: 429,
+          responseHeaders: [cors, {name: 'Content-Type', value: 'application/json'}],
+          body: Buffer.from(JSON.stringify({error: {message: 'Rate limit reached'}})).toString('base64')
+        }).catch(() => {});
+        continue;
+      }
+      const system = body?.messages?.find(message => message.role === 'system')?.content || '';
+      const user = body?.messages?.find(message => message.role === 'user')?.content || '';
+      let content;
+      if (/Respond only with JSON/i.test(system)) {
+        const ids = [...user.matchAll(/^- ([^\s|]+) \|/gm)].map(match => match[1]);
+        const chapters = (ids.length ? ids : ['chapter-1', 'chapter-2']).map((id, index) => ({
+          chapterId: id,
+          focus: `Focus for unit ${index + 1}.`,
+          objectives: [`Objective ${index + 1}a.`, `Objective ${index + 1}b.`],
+          question: `Practice question for unit ${index + 1}?`,
+          answer: `Answer for unit ${index + 1}.`
+        }));
+        content = JSON.stringify({
+          overview: guideOverview,
+          promise: 'You can explain the book.',
+          level: 'guided',
+          goals: ['Goal one.', 'Goal two.'],
+          chapters,
+          nextSteps: ['Next step one.']
+        });
+      } else {
+        content = 'A variable is a name for a value. Change 2 + 2 to 2 + 3 and predict 5.';
+      }
+      session.page('Fetch.fulfillRequest', {
+        requestId, responseCode: 200,
+        responseHeaders: [cors, {name: 'Content-Type', value: 'application/json'}],
+        body: Buffer.from(JSON.stringify({choices: [{message: {content}}]})).toString('base64')
+      }).catch(() => {});
+    }
+  }, 25);
+
+  const dropped = await session.evaluate(`(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(bookText)}], 'a-small-ruby-book.md', {type: 'text/markdown'}));
+    const input = document.querySelector('#book-file');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    return Boolean(input.files?.length);
+  })()`);
+  check(dropped === true, 'the sample Markdown book is handed to the importer');
+  await session.waitFor(`document.querySelector('#book-review')?.hidden === false`, {attempts: 200});
+  await session.waitFor(`document.querySelector('#book-agent-badge')?.textContent === 'Agent guide'`, {attempts: 300});
+  await session.waitFor(`document.querySelector('#book-agent-cost')?.hidden === false`, {attempts: 150});
+
+  const review = await session.evaluate(`({
+    cost: document.querySelector('#book-agent-cost')?.textContent || '',
+    badge: document.querySelector('#book-agent-badge')?.textContent || '',
+    status: document.querySelector('#book-agent-status')?.textContent || '',
+    plan: document.querySelector('#book-agent-plan')?.hidden === false ? document.querySelector('#book-agent-plan')?.textContent || '' : '',
+    planChapters: document.querySelectorAll('#book-agent-plan details').length,
+    prose: document.querySelector('#book-review-list')?.textContent || '',
+    stats: [...document.querySelectorAll('.book-review-stat')].map(node => ({label: node.querySelector('span')?.textContent || '', value: node.querySelector('strong')?.textContent || ''}))
+  })`);
+  check(review.badge === 'Agent guide', 'the free model builds an agent guide', review.badge);
+  check(/Free public guide ready from openai-fast/.test(review.status), 'the status names the free model', review.status);
+  check(/Free public AI/.test(review.cost) && /rate-limited/.test(review.cost), 'the guided review shows the free public cost', review.cost);
+  check(review.plan.includes(guideOverview), 'the plan shows the free guide overview');
+  check(review.planChapters === 2, 'the plan has one entry per chapter', String(review.planChapters));
+  check(/A program is a list of instructions/.test(review.prose), 'the extracted book text stays unchanged');
+  const exercises = review.stats.find(row => row.label === 'exercises');
+  check(exercises?.value === '2', 'the guide adds practice to chapters without an exercise', exercises?.value || '');
+
+  const guideRequest = freeRequests.find(body => /Respond only with JSON/i.test(body?.messages?.[0]?.content || ''));
+  const evidence = guideRequest?.messages?.find(message => message.role === 'user')?.content || '';
+  check(Boolean(guideRequest), 'the guide request goes to the free public model');
+  check(/chapter-1/.test(evidence) && /chapter-2/.test(evidence) && /Listing|puts 2 \+ 2/.test(evidence), 'the free request carries the bounded chapter evidence');
+
+  // Save and open the guide in the reader.
+  await session.evaluate(`(() => {
+    const ack = document.querySelector('#book-review-ack');
+    ack.checked = true;
+    ack.dispatchEvent(new Event('change', {bubbles: true}));
+    document.querySelector('#book-save-import').click();
+    return true;
+  })()`);
+  await session.waitFor(`document.querySelector('#book-reader-view')?.hidden === false`, {attempts: 300});
+  await session.waitFor(`document.querySelector('#book-guide-open')?.hidden === false`, {attempts: 200});
+  const reader = await session.evaluate(`({ text: document.querySelector('#book-chapter')?.textContent || '' })`);
+  check(/A program is a list of instructions/.test(reader.text), 'the saved book keeps its original text');
+
+  await session.evaluate(`document.querySelector('#book-guide-open').click(); true`);
+  await session.waitFor(`document.querySelector('#book-guide-dialog')?.open === true`, {attempts: 100});
+  await session.waitFor(`/Free public AI ready/.test(document.querySelector('#book-guide-ai-status')?.textContent || '')`, {attempts: 200});
+  const dialog = await session.evaluate(`({
+    source: document.querySelector('#book-guide-source')?.textContent || '',
+    overview: document.querySelector('#book-guide-overview')?.textContent || '',
+    status: document.querySelector('#book-guide-ai-status')?.textContent || ''
+  })`);
+  check(/openai-fast/.test(dialog.source), 'the saved guide names the free model', dialog.source);
+  check(dialog.overview.includes(guideOverview), 'the saved guide opens beside the book');
+  check(/public and rate-limited/.test(dialog.status), 'the reader names the free public cost', dialog.status);
+
+  await session.evaluate(`document.querySelector('[data-guide-action="explain"]').click(); true`);
+  await session.waitFor(`/Answer from .*free public AI|did not answer/.test(document.querySelector('#book-guide-ai-status')?.textContent || '')`, {attempts: 200});
+  const explained = await session.evaluate(`({
+    text: document.querySelector('#book-guide-response')?.textContent || '',
+    status: document.querySelector('#book-guide-ai-status')?.textContent || ''
+  })`);
+  check(/Answer from openai-fast \(free public AI\)/.test(explained.status), 'the guide answers with free public AI', explained.status);
+  check(/A variable is a name for a value/.test(explained.text), 'the guide shows the free answer', explained.text.slice(0, 80));
+
+  freeMode = 'error';
+  await session.evaluate(`document.querySelector('[data-guide-action="quiz"]').click(); true`);
+  await session.waitFor(`/Free public AI did not answer/.test(document.querySelector('#book-guide-ai-status')?.textContent || '')`, {attempts: 200});
+  const fallback = await session.evaluate(`({
+    text: document.querySelector('#book-guide-response')?.textContent || '',
+    status: document.querySelector('#book-guide-ai-status')?.textContent || ''
+  })`);
+  check(/Check yourself/.test(fallback.text), 'a failed free request falls back to the saved plan');
+  check(/Rate limit reached|429/i.test(fallback.status), 'the fallback status names the failure', fallback.status);
+  check(freeRequests.length === 3, 'the free model handled the guide and two reader questions', String(freeRequests.length));
+
+  // Close the guide, return to the library, and check the provider notes.
+  await session.evaluate(`(() => {
+    document.querySelector('#book-guide-dialog [data-book-dialog-close]')?.click();
+    document.querySelector('#book-reader-back')?.click();
+    return true;
+  })()`);
+  await session.waitFor(`document.querySelector('#book-library-view')?.hidden === false`, {attempts: 100});
+  await session.evaluate(`document.querySelector('#book-import-open').click(); true`);
+  await session.waitFor(`document.querySelector('#book-import-view')?.hidden === false`, {attempts: 100});
+  await session.evaluate(`(() => {
+    const select = document.querySelector('#book-provider');
+    select.value = 'local';
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === true`, {attempts: 100});
+  const local = await session.evaluate(`({ note: document.querySelector('#book-provider-note')?.textContent || '' })`);
+  check(/No excerpts are sent/.test(local.note), 'the local guide names its privacy', local.note);
+
+  await session.evaluate(`(() => {
+    const select = document.querySelector('#book-provider');
+    select.value = 'gemini';
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  const gemini = await session.evaluate(`({
+    keyVisible: document.querySelector('#book-key-label')?.hidden === false,
+    note: document.querySelector('#book-provider-note')?.textContent || ''
+  })`);
+  check(gemini.keyVisible && /Google/.test(gemini.note), 'Gemini shows its key field and recipient', gemini.note);
+
+  // Standard import: the review names the builder and its cost before Build.
+  freeMode = 'ok';
+  await session.evaluate(`(() => {
+    const select = document.querySelector('#book-provider');
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false`, {attempts: 200});
+  const standardBook = [
+    '# Chapter 1: One More Step',
+    '',
+    'A loop repeats work until a condition is met.',
+    '',
+    '```ruby',
+    '3.times { puts "hi" }',
+    '```'
+  ].join('\n');
+  await session.evaluate(`(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(standardBook)}], 'standard-sample.md', {type: 'text/markdown'}));
+    const input = document.querySelector('#book-file');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  await session.waitFor(`document.querySelector('#book-agent-badge')?.textContent === 'Not built' && document.querySelector('#book-review')?.hidden === false`, {attempts: 200});
+  await session.waitFor(`document.querySelector('#book-agent-cost')?.hidden === false`, {attempts: 150});
+  const standardReview = await session.evaluate(`({
+    cost: document.querySelector('#book-agent-cost')?.textContent || '',
+    nudgeHidden: document.querySelector('#book-ai-nudge')?.hidden === true,
+    prose: document.querySelector('#book-review-list')?.textContent || ''
+  })`);
+  check(/Free public AI/.test(standardReview.cost) && /rate-limited/.test(standardReview.cost), 'the review names the builder and cost before Build', standardReview.cost);
+  check(standardReview.nudgeHidden, 'the nudge leaves once a review is open');
+  check(/A loop repeats work/.test(standardReview.prose), 'the standard import keeps the book text');
+
+  await session.evaluate(`document.querySelector('#book-agent-build').click(); true`);
+  await session.waitFor(`document.querySelector('#book-agent-badge')?.textContent === 'Agent guide'`, {attempts: 300});
+  const standardBuilt = await session.evaluate(`({
+    status: document.querySelector('#book-agent-status')?.textContent || '',
+    cost: document.querySelector('#book-agent-cost')?.textContent || '',
+    costVisible: document.querySelector('#book-agent-cost')?.hidden === false,
+    plan: document.querySelector('#book-agent-plan')?.textContent || ''
+  })`);
+  check(/Free public guide ready from openai-fast/.test(standardBuilt.status), 'Build study guide uses free public AI without a key', standardBuilt.status);
+  check(standardBuilt.costVisible && /Free public AI/.test(standardBuilt.cost), 'the rebuild cost stays visible beside the guide');
+  check(standardBuilt.plan.includes(guideOverview), 'the standard review gets the free guide plan');
+  check(freeRequests.length === 4, 'the free model handled the guide, two questions and the standard build', String(freeRequests.length));
+
+  const errors = session.consoleErrors();
+  check(errors.length === 0, 'no console error', errors.join(' | '));
+} finally {
+  if (statusPump) clearInterval(statusPump);
+  await session.close();
+}
+
+await mkdir('.cache/qa', {recursive: true});
+await writeFile('.cache/qa/book-ai.json', JSON.stringify({checkedAt: new Date().toISOString(), results}, null, 2) + '\n');
+console.log(`Checks: ${results.filter(row => row.ok).length}/${results.length} passed`);
+console.log('Evidence: .cache/qa/book-ai.json');

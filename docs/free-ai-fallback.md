@@ -28,6 +28,10 @@ provider does not change.
 - A keyed provider keeps an authentication error visible, so the learner can
   fix the key. The error card still offers **Use free offline coach**.
 
+Book Studio uses the same free public model for its optional study guide when
+no server model is ready; the guide builder defaults to Auto and shows its cost
+before sending chapter excerpts. See [book-ai-guide.md](book-ai-guide.md).
+
 ## First visit
 
 - A small **Free AI ready** chip appears in the header next to **AI coach**.

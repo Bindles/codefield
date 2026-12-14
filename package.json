@@ -37,6 +37,7 @@
     "check:method-inventory": "node tools/method-inventory.mjs --check",
     "check:free-ai": "node tools/free-ai-check.mjs",
     "check:free-ai-nudge": "node tools/free-ai-nudge-check.mjs",
+    "check:book-ai": "node tools/book-ai-check.mjs",
     "check:core": "node tools/core-workflow.js --core-only",
     "check:core:full": "node tools/core-workflow.js",
     "soak:core": "node tools/core-soak.js",

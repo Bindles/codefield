@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="stylesheet" href="./route-book-studio.EB6DDAF62F.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./unified-nav.css,./ui-system.css,./board-ui.css,./book-lab.css,./book-studio.css,./book-code-lab.css">
+  <link rel="stylesheet" href="./route-book-studio.224E67DA6E.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./unified-nav.css,./ui-system.css,./board-ui.css,./book-lab.css,./book-studio.css,./book-code-lab.css">
   <script defer src="./studio-layout.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -25,8 +25,8 @@
   
   
   
-  <link rel="modulepreload" href="./route-book-studio.B25317E4BF.bundle.js">
-  <script type="module" src="./route-book-studio.B25317E4BF.bundle.js" data-modules="unified-nav.js,book-studio.js"></script>
+  <link rel="modulepreload" href="./route-book-studio.D580365677.bundle.js">
+  <script type="module" src="./route-book-studio.D580365677.bundle.js" data-modules="unified-nav.js,book-studio.js"></script>
   
 </head>
 <body class="book-studio-page">
@@ -129,12 +129,17 @@
           </button>
         </div>
         <p class="book-import-mode-note" id="book-import-mode-note" role="status">Standard import extracts the book without a model. You can add a guide in the review.</p>
+        <div class="book-ai-nudge" id="book-ai-nudge" role="status" hidden>
+          <p><strong id="book-ai-nudge-title">Free AI is ready · no key.</strong> <span id="book-ai-nudge-text">Add a study guide with goals, checks and practice. Excerpts go to a public, rate-limited service; the book text stays unchanged.</span></p>
+          <button class="book-button book-button--agent" type="button" id="book-ai-nudge-use"><span aria-hidden="true">✦</span> Use AI guide</button>
+        </div>
         <p class="book-form-error book-import-error-top" id="book-import-error-top" role="alert"></p>
         <details class="book-model-settings">
           <summary>Study guide provider</summary>
-          <label>Guide builder <select id="book-provider"><option value="gemini">Gemini with local fallback</option><option value="ambient">Configured Codefield provider</option><option value="local">Local guide · no key</option></select></label>
-          <label id="book-key-label">Gemini key <input type="password" id="book-provider-key" autocomplete="off" placeholder="Optional · this page only"></label>
-          <p>Guided import sends chapter titles and excerpts to the selected provider. Leave the key blank for a free local guide. Standard extraction runs on this device.</p>
+          <label>Guide builder <select id="book-provider"><option value="auto">Auto · server, then free, then local</option><option value="free">Free public AI · no key</option><option value="ambient">Codefield server AI</option><option value="gemini">Gemini with your key</option><option value="local">Local guide · no key</option></select></label>
+          <label id="book-key-label" hidden>Gemini key <input type="password" id="book-provider-key" autocomplete="off" placeholder="Optional · this page only"></label>
+          <p class="book-provider-note" id="book-provider-note">Auto uses a ready server model, then free public AI, then the local guide. No key needed.</p>
+          <p>Standard extraction runs on this device. Guided import sends chapter titles and excerpts to the selected provider, once per guide.</p>
         </details>
         <div class="book-dropzone" id="book-dropzone" tabindex="0" role="button" aria-controls="book-file">
           <input id="book-file" type="file" accept=".pdf,.epub,.md,.markdown,.txt,.html,.htm,.json,application/pdf,application/epub+zip,application/json" hidden>
@@ -172,7 +177,8 @@
               </div>
               <span class="book-agent-badge" id="book-agent-badge">Not built</span>
             </div>
-            <p class="book-agent-copy">The agent reads the extracted chapter map and returns a study plan through your configured Codefield model. The book text stays unchanged. The plan is saved as guide metadata and opens beside the reader.</p>
+            <p class="book-agent-copy">The agent reads the extracted chapter map and returns a study plan through the selected guide builder. The book text stays unchanged. The plan is saved as guide metadata and opens beside the reader.</p>
+            <p class="book-agent-cost" id="book-agent-cost" hidden></p>
             <div class="book-agent-actions">
               <button class="book-button book-button--agent" id="book-agent-build" type="button"><span aria-hidden="true">✦</span> Build study guide</button>
               <button class="book-quiet-button book-button--danger-quiet" id="book-agent-remove" type="button" hidden>Remove guide</button>
@@ -473,7 +479,7 @@
       <section class="book-guide-actions">
         <div>
           <p class="book-kicker">ASK THE GUIDE</p>
-          <p class="book-agent-copy">Use the saved plan on its own, or ask the configured model to explain, quiz, or suggest the next step.</p>
+          <p class="book-agent-copy">Use the saved plan on its own, or ask AI to explain, quiz, or suggest the next step. Free public AI needs no key and names its limits before you ask.</p>
         </div>
         <div class="book-guide-actions-row">
           <button class="book-button" type="button" data-guide-action="explain">Explain this chapter</button>

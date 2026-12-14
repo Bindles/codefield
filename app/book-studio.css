@@ -726,6 +726,17 @@ body.book-reading .book-masthead {
 .book-import-mode strong { display: block; color: var(--book-text); font-size: .82rem; }
 .book-import-mode small { display: block; margin-top: 4px; color: var(--book-faint); font-size: .7rem; line-height: 1.45; }
 .book-import-mode-note { margin: 8px 0 0; color: var(--book-faint); font-size: .72rem; line-height: 1.45; }
+.book-ai-nudge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--book-violet) 38%, var(--book-line)); border-radius: 10px; background: linear-gradient(135deg, color-mix(in srgb, var(--book-violet) 10%, transparent), color-mix(in srgb, var(--book-mint) 5%, transparent)); }
+.book-ai-nudge p { flex: 1 1 280px; margin: 0; color: var(--book-muted); font-size: .74rem; line-height: 1.5; }
+.book-ai-nudge strong { color: var(--book-text); }
+.book-ai-nudge .book-button { flex: none; }
+.book-model-settings { margin-top: 10px; padding: 9px 12px; border: 1px solid var(--book-line); border-radius: 9px; background: color-mix(in srgb, var(--book-panel-2) 40%, transparent); }
+.book-model-settings summary { cursor: pointer; color: var(--book-muted); font-size: .74rem; font-weight: 650; }
+.book-model-settings[open] summary { margin-bottom: 9px; }
+.book-model-settings label { display: grid; gap: 5px; margin-top: 8px; color: var(--book-muted); font-size: .72rem; }
+.book-model-settings select, .book-model-settings input { width: 100%; padding: 8px 9px; border: 1px solid var(--book-line); border-radius: 7px; background: var(--book-panel); color: var(--book-text); font-size: .78rem; }
+.book-model-settings > p { margin: 8px 0 0; color: var(--book-faint); font-size: .68rem; line-height: 1.5; }
+.book-model-settings > p.book-provider-note { color: var(--book-muted); }
 .book-agent-card { display: grid; gap: 11px; padding: 16px; border: 1px solid color-mix(in srgb, var(--book-violet) 30%, var(--book-line)); border-radius: 11px; background: linear-gradient(135deg, color-mix(in srgb, var(--book-violet) 7%, transparent), color-mix(in srgb, var(--book-mint) 3%, transparent)); }
 .book-agent-head { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
 .book-agent-head h3 { margin: 5px 0 0; font-size: 1.02rem; letter-spacing: -.02em; }
@@ -733,6 +744,7 @@ body.book-reading .book-masthead {
 .book-agent-badge.is-agent { border-color: color-mix(in srgb, var(--book-violet) 55%, transparent); color: var(--book-violet); background: color-mix(in srgb, var(--book-violet) 8%, transparent); }
 .book-agent-badge.is-local { border-color: color-mix(in srgb, var(--book-gold) 45%, transparent); color: var(--book-gold); }
 .book-agent-copy { margin: 0; color: var(--book-muted); font-size: .8rem; line-height: 1.55; }
+.book-agent-cost { margin: 0; padding: 7px 10px; border-left: 2px solid color-mix(in srgb, var(--book-violet) 55%, var(--book-line)); color: var(--book-muted); font-size: .73rem; line-height: 1.5; }
 .book-agent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .book-agent-status { min-height: 17px; margin: 0; color: var(--book-faint); font-size: .72rem; line-height: 1.45; }
 .book-agent-plan { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--book-line); }
