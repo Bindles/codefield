@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FREE_ONLINE_MODEL, FREE_ONLINE_PROVIDER} from '../app/free-ai.js';
-import {DEFAULT_AI_SETTINGS} from '../app/ai-defaults.js';
+import {DEFAULT_AI_SETTINGS, savedChoiceFallsToFree} from '../app/ai-defaults.js';
 import {askConnected, discover} from '../app/connection.js';
 
 test('the free provider is keyless and uses the public Pollinations endpoint', () => {
@@ -19,6 +19,24 @@ test('the coach starts on the free keyless model with code sharing off', () => {
   assert.equal(DEFAULT_AI_SETTINGS.apiKey, '');
   assert.equal(DEFAULT_AI_SETTINGS.includeCode, false);
   assert.equal(DEFAULT_AI_SETTINGS.offlinePinned, false);
+});
+
+test('a saved server choice falls to free only while the server is gone', () => {
+  assert.equal(savedChoiceFallsToFree({provider: 'ambient'}), true);
+  assert.equal(savedChoiceFallsToFree({provider: 'ambient', hasKey: true}), true, 'a stale key cannot restart the server');
+  assert.equal(savedChoiceFallsToFree({provider: 'ambient', serverReady: true}), false, 'a ready server keeps its choice');
+});
+
+test('the free fallback keeps keys and a pinned offline choice', () => {
+  assert.equal(savedChoiceFallsToFree({provider: 'gemini', hasKey: true}), false);
+  assert.equal(savedChoiceFallsToFree({provider: 'hosted', hasKey: true}), false);
+  assert.equal(savedChoiceFallsToFree({provider: 'ollama'}), false);
+  assert.equal(savedChoiceFallsToFree({provider: 'offline', offlinePinned: true}), false);
+  assert.equal(savedChoiceFallsToFree({provider: 'offline'}), true);
+  assert.equal(savedChoiceFallsToFree({provider: ''}), true);
+  assert.equal(savedChoiceFallsToFree({provider: 'gemini'}), true);
+  assert.equal(savedChoiceFallsToFree({provider: 'hosted'}), true);
+  assert.equal(savedChoiceFallsToFree({provider: 'free'}), true);
 });
 
 test('the free provider discovers its fixed model without a key', async () => {

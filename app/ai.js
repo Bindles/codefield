@@ -5,7 +5,7 @@ import {activeEditor} from '../src/editor.js';
 import {brainRecovery} from './brain-model.js';
 import {browserProviders, chatResponse, discover, askConnected} from './connection.js';
 import {FREE_ONLINE_PROVIDER, FREE_ONLINE_MODEL} from './free-ai.js';
-import {DEFAULT_AI_SETTINGS} from './ai-defaults.js';
+import {DEFAULT_AI_SETTINGS, savedChoiceFallsToFree} from './ai-defaults.js';
 import {shouldFallbackToOffline} from './ai-fallback.js';
 import {ambientStatus, ambientTaskForLabel} from './ai-ambient.js';
 import {OFFLINE_PROVIDER, resetOfflineSession} from './offline-coach.js';
@@ -836,10 +836,6 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     const withAmbient = list => status?.ready
       ? [ambientProvider(), ...list.filter(item => item.id !== 'ambient')]
       : list.filter(item => item.id !== 'ambient');
-    // A saved server choice that is no longer there must land on the free
-    // public model. Falling through to the first provider would show a local
-    // server setup form to a learner who never chose one.
-    const savedServerGone = settings.provider === 'ambient' && !status?.ready;
     try {
       const localServer = /^(?:127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) || location.port === '8765';
       if (!localServer) throw new Error('offline');
@@ -857,10 +853,8 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       // A fresh workspace has no Gemini key. Use the keyless public model when
       // online; the local offline coach remains the explicit no-network choice.
       const noKey = !keyInput.value.trim();
-      // A stale key must not send a saved server choice to a local setup form.
       const preferFree = !explicitGemini && !useAmbient && navigator.onLine
-        && (savedServerGone || (noKey && (settings.provider === FREE_ONLINE_PROVIDER.id || settings.provider === 'gemini'
-          || settings.provider === 'hosted' || !settings.provider || (settings.provider === 'offline' && !settings.offlinePinned))));
+        && savedChoiceFallsToFree({provider: settings.provider, serverReady: Boolean(status?.ready), hasKey: !noKey, offlinePinned: settings.offlinePinned});
       const preferOffline = !explicitGemini && !useAmbient && noKey && !preferFree
         && (settings.provider === 'offline' || current === 'offline' || !navigator.onLine);
       providerSelect.value = useAmbient ? 'ambient' : preferFree ? FREE_ONLINE_PROVIDER.id : preferOffline ? 'offline' : providers.some(provider => provider.id === current) ? current : providers[0].id;
@@ -892,8 +886,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       providerSelect.innerHTML = providers.map(provider => `<option value="${provider.id}">${escapeHtml(provider.label)}</option>`).join('');
       const noKey = !keyInput.value.trim();
       const preferFree = location.hash !== '#gemini' && !status?.ready && navigator.onLine
-        && (savedServerGone || (noKey && (settings.provider === FREE_ONLINE_PROVIDER.id || settings.provider === 'gemini'
-          || settings.provider === 'hosted' || !settings.provider || (settings.provider === 'offline' && !settings.offlinePinned))));
+        && savedChoiceFallsToFree({provider: settings.provider, serverReady: false, hasKey: !noKey, offlinePinned: settings.offlinePinned});
       const preferOffline = location.hash !== '#gemini' && !status?.ready && noKey && !preferFree
         && (settings.provider === 'offline' || providerSelect.value === 'offline' || !navigator.onLine);
       providerSelect.value = preferFree ? FREE_ONLINE_PROVIDER.id : preferOffline ? 'offline' : providers.some(item => item.id === settings.provider) ? settings.provider : status?.ready ? 'ambient' : providers[0].id;

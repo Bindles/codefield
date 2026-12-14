@@ -6,6 +6,8 @@
 //
 // Scenario 2 seeds a saved server-AI choice, blocks the server status endpoint
 // and proves the free public model is selected instead of a local setup form.
+// Scenario 3 blocks the provider list too, to cover the fallback path, and
+// stubs a ready status to prove a live server still keeps its choice.
 // The fallback policy is also covered by tests/ai-fallback.test.js.
 //
 // Run: node tools/free-ai-check.mjs [http://127.0.0.1:8765]
@@ -24,12 +26,24 @@ function check(ok, label, detail = '') {
 }
 
 const session = await openBrowser({url: BASE + '/app/', width: 1280, height: 900});
-try {
-  await session.evaluate(`localStorage.removeItem('codefield.ai.settings.v1'); sessionStorage.clear(); true`);
-  await session.goto(BASE + '/app/');
+const savedServerSettings = {provider: 'ambient', model: 'server-model', baseUrl: '', level: 'guided', includeCode: false, think: false, offlinePinned: false};
+const readyStatus = {ok: true, ready: true, provider: 'ollama', label: 'Llama 3.2', model: 'llama3.2', tasks: [], cache: {entries: 0, ttlSeconds: 0}, hint: 'Server AI is ready.'};
+let statusPump = null;
+
+async function openCoach() {
   await session.waitFor(`Boolean(document.querySelector('#coach-toggle'))`);
   await session.evaluate(`document.querySelector('#coach-toggle').click(); true`);
   await session.waitFor(`document.querySelector('#coach')?.classList.contains('open')`, {attempts: 150});
+}
+
+async function seedSettings(settings) {
+  await session.evaluate(`localStorage.setItem('codefield.ai.settings.v1', ${JSON.stringify(JSON.stringify(settings))}); true`);
+}
+
+try {
+  await session.evaluate(`localStorage.removeItem('codefield.ai.settings.v1'); sessionStorage.clear(); true`);
+  await session.goto(BASE + '/app/');
+  await openCoach();
   await session.waitFor(`document.querySelector('#coach-provider')?.value === 'free'`, {attempts: 150});
   await session.waitFor(`document.querySelector('#coach-status')?.textContent.includes('Free public AI')`, {attempts: 150});
 
@@ -71,16 +85,11 @@ try {
   // server answers. When it is gone, the free public model must take over;
   // no local server setup form may appear in its place.
   await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*']});
-  await session.evaluate(`localStorage.setItem('codefield.ai.settings.v1', JSON.stringify({
-    provider: 'ambient', model: 'server-model', baseUrl: '', level: 'guided',
-    includeCode: false, think: false, offlinePinned: false
-  })); true`);
+  await seedSettings(savedServerSettings);
   await session.goto(BASE + '/app/');
   const statusBlocked = await session.evaluate(`fetch('/api/ai/status').then(() => false).catch(() => true)`);
   check(statusBlocked === true, 'the server status endpoint is blocked');
-  await session.waitFor(`Boolean(document.querySelector('#coach-toggle'))`);
-  await session.evaluate(`document.querySelector('#coach-toggle').click(); true`);
-  await session.waitFor(`document.querySelector('#coach')?.classList.contains('open')`, {attempts: 150});
+  await openCoach();
   await session.waitFor(`document.querySelector('#coach-provider')?.value === 'free'`, {attempts: 150});
   const saved = await session.evaluate(`({
     provider: document.querySelector('#coach-provider')?.value || '',
@@ -94,9 +103,69 @@ try {
   check(/Free public AI/.test(saved.status), 'the status names the free public model', saved.status);
   check(saved.setupHidden && saved.chatVisible, 'the local setup form is not shown');
 
+  // The provider list can fail as well as the status endpoint. That path must
+  // also land on free, not on the first local provider.
+  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*', '*/api/ai/providers*']});
+  await seedSettings(savedServerSettings);
+  await session.goto(BASE + '/app/');
+  const providersBlocked = await session.evaluate(`fetch('/api/ai/providers').then(() => false).catch(() => true)`);
+  check(providersBlocked === true, 'the provider list endpoint is blocked');
+  await openCoach();
+  await session.waitFor(`document.querySelector('#coach-provider')?.value === 'free'`, {attempts: 150});
+  const noList = await session.evaluate(`({
+    provider: document.querySelector('#coach-provider')?.value || '',
+    model: document.querySelector('#coach-model')?.value || '',
+    setupHidden: document.querySelector('#coach-connection')?.hidden === true,
+    chatVisible: document.querySelector('#coach-conversation')?.hidden === false
+  })`);
+  check(noList.provider === 'free', 'free is still selected when the provider list fails', noList.provider);
+  check(noList.model === 'openai-fast', 'the free model is still openai-fast', noList.model);
+  check(noList.setupHidden && noList.chatVisible, 'the setup form stays hidden without a provider list');
+
+  // A live server still wins. Stub a ready status so the free fallback cannot
+  // hijack a saved server choice.
+  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*']});
+  await session.page('Fetch.enable', {patterns: [{urlPattern: '*/api/ai/status*', requestStage: 'Request'}]});
+  const handled = new Set();
+  statusPump = setInterval(() => {
+    for (const event of session.events) {
+      if (event.method !== 'Fetch.requestPaused') continue;
+      const {requestId, request} = event.params;
+      if (handled.has(requestId)) continue;
+      handled.add(requestId);
+      if (!request.url.includes('/api/ai/status')) { session.page('Fetch.continueRequest', {requestId}).catch(() => {}); continue; }
+      session.page('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{name: 'Content-Type', value: 'application/json'}, {name: 'Cache-Control', value: 'no-store'}],
+        body: Buffer.from(JSON.stringify(readyStatus)).toString('base64')
+      }).catch(() => {});
+    }
+  }, 25);
+  await seedSettings(savedServerSettings);
+  await session.goto(BASE + '/app/');
+  await openCoach();
+  await session.waitFor(`document.querySelector('#coach-provider')?.value === 'ambient'`, {attempts: 200});
+  const live = await session.evaluate(`({
+    provider: document.querySelector('#coach-provider')?.value || '',
+    model: document.querySelector('#coach-model')?.value || '',
+    status: document.querySelector('#coach-status')?.textContent || '',
+    heading: document.querySelector('#coach-connection h2')?.textContent || '',
+    detectHidden: document.querySelector('#coach-detect')?.hidden === true,
+    connectHidden: document.querySelector('#gemini-connect')?.hidden === true
+  })`);
+  check(live.provider === 'ambient', 'a ready server keeps the saved server choice', live.provider);
+  check(live.model === 'llama3.2', 'the server model is shown', live.model);
+  check(/Server AI/.test(live.status), 'the status names the server AI', live.status);
+  check(/Server AI is ready/.test(live.heading) && live.detectHidden && live.connectHidden, 'the server view shows no local setup controls');
+  clearInterval(statusPump);
+  statusPump = null;
+  await session.page('Fetch.disable');
+
   const errors = session.consoleErrors();
   check(errors.length === 0, 'no console error', errors.join(' | '));
 } finally {
+  if (statusPump) clearInterval(statusPump);
   await session.close();
 }
 

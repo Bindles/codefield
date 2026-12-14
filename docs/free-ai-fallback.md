@@ -59,10 +59,13 @@ node tools/free-ai-check.mjs
 The browser check clears saved settings, opens the coach, and proves the free
 provider, model, status, code-off state and chat view. It then blocks the public
 endpoint, asks a question, and proves the offline coach answers while the free
-provider stays selected. It then seeds a saved server choice, blocks the server
+provider stays selected. It seeds a saved server choice, blocks the server
 status endpoint, and proves the free provider is selected with no local setup
-form. Result on 14 December 2026: **15/15 checks, 0 console errors**. The check runs without a server model; a ready server model is the
-ambient path in [ai-ambient.md](ai-ambient.md).
+form. The next pass blocks the provider list too, to cover the fallback path.
+It then stubs a ready server status and proves the saved server choice is kept,
+so the free fallback cannot take over a live server. Result on 14 December
+2026: **23/23 checks, 0 console errors**. The check runs without a real server
+model; the ambient path is in [ai-ambient.md](ai-ambient.md).
 
 On the same day the public endpoint returned HTTP 200 for a one-word test
 prompt, and the fixed `openai-fast` alias answered `ready`. The unit tests do
