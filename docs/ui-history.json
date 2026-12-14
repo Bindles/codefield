@@ -107,42 +107,42 @@
         {
           "id": "playground",
           "label": "Playground",
-          "src": "./ui-history/2026-12-09/playground.png",
+          "src": "./ui-history/2026-12-09/playground.webp",
           "alt": "The editor, live run rail, and reference shelf.",
           "bytes": 503619
         },
         {
           "id": "practice",
           "label": "Practice",
-          "src": "./ui-history/2026-12-09/practice.png",
+          "src": "./ui-history/2026-12-09/practice.webp",
           "alt": "A problem, examples, and the run rail.",
           "bytes": 457855
         },
         {
           "id": "learn",
           "label": "Learn",
-          "src": "./ui-history/2026-12-09/learn.png",
+          "src": "./ui-history/2026-12-09/learn.webp",
           "alt": "A lesson with its workbench and study tools.",
           "bytes": 398491
         },
         {
           "id": "book-studio",
           "label": "Book Studio",
-          "src": "./ui-history/2026-12-09/book-studio.png",
+          "src": "./ui-history/2026-12-09/book-studio.webp",
           "alt": "The Book Studio shelf, with import and a private local library.",
           "bytes": 407375
         },
         {
           "id": "reference",
           "label": "Language Reference",
-          "src": "./ui-history/2026-12-09/reference.png",
+          "src": "./ui-history/2026-12-09/reference.webp",
           "alt": "Official docs beside a runnable editor.",
           "bytes": 309382
         },
         {
           "id": "ui-history",
           "label": "UI History",
-          "src": "./ui-history/2026-12-09/ui-history.png",
+          "src": "./ui-history/2026-12-09/ui-history.webp",
           "alt": "The living map itself.",
           "bytes": 436478
         }
@@ -161,42 +161,42 @@
         {
           "id": "playground",
           "label": "Playground",
-          "src": "./ui-history/2026-12-10/playground.png",
+          "src": "./ui-history/2026-12-10/playground.webp",
           "alt": "The editor, live run rail, and reference shelf.",
           "bytes": 570040
         },
         {
           "id": "practice",
           "label": "Practice",
-          "src": "./ui-history/2026-12-10/practice.png",
+          "src": "./ui-history/2026-12-10/practice.webp",
           "alt": "A problem, examples, and the run rail.",
           "bytes": 541821
         },
         {
           "id": "learn",
           "label": "Learn",
-          "src": "./ui-history/2026-12-10/learn.png",
+          "src": "./ui-history/2026-12-10/learn.webp",
           "alt": "A lesson with its workbench and study tools.",
           "bytes": 398286
         },
         {
           "id": "book-studio",
           "label": "Book Studio",
-          "src": "./ui-history/2026-12-10/book-studio.png",
+          "src": "./ui-history/2026-12-10/book-studio.webp",
           "alt": "The Book Studio shelf, with import and a private local library.",
           "bytes": 413236
         },
         {
           "id": "reference",
           "label": "Language Reference",
-          "src": "./ui-history/2026-12-10/reference.png",
+          "src": "./ui-history/2026-12-10/reference.webp",
           "alt": "Official docs beside a runnable editor.",
           "bytes": 309409
         },
         {
           "id": "ui-history",
           "label": "UI History",
-          "src": "./ui-history/2026-12-10/ui-history.png",
+          "src": "./ui-history/2026-12-10/ui-history.webp",
           "alt": "The living map itself.",
           "bytes": 436775
         }
@@ -225,56 +225,56 @@
         {
           "id": "playground",
           "label": "Playground",
-          "src": "./ui-history/2026-12-12/playground.png",
+          "src": "./ui-history/2026-12-12/playground.webp",
           "alt": "The editor, live run rail, and reference shelf.",
           "bytes": 479135
         },
         {
           "id": "practice",
           "label": "Practice",
-          "src": "./ui-history/2026-12-12/practice.png",
+          "src": "./ui-history/2026-12-12/practice.webp",
           "alt": "A problem, examples, and the run rail.",
           "bytes": 416727
         },
         {
           "id": "learn",
           "label": "Learn",
-          "src": "./ui-history/2026-12-12/learn.png",
+          "src": "./ui-history/2026-12-12/learn.webp",
           "alt": "A lesson with its workbench and study tools.",
           "bytes": 426199
         },
         {
           "id": "book-studio",
           "label": "Book Studio",
-          "src": "./ui-history/2026-12-12/book-studio.png",
+          "src": "./ui-history/2026-12-12/book-studio.webp",
           "alt": "The Book Studio shelf, with import and a private local library.",
           "bytes": 422033
         },
         {
           "id": "reference",
           "label": "Language Reference",
-          "src": "./ui-history/2026-12-12/reference.png",
+          "src": "./ui-history/2026-12-12/reference.webp",
           "alt": "Official docs beside a runnable editor.",
           "bytes": 315036
         },
         {
           "id": "delivery-board",
           "label": "Delivery Board",
-          "src": "./ui-history/2026-12-12/delivery-board.png",
+          "src": "./ui-history/2026-12-12/delivery-board.webp",
           "alt": "The weighted Delivery Pulse, category radar, critical path, and living card list.",
           "bytes": 240629
         },
         {
           "id": "project-map",
           "label": "Project Map",
-          "src": "./ui-history/2026-12-12/project-map.png",
+          "src": "./ui-history/2026-12-12/project-map.webp",
           "alt": "The project tree, area canvas, and proof inspector built from the delivery data.",
           "bytes": 435276
         },
         {
           "id": "ui-history",
           "label": "UI History",
-          "src": "./ui-history/2026-12-12/ui-history.png",
+          "src": "./ui-history/2026-12-12/ui-history.webp",
           "alt": "The living map itself.",
           "bytes": 441228
         }
@@ -282,72 +282,24 @@
       "visualFingerprint": "fc728b49b5a680164016b05632cad90835344661d7ca3999e5c90ad82d6b42e6"
     },
     {
-      "id": "6924a76dc4f5",
+      "id": "73490b395f56",
       "capturedAt": "2026-12-13",
       "routes": 30,
       "surfaces": 11,
-      "sourceFiles": 367,
-      "bytes": 6022120,
-      "fingerprint": "6924a76dc4f53b4517ac65cbdb0d5dc5d3b1ddb6fc20ef7291d8bf27319802a8",
-      "images": [
-        {
-          "id": "playground",
-          "label": "Playground",
-          "src": "./ui-history/2026-12-13/playground.png",
-          "alt": "The editor, live run rail, and reference shelf.",
-          "bytes": 162592
-        },
-        {
-          "id": "practice",
-          "label": "Practice",
-          "src": "./ui-history/2026-12-13/practice.png",
-          "alt": "A problem, examples, and the run rail.",
-          "bytes": 176925
-        },
-        {
-          "id": "learn",
-          "label": "Learn",
-          "src": "./ui-history/2026-12-13/learn.png",
-          "alt": "A lesson with its workbench and study tools.",
-          "bytes": 113493
-        },
-        {
-          "id": "book-studio",
-          "label": "Book Studio",
-          "src": "./ui-history/2026-12-13/book-studio.png",
-          "alt": "The Book Studio shelf, with import and a private local library.",
-          "bytes": 126509
-        },
-        {
-          "id": "reference",
-          "label": "Language Reference",
-          "src": "./ui-history/2026-12-13/reference.png",
-          "alt": "Official docs beside a runnable editor.",
-          "bytes": 164102
-        },
-        {
-          "id": "delivery-board",
-          "label": "Delivery Board",
-          "src": "./ui-history/2026-12-13/delivery-board.png",
-          "alt": "The weighted Delivery Pulse, category radar, critical path, and living card list.",
-          "bytes": 111683
-        },
-        {
-          "id": "project-map",
-          "label": "Project Map",
-          "src": "./ui-history/2026-12-13/project-map.png",
-          "alt": "The project tree, area canvas, and proof inspector built from the delivery data.",
-          "bytes": 142380
-        },
-        {
-          "id": "ui-history",
-          "label": "UI History",
-          "src": "./ui-history/2026-12-13/ui-history.png",
-          "alt": "The living map itself.",
-          "bytes": 208851
-        }
-      ],
-      "visualFingerprint": "6924a76dc4f53b4517ac65cbdb0d5dc5d3b1ddb6fc20ef7291d8bf27319802a8"
+      "sourceFiles": 374,
+      "bytes": 6070996,
+      "fingerprint": "73490b395f56b99e9df09d397c5d61c489793a8ad96c4ca925f35b6fc10d7fa5",
+      "images": []
+    },
+    {
+      "id": "3d467379ba1e",
+      "capturedAt": "2026-12-14",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 388,
+      "bytes": 6296840,
+      "fingerprint": "3d467379ba1e5f4221953ba9d60c042249e536f241aa57381178563b2e2af074",
+      "images": []
     }
   ]
 }

@@ -6,7 +6,6 @@
 // badge, elapsed time and one place for the result.
 
 import {createRunStage, observeText} from './run-stage.js';
-import {mountExecutionScene} from './execution-scene.js';
 import {algorithmSignature, sampleArgs, parseRunArgs, runAlgorithm, returnedValue} from './algorithm-run.js';
 
 const ARGS_KEY = 'codefield.algorithm.args.v1';
@@ -20,6 +19,61 @@ function chip(text) {
 
 function languageName(select) {
   return select?.selectedOptions?.[0]?.textContent?.trim() || select?.value || '';
+}
+
+// The run atlas is visual, not required for first paint. Mount it on the first
+// run, or when the Atlas pane is opened, and queue every scene call until then.
+// A hidden page must not download it.
+function lazyScene(host, options) {
+  let live = null;
+  let destroyed = false;
+  let loadPromise = null;
+  const pending = [];
+  const apply = () => {
+    if (live || destroyed || loadPromise) return;
+    loadPromise = import('./execution-scene.js').then(module => {
+      loadPromise = null;
+      if (destroyed) return;
+      live = module.mountExecutionScene(host, options);
+      for (const [name, args] of pending.splice(0)) live[name]?.(...args);
+    }).catch(() => {
+      // Keep a failed import retryable. Do not retain traces indefinitely while
+      // the atlas is hidden or the chunk is unavailable.
+      loadPromise = null;
+      pending.length = 0;
+    });
+  };
+  const call = (name, args, urgent = false) => {
+    if (live) { live[name]?.(...args); return; }
+    if (destroyed) return;
+    if (pending.length >= 12) pending.shift();
+    pending.push([name, args]);
+    if (urgent) apply();
+  };
+  const scene = {
+    get element() { return live?.element || null },
+    warm: () => apply(),
+    refresh: (...args) => call('refresh', args),
+    setSteps: (...args) => call('setSteps', args),
+    setTrace: (...args) => call('setTrace', args),
+    clear: (...args) => call('clear', args),
+    syncIndex: (...args) => call('syncIndex', args, true),
+    setPending: (...args) => call('setPending', args, true),
+    setOutcome: (...args) => call('setOutcome', args, true),
+    setEmptyMessage: (...args) => call('setEmptyMessage', args),
+    open: (...args) => call('open', args, true),
+    close: (...args) => call('close', args),
+    play: (...args) => call('play', args, true),
+    setIndex: (...args) => call('setIndex', args),
+    isOpen: () => live?.isOpen?.() || false,
+    isExpanded: () => live?.isExpanded?.() || false,
+    destroy: () => {
+      destroyed = true;
+      pending.length = 0;
+      live?.destroy?.();
+    }
+  };
+  return scene;
 }
 
 const FIRST_PASS_KEY = 'codefield.playground.firstPass.v1';
@@ -186,9 +240,9 @@ export function mountPlaygroundStage(options = {}) {
     tab.type = 'button';
     tab.setAttribute('role', 'tab');
     tab.dataset.pane = id;
-    tab.textContent = label;
+    tab.textContent = id==='output'?'Output':label;
     tab.setAttribute('aria-selected', String(id === 'atlas'));
-    tab.onclick = () => selectPane(id);
+    tab.onclick = () => { selectPane(id); if (id === 'atlas') scene.warm(); };
     tabs.append(tab);
     tabButtons[id] = tab;
   }
@@ -244,8 +298,9 @@ export function mountPlaygroundStage(options = {}) {
     }
     // One full-size surface at every width. Small layouts let Run take the
     // whole rail instead of squeezing it under a second live panel.
-    livePanel.hidden = open;
-    panel.hidden = !open;
+    if(livePanel.hidden!==open)livePanel.hidden = open;
+    if(panel.hidden===open)panel.hidden = !open;
+    if (open) scene.warm();
     executionRail?.classList.toggle('is-run-view', open);
   }
   function setDrawerTab(next, {focus = false} = {}) {
@@ -267,7 +322,7 @@ export function mountPlaygroundStage(options = {}) {
     const phone = window.matchMedia?.('(max-width: 699px)').matches;
     for (const [id, label, title] of [
       ['auto', phone ? 'Result' : 'Live result', 'Show the auto-run result'],
-      ['run', phone ? 'Atlas' : 'Run & atlas', 'Show the full run atlas and output']
+      ['run', phone ? 'Run' : 'Run & atlas', 'Show the full run atlas and output']
     ]) {
       const tab = document.createElement('button');
       tab.type = 'button';
@@ -276,7 +331,7 @@ export function mountPlaygroundStage(options = {}) {
       tab.textContent = label;
       tab.title = title;
       tab.setAttribute('aria-controls', id === 'run' ? panel.id : 'live-preview-output');
-      tab.onclick = () => setDrawerTab(id);
+      tab.onclick = () => {if(id==='run'&&window.innerWidth<760)selectPane('output');setDrawerTab(id)};
       drawerTabsElement.append(tab);
       drawerTabs[id] = tab;
     }
@@ -292,7 +347,7 @@ export function mountPlaygroundStage(options = {}) {
     (visualizer || livePanel).prepend(drawerTabsElement);
   }
 
-  const scene = mountExecutionScene(sceneHost, {
+  const scene = lazyScene(sceneHost, {
     className: 'runner-scene',
     label: 'Run atlas',
     title: 'Run atlas',
@@ -317,8 +372,8 @@ export function mountPlaygroundStage(options = {}) {
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
     }
-    atlasPane.hidden = selected !== 'atlas';
-    outputPane.hidden = selected !== 'output';
+    if(atlasPane.hidden!==(selected!=='atlas'))atlasPane.hidden = selected !== 'atlas';
+    if(outputPane.hidden!==(selected!=='output'))outputPane.hidden = selected !== 'output';
     if (selected === 'atlas') scene.refresh();
   }
   selectPane('atlas');
@@ -375,10 +430,8 @@ export function mountPlaygroundStage(options = {}) {
     scene,
     attach,
     begin() {
-      // Do not switch tabs when a run starts. A fast run used to select Run and
-      // then settle back to Auto-run in the same frame, which read as a flash.
-      // The learner can open Run at any time; failure paths reveal it in settle().
-      selectPane('atlas');
+      // Manual execution has one destination. Trace work stays in the background.
+      selectPane('output');
       paint('running', 'Running your program');
       scene.setPending('Mapping this run…', options.getEditor?.()?.getValue?.() || '');
     },

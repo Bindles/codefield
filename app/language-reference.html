@@ -15,14 +15,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
-  <script defer src="./pwa.js"></script>
-  <link rel="stylesheet" href="./route-language-reference.EAE64DB790.css" data-sources="./field.css,../src/editor.css,./style.css,./shell.css,./modern.css,./unified-nav.css,./board-ui.css,./ui-system.css,./language-reference.css">
+  <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
+  <link rel="stylesheet" href="./route-language-reference.9BE4FFF850.css" data-sources="./field.css,../src/editor.css,./style.css,./shell.css,./modern.css,./unified-nav.css,./board-ui.css,./ui-system.css,./language-reference.css">
   
   
   
   
   
-  <script type="module" src="./route-language-reference.6834837344.bundle.js" data-modules="unified-nav.js,language-reference.js"></script>
+  <link rel="modulepreload" href="./route-language-reference.59B37441B1.bundle.js">
+  <script type="module" src="./route-language-reference.59B37441B1.bundle.js" data-modules="unified-nav.js,language-reference.js"></script>
   
   
   
@@ -41,12 +42,12 @@
   <button type="button" class="lr-rail-backdrop" id="lr-rail-backdrop" tabindex="-1" hidden aria-label="Close reference navigation"></button>
   <aside class="lr-rail" id="lr-rail" aria-label="Reference navigation">
     <button type="button" class="lr-rail-close" id="lr-rail-close" aria-label="Close reference navigation">×</button>
-    <p class="lr-eyebrow">LANGUAGE REFERENCE</p>
-    <h1>Read it. Run it.</h1>
-    <p class="lr-rail-copy">Official documentation and original Codefield field guides stay in the reader. The editor beside it is yours: load any example, then change and run it.</p>
+    <h1>Reference</h1>
     <label class="lr-field" for="lr-language">Language</label>
     <select id="lr-language"></select>
     <p id="lr-blurb" class="lr-blurb"></p>
+    <input id="lr-page-search" type="search" autocomplete="off" placeholder="Search all languages" aria-label="Search page titles in all languages" aria-controls="lr-tree">
+    <span id="lr-count" role="status" hidden></span>
     <div class="lr-tree" id="lr-tree"></div>
     <section class="lr-examples">
       <div class="lr-section-head">
@@ -64,6 +65,7 @@
   <section class="lr-main" aria-label="Documentation and editor">
     <div class="lr-mobilebar">
       <button type="button" class="lr-mobile-browse" id="lr-mobile-browse" aria-controls="lr-rail" aria-expanded="false"><span aria-hidden="true">☰</span> Browse pages</button>
+      <button class="lr-mobile-browse" id="lr-to-editor" type="button">Editor ↓</button>
       <span class="lr-mobilebar-note" id="lr-mobile-lang">Rust</span>
     </div>
     <header class="lr-toolbar">
@@ -72,6 +74,7 @@
         <h2 id="lr-page-title">Choose a page</h2>
       </div>
       <div class="lr-toolbar-actions">
+        <select id="lr-jump" aria-label="Jump to a section on this page" hidden></select>
         <span class="lr-status" id="lr-status" role="status" aria-live="polite">Ready</span>
         <button type="button" class="lr-quiet" id="lr-reload">Reload page</button>
         <a class="lr-quiet" id="lr-original" target="_blank" rel="noopener noreferrer" href="https://developer.mozilla.org/">Open original ↗</a>

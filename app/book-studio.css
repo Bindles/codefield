@@ -308,7 +308,7 @@
 .book-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 .book-progress-head span { color: var(--book-mint); font: 700 .72rem/1 ui-monospace, monospace; }
 .book-progress-track { height: 6px; margin-top: 14px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--book-text) 10%, transparent); }
-.book-progress-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--book-mint); transition: width .25s ease; }
+.book-progress-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--book-mint); }
 .book-progress-track.is-indeterminate i { width: 25% !important; animation: book-indeterminate 1.4s ease-in-out infinite; }
 @keyframes book-indeterminate { 0% { transform: translateX(-110%); } 100% { transform: translateX(450%); } }
 .book-import-status { margin: 14px 0 0; color: var(--book-muted); font-size: .82rem; }

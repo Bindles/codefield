@@ -1,0 +1,139 @@
+/* Files shares the editor palette. Keep the library usable independently of editor scroll. */
+@layer field {
+  .files-page {
+    --files-bg:#0c0e11;--files-panel:#16191e;--files-panel-2:#101317;
+    --files-line:#303640;--files-line-soft:#282d35;--files-muted:#bbc4d2;--files-faint:#9faabc;
+    --files-mint:#97ebce;--files-mint-deep:#203a33;--files-violet:#d3baff;
+    --files-amber:#ffc887;--files-rose:#ffa9c6;
+  }
+  .files-page .file-switcher{display:contents}
+  .files-page :is(#back-to-library,#file-actions-jump){display:none!important}
+  .files-page .files-drag-hint{color:#aeb9c9!important}
+  .files-page .file-tabs button{font:550 13px/1.4 var(--field-sans)!important}
+  .files-page .files-main {box-sizing:border-box!important;min-width:0!important;max-width:100%!important;width:100%;padding:14px 20px 44px!important}
+  .files-page .files-hero {display:flex!important;gap:18px;align-items:center;padding:0 0 14px}
+  .files-hero-copy {display:flex;align-items:center;gap:24px;flex:1;min-width:0}
+  .files-page .files-hero h1 {font:700 28px/1.1 var(--field-sans)!important;letter-spacing:-1px!important}
+  #quick-open,.finder-create button,#file-views button,.trash-item button,#finder button,#finder-status button,.files-breadcrumb button{
+    font:550 13px/1.4 var(--field-sans);background:#1c2027;color:#dbe4f1;border:1px solid #343b45;border-radius:7px;cursor:pointer;padding:7px 9px;
+  }
+  #quick-open {display:flex;align-items:center;justify-content:space-between;gap:8px;width:min(520px,100%);text-align:left;padding:8px 12px;color:#c3cbd7;background:#15181d;font-size:14px}
+  #quick-open kbd {white-space:nowrap;border:1px solid #424952;border-radius:4px;padding:2px 6px;font:12px var(--field-mono)}
+  .files-breadcrumb > * + *::before{content:"/";color:#8e99aa;margin-right:7px}
+  .files-page .files-stats strong {font:650 20px var(--field-sans)!important;color:var(--tone)!important}
+  .files-stats > div:nth-child(1){--tone:#94e7cb}
+  .files-stats > div:nth-child(2){--tone:#ffca8a}
+  .files-stats > div:nth-child(3){--tone:#a5cfff}
+  .files-stats > div:nth-child(4){--tone:#d6baff}
+  .files-page .files-stats span {font:550 12px/1.25 var(--field-sans)!important;letter-spacing:0!important;text-transform:none!important}
+  .files-page .files-workbench {gap:12px!important;background:transparent!important;border:none!important;box-shadow:none!important;overflow:visible!important}
+  .files-page :is(.files-explorer,.files-editor-area) {border:1px solid #303640!important;border-top:3px solid #9ae6cf!important;border-radius:11px!important;background:#16191e!important;min-width:0}
+  .files-page .files-editor-area {border-top-color:#cdb7ff!important}
+  .files-page .files-editor-head {gap:9px;flex-wrap:wrap;min-height:50px;height:auto}
+  .files-page .files-editor-host .code-editor {background:#101317!important}
+  .files-page .files-explorer-head {align-items:center;padding:12px!important;gap:6px}
+  .files-explorer-head h2 {font:650 19px var(--field-sans)!important}
+  .files-create-actions .files-icon-button {width:auto!important;padding:5px 9px;font:600 13px var(--field-sans)!important}
+  .finder-create,#file-views,.finder-hints {display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:0 12px 10px}
+  .finder-create button,#file-views button {flex:1;white-space:nowrap;padding:7px 5px}
+  .finder-create #new-note {color:#d8bfff}
+  .finder-create #new-problem {color:#ffca8a}
+  .finder-create #folder-import {color:#a9d4ff}
+  .files-page .files-filter {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:0 12px 10px}
+  .files-filter :is(input,select) {font:14px var(--field-sans)!important;width:100%;min-width:0}
+  #file-views {padding-bottom:8px}
+  #file-views button {border-color:transparent;background:transparent;color:#c5ceda}
+  #file-views button[aria-pressed=true],.files-page #file-pin[aria-pressed=true]{background:#38271e!important;color:#ffba85!important;border-color:#7d4b2e!important}
+  :is(.finder-create,#file-views,.trash-item,#finder,.files-breadcrumb) button:hover,#quick-open:hover {border-color:#99dacb;background:#282f37}
+  #finder-status:not(:empty){padding:4px 12px 9px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#bac6d7}
+  #finder-status button {padding:3px 9px}
+  .files-page .file-tree {flex:1;overflow:auto;border-block:1px solid #303640;padding:8px!important;scrollbar-width:thin}
+  .files-page .file-node {min-height:37px;padding-block:4px;border-radius:6px;gap:5px}
+  .files-page .file-node-main {font:500 14px/1.45 var(--field-sans)!important;min-width:0;text-align:left}
+  .file-node.pinned .file-node-name::before {content:'★ ';color:#ffd292}
+  .files-page .file-node-icon {font:600 12px var(--field-mono)!important;color:#97e8d2!important}
+  .files-page .file-node[aria-expanded] .file-node-icon {color:#ffca8a!important}
+  .files-page .file-node-meta {display:none}
+  .files-page .file-node.is-active {background:#23302f!important;box-shadow:inset 2px 0 #9de7d1}
+  .files-page .file-node-main:focus-visible {outline-offset:-2px}
+  .flat-files .file-node-main {display:grid!important;grid-template-columns:minmax(0,1fr);gap:2px}
+  .flat-files :is(.file-node-count,.file-node-problem){display:none!important}
+  .hit-context,.finder-hit :is(strong,small,code){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b2bed0;font-size:12px}
+  .files-page :is(.files-drag-hint,.files-explorer-foot,.files-statusbar,.files-button,.files-link-button,.files-breadcrumb) {font:550 13px/1.4 var(--field-sans)!important;letter-spacing:0!important}
+  .files-page :is(.files-drag-hint,.files-explorer-foot) {padding:9px 12px;color:#b3bdca}
+  .files-page .files-file-actions {flex-wrap:wrap;gap:5px}
+  .files-page .files-button.primary,#finder .primary {background:#ff995c!important;color:#211208!important;border:none!important}
+  .files-breadcrumb button {background:transparent;border:0;color:#a7cdfa;padding:3px}
+  .files-page .files-breadcrumb {flex-wrap:wrap;overflow-wrap:anywhere;min-width:0}
+  .trash-item {display:flex;flex-wrap:wrap;padding:10px;gap:7px;border-bottom:1px solid #393e46}
+  .trash-item :is(strong,small){width:100%;overflow-wrap:anywhere}
+  .trash-item button:last-child {color:#ffafbc}
+  dialog#finder {width:min(1020px,96vw)!important;max-width:96vw!important;height:min(650px,89dvh)!important;max-height:90dvh!important;padding:0!important;color:#f4f6f9!important;background:#16191e!important;overflow:hidden}
+  #finder[open]{display:flex!important;flex-direction:column}
+  #finder header,#finder footer {display:flex;gap:10px;align-items:center;padding:13px 16px}
+  #finder-input {flex:1;min-width:0;padding:10px 12px;font:16px var(--field-sans);border:1px solid #46505c}
+  .finder-hints,.finder-hints button,#finder footer {color:#bfc9d7;font:13px var(--field-sans)}
+  #finder .finder-hints button {padding:4px 7px;color:#b8d9fb}
+  .finder-split {display:grid;grid-template-columns:40% minmax(0,1fr);min-height:0;flex:1;border-block:1px solid #343940}
+  #finder-hits,#finder-preview {padding:10px;overflow:auto;min-width:0;scrollbar-width:thin}
+  #finder .finder-hit {display:block;width:100%;text-align:left;background:transparent;border:1px solid transparent;padding:9px}
+  #finder .finder-hit[aria-selected=true]{border-color:#8de9d0;background:#1e3431}
+  #finder .finder-hit :is(strong,small,code){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #finder .finder-hit strong {font-size:15px;color:#f2f4f8}
+  #finder .finder-hit code {color:#e2c8ff;margin-top:4px}
+  #finder-preview {background:#101317;padding:18px;overflow-wrap:anywhere}
+  #finder-preview strong {font-size:20px}
+  #finder-preview small {display:block;color:#bdc8d8;margin:7px 0 14px}
+  #finder-preview pre {white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 var(--field-mono);color:#d7e5f3}
+  #finder-preview mark {background:#422f20;color:#ffd59e}
+  #finder footer {justify-content:space-between}
+  @media(min-width:761px){
+    body.files-page {overflow:hidden;height:100dvh}
+    .files-page .files-main {display:flex;flex-direction:column;height:calc(100dvh - 56px)}
+    .files-page .files-workbench {display:grid;grid-template-columns:clamp(312px,24vw,430px) minmax(0,1fr)!important;flex:1;min-height:0}
+    .files-page :is(.files-editor-area,.files-explorer){display:flex;flex-direction:column;min-height:0;overflow:auto}
+    .files-page .file-tree {min-height:130px!important;max-height:none}
+    .files-page .files-editor-scroll {min-height:200px;flex:1;overflow:auto}
+  }
+  @media(max-width:1099px){.files-page .files-stats{display:none!important}}
+  @media(max-width:760px){
+    .files-page .files-main {padding:10px 7px 72px!important}
+    .files-page :is(#back-to-library,#file-actions-jump){display:inline-flex!important;padding:6px!important;flex:none}
+    .files-page .file-switcher{display:flex;position:sticky;top:56px;z-index:8;background:#15191f;align-items:center;padding:2px 4px;gap:4px}
+    .file-switcher .file-tabs{min-width:0;flex:1}
+    .files-page :is(.files-editor-head,.files-editor-host){scroll-margin-top:122px}
+    #finder .finder-hints{flex-wrap:nowrap;overflow-x:auto;flex:none;scrollbar-width:thin}
+    #finder .finder-hints button{white-space:nowrap}
+    .files-main{scroll-margin-top:58px}
+    .files-page :is(.files-workbench,.files-explorer,.files-editor-area){min-width:0!important;width:100%!important;box-sizing:border-box!important}
+    .files-page .file-tree{flex:0 1 auto!important;min-height:104px!important}
+    .files-page .files-explorer{min-height:0!important;height:auto!important}
+    .finder-create,#file-views{padding-inline:7px;gap:3px}
+    .finder-create button,#file-views button{font-size:12px;padding-inline:3px}
+    .files-hero-copy {gap:8px}
+    .files-page .files-hero h1 {font-size:21px!important}
+    #quick-open {font-size:12px;padding:9px}
+    #quick-open kbd,.files-page .files-drag-hint,.files-statusbar span:last-child {display:none!important}
+    .files-page .files-workbench{display:flex!important;flex-direction:column}
+    .files-page .files-explorer {max-height:none!important;overflow:visible!important}
+    .files-page .file-tree {min-height:110px;max-height:35dvh}
+    .files-page .files-editor-area {scroll-margin-top:66px;overflow:clip!important}
+    .files-page .files-editor-head {display:flex;flex-direction:column;align-items:stretch}
+    #finder .finder-split {grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+    #finder footer span:last-child {display:none}
+    #finder-preview {padding:9px}
+    #finder-preview strong {font-size:16px}
+    #finder-preview small{margin:2px 0 6px}
+    #finder-preview pre {margin:4px 0}
+    #finder-preview .primary{float:right;margin:0 0 5px 6px}
+    #finder-preview small:last-of-type{line-height:1.25}
+    #finder-preview pre{clear:both}
+  }
+  @media(max-height:500px){
+    #finder .finder-hints,#finder footer{display:none}
+    #finder header{padding:7px}
+    #finder .finder-split{grid-template-rows:minmax(0,1fr);grid-template-columns:42% minmax(0,1fr)}
+    .files-page .files-main{padding-block:5px 10px!important}
+    .files-page .files-hero{padding-bottom:5px}
+  }
+}

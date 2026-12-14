@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery Kanban · Codefield</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1013;color:#f3f6fb;font:15px/1.5 system-ui,sans-serif;color-scheme:dark}
+main{max-width:2060px;margin:auto;padding:clamp(16px,3vw,56px)}header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,.row{justify-content:space-between}
+h1{letter-spacing:-.05em;font-size:clamp(28px,3vw,48px);margin:18px 0 0}h2{font-size:17px;margin:0}p{color:#bdc7d6;margin:6px 0 16px}
+a{color:#b3d7ff}small,code{font-size:13px;color:#b8c7db}strong{color:#ffad73}
+button,input,select{font:inherit;color:inherit;border:1px solid #39414b;background:#191e25;border-radius:9px;padding:10px;min-width:0;max-width:100%}button{cursor:pointer}input{flex:1;min-width:min(270px,100%)}
+button:hover,button:focus-visible,a:focus-visible{border-color:var(--tone,#9cf0d3);background:#222931}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffad73;outline-offset:2px}
+#lanes{display:grid;gap:14px;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:18px}
+section{border-top:3px solid var(--tone);border-radius:8px;background:#12161b;min-width:0;padding:10px}
+section h2{color:var(--tone);padding:3px 4px 10px}
+.stack{max-height:calc(100dvh - 325px);min-height:220px;overflow:auto;scrollbar-width:thin}
+.card{width:100%;display:grid;text-align:left;margin-bottom:9px;gap:8px;padding:14px;overflow-wrap:anywhere}
+.card b{font-size:16px;line-height:1.35}.card em{font:600 12px system-ui;color:var(--tone)}.card span{font-size:13px;color:#c7d1dd}
+dialog{width:min(610px,94vw);background:#171b21;border:1px solid #495363;color:inherit;border-radius:14px;padding:24px;overflow-wrap:anywhere}
+dialog::backdrop{background:#030507c9}dialog h2{font-size:25px;margin:16px 0}dialog button{margin:4px}dialog code{display:block;background:#0c1015;padding:12px;margin:15px 0;white-space:pre-wrap}
+#summary{color:#a1edd7;margin:14px 0;font-size:14px}
+@media(max-width:1150px){#lanes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:740px){#lanes{display:block}section{margin-bottom:16px}.stack{max-height:55dvh;min-height:0}nav>*{flex:auto}}
+</style>
+<main>
+<header><b>Codefield &nbsp; / &nbsp; <strong>Delivery</strong></b><a href="../delivery-board.html">Delivery overview</a></header>
+<h1>Workspace Kanban</h1>
+<p>December 2026 – December 2027 &nbsp; · &nbsp; Six months of core work, then six months of extensions and release checks.</p>
+<nav aria-label="Board filters">
+<input type="search" id="query" placeholder="Search cards, owners or files" aria-label="Search cards">
+<select id="month" aria-label="Planning month"><option value="">All months</option></select>
+<select id="role" aria-label="Role"><option value="">All roles</option></select>
+<select id="priority" aria-label="Priority"><option value="">All priorities</option></select>
+<button id="reset">Reset</button><button id="help">Handoff guide</button>
+</nav>
+<div id="summary" aria-live="polite"></div>
+<div id="lanes"></div>
+<dialog aria-labelledby="title"><div class="row"><strong id="label"></strong><button id="close">Close</button></div><h2 id="title"></h2><div id="detail"></div></dialog>
+</main>
+<script>
+const cards=/*DATA*/;
+const $=id=>document.getElementById(id);
+const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+const modal=document.querySelector('dialog');
+const columns=[['Ready','#99edd2'],['Active','#cdb3ff'],['Waiting','#ffca88'],['Review','#a2cfff'],['Done','#ffaac3']];
+const filters=['month','role','priority'];
+for(const k of filters){
+  const values=[...new Set(cards.map(c=>c[k]))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+  for(const value of values)$(k).add(new Option(k==='month'?value+' · '+cards.find(c=>c.month===value).dates:value,value));
+  $(k).onchange=render;
+}
+function render(){
+  const q=$('query').value.toLowerCase().trim();
+  const results=cards.filter(c=>filters.every(k=>!$(k).value||$(k).value===c[k])&&Object.values(c).join(' ').toLowerCase().includes(q));
+  $('summary').textContent=results.length+' of '+cards.length+' cards · '+results.filter(c=>c.state==='Ready').length+' ready to claim · '+results.filter(c=>c.state==='Blocked').length+' blocked';
+  $('lanes').replaceChildren();
+  for(const [stage,color] of columns){
+    const section=node('section',''),stack=node('div','');
+    stack.className='stack';section.style.setProperty('--tone',color);
+    const group=results.filter(c=>c.state===stage||(stage==='Waiting'&&c.state==='Blocked'));
+    section.append(node('h2',stage+'  ·  '+group.length),stack);
+    if(!group.length)stack.append(node('p',stage==='Active'?'No matching claims.':'No matching cards.'));
+    for(const c of group){
+      const b=node('button','');b.className='card';b.id=c.id;
+      b.append(node('em',c.id+'   ·   '+c.priority+'   ·   '+c.month),node('b',c.title),node('small',c.role+' / '+c.area));
+      if(c.state==='Blocked')b.append(node('strong','Blocked · '+c.note));
+      else if(c.state==='Waiting')b.append(node('span','Needs '+c.needs.filter(id=>cards.find(x=>x.id===id).state!=='Done').join(', ')));
+      else b.append(node('span',c.state==='Ready'?c.check:c.owner));
+      b.onclick=()=>show(c);stack.append(b);
+    }
+    $('lanes').append(section);
+  }
+}
+function openPanel(label,title){
+  $('label').textContent=label;$('title').textContent=title;$('detail').replaceChildren();
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;$('close').focus();
+}
+function show(c){
+  openPanel(c.id+' · '+c.state+' · '+c.priority+' · '+c.month+' '+c.dates,c.title);
+  const d=$('detail');
+  d.append(node('p',c.area+' / '+c.role+' / '+(c.owner||'Unassigned')),node('b','Acceptance check'),node('p',c.check),node('b','Start here'),node('p',c.paths));
+  if(c.note)d.append(node('b','Evidence and notes'),node('p',c.note));
+  for(const [label,items] of [['Depends on',cards.filter(x=>c.needs.includes(x.id))],['Unlocks',cards.filter(x=>x.needs.includes(c.id))]]){
+    if(!items.length)continue;
+    const links=node('p','');d.append(node('b',label),links);
+    for(const x of items){const b=node('button',x.id+' · '+x.state);b.title=x.title;b.onclick=()=>show(x);links.append(b)}
+  }
+  const cmd=c.state==='Ready'?'node tools/roadmap.mjs claim '+c.id+' YOUR_NAME':'node tools/roadmap.mjs check';
+  const handoff=[c.id+' · '+c.title,c.check,c.paths,'See docs/WORKSPACE-KANBAN.md for release gates.',cmd].join('\n');
+  const copy=node('button','Copy handoff');
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(handoff);copy.textContent='Copied'}catch{const area=node('textarea',handoff);area.readOnly=true;d.append(area);area.select()}};
+  d.append(node('code',cmd),copy);
+}
+$('query').oninput=render;
+$('reset').onclick=()=>{for(const k of [...filters,'query'])$(k).value='';render()};
+$('close').onclick=()=>modal.close();
+$('help').onclick=()=>{
+  openPanel('Team workflow','How to take a card');
+  $('detail').append(node('p','This view reflects the last repository build. Pull the current branch and check docs/WORKSPACE-KANBAN.md. Open a Ready card and copy its handoff. Replace YOUR_NAME with your agent ID.'),
+    node('code','node tools/roadmap.mjs check\nnode tools/roadmap.mjs claim QA01 YOUR_NAME'),
+    node('p','Commit the claim, complete the acceptance check and attach evidence with the review command. A reviewer verifies the work and marks it done. Rebuild after merging the Markdown. Waiting cards unlock when all dependencies are done.'));
+};
+render();
+</script></html>

@@ -32,6 +32,7 @@ export const LANGUAGE_EXTENSIONS = {
 const EXTENSION_LANGUAGES = Object.fromEntries(
   Object.entries(LANGUAGE_EXTENSIONS).map(([language, extension]) => [extension, language])
 );
+Object.assign(EXTENSION_LANGUAGES,{ex:'elixir',mjs:'javascript',cjs:'javascript',cc:'cpp',hpp:'cpp',h:'c',markdown:'markdown'});
 EXTENSION_LANGUAGES.jsx = 'javascript';
 EXTENSION_LANGUAGES.tsx = 'typescript';
 EXTENSION_LANGUAGES.htm = 'text';
@@ -129,6 +130,7 @@ export function emptyLibrary() {
   return {
     version: LIBRARY_VERSION,
     entries: [],
+    pins: [], recent: [], trash: [],
     ui: {activeFileId: '', openTabIds: [], expandedFolderIds: []},
     updatedAt: now()
   };
@@ -218,6 +220,9 @@ export function normalizeLibrary(raw) {
   const folderIds = new Set(entries.filter(entry => entry.type === 'folder').map(entry => entry.id));
   const ui = raw.ui && typeof raw.ui === 'object' ? raw.ui : {};
   library.entries = entries;
+  library.pins = [...new Set(Array.isArray(raw.pins)?raw.pins.filter(id=>ids.has(id)):[])];
+  library.recent = [...new Set(Array.isArray(raw.recent)?raw.recent.filter(id=>fileIds.has(id)):[])].slice(0,50);
+  library.trash = (Array.isArray(raw.trash)?raw.trash:[]).filter(batch=>Array.isArray(batch?.entries)&&batch.entries[0]?.id);
   library.ui = {
     activeFileId: fileIds.has(ui.activeFileId) ? ui.activeFileId : '',
     openTabIds: [...new Set((Array.isArray(ui.openTabIds) ? ui.openTabIds : []).filter(id => fileIds.has(id)))].slice(0, 12),
@@ -352,26 +357,236 @@ function parseDraftKey(key) {
   return {slug, language, variant};
 }
 
+// Keep the original revision outside the exported data. Reject stale writes
+// instead of silently replacing edits made in Practice or another tab.
+const revisions = new WeakMap();
+const failures = new WeakMap();
+export function saveFailure(library){return failures.get(library)||''}
+/** The stored source this view loaded, for diagnostics and concurrency checks. */
+export function libraryRevision(library){return revisions.get(library)??null}
+
 export function loadLibrary(storage = globalThis.localStorage) {
   try {
-    const raw = readJSON(storage, LIBRARY_KEY);
-    if (raw && Number(raw.version) === LIBRARY_VERSION) return normalizeLibrary(raw);
-    const migrated = migrateLegacy(storage);
-    saveLibrary(migrated, storage);
+    const source=storage.getItem(LIBRARY_KEY);
+    if(source!==null && source!==undefined){
+      const raw=JSON.parse(source);
+      if(Number(raw?.version)!==LIBRARY_VERSION || !Array.isArray(raw.entries))throw Error('Invalid library');
+      const library=normalizeLibrary(raw);
+      revisions.set(library,source);
+      return library;
+    }
+    const migrated=migrateLegacy(storage);
+    revisions.set(migrated,source);
+    saveLibrary(migrated,storage);
     return migrated;
-  } catch {
-    return emptyLibrary();
+  }catch{
+    const library=emptyLibrary();
+    failures.set(library,'Could not read the stored library. Export any new work before reloading.');
+    return library;
   }
 }
 
-export function saveLibrary(library, storage = globalThis.localStorage) {
-  try {
-    library.updatedAt = now();
-    storage?.setItem?.(LIBRARY_KEY, JSON.stringify(library));
+export function saveLibrary(library,storage=globalThis.localStorage){
+  if(!revisions.has(library)&&failures.has(library)&&storage?.getItem){
+    try{if(storage.getItem(LIBRARY_KEY)!=null)return false}catch{return false}
+  }
+  try{
+    if(revisions.has(library)&&storage.getItem(LIBRARY_KEY)!==revisions.get(library)){
+      failures.set(library,'Another view changed this library. Export your changes before reloading.');
+      return false;
+    }
+    if(revisions.has(library)&&JSON.stringify(library)===revisions.get(library)){failures.delete(library);return true}
+    library.updatedAt=now();
+    const value=JSON.stringify(library);
+    storage.setItem(LIBRARY_KEY,value);
+    revisions.set(library,value);
+    failures.delete(library);
     return true;
-  } catch {
+  }catch{
+    failures.set(library,'Storage is full or unavailable. Export your changes before leaving.');
     return false;
   }
+}
+
+const MERGE_LABEL = 'Conflicting edit from another window';
+
+function parseSource(source) {
+  try { return source ? JSON.parse(source) : null; }
+  catch { return null; }
+}
+
+function adoptMerged(library, merged, source) {
+  library.entries = merged.entries;
+  library.pins = merged.pins;
+  library.recent = merged.recent;
+  library.trash = merged.trash;
+  library.ui = merged.ui;
+  library.updatedAt = merged.updatedAt;
+  revisions.set(library, source);
+}
+
+/**
+ * Three-way merge of one saved view against the stored one.
+ *
+ * `base` is what this view loaded, `mine` is what this view wants to save and
+ * `theirs` is what is stored now. A file changed in both views keeps the stored
+ * text as current and moves this view's text into `versions`, so neither
+ * revision is lost. Edits that only this view made are applied.
+ */
+export function mergeLibrary(base, mine, theirs) {
+  const baseById = new Map((base?.entries || []).map(entry => [entry.id, entry]));
+  const storedById = new Map((theirs?.entries || []).map(entry => [entry.id, entry]));
+
+  // Add files and folders that exist only in this view, unless the other view
+  // deleted them (they were in the base and are gone from the stored library).
+  for (const entry of mine?.entries || []) {
+    if (storedById.has(entry.id)) continue;
+    if (baseById.has(entry.id)) continue;
+    theirs.entries.push(structuredClone(entry));
+    storedById.set(entry.id, entry);
+  }
+
+  for (const mineEntry of mine?.entries || []) {
+    const storedEntry = theirs.entries.find(entry => entry.id === mineEntry.id);
+    if (!storedEntry) continue;
+    const baseEntry = baseById.get(mineEntry.id);
+
+    if (mineEntry.type === 'file') {
+      const mineChanged = mineEntry.code !== (baseEntry?.code ?? '');
+      const storedChanged = storedEntry.code !== (baseEntry?.code ?? '');
+      if (mineChanged && !storedChanged) {
+        storedEntry.code = mineEntry.code;
+        storedEntry.updatedAt = mineEntry.updatedAt || now();
+      } else if (mineChanged && storedChanged && mineEntry.code !== storedEntry.code) {
+        const versions = Array.isArray(storedEntry.versions) ? storedEntry.versions : [];
+        if (!versions.some(version => version.code === mineEntry.code)) {
+          storedEntry.versions = [
+            {id: newId(), code: mineEntry.code, label: MERGE_LABEL, createdAt: now()},
+            ...versions
+          ].slice(0, MAX_VERSIONS);
+          storedEntry.updatedAt = now();
+        }
+      }
+    }
+
+    if (!baseEntry || mineEntry.name !== baseEntry.name) {
+      if (!baseEntry || storedEntry.name === baseEntry.name) storedEntry.name = mineEntry.name;
+    }
+    if (!baseEntry || mineEntry.parentId !== baseEntry.parentId) {
+      if (!baseEntry || storedEntry.parentId === baseEntry.parentId) storedEntry.parentId = mineEntry.parentId;
+    }
+  }
+
+  theirs.updatedAt = now();
+  return theirs;
+}
+
+/**
+ * Save without discarding work made in another window.
+ *
+ * When the stored library moved since this view loaded it, merge both views.
+ * The stored text stays current and this view's text becomes a version. The
+ * merged result is copied back into `library`, so the open view matches storage.
+ * Returns false only on quota, an unreadable store, or three lost write races.
+ */
+export function saveLibraryWithMerge(library, storage = globalThis.localStorage, {peerSources = [], baseSource: baseOverride} = {}) {
+  if (!storage?.getItem || !storage?.setItem) return false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let source;
+    try { source = storage.getItem(LIBRARY_KEY); }
+    catch { failures.set(library, 'Storage is unavailable. Export your changes before leaving.'); return false; }
+    const newest = pickNewestSource([source, ...peerSources]);
+    const storedSource = newest ?? source;
+    const stored = storedSource == null ? null : parseSource(storedSource);
+    const baseSource = baseOverride === undefined ? revisions.get(library) : baseOverride;
+    const base = baseSource === undefined || baseSource === null ? null : parseSource(baseSource);
+    const target = stored && baseSource !== undefined && storedSource !== baseSource
+      ? mergeLibrary(base, library, normalizeLibrary(stored))
+      : normalizeLibrary(library);
+    target.updatedAt = now();
+    const value = JSON.stringify(target);
+    try {
+      storage.setItem(LIBRARY_KEY, value);
+      if (storage.getItem(LIBRARY_KEY) !== value) continue;
+    } catch {
+      failures.set(library, 'Storage is full or unavailable. Export your changes before leaving.');
+      return false;
+    }
+    adoptMerged(library, target, value);
+    failures.delete(library);
+    return true;
+  }
+  failures.set(library, 'Another window kept changing this library. Export your changes before reloading.');
+  return false;
+}
+
+function pickNewestSource(sources) {
+  let best = null;
+  let bestAt = '';
+  for (const source of sources) {
+    if (source == null) continue;
+    const at = String(parseSource(source)?.updatedAt || '');
+    if (best === null || at >= bestAt) { best = source; bestAt = at; }
+  }
+  return best;
+}
+
+// A tab's localStorage cache can lag another tab's write by a task or more, so
+// the atomic save asks its peers for their copy before it merges. The channel
+// lives for the page, and every tab answers with its own stored source.
+const peerChannels = new WeakMap();
+function peerChannel(storage) {
+  if (!storage || typeof BroadcastChannel === 'undefined') return null;
+  const existing = peerChannels.get(storage);
+  if (existing) return existing;
+  const channel = new BroadcastChannel('codefield.library.v2');
+  channel.addEventListener('message', event => {
+    const data = event.data;
+    if (data?.type !== 'request') return;
+    try { channel.postMessage({type: 'state', id: data.id, source: storage.getItem(LIBRARY_KEY) ?? ''}); }
+    catch {}
+  });
+  peerChannels.set(storage, channel);
+  return channel;
+}
+
+function collectPeerSources(storage, waitMs = 30) {
+  const channel = peerChannel(storage);
+  if (!channel) return Promise.resolve([]);
+  return new Promise(resolve => {
+    const id = newId();
+    const sources = new Set();
+    const onMessage = event => {
+      const data = event.data;
+      if (data?.type === 'state' && data.id === id && data.source) sources.add(data.source);
+    };
+    const done = () => {
+      channel.removeEventListener('message', onMessage);
+      resolve([...sources]);
+    };
+    channel.addEventListener('message', onMessage);
+    try { channel.postMessage({type: 'request', id}); }
+    catch { done(); return; }
+    setTimeout(done, waitMs);
+  });
+}
+
+/**
+ * Serialize saves across tabs with the Web Locks API when the browser has it,
+ * and read the freshest copy from a peer before merging. Without Web Locks the
+ * peer read still runs, then the merge save runs without mutual exclusion.
+ *
+ * `baseSource` lets a caller merge against the revision it loaded, even when
+ * the saved library object was already updated. `repair` skips the write when
+ * no peer is open, so a normal save does not write twice.
+ */
+export async function saveLibraryAtomic(library, storage = globalThis.localStorage, {baseSource, repair = false} = {}) {
+  const peerSources = await collectPeerSources(storage);
+  if (repair && peerSources.length === 0) return true;
+  const save = () => saveLibraryWithMerge(library, storage, {peerSources, baseSource});
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request !== 'function') return save();
+  return locks.request('codefield.library.v2', save);
 }
 
 export function entriesFor(library, parentId = 'root') {
@@ -567,6 +782,38 @@ export function deleteEntry(library, id) {
   if (removed.has(library.ui.activeFileId)) library.ui.activeFileId = '';
   library.updatedAt = now();
   return [...removed];
+}
+
+export function trashEntry(library,id){
+  const root=findEntry(library,id);
+  if(!root)return [];
+  const entries=[root,...(root.type==='folder'?descendants(library,id):[])];
+  const batch={path:pathFor(library,id),deletedAt:now(),entries};
+  const removed=deleteEntry(library,id);
+  const ids=new Set(removed);
+  library.pins=library.pins.filter(key=>!ids.has(key));
+  library.recent=library.recent.filter(key=>!ids.has(key));
+  library.trash.unshift(batch);
+  return removed;
+}
+
+export function restoreTrash(library,index){
+  const batch=library.trash[index];
+  if(!batch)return null;
+  const parentId=batch.entries[0].parentId;
+  const entries=normalizeLibrary({entries:batch.entries}).entries;
+  const root=entries[0];
+  if(!root)return null;
+  root.parentId=findEntry(library,parentId)?.type==='folder'?parentId:'root';
+  root.name=uniqueChildName(library,root.parentId,root.name);
+  const ids=new Map(entries.map(item=>[item.id,findEntry(library,item.id)?newId():item.id]));
+  for(const entry of entries){
+    entry.id=ids.get(entry.id);
+    if(entry!==root)entry.parentId=ids.get(entry.parentId)||root.id;
+    library.entries.push(entry);
+  }
+  library.trash.splice(index,1);
+  return root;
 }
 
 export function duplicateEntry(library, id) {
@@ -805,7 +1052,7 @@ export function saveNamedFile(name, language, code, storage = globalThis.localSt
       kind: 'file'
     });
   }
-  saveLibrary(library, storage);
+  if(!saveLibrary(library,storage))throw Error(saveFailure(library));
   return file;
 }
 
@@ -843,7 +1090,7 @@ export function createProblemWorkspace(library, {
 }
 
 export function exportLibrary(library) {
-  return JSON.stringify(normalizeLibrary(library), null, 2);
+  return JSON.stringify(normalizeLibrary({...library,trash:[]}), null, 2);
 }
 
 export function importLibrary(target, raw, {mode = 'replace'} = {}) {
@@ -851,6 +1098,9 @@ export function importLibrary(target, raw, {mode = 'replace'} = {}) {
   if (mode === 'replace') {
     target.entries = incoming.entries;
     target.ui = incoming.ui;
+    target.pins = incoming.pins;
+    target.recent = incoming.recent;
+    target.trash = incoming.trash;
     target.updatedAt = now();
     return target;
   }

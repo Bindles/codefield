@@ -217,15 +217,18 @@ export function buildGuideEvidence(book, { chapterId = '' } = {}) {
   }
   lines.push('', 'EVIDENCE:');
   let total = lines.join('\n').length;
-  for (const chapter of wanted) {
+  for (const [index,chapter] of wanted.entries()) {
     const detail = [
       `[${chapter.id}] ${limited(chapter.title, 180)}`,
       chapter.summary ? `Summary: ${limited(chapter.summary, 500)}` : '',
       ...(Array.isArray(chapter.sections) ? chapter.sections.map(previewSection) : [])
     ].filter(Boolean).join('\n');
-    if (total + detail.length > MAX_GUIDE_EVIDENCE) break;
-    lines.push('', detail);
-    total += detail.length;
+    // Reserve room for later chapters even when the first chapter is very long.
+    const allowance = Math.floor((MAX_GUIDE_EVIDENCE - total - 2) / (wanted.length - index));
+    if (allowance < 1) break;
+    const excerpt = detail.slice(0, allowance);
+    lines.push('', excerpt);
+    total += excerpt.length + 2;
   }
   return lines.join('\n').slice(0, MAX_GUIDE_EVIDENCE);
 }
@@ -246,4 +249,23 @@ export function localGuideReply(guide, chapter, action = 'explain') {
     return `**Next step**\n\n${next}\n\n${entry.objectives[1] ? `Then: ${entry.objectives[1]}` : ''}`.trim();
   }
   return `**Chapter focus**\n\n${entry.focus}\n\n**Work through it**\n\n${entry.objectives.map(item => `- ${item}`).join('\n')}`;
+}
+
+// Guide exercises are explicit, editable additions. Never infer a test oracle from prose.
+export function guideExercises(book){
+  for(const chapter of book.chapters){
+    const entry=guideForChapter(book.metadata?.guide,chapter.id);
+    if(!entry||chapter.sections.some(section=>section.type==='checkpoint'))continue;
+    const listing=chapter.sections.find(section=>section.type==='code'&&section.runnable);
+    const change=listing?.code?.match(/\b(?:let|const|var|def|fn|func|class)\s+([a-zA-Z_]\w*)/)?.[1];
+    const task=book.metadata.guide.source==='agent' && entry.question ? entry.question : listing?'Predict the result of the first runnable listing. Change one input'+(change?' affecting '+change:'')+' and run it again. Explain the difference.':entry.question;
+    if(!task)continue;
+    chapter.sections.push({
+      type:'checkpoint',id:chapter.id+'-guide-check',verification:'manual',
+      title:'Guided practice',language:listing?.language||book.language,
+      starter:listing?.code || '',prompt:task,hints:[...(entry.objectives||[]).slice(0,2),entry.focus].filter(Boolean),
+      answer:entry.answer||''
+    });
+  }
+  return book;
 }

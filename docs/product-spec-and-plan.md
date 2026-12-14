@@ -218,6 +218,13 @@ A release candidate is ready for user testing when:
 9. Audit Rust completion against standard-library receiver and trait contexts. Add regression cases for iterator chains, `String`/ `&str`, `Vec<T>`/slices, `HashMap`/ `HashSet`, `Option`, `Result`, and associated functions. Ensure the method explorer remains reachable if the type or import analysis is incomplete.
 10. Add duplicate-line/selection, matching-delimiter highlight/navigation, optional auto-indent, safe Enter/Backspace assists, and per-language formatting rules to the shared editor specification and verification matrix.
 
+## Related plan: live visual hot-reload (14 December 2026)
+
+The owner supplied a sub-spec for live visual hot-reload, shareable snapshots,
+structured paid tracks and embeddable snippets. The woven version, with the gap
+to today's build and the owning cards, is [live-visual-plan.md](live-visual-plan.md).
+This document stays the product promise; the new page is the delivery delta.
+
 ## Decision record
 
 - Local, no-login storage is the initial persistence model. Export/import is the portable backup.

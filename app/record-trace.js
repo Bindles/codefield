@@ -95,13 +95,13 @@ export function parseRuntimeOutput(text, language = 'javascript') {
  * Run and record one editor session. The returned trace is canonical and the
  * UI only stores/reads it through the editor model.
  */
-export async function recordExecution(editor, language, sourceOverride) {
+export async function recordExecution(editor, language, sourceOverride, {signal} = {}) {
   const source = sourceOverride === undefined ? editor.getValue() : String(sourceOverride);
   let code = source;
   if (language === 'javascript') code = instrumentPracticeJavaScript(source, true).code;
   if (language === 'ruby') code = instrumentRubyStructured(source);
   if (!['ruby', 'javascript'].includes(language)) code = instrumentScalars(language, source);
-  let result = await runProgram(language, code);
+  let result = await runProgram(language, code, {signal});
   // Instrumentation inserts probe lines into the source. If compilation fails,
   // retry the learner's own source so rustc's coordinates still point at the
   // editor, not at generated probes.
@@ -109,7 +109,7 @@ export async function recordExecution(editor, language, sourceOverride) {
     || Boolean(result.diagnostics?.length)
     || /(?:^|\n)error(?:\[[A-Z]\d{4}\])?:/.test(result.stderr || '')
     || rustCompilerBaseline({...result, ok: false, language}, language) !== null;
-  if (!result.ok && code !== source && compileFailure) result = await runProgram(language, source);
+  if (!result.ok && code !== source && compileFailure) result = await runProgram(language, source, {signal});
   const parsed = parseRuntimeOutput(result.output || '', language);
   const inferred = [...inferVariables(source, source.length, language)];
   const errorText = result.ok ? '' : displayErrorText(result) || result.error || '';

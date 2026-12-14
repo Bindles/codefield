@@ -1,16 +1,16 @@
 {
-  "note": "Cold-load budget for /app/ at 1440x900 with the service worker disabled. Load, LCP, heap and transfer are medians of five samples; resources and the longest long task are maxima. Raise a limit only with a measured reason in docs/performance-notes.md.",
+  "note": "Cold-load budget for /app/ at 1440x900 with the service worker disabled. Load, LCP, heap and transfer are medians of five samples; resources and the longest long task are maxima. Raise a limit only with a measured reason in docs/performance-notes.md. Timings move with machine state; requests and bytes are the stable comparison.",
   "measured": {
-    "at": "2026-12-13",
-    "build": "route-index.C95FEA81BE.bundle.js",
+    "at": "2026-12-14",
+    "build": "route-index.5AE652C303.bundle.js",
     "viewport": "1440x900",
     "samples": 5,
-    "loadMs": 185,
-    "lcpMs": 276,
-    "heapUsedMB": 2.7,
-    "transferKiB": 395.4,
-    "resources": 52,
-    "longTaskMs": 77
+    "loadMs": 404,
+    "lcpMs": 244,
+    "heapUsedMB": 2.9,
+    "transferKiB": 408.2,
+    "resources": 58,
+    "longTaskMs": 165
   },
   "limits": {
     "loadMs": 520,

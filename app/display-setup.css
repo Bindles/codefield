@@ -220,7 +220,6 @@ dialog.display-dialog[open] {
   display: grid;
   gap: 6px;
   min-width: 0;
-  transition: width .2s ease;
 }
 
 .display-device--primary { grid-area: primary; }

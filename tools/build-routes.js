@@ -51,6 +51,7 @@ async function routeSources(modules) {
 
 const moduleScriptPattern = () => /<script\b[^>]*\btype\s*=\s*["']module["'][^>]*>[\s\S]*?<\/script>/gi;
 const sourcePattern = /\bsrc\s*=\s*["']([^"']+)["']/i;
+const routePreloadPattern = /<link\b[^>]*\brel\s*=\s*["']modulepreload["'][^>]*\bhref\s*=\s*["']\.\/route-[\w-]+\.[A-Z0-9]+\.bundle\.js["'][^>]*>\s*/gi;
 const stylePattern = /<link\b[^>]*\brel\s*=\s*["']stylesheet["'][^>]*>/gi;
 const hrefPattern = /\bhref\s*=\s*["']([^"']+)["']/i;
 const sourceStylesPattern = /\bdata-sources\s*=\s*["']([^"']*)["']/i;
@@ -77,10 +78,13 @@ async function syncStyles(route, modules) {
   for (const tag of tags) {
     const sources = [];
     const recorded = tag.match(sourceStylesPattern)?.[1];
-    if (recorded) sources.push(...recorded.split(',').map(value => value.trim()).filter(Boolean));
+    if (recorded) sources.push(...recorded.split(',').map(value => value.trim()).filter(Boolean).map(entry => {
+      const [href, layer = ''] = entry.split(':');
+      return { href: href.trim(), layer: layer.trim() };
+    }).filter(source => source.href));
     else {
       const href = tag.match(hrefPattern)?.[1];
-      if (href) sources.push(href);
+      if (href) sources.push({ href, layer: '' });
     }
     if (sources.length) groups.push({ tag, sources, deferred: /\bdata-deferred\b/.test(tag) });
   }
@@ -92,11 +96,12 @@ async function syncStyles(route, modules) {
   let totalBytes = 0;
   for (const group of groups) {
     const sheets = [];
-    for (const href of group.sources) {
-      if (/^(?:[a-z]+:)?\/\//i.test(href)) throw new Error(`${route}.html links a remote stylesheet: ${href}`);
-      const sourcePath = resolve(appDirectory, href);
-      if (!sourcePath.startsWith(root + sep)) throw new Error(`${route}.html stylesheet escapes the project: ${href}`);
-      sheets.push(await readFile(sourcePath, 'utf8'));
+    for (const source of group.sources) {
+      if (/^(?:[a-z]+:)?\/\//i.test(source.href)) throw new Error(`${route}.html links a remote stylesheet: ${source.href}`);
+      const sourcePath = resolve(appDirectory, source.href);
+      if (!sourcePath.startsWith(root + sep)) throw new Error(`${route}.html stylesheet escapes the project: ${source.href}`);
+      const sheet = await readFile(sourcePath, 'utf8');
+      sheets.push(source.layer ? `@layer ${source.layer}{${sheet}}` : sheet);
     }
     let css = sheets.join('\n');
     if (process.env.CODEFIELD_PURGE_CSS !== '0' && !route.startsWith('scene-')) {
@@ -113,7 +118,8 @@ async function syncStyles(route, modules) {
     await writeFile(join(appDirectory, name), output.code);
     names.push(name);
     totalBytes += output.code.length;
-    const bundled = `<link rel="stylesheet" href="./${name}" data-sources="${group.sources.join(',')}"${group.deferred ? ' data-deferred disabled' : ''}>`;
+    const sourceList = group.sources.map(source => source.layer ? `${source.href}:${source.layer}` : source.href).join(',');
+    const bundled = `<link rel="stylesheet" href="./${name}" data-sources="${sourceList}"${group.deferred ? ' data-deferred disabled' : ''}>`;
     replacements.set(group.tag, bundled);
   }
 
@@ -127,7 +133,8 @@ async function syncMarkup(route, modules, bundle) {
   const markup = await readFile(htmlPath, 'utf8');
   const tags = [...markup.matchAll(moduleScriptPattern())].map(match => match[0]);
 
-  if (tags.length === 1 && sourceOf(tags[0]) === bundle) return false;
+  const preloaded = markup.includes(`<link rel="modulepreload" href="./${bundle}">`);
+  if (tags.length === 1 && sourceOf(tags[0]) === bundle && (route === 'index' || preloaded)) return false;
 
   const recorded = tags.length === 1 ? tags[0].match(dataModulesPattern)?.[1] : null;
   const found = tags.map(sourceOf);
@@ -141,12 +148,21 @@ async function syncMarkup(route, modules, bundle) {
   }
 
   let inserted = false;
-  const next = markup.replace(moduleScriptPattern(), () => {
+  let next = markup.replace(moduleScriptPattern(), () => {
     if (inserted) return '';
     inserted = true;
     return `<script type="module" src="./${bundle}" data-modules="${modules.join(',')}"></script>`;
   });
   if (!inserted) throw new Error(`Could not insert the bundle script into ${route}.html`);
+  // Start the route graph before the HTML parser reaches the module script.
+  // The Playground has its own generated marker block; every other route gets
+  // one preload that is replaced with the new hash on each build.
+  if (route !== 'index') {
+    next = next.replace(routePreloadPattern, '').replace(
+      moduleScriptPattern(),
+      tag => `<link rel="modulepreload" href="./${bundle}">\n  ${tag}`
+    );
+  }
   await writeFile(htmlPath, next);
   return true;
 }
@@ -175,7 +191,23 @@ async function syncCoreStyles() {
     const css = await readFile(join(appDirectory, source.href), 'utf8');
     sheets.push(source.layer ? `@layer ${source.layer}{${css}}` : css);
   }
-  const output = await transform(sheets.join('\n'), { loader: 'css', minify: true });
+  // The core shell is the largest stylesheet on the busiest route. Purge it
+  // against the Playground markup and its full static/dynamic module graph,
+  // using the same safelist as every route stylesheet. Runtime state classes
+  // and theme tokens stay in the list above.
+  let coreCss = sheets.join('\n');
+  if (process.env.CODEFIELD_PURGE_CSS !== '0') {
+    const purged = await new PurgeCSS().purge({
+      content: [
+        { raw: markup, extension: 'html' },
+        ...await routeSources([...(routes.index || []), 'studio-layout.js'])
+      ],
+      css: [{ raw: coreCss }],
+      safelist: purgeSafelist
+    });
+    coreCss = purged[0]?.css || coreCss;
+  }
+  const output = await transform(coreCss, { loader: 'css', minify: true });
   const digest = createHash('sha256').update(output.code).digest('hex').slice(0, 10).toUpperCase();
   const name = `route-core.${digest}.css`;
   await writeFile(join(appDirectory, name), output.code);
@@ -185,6 +217,24 @@ async function syncCoreStyles() {
   const next = markup.replace(coreLinkPattern, bundled);
   if (next !== markup) await writeFile(htmlPath, next);
   return { changed: next !== markup, name, raw: sheets.reduce((total, sheet) => total + sheet.length, 0), bytes: output.code.length, sources: sources.length };
+}
+
+async function syncIndexPreloads(bundle){
+  if(!bundle)return {changed:false};
+  const htmlPath=join(appDirectory,'index.html');
+  const markup=await readFile(htmlPath,'utf8');
+  const start='<!-- cf-index-preload:start -->';
+  const end='<!-- cf-index-preload:end -->';
+  const from=markup.indexOf(start);
+  const to=markup.indexOf(end,from+start.length);
+  if(from<0||to<0)return {changed:false};
+  // Preload the entry only. Preloading every shared chunk on HTTP/1.1 made
+  // them compete with the render-blocking CSS and delayed the first paint.
+  const tags=[bundle].map(name=>`<link rel="modulepreload" href="./${name}">`).join('\n  ');
+  const next=markup.slice(0,from+start.length)+'\n  '+tags+'\n  '+markup.slice(to);
+  if(next===markup)return {changed:false};
+  await writeFile(htmlPath,next);
+  return {changed:true,count:1};
 }
 
 const packPreloadStart = '<!-- cf-learn-pack-preload:start -->';
@@ -273,9 +323,16 @@ async function buildScenes() {
   return {names,changedMarkup};
 }
 async function buildRouteTree() {
+  const timing = process.env.CODEFIELD_BUILD_TIMING === '1';
+  const serial = process.env.CODEFIELD_BUILD_SERIAL === '1';
   const temporaryDirectory = await mkdtemp(join(root, 'tools', '.route-build-'));
   let outputs;
   const bundleByRoute = new Map();
+  const changedMarkup = new Set();
+  const styleNames = [];
+  const buildsStarted = performance.now();
+  let builds;
+  let buildsSettled;
   try {
     await Promise.all(Object.entries(routes).map(([route, modules]) =>
       writeFile(
@@ -284,13 +341,9 @@ async function buildRouteTree() {
       )
     ));
 
-    // Build every page together so esbuild can hoist code shared by several
-    // routes into content-hashed chunks. Building each page in isolation
-    // duplicated the whole shared graph into every bundle: the same languages
-    // and curriculum code was shipped once per route.
-    const result = await build({
+    const buildRoutes = routeNames => build({
       absWorkingDir: root,
-      entryPoints: Object.fromEntries(Object.keys(routes).map(route => [
+      entryPoints: Object.fromEntries(routeNames.map(route => [
         route,
         join(temporaryDirectory, route + '.js')
       ])),
@@ -310,10 +363,64 @@ async function buildRouteTree() {
       sourcemap: false,
       legalComments: 'none',
       write: false,
-      logLevel: 'warning',
-      metafile: true
+      logLevel: 'warning'
     });
-    outputs = [...result.outputFiles];
+    const allRoutes = Object.keys(routes);
+    // The Playground is the entry most visits use, and it imported 31 shared
+    // static chunks before its first paint. A single-entry build inlines those
+    // static imports. Dynamic imports still become separate lazy chunks.
+    // Other routes stay grouped so their shared curriculum code is not copied
+    // into every page.
+    const passTime = async (name, promise) => {
+      const started = performance.now();
+      const result = await promise;
+      if (timing) console.log(`  ${name}: ${(performance.now() - started).toFixed(0)} ms`);
+      return result;
+    };
+    builds = Promise.all([
+      allRoutes.includes('index') ? passTime('index build', buildRoutes(['index'])) : null,
+      passTime('shared build', buildRoutes(allRoutes.filter(route => route !== 'index')))
+    ].filter(Boolean)).then(result => {
+      if (timing) console.log(`  route graph: ${(performance.now() - buildsStarted).toFixed(0)} ms`);
+      return result;
+    });
+    // Handle a rejected graph while CSS is still running, then await it again
+    // below so the normal path still sees the error.
+    buildsSettled = builds.catch(() => {});
+
+    // CSS and the route graph do not depend on each other. PurgeCSS is the
+    // slowest part of a build, so run it while esbuild works instead of after
+    // the graph. The graph then does not sit on the critical path.
+    if (serial) await builds;
+    const stylesStarted = performance.now();
+    try {
+      const core = await syncCoreStyles();
+      if (core.name) styleNames.push(core.name);
+      if (core.changed) changedMarkup.add('index.html');
+      if (core.name) {
+        console.log(`Core shell CSS: ${core.sources} sheets, ${(core.raw / 1024).toFixed(0)} KiB -> ${core.name} (${(core.bytes / 1024).toFixed(0)} KiB minified).`);
+      }
+      for (const [route, modules] of Object.entries(routes)) {
+        const routeStarted = performance.now();
+        const styles = await syncStyles(route, modules);
+        if (timing) console.log(`  ${route} css: ${(performance.now() - routeStarted).toFixed(0)} ms`);
+        styleNames.push(...styles.names);
+        if (styles.changed) changedMarkup.add(route + '.html');
+      }
+    } catch (stylesError) {
+      const buildError = await builds.then(() => null, error => error);
+      if (buildError) {
+        throw new AggregateError(
+          [stylesError, buildError],
+          `Route styles failed (${stylesError.message}); route bundles also failed (${buildError.message})`
+        );
+      }
+      throw stylesError;
+    }
+    if (timing) console.log(`  route styles: ${(performance.now() - stylesStarted).toFixed(0)} ms`);
+
+    const [indexBuild, sharedBuild] = await builds;
+    outputs = [...(indexBuild?.outputFiles || []), ...sharedBuild.outputFiles];
     // esbuild's [hash] includes the temporary entry path, so an unchanged
     // build would still invalidate every browser cache. Hash the finished
     // bytes ourselves: the entry is not imported by anything, so renaming it
@@ -327,6 +434,7 @@ async function buildRouteTree() {
       output.path = join(appDirectory, name);
     }
   } finally {
+    if (buildsSettled) await buildsSettled;
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 
@@ -338,18 +446,11 @@ async function buildRouteTree() {
     await writeFile(output.path, output.contents);
   }
 
-  const changedMarkup = new Set();
-  const styleNames = [];
-  const core = await syncCoreStyles();
-  if (core.name) styleNames.push(core.name);
-  if (core.changed) changedMarkup.add('index.html');
-  if (core.name) {
-    console.log(`Core shell CSS: ${core.sources} sheets, ${(core.raw / 1024).toFixed(0)} KiB -> ${core.name} (${(core.bytes / 1024).toFixed(0)} KiB minified).`);
-  }
+  const markupStarted = performance.now();
+  const indexPreload=await syncIndexPreloads(bundleByRoute.get('index'));
+  if(indexPreload.changed)changedMarkup.add('index.html');
+  if(indexPreload.count)console.log(`Index preload: ${indexPreload.count} startup module(s).`);
   for (const [route, modules] of Object.entries(routes)) {
-    const styles = await syncStyles(route, modules);
-    styleNames.push(...styles.names);
-    if (styles.changed) changedMarkup.add(route + '.html');
     const bundle = bundleByRoute.get(route);
     if (!bundle) throw new Error(`No bundle was produced for ${route}.html`);
     if (await syncMarkup(route, modules, bundle)) changedMarkup.add(route + '.html');
@@ -359,6 +460,7 @@ async function buildRouteTree() {
     }
   }
 
+  if (timing) console.log(`  route markup: ${(performance.now() - markupStarted).toFixed(0)} ms`);
   const generated = new Set(outputs.map(output => output.path.slice(appDirectory.length + 1)));
   const scenes = await buildScenes();
   for (const name of scenes.names) generated.add(name);

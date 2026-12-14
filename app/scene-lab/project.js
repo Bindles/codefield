@@ -1,3 +1,5 @@
+import {mountWorkspaceRail} from '../workspace-rail.js';
+mountWorkspaceRail(document.querySelector('body > header'), './');
 import {createEditor} from '../workspace-editor.js';
 import {compile,extensions} from '../iron-engine/core.js';
 import {snapshot,restore} from './workspace.js';

@@ -1,19 +1,5 @@
 [
   {
-    "at": "2026-12-10T23:54:52.482Z",
-    "total": 84,
-    "status": "blocked",
-    "fingerprint": "f8880862f1eee595ddc3981737600da9df5d77c892fb9033e74bd5ef86e3b83a",
-    "blockers": 2
-  },
-  {
-    "at": "2026-12-11T00:01:32.086Z",
-    "total": 98,
-    "status": "partial",
-    "fingerprint": "f8880862f1eee595ddc3981737600da9df5d77c892fb9033e74bd5ef86e3b83a",
-    "blockers": 0
-  },
-  {
     "at": "2026-12-11T00:26:05.912Z",
     "total": 98,
     "status": "partial",
@@ -207,6 +193,20 @@
     "total": 100,
     "status": "ready",
     "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
+    "blockers": 0
+  },
+  {
+    "at": "2026-12-14T03:11:05.260Z",
+    "total": 97.9,
+    "status": "blocked",
+    "fingerprint": "49115214a41391f577ee848a11ecbddcf254d27c3a9600febdff99920c12b9ac",
+    "blockers": 2
+  },
+  {
+    "at": "2026-12-14T03:18:37.007Z",
+    "total": 100,
+    "status": "ready",
+    "fingerprint": "89b55c09d332da3885dadbe185c62b6d6abf46a1e91322ad5e69d9896b1b25af",
     "blockers": 0
   }
 ]

@@ -403,7 +403,7 @@
 .timer-display.is-low { color: var(--lab-amber); }
 .timer-display.is-done { color: var(--lab-mint); }
 .timer-meter { height: 7px; margin: 16px 0 10px; overflow: hidden; border-radius: 999px; background: #21323b; }
-.timer-meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #77d8b7, var(--lab-mint)); transition: width .25s linear; }
+.timer-meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #77d8b7, var(--lab-mint)); }
 .timer-status { min-height: 18px; margin: 0 0 14px; color: var(--lab-muted); font-size: 11.5px; text-align: center; }
 .timer-actions { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-bottom: 16px; }
 .timer-panel .lab-field { margin-top: 10px; }

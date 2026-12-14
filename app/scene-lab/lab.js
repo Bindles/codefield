@@ -1,3 +1,5 @@
+import {mountWorkspaceRail} from '../workspace-rail.js';
+mountWorkspaceRail(document.querySelector('body > header'), './');
 import {createEditor} from '../workspace-editor.js';
 import {compile,execute,emit,languages,switchSource} from '../iron-engine/core.js';
 import {scripts,renderers,fields,object,attach,normalize,scene} from './model.js';
@@ -37,6 +39,13 @@ async function reloadGuest(action){
   try{
     const payload={action,base};
     if(action==='apply')Object.assign(payload,{source:active().source,language:active().language,values:owner().values});
+    const [{verifyRust},{lockProgram}]=await Promise.all([import('../iron-engine/verify-rust.js'),import('../iron-engine/core.js')]);
+    const native=await verifyRust(lockProgram(active().source,active().language),owner().values,AbortSignal.timeout(30000));
+    if(id!==revision)return;
+    if(native!==null){
+      if(native!==current.result)throw Error('Interpreter and compiled Rust disagree.');
+      say('✓ Local Rust matched the scene · '+native);return;
+    }
     const response=await fetch('/api/iron/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     if(response.status===429)throw Error('Another check is running. Refresh in a moment.');
     if(![200,422].includes(response.status))throw Error('Open Scene Lab using node serve.mjs --guest on port 8789.');
@@ -184,6 +193,23 @@ function hierarchy(){
   $('objects').replaceChildren(...objects.map((o,i)=>{
     const b=button('',()=>choose(i),i===selected);
     b.append(node('b',scriptById(o.type).glyph),node('strong',o.name),node('small',scriptById(o.type).name+' · '+o.scripts.length+' attached'));
+    b.ondragover=event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault()};
+    b.ondrop=async event=>{
+      event.preventDefault();
+      const file=event.dataTransfer.files[0];
+      if(!file||file.size>65536||o.scripts.length>=8)return say('Choose one small source file and an object with a free slot.',true);
+      try{
+        const ext=file.name.split('.').pop().toLowerCase();
+        const language=({rb:'ruby',py:'python',js:'javascript',rs:'rust',ts:'typescript',cs:'csharp',kt:'kotlin',ex:'elixir',cr:'crystal'})[ext]||ext;
+        if(!modes.includes(language))throw Error('Unsupported script extension.');
+        const source=await file.text();
+        if(source.length>16384||objects[i]!==o||o.scripts.length>=8)throw Error('Check file length and object selection.');
+        compile(source,language);
+        attach(o,0);Object.assign(o.scripts.at(-1),{label:file.name.slice(0,40),language,source});
+        choose(i,o.scripts.length-1);save();say('Attached '+file.name+'. Choose the field and scale to control.');
+      }catch(error){say(error.message,true)}
+    };
+    b.title='Drop a supported source file to drive a property';
     return b;
   }));
 }
@@ -200,6 +226,13 @@ function stack(){
     row.append(check,button(s.label+' → '+s.key,()=>choose(selected,i),i===index),up,remove);return row;
   }));
 }
+const sendToUp=button('Translate in UP ↗',()=>{
+  try{
+    sessionStorage.setItem('iron.fromScene',JSON.stringify({...active(),values:owner().values}));
+    location.href='./iron-engine/index.html#from-scene';
+  }catch{say('Session storage is unavailable. Export the scene to keep your work.',true)}
+});
+$('verify').after(sendToUp);
 scripts.forEach(([name,desc],j)=>{
   let dragging=false;
   const b=button('',()=>{if(!dragging)addScript(selected,j);});
@@ -307,10 +340,11 @@ const tasks=[['Predict the radius','Select Satellite. Add 5 to the input array. 
 function lesson(){[$('mission').textContent,$('hint').textContent]=tasks[task];}
 $('next').onclick=()=>{task=(task+1)%tasks.length;lesson();};lesson();
 if(location.hash==='#try'&&sessionStorage.getItem('iron.try')){
-  const {source,name,language}=JSON.parse(sessionStorage.getItem('iron.try'));
+  const {source,name,language,values}=JSON.parse(sessionStorage.getItem('iron.try'));
   sessionStorage.removeItem('iron.try');
   if(objects.length<9&&typeof source==='string'&&typeof name==='string'){
     const preview=object('orbit',name);
+    if(Array.isArray(values)&&values.length<=1024&&values.every(Number.isSafeInteger))preview.values=values;
     preview.scripts[0].source=source;
     if(!modes.includes(language))throw Error('Unknown source language.');
     preview.scripts[0].language=language;

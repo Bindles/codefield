@@ -1452,11 +1452,14 @@ export function mountExecutionScene(host, options = {}) {
   let dpr = 1;
   let time = 0;
   let last = 0;
+  let lastPaint = 0;
   let frame = 0;
   let expanded = false;
   let destroyed = false;
   let lastFocus = null;
   let observer = null;
+  let intersectionObserver = null;
+  let visible = true;
 
   function chooseInitialIndex(list) {
     if (!list.length) return 0;
@@ -1539,14 +1542,20 @@ export function mountExecutionScene(host, options = {}) {
   function loop(now) {
     if (destroyed) return;
     if (!last) last = now;
+    const active = Boolean(motion || outcome || playing);
+    if (!active && now - lastPaint < 1000 / 30) {
+      frame = requestAnimationFrame(loop);
+      return;
+    }
     time += Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    lastPaint = now;
     paint();
     frame = requestAnimationFrame(loop);
   }
 
   function startAnimation() {
-    if (reduceMotion || destroyed || frame) return;
+    if (reduceMotion || destroyed || frame || document.hidden || !visible) return;
     last = 0;
     frame = requestAnimationFrame(loop);
   }
@@ -1555,6 +1564,26 @@ export function mountExecutionScene(host, options = {}) {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     last = 0;
+  }
+
+  function clearPlaybackTimer() {
+    if (!playbackTimer) return;
+    clearInterval(playbackTimer);
+    playbackTimer = 0;
+  }
+
+  function startPlaybackTimer() {
+    clearPlaybackTimer();
+    if (!playing || destroyed || document.hidden) return;
+    if (modal ? wrapper.hidden : !visible) return;
+    playbackTimer = setInterval(() => {
+      if (!steps.length || index >= steps.length - 1) {
+        stopPlayback();
+        syncUI();
+        return;
+      }
+      setIndex(index + 1);
+    }, 760);
   }
 
   function beginMotion(fromModel, toModel) {
@@ -1703,15 +1732,7 @@ export function mountExecutionScene(host, options = {}) {
     if (restart || index >= steps.length - 1) setIndex(0, true);
     playing = true;
     syncUI();
-    clearInterval(playbackTimer);
-    playbackTimer = setInterval(() => {
-      if (!steps.length || index >= steps.length - 1) {
-        stopPlayback();
-        syncUI();
-        return;
-      }
-      setIndex(index + 1);
-    }, 760);
+    startPlaybackTimer();
   }
 
   function togglePlay() {
@@ -1725,8 +1746,7 @@ export function mountExecutionScene(host, options = {}) {
 
   function stopPlayback() {
     playing = false;
-    clearInterval(playbackTimer);
-    playbackTimer = 0;
+    clearPlaybackTimer();
     syncUI();
   }
 
@@ -1744,6 +1764,7 @@ export function mountExecutionScene(host, options = {}) {
     document.addEventListener('keydown', onKeydown);
     measure();
     startAnimation();
+    startPlaybackTimer();
     requestAnimationFrame(() => {
       measure();
       playButton.focus();
@@ -1755,6 +1776,7 @@ export function mountExecutionScene(host, options = {}) {
     wrapper.hidden = true;
     document.body.classList.remove('xscene-modal-open');
     stopAnimation();
+    clearPlaybackTimer();
     document.removeEventListener('keydown', onKeydown);
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus({preventScroll: true});
   }
@@ -1802,6 +1824,7 @@ export function mountExecutionScene(host, options = {}) {
     document.body.classList.remove('xscene-expanded', 'xscene-modal-open');
     listeners.abort();
     observer?.disconnect();
+    intersectionObserver?.disconnect();
     wrapper?.remove();
     if (!modal) section.remove();
   }
@@ -1826,10 +1849,31 @@ export function mountExecutionScene(host, options = {}) {
     }
   }, {signal: listeners.signal});
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden) {
+      stopAnimation();
+      clearPlaybackTimer();
+      return;
+    }
     measure();
-    if (!modal || !wrapper.hidden) startAnimation();
+    if (!modal && visible) startAnimation();
+    else if (modal && !wrapper.hidden) startAnimation();
+    startPlaybackTimer();
   }, {signal: listeners.signal});
+
+  if (!modal && typeof IntersectionObserver === 'function') {
+    intersectionObserver = new IntersectionObserver(entries => {
+      const entry = entries[entries.length - 1];
+      visible = Boolean(entry?.isIntersecting);
+      if (visible) {
+        startAnimation();
+        startPlaybackTimer();
+      } else {
+        stopAnimation();
+        clearPlaybackTimer();
+      }
+    }, {threshold: 0});
+    intersectionObserver.observe(section);
+  }
 
   index = chooseInitialIndex(steps);
   model = buildSceneModel({source, steps, index});
@@ -1837,7 +1881,7 @@ export function mountExecutionScene(host, options = {}) {
   syncUI();
   measure();
   globalThis.requestAnimationFrame?.(() => { measure(); paint(); });
-  if (!modal) startAnimation();
+  if (!modal && visible) startAnimation();
 
   return {
     element: section,

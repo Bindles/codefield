@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="stylesheet" href="./route-projects.C1BA4DBCC4.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./shell.css,./unified-nav.css,./board-ui.css,./ui-system.css,./file-workspace.css">
+  <link rel="stylesheet" href="./route-projects.8A9EC53DCC.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./shell.css,./unified-nav.css,./board-ui.css,./ui-system.css,./file-workspace.css,./file-finder.css">
   <script defer src="./studio-layout.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -17,9 +17,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
-  <script defer src="./pwa.js"></script>
+  <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
   
-  <script type="module" src="./route-projects.56D03FFA59.bundle.js" data-modules="unified-nav.js,projects.js,section-coach.js"></script>
+  <link rel="modulepreload" href="./route-projects.8E168E77F6.bundle.js">
+  <script type="module" src="./route-projects.8E168E77F6.bundle.js" data-modules="unified-nav.js,projects.js,section-coach.js"></script>
 </head>
 <body class="files-page">
 <header class="top files-top">
@@ -40,9 +41,8 @@
 <main class="files-main">
   <section class="files-hero" aria-labelledby="files-title">
     <div class="files-hero-copy">
-      <p class="files-eyebrow">LOCAL WORKSPACE <span>/</span> FILES &amp; PROBLEMS</p>
-      <h1 id="files-title">Your files. <em>Every problem.</em></h1>
-      <p class="files-lede">A real folder tree for everything you write: quick Markdown notes, code files, and LeetCode work. Drag notes and files between folders, or drop files from your computer straight into the library.</p>
+      <h1 id="files-title">Files</h1>
+      <button id="quick-open" type="button"><span>⌕ &nbsp; Find a file or search code</span><kbd>Ctrl P</kbd></button>
     </div>
     <div class="files-stats" aria-label="Library summary">
       <div><strong id="stat-files">00</strong><span>files</span></div>
@@ -55,23 +55,21 @@
   <section class="files-workbench" aria-label="File workspace">
     <aside class="files-explorer" aria-labelledby="explorer-title">
       <header class="files-explorer-head">
-        <div><p class="files-eyebrow">01 <span>/</span> EXPLORER</p><h2 id="explorer-title">Library</h2></div>
+        <h2 id="explorer-title">Library</h2>
         <div class="files-create-actions">
-          <button type="button" id="new-file" class="files-icon-button" title="New file" aria-label="New file">＋</button>
-          <button type="button" id="new-folder" class="files-icon-button" title="New folder" aria-label="New folder">▱+</button>
+          <button type="button" id="new-file" class="files-icon-button" title="New file" aria-label="New file">＋ File</button>
+          <button type="button" id="new-folder" class="files-icon-button" title="New folder" aria-label="New folder">＋ Folder</button>
         </div>
       </header>
-      <button type="button" id="new-problem" class="files-new-problem">＋ New problem folder</button>
-      <section class="files-notes-shelf" aria-labelledby="notes-title">
-        <header class="files-notes-head">
-          <div><p class="files-eyebrow">NOTES</p><h3 id="notes-title">Quick notes</h3></div>
-          <button type="button" id="new-note" class="files-icon-button" title="New Markdown note" aria-label="New note">✎+</button>
-        </header>
-        <div id="notes-recent" class="files-notes-list"></div>
-      </section>
+      <div class="finder-create">
+        <button type="button" id="new-note">＋ Note</button>
+        <button type="button" id="new-problem">＋ Problem</button>
+        <button type="button" id="folder-import">Import folder</button>
+        <input id="folder-input" type="file" webkitdirectory multiple hidden>
+      </div>
       <div class="files-filter">
         <label class="sr-only" for="file-search">Search files</label>
-        <input id="file-search" type="search" placeholder="Search notes, files, and problems" autocomplete="off">
+        <input id="file-search" type="search" placeholder="Filter by name, path or code" autocomplete="off">
         <label class="sr-only" for="file-scope">Filter library</label>
         <select id="file-scope">
           <option value="all">All files</option>
@@ -80,8 +78,15 @@
           <option value="notes">Notes only</option>
         </select>
       </div>
+      <div id="file-views" aria-label="Library views" role="group">
+        <button type="button" data-view="tree" aria-pressed="true">Tree</button>
+        <button type="button" data-view="recent">Recent</button>
+        <button type="button" data-view="pinned">★ Pinned</button>
+        <button type="button" data-view="trash">Trash</button>
+      </div>
+      <div id="finder-status" role="status"></div>
       <div id="file-tree" class="file-tree" role="tree" aria-label="File tree"></div>
-      <p class="files-drag-hint">Drag onto a folder to move · drop files here to import</p>
+      <p class="files-drag-hint">Drag to move · Drop files to import</p>
       <footer class="files-explorer-foot">
         <span id="library-count">0 files</span>
         <div>
@@ -93,10 +98,15 @@
     </aside>
 
     <section class="files-editor-area" aria-label="Editor">
-      <div id="file-tabs" class="file-tabs" role="tablist" aria-label="Open files"></div>
+      <div class="file-switcher">
+        <button id="back-to-library" class="files-button" type="button">↑ Library</button>
+        <div id="file-tabs" class="file-tabs" role="tablist" aria-label="Open files"></div>
+        <button id="file-actions-jump" class="files-button" type="button" aria-label="Show file actions">•••</button>
+      </div>
       <header class="files-editor-head">
         <div class="files-breadcrumb" id="file-breadcrumb" aria-label="Current file path"><span>No file open</span></div>
         <div class="files-file-actions">
+          <button type="button" id="file-pin" class="files-button">☆ Pin</button>
           <button type="button" id="file-save-version" class="files-button primary" disabled>Save version</button>
           <button type="button" id="file-preview" class="files-button" disabled>Preview</button>
           <button type="button" id="file-rename" class="files-button" disabled>Rename</button>
@@ -132,6 +142,12 @@
   </section>
 </main>
 
+<dialog id="finder" aria-label="Quick open">
+  <header><input type="search" id="finder-input" placeholder="Find by file, problem, path or code…" aria-label="Search all files" autocomplete="off"><button type="button" id="finder-close">Close</button></header>
+  <div class="finder-hints"><span>Try</span><button>lang:python</button><button>is:problem</button><button>is:note</button><button>is:pinned</button><button>is:versioned</button></div>
+  <div class="finder-split"><div id="finder-hits" role="listbox" aria-label="Matching files"></div><section id="finder-preview" aria-label="File preview"></section></div>
+  <footer><span id="finder-count" role="status"></span><span>↑ ↓ Preview · Enter Open · Esc Close</span></footer>
+</dialog>
 <dialog id="file-dialog" class="file-dialog" aria-labelledby="file-dialog-title"></dialog>
 
 </body>

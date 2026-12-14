@@ -1,3 +1,4 @@
+import {REFERENCE_LANGUAGES} from './reference-docs.js';
 /**
  * Readable official-documentation reader.
  *
@@ -194,7 +195,53 @@ export function openDocReader({
   }
 
   body.append(context, frameWrap);
-  shell.append(head, body);
+  const tools=document.createElement('nav');
+  tools.className='doc-wayfinding';
+  tools.setAttribute('aria-label','Documentation navigation');
+  const languages=document.createElement('select');
+  languages.setAttribute('aria-label','Reference language');
+  for(const [key,ref] of Object.entries(REFERENCE_LANGUAGES))languages.add(new Option(ref.name,key));
+  const current=subtitle.split(' · ')[0].toLowerCase();
+  languages.value=Object.hasOwn(REFERENCE_LANGUAGES,current)?current:document.querySelector('#language,#practice-language')?.value||'ruby';
+  if(!languages.value)languages.selectedIndex=0;
+  const manual=document.createElement('a'),index=document.createElement('a');
+  for(const a of [manual,index]){a.target='_blank';a.rel='noopener'}
+  function linkReferences(){
+    const base='./language-reference.html?language='+languages.value;
+    manual.href=base+'&doc=codefield%3A%2F%2Fmanual';
+    index.href=base+'&doc=codefield%3A%2F%2Fmethods';
+    manual.textContent=languages.selectedOptions[0].text+' guide ↗';
+    index.textContent='All methods ↗';
+  }
+  languages.onchange=linkReferences;linkReferences();
+  const outline=document.createElement('select');
+  outline.setAttribute('aria-label','Jump to section');
+  const home=document.createElement('button');
+  home.type='button';home.textContent='This method';
+
+  tools.append(languages,manual,index);
+  if(frame){
+    const start=document.createElement('button');start.type='button';start.textContent='Page top';
+    start.onclick=()=>frame.contentWindow?.scrollTo(0,0);
+    tools.append(start,home,outline);
+    outline.hidden=true;
+    let initial='';
+    const goHome=()=>{if(!initial)return;if(frame.src!==initial)frame.src=initial;
+      else try{const id=decodeURIComponent(new URL(initial).hash.slice(1));const entry=frame.contentDocument?.getElementById(id);if(entry)entry.scrollIntoView();else frame.src=initial;}catch{frame.src=initial}};
+    home.onclick=goHome;
+    frame.addEventListener('load',()=>{
+      if(!frame.src)return;
+      if(!initial)initial=frame.src;
+      const doc=frame.contentDocument;
+      const headings=[...(doc?.querySelectorAll('h1,h2,h3,h4,dt[id],.method-heading')||[])].filter(el=>el.textContent.trim());
+      outline.replaceChildren(new Option('On this page…',''));
+      headings.forEach((el,i)=>outline.add(new Option(el.textContent.trim().replace(/\s+/g,' ').slice(0,110),i)));
+      outline.onchange=()=>{if(outline.value!=='')headings[Number(outline.value)]?.scrollIntoView()};
+      outline.hidden=!headings.length;
+    });
+    new MutationObserver(()=>{if(!frame.isConnected){start.remove();home.remove();outline.remove()}}).observe(frameWrap,{childList:true});
+  }
+  shell.append(head,tools,body);
   dialog.append(shell);
   document.body.append(dialog);
   dialog.showModal();

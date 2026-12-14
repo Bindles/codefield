@@ -1,5 +1,11 @@
 # Codefield
 
+[Delivery Kanban](app/roadmap/index.html) · [Agent handoff and 12-month plan](docs/WORKSPACE-KANBAN.md) · [Agent workflow and file locks](docs/AGENT-WORKFLOW.md) · [Workspace test plan and known limits](docs/WORKSPACE-READINESS.md) · [Demo readiness](docs/release-readiness.md)
+
+Run `npm ci`, `npm run build` and `npm start` for a local workspace with bundled Ruby and Python runtimes. Open [Playground](http://127.0.0.1:8765/app/) and choose **More → Languages & runtimes**. In [Practice](http://127.0.0.1:8765/app/problems-v2.html?p=two-sum), **Run examples** checks public cases. Review the first mismatch or use **Methods → Explore** in Playground to inspect values and open the language guide.
+
+Open [Files](http://127.0.0.1:8765/app/projects.html) and press **Ctrl/Cmd + P**. Search names, paths or code, then use arrows to preview and Enter to open. Try `lang:py in:src`, `is:pinned` or `"return sum"`. Folder import creates a local copy of supported text files (500 files, 2 MB total, 512 KB each). Check for private content before importing. Storage is local to the browser and origin. Use Export for backups. Trash keeps versions and uses space until permanently cleared. Exports exclude Trash.
+
 [Live compiler](https://bindles.github.io/iron-core/#showcase) · [UP quick start](https://bindles.github.io/iron-core/#up) · [Practice lab](https://bindles.github.io/iron-core/#labs) · [Board](https://bindles.github.io/iron-core/#board) · [Native setup](https://github.com/Bindles/iron/tree/codex/iron-core/tools/iron-core)
 
 Start with **Positive total**. Change the comparison in Ruby, follow it into UP and Rust, and play the branch trace. **Save test** exports the program, input and observed steps for regression checks. **Save Rust app** exports a standalone command-line program. For new edits outside the precompiled set, start `node preview.mjs` from Iron’s tools/iron-core directory. Coverage is limited to the [documented language subset](https://github.com/Bindles/iron/blob/codex/iron-core/tools/iron-core/AUDIT.md).
@@ -14,15 +20,15 @@ Start `node server.js` and open [Scene Lab](http://127.0.0.1:8765/app/scene-lab.
 
 **See your code think.**
 
-Codefield is a local-first coding workspace for learning, experimenting, and practicing problems. It keeps the program visible: live values beside the source, a run atlas built from real trace steps, method previews at the cursor, and guided practice in 11 languages. The core works in the browser without an account. The optional Node server adds live imports, local model connections, documentation proxying, and account sync for Playground drafts and versions.
+Codefield is a local-first coding workspace for learning, experimenting, and practicing problems. It keeps the program visible: live values beside the source, a run atlas built from real trace steps, method previews at the cursor, and guided practice in 11 languages. The core works in the browser without an account. The optional Node server adds live imports, local model connections, and documentation proxying. Optional email-link account sync keeps Playground drafts and named versions across devices; every save still lands in this browser first.
 
 ![Codefield for LeetCode: editor, live values, trace, and method explorer](docs/images/leetcode-workspace.png)
 
 **[Open the live cockpit](https://codefield-gz63gc.freebuff.site/app/)** · **[Read the launch story](https://codefield-gz63gc.freebuff.site/app/blog)** · **[Delivery Pulse](https://codefield-gz63gc.freebuff.site/app/delivery-board.html)** · **[Wave 1 Kanban](https://codefield-gz63gc.freebuff.site/app/delivery-board.html#wave)** · **[How it was made](docs/creation-process.md)** · **[Launch kit](docs/marketing/launch-kit.md)** · **[GitHub](https://github.com/bindlez/codefield-learning)**
 
-**[What’s new](docs/release-0.6.2-alpha.md)** · **[Install the LeetCode extension](leetcode-extension/README.md)** · **[Living UI map](app/ui-history.html)** · **[Language reference guide](docs/language-reference.md)** · **[Rustlings, rebuilt and preserved](docs/rustlings-rebuilt.md)** · **[Next steps](docs/next-pass.md)**
+**[What’s new](docs/release-0.6.2-alpha.md)** · **[Account sync guide](docs/account-sync.md)** · **[Install the LeetCode extension](leetcode-extension/README.md)** · **[Living UI map](app/ui-history.html)** · **[Language reference guide](docs/language-reference.md)** · **[Rustlings, rebuilt and preserved](docs/rustlings-rebuilt.md)** · **[Core task board](docs/core-ready-tasks.md)** · **[Next steps](docs/next-pass.md)**
 
-**[Product specification and delivery plan](docs/product-spec-and-plan.md)** · **[Phone polish and native-feel spec](docs/phone-polish-spec.md)**
+**[Product specification and delivery plan](docs/product-spec-and-plan.md)** · **[Live visual hot-reload plan](docs/live-visual-plan.md)** · **[Phone polish and native-feel spec](docs/phone-polish-spec.md)**
 
 ## Start in 60 seconds
 
@@ -41,7 +47,7 @@ Open <http://127.0.0.1:8765/>. The per-page bundles under `app/` ship with the a
 - **Learn in context.** The method explorer follows the receiver you are browsing, then keeps the method's real owner when you accept it.
 - **Practice in the same editor.** LeetCode-style problems, published examples, local traces, and a free offline coach share one workspace.
 - **Build a value pipeline.** Program Board attaches pure scripts to a live value, runs every step, stops on a failed guard, and copies the result as pseudocode.
-- **Keep it local.** The core runs in browser workers, saves in this browser, and needs no account. Remote compilers and hosted models are opt-in. An optional local account syncs Playground drafts and named versions, but every save still lands in this browser first.
+- **Keep it local.** The core runs in browser workers, saves in this browser, and needs no account. Remote compilers and hosted models are opt-in. An optional email link syncs Playground drafts and named versions through Supabase; every save still lands in this browser first.
 
 ### Project map
 
@@ -66,17 +72,26 @@ Open <http://127.0.0.1:8765/>. The per-page bundles under `app/` ship with the a
 3. The method explorer resolves the receiver's methods from local catalogues. Preview and autocomplete never execute arbitrary source to make a suggestion.
 4. Learn, Practice, Books, and the LeetCode panel reuse the editor and run stage, so a concept can move from reading to running without a new tool.
 
-### What changed in the 12 December pass
+### What changed in the 14 December pass
+
+- **The plan and the work share one board.** `docs/WORKSPACE-KANBAN.md` holds 156 cards. The owner's live visual hot-reload sub-spec is woven into [docs/live-visual-plan.md](docs/live-visual-plan.md) and 17 new HV, PA and EC cards, with the gap to today's build stated in the open.
+- **Parallel work cannot overwrite itself.** `tools/agent-work.mjs` claims the exact paths an agent will edit. A second agent gets a named conflict instead of a lost write. The rules are in [docs/AGENT-WORKFLOW.md](docs/AGENT-WORKFLOW.md); claims live in the git-ignored `.agents/` folder.
+- **Runs have one owner.** `app/run-owner.js` cancels pending auto work when a manual run starts and rejects an older result. The journal proves it over 100 reordered completions; see [docs/run-ownership.md](docs/run-ownership.md).
+- **Concurrent saves keep both edits.** The Files workspace merges a conflicting write, then runs one atomic repair. Two tabs at a barrier kept both revisions 100/100 times; see [docs/concurrent-saves.md](docs/concurrent-saves.md).
+- **Runtime facts sit in one place.** `app/runtime-registry.js` lists the provider, availability, documentation and recovery path for all 11 offered languages. `node tools/runtime-registry-check.mjs` compares it with the picker; see [docs/runtime-registry.md](docs/runtime-registry.md).
+- **The QA evidence is reproducible.** Cold and warm startup ([docs/startup-baseline.md](docs/startup-baseline.md)), the critical journey ([docs/critical-journey.md](docs/critical-journey.md)), storage fixtures ([docs/qa-fixtures.md](docs/qa-fixtures.md)), the writer audit ([docs/writer-audit.md](docs/writer-audit.md)), damage cases ([docs/damaged-exports.md](docs/damaged-exports.md)) and run races ([docs/run-races.md](docs/run-races.md)) each have a command and a measured result.
+
+### What changed in the 12–13 December pass
 
 - **Learn paints sooner.** `app/learn.html` now carries a generated conditional `modulepreload` map for the saved path, the Rust entry point, and every lesson track. An early inline preload script chooses the track from the URL and saved state; `app/learn-initial.js` applies the same rule to the first lesson. A focused real-browser test opens Rust Learn at 1440×900 and 320×568 and fails above 1,000 ms. On this machine the loader cleared at 359–444 ms normally and at 1,491–1,519 ms under a 150 ms / 1.2 Mbps profile, against 1,934–1,944 ms before the preload.
-- **Drafts can follow the account.** On the local server, a one-time email code signs in and syncs Playground drafts and named versions. Each saved item has its own timestamp and a durable retry queue. Signing out keeps the local copy, and a different account never receives it. The public site is static, so this service is local-only.
+- **Drafts can follow the account.** One email link signs in and syncs Playground drafts and named versions. Each saved item has its own timestamp and a durable retry queue. The browser talks to one Supabase table with a public publishable key; row-level security keeps each account's rows private. Signing out keeps the local copy, and a browser with another account's work pauses instead of uploading it. The static public site needs no account server. Read [how account sync works](docs/account-sync.md).
 - **The pipeline is visible.** `app/program-board.html` attaches up to eight pure scripts to one source value, runs each step on every edit, stops on a failed guard, and copies the pipeline as pseudocode. It has four presets and saves in this browser. The model and code renderer are tested without a browser.
 - **Errors are compact.** Run failures become one card with the error code, a line and column that jump to the editor, the source line, and one short help line. The full diagnostic stays under a disclosure, and a generated wrapper never highlights an unrelated editor line.
 - **The phone workspace is real.** Small phones keep a 60/40 editor/result split from 360 to 699 px, put the live result first, offer a Live / Methods switch, and use 14 px code at 430 px and below. An **Install Codefield** banner opens Safari’s Share → Add to Home Screen steps, snoozes for 30 days, and leaves an **Add to Home Screen** entry in More; iOS Chrome, Firefox, and Edge get a Copy link path. Tested in mobile emulation at 390×844; a physical-iPhone check is still open.
 
 ### Hosting and quality
 
-The public site is static. [`sites/codefield/worker.js`](sites/codefield/worker.js) adds canonical redirects, `/robots.txt`, security headers, and one-year immutable caching for content-hashed route assets. `/sitemap.xml` is generated from the route catalog at stage time, so it cannot drift from the pages. HTML revalidates so a new deploy is visible. The UI history gallery lazy-loads its screenshots. The public site has no account service; sign-in and sync run only on the local Node server.
+The public site is static. [`sites/codefield/worker.js`](sites/codefield/worker.js) adds canonical redirects, `/robots.txt`, security headers, and one-year immutable caching for content-hashed route assets. `/sitemap.xml` is generated from the route catalog at stage time, so it cannot drift from the pages. HTML revalidates so a new deploy is visible. The UI history gallery lazy-loads its screenshots. Account sync is a browser feature: when configured, it talks directly to Supabase with a publishable key, so no Node account service runs on the public site. Setup and limits are in [the account sync guide](docs/account-sync.md).
 
 This checkout is the source of truth. `sites/codefield/public/` is generated and git-ignored; `npm run sites:stage` rebuilds it from `app/`, `src/` and `tools/route-catalog.js` every time. `sites:check` compares the staged tree with the checkout byte for byte, so an edited public file fails the gate instead of shipping. The Worker, manifest and site id stay in `sites/codefield/`, next to the app they serve.
 
@@ -133,7 +148,7 @@ The extension runs published examples automatically where supported. A green exa
 
 To use the Codefield editor directly beside a problem on the LeetCode website, install the separate [Codefield for LeetCode extension](leetcode-extension/README.md). Its bundled local runners provide step replay for JavaScript, Ruby and Python without starting the app server.
 
-This cockpit release keeps the completion explorer on the method's receiver, keeps the Run Atlas on the same step as the live result, shows values in short bands, and keeps the code tools on one row. The playground, practice and learning workspaces share the editor. The 12 December pass adds Learn pack preload and a first-paint test, optional local account sync, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide. The workspace palette and language runtime now load only when a learner needs them; see the performance notes for the measured request counts. See the [0.6.2 notes](docs/release-0.6.2-alpha.md), the [launch story](https://codefield-gz63gc.freebuff.site/app/blog), and the [next-pass backlog](docs/next-pass.md) for remaining work.
+This cockpit release keeps the completion explorer on the method's receiver, keeps the Run Atlas on the same step as the live result, shows values in short bands, and keeps the code tools on one row. The playground, practice and learning workspaces share the editor. The 12–13 December pass adds Learn pack preload and a first-paint test, optional email-link account sync, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide. The workspace palette and language runtime now load only when a learner needs them; see the performance notes for the measured request counts. See the [0.6.2 notes](docs/release-0.6.2-alpha.md), the [launch story](https://codefield-gz63gc.freebuff.site/app/blog), and the [next-pass backlog](docs/next-pass.md) for remaining work.
 
 On Windows, double-click `Start Codefield.cmd` for this computer only, or `Start Codefield LAN.cmd` to pair a phone or another device on the same trusted network. To enable the website's **Start local server** link, run `Enable site launcher.ps1` once. The launcher uses the project directory containing that script. Rust, C, C++ and Go use an installed local toolchain when available and otherwise fall back to remote services. Java, Crystal and C# use remote services. Speech recognition depends on browser support and may require a network connection. A third-party recognizer such as Lyra can register through the voice provider contract; see [the Lyra SDK handoff](docs/lyra-integration-handoff.md), [boundaries](docs/lyra-boundaries.md), [status](docs/lyra-status.json), [tasklist](docs/lyra-tasklist.md) and [real-device test plan](docs/lyra-real-device-test-plan.md). The `1.1.0` Lyra canary loads on the voice page with `?lyra=1` or after you choose Lyra once. Browser speech remains the fallback. The canary is unreleased until the real-device plan passes.
 

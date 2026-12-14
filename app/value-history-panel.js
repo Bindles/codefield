@@ -1,6 +1,16 @@
-import {iterationCard} from './iteration-card.js';
+let iterationCardPromise = null;
+function loadIterationCard() {
+  if (!iterationCardPromise) {
+    iterationCardPromise = import('./iteration-card.js').then(module => module.iterationCard).catch(error => {
+      iterationCardPromise = null;
+      throw error;
+    });
+  }
+  return iterationCardPromise;
+}
 
 export function createValueHistoryPanel() {
+  let renderVersion = 0;
   const panel = document.createElement('section');
   panel.className = 'value-history-panel';
   panel.setAttribute('aria-label', 'Values during execution');
@@ -53,6 +63,7 @@ export function createValueHistoryPanel() {
   }
 
   function clear(message) {
+    renderVersion++;
     list.replaceChildren();
     setFocus(null);
     status.textContent = message;
@@ -66,6 +77,7 @@ export function createValueHistoryPanel() {
   }
 
   function show(entries, limited, iteration = undefined) {
+    const version = ++renderVersion;
     const rows = new Map();
     for (const entry of entries) {
       let row = rows.get(entry.name);
@@ -83,9 +95,15 @@ export function createValueHistoryPanel() {
       value.title = entry.line ? 'Observed at line ' + entry.line : 'At end of run';
       row.append(value);
     }
-    const block = iteration ? iterationCard(iteration) : null;
     if (iteration !== undefined) setFocus(iteration);
-    list.replaceChildren(...(block ? [block] : []), ...rows.values());
+    list.replaceChildren(...rows.values());
+    if (iteration) {
+      void loadIterationCard().then(iterationCard => {
+        if (version !== renderVersion) return;
+        const block = iterationCard(iteration);
+        if (block) list.prepend(block);
+      }).catch(() => {});
+    }
     status.textContent = limited ? 'Trace limit reached' : rows.size ? 'In order of change' : iteration ? 'Current iteration' : 'No values observed';
   }
   return {panel, show, setFocus, clear, pending};

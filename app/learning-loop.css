@@ -187,7 +187,6 @@
   height: 100%;
   border-radius: inherit;
   background: var(--cf-6fc4a8, #6fc4a8);
-  transition: width .3s ease;
 }
 .loop-stage--fragile .loop-stage-track i { background: var(--cf-c98b8b, #c98b8b); }
 .loop-stage--building .loop-stage-track i { background: var(--cf-d4b373, #d4b373); }

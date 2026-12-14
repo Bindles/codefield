@@ -1,3 +1,4 @@
+import {mountPaneWidths} from './pane-widths.js';
 // Language Reference UI.
 //
 // A tree of official documentation on the left, the official page in a
@@ -213,26 +214,62 @@ async function probeReader() {
   return readerAvailable;
 }
 
+function pageGroups(id){
+  return [{title:'Codefield manual',pages:manualPages(id)},...referenceFor(id).groups];
+}
+
+function updateJump(root){
+  const select=$('#lr-jump');
+  const headings=[...root.querySelectorAll('h2,h3')].filter(h=>h.getClientRects().length&&h.textContent.trim());
+  select.replaceChildren(new Option('On this page',''));
+  for(const [i,h] of headings.entries())select.add(new Option(h.textContent.replaceAll('¶','').trim().slice(0,110),String(i)));
+  select.hidden=!headings.length;
+  select.onchange=()=>{
+    if(!select.value)return;
+    const heading=headings[Number(select.value)];
+    heading.scrollIntoView({block:'start'});
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+    select.value='';
+  };
+}
+
 function renderTree() {
-  const reference = referenceFor(language);
   const tree = $('#lr-tree');
   const restoreFocus = tree.contains(document.activeElement);
   tree.replaceChildren();
   tree.setAttribute('role', 'tree');
   tree.setAttribute('aria-label', 'Documentation pages');
-  const groups = [{title: 'Codefield manual', pages: manualPages(language)}, ...reference.groups];
+  const search=$('#lr-page-search');
+  const terms=search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const groups=terms.length?[language,...REFERENCE_ORDER.filter(id=>id!==language)].map(id=>{
+    const title=referenceFor(id).name;
+    const pages=pageGroups(id).flatMap(group=>group.pages.filter(item=>{
+      const label=[title,group.title,item.title].join(' ').toLowerCase();
+      return terms.every(term=>label.includes(term));
+    }));
+    return {id,title,pages};
+  }).filter(group=>group.pages.length):pageGroups(language);
+  const count=$('#lr-count');
+  count.hidden=!terms.length;
+  count.textContent=groups.length?groups.reduce((sum,g)=>sum+g.pages.length,0)+' pages':'No matches. Try a language or topic.';
   for (const group of groups) {
     const section = node('section', 'lr-group');
     section.setAttribute('role', 'group');
     section.append(node('h2', undefined, group.title));
     const list = node('div', 'lr-page-list');
     for (const item of group.pages) {
-      const choice = button('', 'lr-page' + (page?.url === item.url ? ' is-current' : ''), () => openPage(item));
-      choice.append(node('span', 'lr-page-mark', page?.url === item.url ? '●' : '○'), node('span', undefined, item.title));
+      const current=(!group.id||language===group.id)&&page?.url===item.url;
+      const choice = button('', 'lr-page' + (current ? ' is-current' : ''), () => {
+        search.value='';
+        if(group.id&&group.id!==language)refreshLanguage(group.id);
+        openPage(item);
+      });
+      choice.append(node('span', 'lr-page-mark', current ? '●' : '○'), node('span', undefined, item.title));
       choice.title = item.url;
       choice.setAttribute('role', 'treeitem');
-      choice.setAttribute('aria-current', page?.url === item.url ? 'page' : 'false');
-      choice.tabIndex = page?.url === item.url ? 0 : -1;
+      choice.setAttribute('aria-current', current ? 'page' : 'false');
+      choice.tabIndex = current ? 0 : -1;
       list.append(choice);
     }
     section.append(list);
@@ -244,7 +281,7 @@ function renderTree() {
     const first = tree.querySelector('.lr-page');
     if (first) first.tabIndex = 0;
   }
-  if (restoreFocus) requestAnimationFrame(() => tree.querySelector('.lr-page.is-current')?.focus());
+  if (restoreFocus) requestAnimationFrame(() => tree.querySelector('.lr-page.is-current')?.focus({preventScroll:true}));
 }
 
 function renderExamples() {
@@ -654,6 +691,7 @@ function renderManual(page) {
     article.append(node('p', 'lr-manual-foot', 'This field guide is original Codefield material. The official pages in the tree remain the authority for exact signatures and edge cases.'));
   }
   host.append(article);
+  updateJump(host);
 }
 
 function renderMethodIndex(article) {
@@ -742,6 +780,11 @@ function renderMethodIndex(article) {
     empty.hidden = visible !== 0;
     clear.hidden = !filter.value;
   }
+  const requestedMethod=params.get('method');
+  if(requestedMethod&&language===initialLanguage){
+    filter.value=requestedMethod;
+    applyFilter();
+  }
   filter.addEventListener('input', applyFilter);
   filter.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !filter.value) return;
@@ -772,6 +815,7 @@ function frameUrl(target) {
 
 async function openPage(next, {initial = false, historyMode = 'push'} = {}) {
   if (!next) return;
+  $('#lr-jump').hidden=true;
   const request = ++pageRequest;
   page = next;
   document.body.dataset.referenceMode = next.kind === 'atlas' ? 'atlas' : '';
@@ -822,6 +866,7 @@ function wireFrame() {
   setReaderState('ready');
   if (doc === wiredDoc) return;
   wiredDoc = doc;
+  if(!page?.kind)updateJump(doc);
   document.body.dataset.docTheme = doc.body.dataset.theme || '';
   const heading = doc.querySelector('h1');
   const headingText = heading?.textContent?.replace(/¶/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) || '';
@@ -890,6 +935,10 @@ function mountEditor() {
   editor = createEditor(host, {ctrlEnter:'run',
     language,
     surface: 'documentation',
+    onOptionalMount(){
+      const files=$('.lr-workbench > .file-manager-trigger');
+      if(files)$('.lr-workbench-head').append(files);
+    },
     value: saved.drafts[language] ?? starterFor(language),
     label: `${reference.name} reference editor`,
     tokenize: tokenizers[language],
@@ -955,6 +1004,8 @@ async function run() {
   if (!editor) mountEditor();
   if (!editor) return;
   const buttonRun = $('#lr-run');
+  if(buttonRun.disabled)return;
+  const runningEditor=editor,source=editor.getValue();
   const output = $('#lr-output');
   buttonRun.disabled = true;
   clearCompilerBaseline(output);
@@ -968,6 +1019,8 @@ async function run() {
     result = {ok: false, error: error.message, output: ''};
   }
   buttonRun.disabled = false;
+  if(editor!==runningEditor)return;
+  if(editor.getValue()!==source){resetOutput('Code changed. Run again for the latest result.');setStatus('Code changed');return}
   if (result.ok) {
     output.textContent = [result.output, result.value && result.value !== 'undefined' ? `⇒ ${result.value}` : ''].filter(Boolean).join('\n') || '(no output)';
   } else {
@@ -1001,13 +1054,7 @@ function setupMobileRail() {
   const isPhone = () => window.innerWidth <= 1080;
   let open = false;
   let lastPhone = isPhone();
-  let viewportGuard = null;
   let lockedScrollY = null;
-  const clearViewportGuard = () => {
-    if (!viewportGuard) return;
-    window.clearInterval(viewportGuard);
-    viewportGuard = null;
-  };
   const lockScroll = () => {
     if (lockedScrollY !== null) return;
     lockedScrollY = window.scrollY;
@@ -1039,17 +1086,14 @@ function setupMobileRail() {
     else rail.removeAttribute('aria-hidden');
     if (open) {
       lockScroll();
-      rail.getBoundingClientRect();
       const focusClose = () => {
         if (open && !rail.contains(document.activeElement)) close.focus({preventScroll: true});
       };
       focusClose();
       requestAnimationFrame(focusClose);
       window.setTimeout(focusClose, 60);
-      if (!viewportGuard) viewportGuard = window.setInterval(() => { if (!isPhone()) sync(); }, 500);
     } else {
       unlockScroll();
-      clearViewportGuard();
       if (restoreFocus) toggle.focus({preventScroll: true});
     }
   }
@@ -1057,7 +1101,6 @@ function setupMobileRail() {
   function sync() {
     lastPhone = isPhone();
     if (!lastPhone) {
-      clearViewportGuard();
       open = false;
       document.documentElement.classList.remove('lr-rail-open');
       document.body.classList.remove('lr-rail-open');
@@ -1130,6 +1173,7 @@ function setupMobileRail() {
 
 function refreshLanguage(next) {
   if (!REFERENCE_ORDER.includes(next) || next === language) return;
+  $('#lr-page-search').value='';
   language = next;
   saved.language = next;
   save();
@@ -1175,6 +1219,42 @@ function buildLanguagePicker() {
 function boot() {
   setupMobileRail();
   buildLanguagePicker();
+  mountPaneWidths($('.lr-grid'),[$('.lr-reader'),$('.lr-workbench')],[365,340],['Resize reader and editor'],'reference',1081);
+  const search=$('#lr-page-search');
+  search.oninput=renderTree;
+  search.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='ArrowDown'||e.key==='Enter'){
+      e.preventDefault();
+      const first=$('#lr-tree .lr-page');
+      if(e.key==='Enter')first?.click();
+      else first?.focus();
+    }
+    if(e.key==='Escape'&&search.value){
+      e.preventDefault();e.stopPropagation();search.value='';renderTree();
+    }
+  };
+  const jumpEditor=$('#lr-to-editor');
+  const workbench=$('.lr-workbench');
+  const atEditor=()=>workbench.getBoundingClientRect().top<innerHeight*.45;
+  const syncJump=()=>{
+    const label=atEditor()?'Reader ↑':'Editor ↓';
+    if(jumpEditor.textContent!==label)jumpEditor.textContent=label;
+  };
+  jumpEditor.onclick=()=>{
+    if(atEditor()){
+      $('#lr-reader').scrollIntoView({block:'start'});
+      const reader=page.kind?$('#lr-manual'):$('#lr-frame');
+      reader.focus({preventScroll:true});
+    }else{
+      if(!editor)mountEditor();
+      workbench.scrollIntoView({block:'start'});
+      editor?.focus();
+    }
+  };
+  window.addEventListener('scroll',syncJump,{passive:true});
+  window.addEventListener('resize',syncJump,{passive:true});
+  syncJump();
   const reference = referenceFor(language);
   $('#lr-blurb').textContent = reference.blurb;
   page = pageInLanguage(language, params.get('doc')) || pageInLanguage(language, saved.pages[language]) || firstPageFor(language);

@@ -1,3 +1,4 @@
+import {mountWorkspaceRail} from './workspace-rail.js';
 // Unified header and navigation.
 //
 // Every routed page mounts the same board-style header: brand, grouped nav,
@@ -6,12 +7,26 @@
 // navigation.
 
 import './signature.js';
-import './brain.js';
+
+// Brain adds a button, a stylesheet and a nudge watcher. None of it is needed
+// to paint or navigate; load it after the page is interactive.
+let brainPromise = null;
+function loadBrain() {
+  if (!brainPromise) brainPromise = import('./brain.js').catch(() => { brainPromise = null; });
+  return brainPromise;
+}
+function scheduleBrain() {
+  if ('requestIdleCallback' in window) requestIdleCallback(loadBrain, {timeout: 2000});
+  else setTimeout(loadBrain, 800);
+}
+if (document.readyState === 'complete') scheduleBrain();
+else addEventListener('load', scheduleBrain, {once: true});
 
 
-// The display dialog and the non-essential shell enhancements are not needed
-// for first paint. Load them on intent or after the page is interactive so
-// every route does not parse the same 36 KB of feature code up front.
+// The display dialog is not needed for first paint. Load it on intent. The
+// shell enhancement layer owns visible controls. Its fixed 1.8 s fallback is
+// gone; idle-capable browsers keep the idle start because it measured better
+// first-click latency than an immediate import.
 let displaySetupPromise;
 const loadDisplaySetup = () => (displaySetupPromise ??= import('./display-setup.js'));
 let motionPromise;
@@ -29,7 +44,8 @@ if (document.body.dataset.core !== 'off') {
   if ('requestIdleCallback' in window) {
     requestIdleCallback(() => loadEnhancements(), {timeout: 2500});
   } else {
-    setTimeout(loadEnhancements, 1800);
+    // Browsers without an idle callback start the layer at once.
+    setTimeout(loadEnhancements, 0);
   }
 }
 
@@ -52,6 +68,7 @@ const GROUPS = [
 const DESTINATIONS = [
   ['Learning Lab', './learning-lab.html'],
   ['Bug Hunt', './bug-hunt.html'],
+  ['Languages & runtimes', '#runtimes'],
   ['Language reference', './language-reference.html'],
   ['UI history', './ui-history.html'],
   ['Delivery board', './delivery-board.html'],
@@ -243,6 +260,7 @@ function mount() {
   }
   header.classList.add('top', 'unified-header');
   ensureBrand(header);
+  mountWorkspaceRail(header);
 
   const previous = header.querySelector('nav');
   const coach = header.querySelector('#coach-toggle');

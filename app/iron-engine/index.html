@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Iron × Codefield · Live UP compiler</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=33a9d51af97b"></head>
-<body><header><a href="https://github.com/Bindles/bindles#map">← Bindles</a><b>Iron <i>×</i> Codefield</b><a href="https://github.com/Bindles/iron/tree/codex/iron-core/tools/iron-core">Source ↗</a></header>
+<title>Iron × Codefield · Live UP compiler</title><link rel="icon" href="data:,"><link rel="stylesheet" href="../field.css"><link rel="stylesheet" href="style.css?v=33a9d51af97b"><link rel="stylesheet" href="./workspace.css"></head>
+<body><header><a href="../index.html" class="cf-home"><img src="../favicon.svg" width="28" height="28" alt="">Playground</a><a href="https://github.com/Bindles/bindles#map">← Bindles</a><b>Iron <i>×</i> Codefield</b><a href="https://github.com/Bindles/iron/tree/codex/iron-core/tools/iron-core">Source ↗</a></header>
 <main><small>DEVELOPMENT JOURNAL &nbsp; / &nbsp; 13 DEC 2026</small>
 <h1>Write Ruby. Run Rust.</h1>
 <p>Iron builds the program. Codefield shows how it works. Change one line and watch UP carry the edit across languages.</p>
@@ -12,6 +12,8 @@
 <button data-case="0">Positive total</button><button data-case="1">Sum everything</button><button data-case="2">Square each value</button><button data-case="3">Check length</button><button data-case="4">Find an overflow</button>
 </div>
 <p id="tip"></p>
+<div class="up-actions"><strong id="direction"></strong><button id="reverse-view">⇄ Reverse</button><button id="verify-native">Check with rustc</button><button id="compare-languages">Compare languages</button><button id="drive-scene">Drive a scene ↗</button></div>
+<dialog id="up-matrix"><header><b>Translation lab</b><button id="dismiss-matrix">Close</button></header><p>Each projection is parsed again and interpreted on your input. Matching one input does not prove equivalence. Choose a language to read its projection.</p><div id="matrix-cards"></div></dialog>
 <div class="flow">
 <article><div class="flow-head"><label for="from">01 · Write</label><select id="from"></select></div>
 <textarea id="draft" spellcheck="false" autocomplete="off" aria-label="Editable program"></textarea>

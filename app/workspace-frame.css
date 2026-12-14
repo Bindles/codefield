@@ -149,6 +149,16 @@
   .editor-panel .editor-tools > .editor-view-switch {display:none!important}
   .live-preview-tabs button {font-size:11px!important;white-space:nowrap!important;padding:0 3px!important}
 }
+/* Tablets keep the same Explore surface as desktop, stacked into the existing
+   one-column flow. Write is a deliberate clean pass, not the resting state. */
+@media(min-width:760px) and (max-width:1099px) {
+  .editor-panel .editor-tools > .editor-view-switch {display:inline-flex!important}
+  body.playground-page .layout.writing-focus-layout .editor-area > .code-map,
+  body.playground-page .layout.writing-focus-layout .editor-area > .insights-panel {display:none!important}
+  body.playground-page .layout.writing-focus-layout .editor-area {grid-template-columns:minmax(0,1fr)!important}
+  body.playground-page .layout.writing-focus-layout .editor-area > .editor-panel {grid-column:1/-1!important}
+  body.playground-page .layout.writing-focus-layout .editor-area > .execution-rail {grid-column:1/-1!important;grid-row:3!important}
+}
 @media(max-width:739px) {
   .editor-panel > .editor-tools {padding:0 4px!important;gap:2px!important}
   .editor-panel > .editor-tools > button {padding:3px 6px!important;font-size:12px!important}

@@ -8,7 +8,7 @@ function message(text){result.textContent=text}
 function values(){
  const f=form.elements,parse=(field)=>{try{return JSON.parse(f[field].value)}catch{throw Error(field+' must be valid JSON')}};
  const tests=parse('tests');
- return defineProblem({id:f.id.value.trim(),title:f.title.value.trim(),statement:f.statement.value.trim(),difficulty:f.difficulty.value,functionName:f.functionName.value.trim(),params:parse('params'),returns:{type:f.returnType.value.trim()},tags:f.tags.value.split(',').map(t=>t.trim()).filter(Boolean),tests,examples:tests.slice(0,2).map(t=>({input:JSON.stringify(t.args),output:JSON.stringify(t.expected)})),hints:f.hints.value.split('\n').map(x=>x.trim()).filter(Boolean),starter:f.starter.value,solution:f.solution.value});
+ return defineProblem({id:f.id.value.trim(),title:f.title.value.trim(),statement:f.statement.value.trim(),difficulty:f.difficulty.value,functionName:f.functionName.value.trim(),params:parse('params'),returns:{type:f.returnType.value.trim()},tags:f.tags.value.split(',').map(t=>t.trim()).filter(Boolean),tests,examples:tests.slice(0,2).map(t=>({input:JSON.stringify(t.args),output:JSON.stringify(t.expected)})),hints:f.hints.value.split('\n').map(x=>x.trim()).filter(Boolean),starter:f.starter.value,solution:f.solution.value,language:'javascript'});
 }
 function persist(next){localStorage.setItem(key,JSON.stringify(next));items=next}
 function render(){const host=document.querySelector('#library');host.replaceChildren();for(const item of items){const button=document.createElement('button');button.type='button';button.textContent=item.title;button.onclick=()=>load(item);host.append(button)}}
@@ -18,6 +18,9 @@ function download(pack,filename='codefield-problems.json'){const text=typeof pac
 function universalPack(){if(!items.length)throw Error('Add at least one problem first.');return fromProblemPack(makeProblemPack(items,{title:'My problems'}))}
 form.onsubmit=e=>{e.preventDefault();try{const p=save();message('Saved '+p.title+' on this device.')}catch(error){message(error.message)}};
 document.querySelector('#new').onclick=()=>{current=null;form.reset();message('New problem. Complete the fields, then save.')};
+const languageNote=document.createElement('p');languageNote.className='maker-language-note';languageNote.style.cssText='margin:0 0 16px;padding:10px 12px;border:1px solid #42325e;border-radius:8px;background:#1a1230;color:#e9ddff;font-size:13px;line-height:1.45';languageNote.setAttribute('role','note');languageNote.innerHTML='<strong>JavaScript problem.</strong> The starter, reference solution, and reference check use JavaScript. Other languages are not checked for this problem yet.';form.prepend(languageNote);
+document.querySelector('#validate').textContent='Check JavaScript reference';
+document.querySelector('#try').textContent='Open JavaScript problem in practice';
 document.querySelector('#try').onclick=()=>{try{const p=save();location.href='problems-v2.html?'+new URLSearchParams({p:p.id,mode:'problem',language:'javascript'})}catch(error){message(error.message)}};
 document.querySelector('#export').onclick=()=>{try{download(makeProblemPack([values()]))}catch(error){message(error.message)}};
 document.querySelector('#export-all').onclick=()=>{try{download(makeProblemPack(items))}catch(error){message(error.message)}};

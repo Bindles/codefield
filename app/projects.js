@@ -1,10 +1,13 @@
+import {mountPaneWidths} from './pane-widths.js';
+import {addProject,readProject} from './folder-import.js';
+import {findFiles,indexFiles} from './file-finder.js';
 import {createEditor} from './workspace-editor.js';
 import {markdownToText, renderMarkdown} from './markdown.js';
 import {
   createFile,
   createFolder,
   createProblemWorkspace,
-  deleteEntry,
+  trashEntry, restoreTrash, saveFailure, LIBRARY_KEY,
   descendants,
   duplicateEntry,
   ensureFolder,
@@ -20,6 +23,7 @@ import {
   LANGUAGE_EXTENSIONS,
   languageName,
   listProblems,
+  libraryRevision,
   loadLibrary,
   moveEntry,
   pathFor,
@@ -28,9 +32,10 @@ import {
   renameEntry,
   restoreVersion,
   safeSlug,
-  saveLibrary,
+  saveLibraryAtomic,
+  saveLibraryWithMerge,
   saveVersion,
-  searchLibrary
+  writeFile
 } from './workspace-library.js';
 
 const $ = selector => document.querySelector(selector);
@@ -47,7 +52,6 @@ const saveStateEl = $('#save-state');
 const searchEl = $('#file-search');
 const scopeEl = $('#file-scope');
 const dialogEl = $('#file-dialog');
-const notesListEl = $('#notes-recent');
 const previewButton = $('#file-preview');
 const previewEl = $('#file-preview-pane');
 
@@ -69,16 +73,16 @@ let query = '';
 let scope = 'all';
 let previewing = false;
 let draggedId = '';
-let notesSignature = '';
 
 function setStatus(text, state = '') {
+  if(saveFailure(library)){text=saveFailure(library);state='error'}
   statusEl.textContent = text;
   if (state) statusEl.dataset.state = state;
   else delete statusEl.dataset.state;
 }
 
 function setSaveState(text) {
-  saveStateEl.textContent = text;
+  saveStateEl.textContent = saveFailure(library)?'Not saved':text;
 }
 
 function validFile(id) {
@@ -92,49 +96,6 @@ function validEntry(id) {
 
 function isNoteEntry(entry) {
   return entry?.type === 'file' && (entry.kind === 'note' || entry.language === 'markdown');
-}
-
-function noteLabel(file) {
-  const heading = String(file.code || '').match(/^#{1,6}\s+(.+)$/m)?.[1]?.trim();
-  return heading || file.name.replace(/\.md$/i, '') || 'Untitled note';
-}
-
-function noteSnippet(file) {
-  const body = String(file.code || '').replace(/^#{1,6}\s+.+$/m, '').trim();
-  const text = markdownToText(body).replace(/^#+\s*/, '').trim();
-  return text ? text.slice(0, 96) : 'Empty note — start writing';
-}
-
-function renderNotes() {
-  const notes = library.entries
-    .filter(isNoteEntry)
-    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
-    .slice(0, 4);
-  const signature = ['notes', activeId, ...notes.map(note => `${note.id}:${note.parentId}:${note.name}:${note.updatedAt}:${noteLabel(note)}:${noteSnippet(note)}`)].join('|');
-  if (signature === notesSignature) return;
-  notesSignature = signature;
-  notesListEl.replaceChildren();
-  if (!notes.length) {
-    const empty = document.createElement('p');
-    empty.className = 'files-notes-empty';
-    empty.textContent = 'No notes yet. Start with a thought, a question, or the thing you want to remember.';
-    notesListEl.append(empty);
-    return;
-  }
-  for (const note of notes) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'files-note-link';
-    button.setAttribute('aria-current', String(note.id === activeId));
-    button.title = pathFor(library, note.id);
-    const title = document.createElement('strong');
-    title.textContent = noteLabel(note);
-    const snippet = document.createElement('small');
-    snippet.textContent = noteSnippet(note);
-    button.append(title, snippet);
-    button.onclick = () => openFile(note.id, {focus: true});
-    notesListEl.append(button);
-  }
 }
 
 function syncPreviewControls() {
@@ -172,7 +133,7 @@ function expandAncestors(id) {
 }
 
 function ensureWelcome() {
-  if (!library.entries.length) {
+  if (!library.entries.length && !library.trash.length && !saveFailure(library)) {
     const file = createFile(library, {
       name: 'welcome.md',
       language: 'markdown',
@@ -203,13 +164,30 @@ Start by renaming this file, creating a folder, or adding a problem.`
   if (activeId) expandAncestors(activeId);
 }
 
+function repairConcurrentSave(baseSource) {
+  if (!baseSource || typeof BroadcastChannel === 'undefined' || !globalThis.navigator?.locks) return;
+  try {
+    const snapshot = structuredClone(library);
+    saveLibraryAtomic(snapshot, undefined, {baseSource, repair: true}).catch(() => {});
+  } catch {}
+}
+
 function persist() {
+  // A UI change (pin, folder toggle) can precede the editor debounce.
+  const current=validFile(mountedId);
+  if(dirty && editor && current && current.code!==editor.getValue()){
+    current.code=editor.getValue();
+    current.updatedAt=new Date().toISOString();
+  }
+  if(activeId && activeId!==mountedId)remember(activeId);
   library.ui = {
     activeFileId: activeId || '',
     openTabIds: tabs.slice(0, 12),
     expandedFolderIds: [...expanded].filter(id => findEntry(library, id)?.type === 'folder').slice(0, 200)
   };
-  if (saveLibrary(library)) return true;
+  const baseSource = libraryRevision(library);
+  if (saveLibraryWithMerge(library)) {dirty=false;repairConcurrentSave(baseSource);return true;}
+  dirty=true;
   setStatus('Browser storage is full or unavailable. Export the library before closing.', 'error');
   setSaveState('Not saved');
   return false;
@@ -231,19 +209,19 @@ function scheduleSave() {
 
 function flushEditor() {
   clearTimeout(saveTimer);
-  const file = validFile(activeId);
-  if (!editor || !file) return true;
+  const file = validFile(mountedId);
+  if (!editor || !file) return !dirty || persist();
   if (file.code !== editor.getValue()) {
     file.code = editor.getValue();
     file.updatedAt = new Date().toISOString();
     library.updatedAt = file.updatedAt;
   }
   const saved = persist();
-  dirty = false;
+  dirty = !saved;
   if (saved) {
     setSaveState('Saved locally');
     setStatus('Saved locally', 'success');
-    renderNotes();
+
   }
   return saved;
 }
@@ -284,82 +262,204 @@ function renderTabs() {
   }
 }
 
+let view='tree', finderIndex;
+const el=(tag,text,cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
 function fileCountInFolder(id) {
-  return descendants(library, id).filter(entry => entry.type === 'file').length;
+  return finderIndex?.counts.get(id)||0;
+}
+function listMatches(term,filter){
+  return findFiles(finderIndex,term,{scope:filter,pins:library.pins,recent:library.recent});
+}
+function setView(next,clear=false){
+  view=next;
+  if(clear){query=searchEl.value='';scope=scopeEl.value='all'}
+  renderTree();
+  treeEl.scrollTop=0;
+}
+function revealEntry(entry,line){
+  if(entry.type==='file'){
+    if(dirty&&!flushEditor())return;
+    if(previewing&&activeId===entry.id)togglePreview();
+    openFile(entry.id,{focus:true});
+    const input=editorHost.querySelector('textarea');
+    if(line && input){
+      const lines=input.value.split('\n');
+      const start=lines.slice(0,line-1).reduce((n,s)=>n+s.length+1,0);
+      input.setSelectionRange(start,start+(lines[line-1]?.length||0));
+      input.scrollTop=Math.max(0,(line-3)*parseFloat(getComputedStyle(input).lineHeight));
+    }
+    if(matchMedia('(max-width:760px)').matches)requestAnimationFrame(()=>{
+      if(activeId===entry.id)editorHost.scrollIntoView({block:'start',behavior:'instant'});
+    });
+    return;
+  }
+  expandAncestors(entry.id);
+  expanded.add(entry.id);
+  selectedId=entry.id;
+  setView('tree',true);updateToolbar();
+  treeEl.querySelector('.is-selected')?.scrollIntoView({block:'nearest'});
+}
+function renderTrash(){
+  const bins=library.trash;
+  $('#finder-status').textContent='Stored on this device · excluded from exports';
+  bins.forEach((batch,i)=>{
+    const row=el('div','','trash-item');
+    const restore=el('button','Restore'), remove=el('button','Delete forever');
+    row.append(el('strong',batch.path),el('small',batch.entries.length+(batch.entries.length===1?' item · ':' items · ')+new Date(batch.deletedAt).toLocaleDateString()),restore,remove);
+    restore.onclick=()=>{
+      if(!flushEditor())return;
+      const restored=restoreTrash(library,i);
+      if(!restored||!persist())return;
+      setView('tree',true);revealEntry(restored);renderStats();
+      setStatus('Restored '+pathFor(library,restored.id),'success');
+    };
+    remove.onclick=()=>{
+      if(!confirm('Permanently delete '+batch.path+' and its versions?'))return;
+      library.trash.splice(i,1);
+      if(!persist())library.trash.splice(i,0,batch);
+      renderTree();
+    };
+    treeEl.append(row);
+  });
 }
 
-function visibleIds() {
-  const searchScope = scope === 'problems' ? 'problems' : scope === 'files' ? 'files' : 'all';
-  const visible = searchLibrary(library, query, searchScope);
-  if (scope === 'notes') {
-    const needle = query.trim().toLowerCase();
-    if (needle) {
-      for (const note of library.entries.filter(isNoteEntry)) {
-        if (`${noteLabel(note)}\n${note.code || ''}`.toLowerCase().includes(needle)) visible.add(note.id);
-      }
-    }
-    for (const id of [...visible]) {
-      const entry = findEntry(library, id);
-      const hasNote = entry?.type === 'file'
-        ? isNoteEntry(entry)
-        : entry?.type === 'folder' && descendants(library, id).some(child => isNoteEntry(child) && visible.has(child.id));
-      if (!hasNote) visible.delete(id);
-    }
-  }
-  for (const id of [...visible]) {
-    let entry = findEntry(library, id);
-    while (entry && entry.parentId !== 'root') {
-      visible.add(entry.parentId);
-      entry = findEntry(library, entry.parentId);
-    }
-  }
-  return visible;
-}
-
-function renderTree() {
+function renderTree(reuse=false) {
   treeEl.replaceChildren();
-  const visible = visibleIds();
-  const subtreeCache = new Map();
-  const hasVisibleSubtree = id => {
-    if (subtreeCache.has(id)) return subtreeCache.get(id);
-    let found = false;
-    for (const child of entriesFor(library, id)) {
-      if (visible.has(child.id) || (child.type === 'folder' && hasVisibleSubtree(child.id))) {
-        found = true;
-        break;
-      }
-    }
-    subtreeCache.set(id, found);
-    return found;
-  };
-
-  const walk = (parentId, depth) => {
-    for (const entry of entriesFor(library, parentId)) {
-      const show = visible.has(entry.id) || (entry.type === 'folder' && hasVisibleSubtree(entry.id));
-      if (!show) continue;
-      treeEl.append(nodeFor(entry, depth, hasVisibleSubtree));
-      const isOpen = entry.type === 'folder' && (Boolean(query) || scope === 'notes' || expanded.has(entry.id));
-      if (isOpen) walk(entry.id, depth + 1);
-    }
-  };
-
-  if (library.entries.length && [...visible].length) {
-    walk('root', 0);
+  if(!reuse||!finderIndex)finderIndex=indexFiles(library.entries);
+  const flat=view!=='tree'||Boolean(query.trim())||scope!=='all';
+  treeEl.classList.toggle('flat-files',flat);
+  treeEl.setAttribute('role',flat?'region':'tree');
+  for(const b of document.querySelectorAll('#file-views button')){
+    b.setAttribute('aria-pressed',String(b.dataset.view===view));
+    if(b.dataset.view==='trash')b.textContent='Trash'+(library.trash.length?' '+library.trash.length:'');
   }
-  if (!treeEl.children.length) {
-    const empty = document.createElement('p');
-    empty.className = 'file-tree-empty';
-    empty.textContent = query || scope !== 'all'
-      ? 'No files match this search and filter.'
-      : 'No files yet. Create a file or problem folder to begin.';
-    treeEl.append(empty);
+  searchEl.disabled=view==='trash';
+  scopeEl.disabled=view==='trash';
+  const status=$('#finder-status');
+  status.textContent='';
+  if(view==='trash')renderTrash();
+  else if(flat){
+    const rows=listMatches(query,scope).filter(({entry})=>view==='pinned'?library.pins.includes(entry.id):view==='recent'?library.recent.includes(entry.id):true);
+    if(view==='recent'&&!query)rows.sort((a,b)=>library.recent.indexOf(a.entry.id)-library.recent.indexOf(b.entry.id));
+    const reset=el('button','Clear');
+    reset.onclick=()=>setView('tree',true);
+    status.append(rows.length+' matches',reset);
+    let limit=0;
+    const more=el('button','Show more','files-button');
+    more.onclick=()=>{
+      more.remove();
+      for(const hit of rows.slice(limit,limit+80)){
+        const node=nodeFor(hit.entry,0);
+        node.removeAttribute('role');node.removeAttribute('aria-level');
+        node.querySelector('.file-node-toggle')?.remove();
+        const main=node.querySelector('.file-node-main');
+        main.onclick=()=>revealEntry(hit.entry,hit.line);
+        const line=hit.line?'Line '+hit.line+' · '+hit.snippet:hit.path;
+        main.append(el('small',line,'hit-context'));
+        main.title=hit.path+'\n'+line;
+        treeEl.append(node);
+      }
+      limit+=80;
+      if(limit<rows.length)treeEl.append(more);
+    };
+    more.onclick();
+  }else{
+    const walk=(parent,depth)=>{
+      for(const item of finderIndex.children.get(parent)||[]){
+        treeEl.append(nodeFor(item,depth));
+        if(item.type==='folder'&&expanded.has(item.id))walk(item.id,depth+1);
+      }
+    };
+    walk('root',0);
+  }
+  if(!treeEl.children.length){
+    treeEl.append(el('p',view==='trash'?'Trash is empty.':view==='pinned'?'Select a file or folder and choose ☆ Pin to keep it here.':view==='recent'?'Files you open will appear here.':flat?'No matches. Clear the filter or try a word from the file.':'Create a file or import a folder to begin.','file-tree-empty'));
   }
   updateToolbar();
   renderBreadcrumb();
-  renderNotes();
 }
 
-const INTERNAL_DRAG = 'application/x-codefield-entry';
+function mountFinder(){
+  const dialog=$('#finder'),input=$('#finder-input'),hits=$('#finder-hits'),preview=$('#finder-preview');
+  let rows=[],cursor=-1;
+  function show(index){
+    const hit=rows[index];
+    if(!hit)return;
+    hits.children[cursor]?.setAttribute('aria-selected','false');
+    cursor=index;
+    const choice=hits.children[index];
+    choice.setAttribute('aria-selected','true');
+    choice.scrollIntoView({block:'nearest'});
+    input.setAttribute('aria-activedescendant',choice.id);
+    const {entry,path,line,problem}=hit;
+    const open=el('button',entry.type==='file'?'Open file':'Show folder','files-button primary');
+    open.onclick=()=>{dialog.close();revealEntry(entry,line)};
+    preview.scrollTop=0;preview.replaceChildren(el('strong',entry.name),el('small',path),open);
+    if(problem)preview.append(el('p',problem.title||problem.slug));
+    if(entry.type==='file'){
+      preview.append(el('small',[languageName(entry.language),entry.versions.length+' versions',new Date(entry.updatedAt).toLocaleDateString()].join(' · ')));
+      const code=el('pre','');
+      const from=Math.max(0,(line||1)-5);
+      for(const [i,str] of entry.code.split('\n').slice(from,from+60).entries()){
+        code.append(el(from+i+1===line?'mark':'span',String(from+i+1).padStart(3)+'   '+str.slice(0,350)+'\n'));
+      }
+      preview.append(code);
+      const mark=code.querySelector('mark');
+      if(mark)preview.scrollTop=Math.max(0,mark.getBoundingClientRect().bottom-preview.getBoundingClientRect().bottom+16);
+    }else{
+      for(const child of (finderIndex.children.get(entry.id)||[]).slice(0,18))preview.append(el('p',child.name));
+    }
+  }
+  function search(){
+    hits.replaceChildren();preview.replaceChildren();cursor=-1;
+    input.removeAttribute('aria-activedescendant');
+    const found=listMatches(input.value,'all');
+    rows=found.slice(0,100);
+    $('#finder-count').textContent=found.length>100?'Top 100 of '+found.length:found.length+(found.length===1?' result':' results');
+    rows.forEach((hit,i)=>{
+      const item=el('button','','finder-hit');
+      item.id='finder-hit-'+i;
+      item.setAttribute('role','option');
+      item.tabIndex=-1;
+      item.append(el('strong',(hit.pinned?'★  ':'')+hit.entry.name),el('small',hit.path));
+      if(hit.line)item.append(el('code','L'+hit.line+' · '+hit.snippet));
+      item.onpointermove=e=>{if(e.pointerType==='mouse'&&cursor!==i)show(i)};
+      item.onclick=()=>{dialog.close();revealEntry(hit.entry,hit.line)};
+      hits.append(item);
+    });
+    if(!rows.length)hits.append(el('p','No matches. Try a shorter name or remove a filter.'));
+    else show(0);
+  }
+  input.setAttribute('role','combobox');input.setAttribute('aria-controls','finder-hits');
+  input.setAttribute('aria-expanded','true');
+  input.oninput=search;
+  input.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Enter'){e.preventDefault();hits.children[cursor]?.click()}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();show(Math.max(0,Math.min(rows.length-1,cursor+(e.key==='ArrowDown'?1:-1))));
+    }
+  };
+  $('#quick-open').onclick=()=>{
+    if(dirty)flushEditor();
+    finderIndex=indexFiles(library.entries);
+    input.value=query;dialog.showModal();search();input.focus();input.select();
+  };
+  $('#finder-close').onclick=()=>dialog.close();
+  for(const hint of dialog.querySelectorAll('.finder-hints button'))hint.onclick=()=>{
+    const token=hint.textContent;
+    const terms=input.value.trim().split(/\s+/);
+    if(!terms.includes(token))input.value=[...terms,token].join(' ').trim()+' ';
+    search();input.focus();
+  };
+  for(const b of document.querySelectorAll('#file-views button'))b.onclick=()=>setView(b.dataset.view,true);
+  $('#file-pin').onclick=()=>{
+    if(!validEntry(selectedId))return;
+    library.pins=library.pins.includes(selectedId)?library.pins.filter(id=>id!==selectedId):[selectedId,...library.pins];
+    persist();renderTree();updateToolbar();
+  };
+}
+
 
 function hasInternalDrag(event) {
   return [...(event.dataTransfer?.types || [])].includes(INTERNAL_DRAG);
@@ -453,7 +553,7 @@ async function dropInto(event, parentId) {
   }
 }
 
-function nodeFor(entry, depth, hasVisibleSubtree) {
+function nodeFor(entry, depth) {
   const node = document.createElement('div');
   node.className = 'file-node' +
     (entry.id === selectedId ? ' is-selected' : '') +
@@ -465,6 +565,7 @@ function nodeFor(entry, depth, hasVisibleSubtree) {
   node.setAttribute('role', 'treeitem');
   node.setAttribute('aria-level', String(depth + 1));
   node.draggable = true;
+  if(library.pins.includes(entry.id))node.classList.add('pinned');
   node.title = 'Drag to move ' + entry.name;
   node.addEventListener('dragstart', event => beginEntryDrag(event, entry, node));
   node.addEventListener('dragend', endEntryDrag);
@@ -529,7 +630,7 @@ function nodeFor(entry, depth, hasVisibleSubtree) {
   const main = document.createElement('button');
   main.type = 'button';
   main.className = 'file-node-main';
-  main.title = pathFor(library, entry.id) + (entry.problem ? ` · ${entry.problem.title}` : '');
+  main.title = finderIndex.paths.get(entry.id) + (entry.problem ? ` · ${entry.problem.title}` : '');
   const name = document.createElement('span');
   name.className = 'file-node-name';
   name.textContent = entry.name;
@@ -537,7 +638,7 @@ function nodeFor(entry, depth, hasVisibleSubtree) {
   meta.className = 'file-node-meta';
   meta.textContent = extensionFor(entry.language);
   main.append(name, meta);
-  main.onclick = () => openFile(entry.id);
+  main.onclick = () => revealEntry(entry);
   node.append(icon, main);
   return node;
 }
@@ -554,10 +655,13 @@ function renderBreadcrumb() {
   }
   const segments = pathSegments(library, entry.id);
   breadcrumbEl.setAttribute('aria-label', `Current file path: ${segments.join('/')}`);
-  for (const segment of segments) {
-    const span = document.createElement('span');
-    span.textContent = segment;
-    breadcrumbEl.append(span);
+  let current=entry;
+  while(current){
+    const item=current;
+    const part=el(item.type==='folder'?'button':'span',item.name);
+    if(item.type==='folder')part.onclick=()=>revealEntry(item);
+    breadcrumbEl.prepend(part);
+    current=finderIndex.byId.get(item.parentId);
   }
 }
 
@@ -604,6 +708,7 @@ function renderVersions() {
     restore.textContent = 'Restore';
     restore.onclick = () => {
       if (!confirm(`Restore “${version.label || 'this version'}”? The current code is kept as a version first.`)) return;
+      if(dirty&&!flushEditor())return;
       const result = restoreVersion(library, file.id, version.id);
       editor?.setValue(file.code);
       dirty = false;
@@ -620,6 +725,9 @@ function renderVersions() {
 
 function updateToolbar() {
   const entry = findEntry(library, selectedId);
+  $('#file-pin').disabled=!entry;
+  $('#file-pin').textContent=library.pins.includes(entry?.id)?'★ Pinned':'☆ Pin';
+  $('#file-pin').setAttribute('aria-pressed',String(library.pins.includes(entry?.id)));
   $('#file-save-version').disabled = !entry || entry.type !== 'file' || entry.id !== activeId;
   for (const id of ['#file-rename', '#file-move', '#file-duplicate', '#file-delete']) {
     $(id).disabled = !entry;
@@ -700,7 +808,8 @@ function mountActive() {
 function openFile(id, {focus = false} = {}) {
   const file = validFile(id);
   if (!file) return;
-  if (activeId && activeId !== id) flushEditor();
+  if (dirty && !flushEditor())return;
+  remember(id);
   activeId = id;
   selectedId = id;
   tabs = [id, ...tabs.filter(tabId => tabId !== id)].slice(0, 12);
@@ -718,7 +827,7 @@ function openFile(id, {focus = false} = {}) {
 function closeTab(id) {
   const index = tabs.indexOf(id);
   if (index < 0) return;
-  if (activeId === id) flushEditor();
+  if (activeId === id && !flushEditor())return;
   tabs.splice(index, 1);
   if (activeId === id) {
     activeId = tabs[Math.min(index, tabs.length - 1)] || '';
@@ -864,6 +973,7 @@ function openFormDialog({title, description = '', fields, submitLabel = 'Create'
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form).entries());
     try {
+      if(dirty&&!flushEditor())throw Error(saveFailure(library));
       const closeAfter = onSubmit(values);
       if (closeAfter !== false) dialogEl.close();
     } catch (submitError) {
@@ -1015,6 +1125,7 @@ function moveDialog() {
 }
 
 function duplicateSelected() {
+  if(dirty&&!flushEditor())return;
   const entry = findEntry(library, selectedId);
   if (!entry) return;
   const copy = duplicateEntry(library, entry.id);
@@ -1039,9 +1150,9 @@ function deleteSelected() {
   const entry = findEntry(library, selectedId);
   if (!entry) return;
   const count = entry.type === 'folder' ? fileCountInFolder(entry.id) : 1;
-  if (!confirm(`Delete “${entry.name}”${entry.type === 'folder' ? ` and its ${count} file${count === 1 ? '' : 's'}` : ''}? This also removes its versions from this browser.`)) return;
-  flushEditor();
-  const removed = deleteEntry(library, entry.id);
+  if (!confirm(`Move “${entry.name}”${entry.type === 'folder' ? ` and its ${count} file${count === 1 ? '' : 's'}` : ''} to Trash? You can restore it with its versions.`)) return;
+  if(!flushEditor())return;
+  const removed = trashEntry(library, entry.id);
   tabs = tabs.filter(id => !removed.includes(id));
   if (removed.includes(activeId)) activeId = '';
   if (!activeId) activeId = tabs.find(validFile) || '';
@@ -1049,7 +1160,7 @@ function deleteSelected() {
   persist();
   syncUrl();
   renderAll();
-  setStatus(`Deleted ${removed.length} item${removed.length === 1 ? '' : 's'}.`, 'success');
+  setStatus(`Moved ${removed.length} item${removed.length === 1 ? '' : 's'} to Trash.`, 'success');
 }
 
 function importPath(path, code) {
@@ -1062,15 +1173,14 @@ function importPath(path, code) {
     entry.type === 'file' && entry.parentId === parentId && entry.name.toLowerCase() === name.toLowerCase()
   );
   if (existing) {
-    existing.code = code;
-    existing.updatedAt = new Date().toISOString();
+    writeFile(library,existing.id,code,{version:true,label:'Before import'});
     return existing;
   }
   return createFile(library, {name, parentId, language: languageFromFileName(name), code});
 }
 
 async function handleImport(files, targetParentId = null) {
-  if (!files.length) return;
+  if (!files.length || !flushEditor()) return;
   let firstFile = null;
   let imported = 0;
   for (const file of files) {
@@ -1095,9 +1205,12 @@ async function handleImport(files, targetParentId = null) {
       continue;
     }
     if (parsed?.version === 2 && Array.isArray(parsed.entries)) {
-      const replace = confirm('Replace the whole local library with this export? Choose Cancel to merge it instead.');
+      const decision=prompt('Type merge to add these files or replace to overwrite this library and its Trash. Cancel leaves it unchanged.','merge');
+      if(!['merge','replace'].includes(decision))continue;
+      const replace=decision==='replace';
       importLibrary(library, parsed, {mode: replace ? 'replace' : 'merge'});
       if (replace) {
+        firstFile=null;
         activeId = library.ui.activeFileId || library.entries.find(entry => entry.type === 'file')?.id || '';
         tabs = [...(library.ui.openTabIds || [])];
         expanded = new Set(library.ui.expandedFolderIds || []);
@@ -1117,9 +1230,11 @@ async function handleImport(files, targetParentId = null) {
       }
       continue;
     }
-    setStatus(`${file.name} is not a Codefield export.`, 'error');
+    const json=createFile(library,{name:file.name,parentId:targetParentId||'root',language:'json',code:await file.text()});
+    firstFile ||= json; imported++;
   }
-  if (firstFile?.type === 'file') {
+  if(!imported)return;
+  if (firstFile?.type === 'file' && validFile(firstFile.id)) {
     activeId = firstFile.id;
     selectedId = firstFile.id;
     if (!tabs.includes(firstFile.id)) tabs.unshift(firstFile.id);
@@ -1134,7 +1249,7 @@ async function handleImport(files, targetParentId = null) {
 }
 
 function newNote() {
-  flushEditor();
+  if(!flushEditor())return;
   const folder = ensureFolder(library, 'Notes', 'root');
   expanded.add(folder.id);
   const note = createFile(library, {
@@ -1175,8 +1290,27 @@ function exportFiles() {
   setStatus('Exported codefield-files.json.', 'success');
 }
 
-// Wire the shell.
+function remember(id){
+  if(validFile(id))library.recent=[id,...library.recent.filter(item=>item!==id)].slice(0,50);
+}
+
+window.addEventListener('storage',event=>{
+  if(event.key!==LIBRARY_KEY||dirty||dialogEl.open)return;
+  const newer=loadLibrary();
+  if(saveFailure(newer))return;
+  const next=findEntry(newer,activeId),current=validFile(activeId);
+  const changed=next?.code!==current?.code||next?.language!==current?.language;
+  library=newer;tabs=tabs.filter(validFile);
+  if(!validFile(activeId))activeId=tabs[0]||'';
+  if(changed||mountedId!==activeId)mountedId='';
+  renderAll();syncUrl();
+  if($('#finder').open)$('#finder-input').oninput();
+});
+
+mountPaneWidths($('.files-workbench'),[$('.files-explorer'),$('.files-editor-area')],[294,388],['Resize library and editor'],'files',761);
+mountFinder();
 ensureWelcome();
+remember(activeId);
 persist();
 renderStats();
 renderTabs();
@@ -1201,7 +1335,7 @@ $('#file-delete').onclick = deleteSelected;
 $('#file-save-version').onclick = () => {
   const file = validFile(activeId);
   if (!file) return;
-  flushEditor();
+  if(!flushEditor())return;
   saveVersion(library, file.id, 'Manual save');
   persist();
   renderVersions();
@@ -1209,19 +1343,51 @@ $('#file-save-version').onclick = () => {
   setSaveState('Saved locally');
   setStatus('Saved a version in history.', 'success');
 };
+$('#folder-import').onclick=()=>$('#folder-input').click();
+$('#folder-input').onchange=async event=>{
+  const files=[...event.target.files];
+  event.target.value='';
+  if(!files.length)return;
+  try{
+    const {items,bytes,skipped}=await readProject(files);
+    if(!items.length)throw Error('No supported text files found in this folder.');
+    if(!confirm('Import '+items.length+' text files from '+items[0].parts[0]+' ('+Math.ceil(bytes/1024)+' KB, '+skipped+' skipped)? A new copy will be stored in this browser. Check for private data first.'))return;
+    if(!flushEditor())return;
+    const before=library.entries.length;
+    const first=addProject(library,items);
+    if(!persist()){
+      library.entries.splice(before);
+      persist();
+      setStatus('Folder did not fit. Choose a smaller folder.','error');
+      return;
+    }
+    setView('tree',true);revealEntry(first);renderStats();
+    setStatus('Imported '+items.length+' files · '+skipped+' skipped','success');
+  }catch(error){setStatus(error.message,'error')}
+};
 $('#file-import').onclick = () => $('#file-import-input').click();
 $('#file-export').onclick = exportFiles;
 $('#file-import-input').onchange = async event => {
   await handleImport([...event.target.files || []]);
   event.target.value = '';
 };
+searchEl.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape')setView('tree',true);
+  if(e.key==='Enter'&&query.trim())treeEl.querySelector('.file-node-main')?.click();
+};
+$('#file-actions-jump').onclick=()=>document.querySelector('.files-editor-head').scrollIntoView({block:'start'});
+$('#back-to-library').onclick=()=>{
+  document.querySelector('.files-main').scrollIntoView({block:'start'});
+  (searchEl.disabled?$('#quick-open'):searchEl).focus({preventScroll:true});
+};
 searchEl.oninput = () => {
   query = searchEl.value;
-  renderTree();
+  renderTree(true);
 };
 scopeEl.onchange = () => {
   scope = scopeEl.value;
-  renderTree();
+  renderTree(true);
 };
 treeEl.addEventListener('dragover', event => {
   if (event.target.closest?.('.file-node')) return;
@@ -1246,12 +1412,11 @@ document.addEventListener('keydown', event => {
   }
   if (combo && event.key.toLowerCase() === 'p') {
     event.preventDefault();
-    searchEl.focus();
-    searchEl.select();
+    if(!document.querySelector('dialog[open]'))$('#quick-open').click();
   }
 });
-window.addEventListener('beforeunload', () => {
-  if (dirty) flushEditor();
+window.addEventListener('beforeunload', event => {
+  if (dirty && !flushEditor()){event.preventDefault();event.returnValue=true}
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && dirty) flushEditor();

@@ -24,7 +24,7 @@ export async function start(engine,labels,debug){
   const report=await (await fetch('programs.json'+version)).json();
   const draft=get('draft'),from=get('from'),to=get('to'),input=get('sample'),drafts=new Map();
   const extension=lang=>Object.keys(engine.extensions).find(k=>engine.extensions[k]===lang);
-  let mode='ruby',locked,run,step=0,revision=0,wasm,timer,playing,previous,selection=0;
+  let mode='ruby',locked,run,diagnostic,step=0,revision=0,wasm,timer,playing,previous,selection=0;
   for(const select of [from,to])for(const [key,label] of Object.entries(labels))select.add(new Option(label,key));
   to.value='rust';
   const mark=(id)=>{for(const b of document.querySelectorAll('.flow pre button'))b.classList.toggle('current',+b.dataset.op===id);};
@@ -73,6 +73,13 @@ export async function start(engine,labels,debug){
     }
     get('ticks').replaceChildren(...buttons);
     show(run.trace.length-1);
+  }
+  function highlightFault(){
+    for(const id of ['universal','projection']){
+      for(const button of get(id).children){
+        button.classList.toggle('fault',!!diagnostic && button.title==='Source line '+diagnostic.line);
+      }
+    }
   }
   function issue(message,line){
     get('problem').hidden=false;get('problem-line').hidden=!line;
@@ -130,9 +137,74 @@ export async function start(engine,labels,debug){
       put('confirmed','Unverified');put('proof-note',e.message);
     }
   }
+  get('verify-native').onclick=async()=>{
+    clearTimeout(timer);
+    const ticket=++revision;
+    get('verify-native').disabled=true;
+    put('confirmed','Compiling…');
+    try{
+      const {verifyRust}=await import('./verify-rust.js');
+      const actual=await verifyRust(locked,JSON.parse(input.value),AbortSignal.timeout(30000));
+      if(ticket!==revision)return;
+      if(actual===null){
+        put('confirmed','Preview only');
+        put('proof-note','Native Rust is unavailable here. Save the Rust app to run locally or use a bundled example for a WebAssembly check.');
+      }else{
+        if(actual!==run.result)throw Error('The interpreter and rustc returned different results.');
+        put('confirmed',actual+' · matched');
+        put('proof-note','Local rustc and the interpreter agreed on this input.');
+      }
+    }catch(error){
+      if(ticket!==revision)return;
+      put('confirmed','Check stopped');issue(error.message,error.line);
+    }finally{if(ticket===revision)get('verify-native').disabled=false}
+  };
+  function languageMatrix(){
+    const host=get('matrix-cards');host.replaceChildren();
+    for(const lang of engine.languages){
+      const card=document.createElement('button'),heading=document.createElement('strong'),note=document.createElement('small'),preview=document.createElement('pre');
+      heading.textContent=labels[lang]||lang;
+      try{
+        const source=locked.project(lang).code;
+        preview.textContent=source;
+        const ir=engine.compile(source,lang);
+        const replay=engine.execute(ir,JSON.parse(input.value));
+        const matched=!!run && replay.result===run.result;
+        note.textContent=(matched?'✓ Matched · ':'Different · ')+replay.result;
+        card.dataset.match=String(matched);
+        card.onclick=()=>{to.value=lang;to.onchange();get('up-matrix').close();};
+      }catch(error){
+        const problem=error.detail;
+        if(diagnostic && problem?.code && problem.code===diagnostic.code && problem.op===diagnostic.op &&
+          JSON.stringify(problem.operands)===JSON.stringify(diagnostic.operands)){
+          note.textContent=problem.code+' · line '+problem.line+' · '+problem.message;
+          card.dataset.diagnostic='true';
+          card.onclick=()=>{to.value=lang;to.onchange();get('up-matrix').close();};
+        }else{card.disabled=true;note.textContent=problem?.message||error.message;}
+      }
+      card.append(heading,note,preview);host.append(card);
+    }
+    get('up-matrix').showModal();
+  }
+  get('compare-languages').onclick=languageMatrix;
+  get('dismiss-matrix').onclick=()=>get('up-matrix').close();
+  get('reverse-view').onclick=()=>{
+    const original=mode,target=to.value;
+    switchTo(target);
+    if(mode===target){to.value=original;to.onchange();}
+  };
+  get('drive-scene').onclick=()=>{
+    try{
+      if(draft.value.length>16384)throw Error('Scene scripts accept up to 16,384 characters.');
+      const values=JSON.parse(input.value);
+      if(values.length>1024)throw Error('Use up to 1,024 values in Scene Lab.');
+      sessionStorage.setItem('iron.try',JSON.stringify({name:locked.ir.name||'UP experiment',source:draft.value,language:mode,values}));
+      location.href='../scene-lab.html#try';
+    }catch(error){issue(error.message)}
+  };
   function render(reparse=true){
     const id=++revision;clearTimeout(timer);pause();
-    get('problem').hidden=true;get('walk').hidden=true;run=null;
+    get('problem').hidden=true;get('walk').hidden=true;run=null;diagnostic=null;
     put('fast','—');put('confirmed','—');put('proof-note','');
     const started=performance.now();
     let values;
@@ -154,10 +226,16 @@ export async function start(engine,labels,debug){
       const problem=e.detail||{};
       issue(problem.message||e.message,problem.line);
       if(locked&&problem.operands){
+        diagnostic=problem;
         put('fast','Overflow');put('confirmed','Checking…');
         timer=setTimeout(()=>verify(id,locked,values,null,problem),local?240:35);
       }
     }
+    put('direction',(labels[mode]||mode)+' → UP → '+(labels[to.value]||to.value));
+    get('reverse-view').disabled=!locked||mode===to.value;
+    highlightFault();
+    get('verify-native').disabled=get('drive-scene').disabled=!run;
+    get('compare-languages').disabled=!run&&!diagnostic;
     for(const key of ['save-app','edit-target','edit-up','download-target','download-up'])get(key).disabled=!locked;
   }
   function switchTo(target){
@@ -188,8 +266,10 @@ export async function start(engine,labels,debug){
   };
   from.onchange=()=>switchTo(from.value);
   to.onchange=()=>{
+    put('direction',(labels[mode]||mode)+' → UP → '+(labels[to.value]||to.value));
+    get('reverse-view').disabled=!locked||mode===to.value;
     if(!locked)return;
-    try{display('projection',locked.project(to.value));mark(run?.trace[step]?.id);}
+    try{display('projection',locked.project(to.value));mark(run?.trace[step]?.id);if(diagnostic)highlightFault();}
     catch(e){put('projection','');issue(e.message);}
   };
   draft.oninput=()=>render();input.oninput=()=>render(false);
@@ -233,5 +313,14 @@ export async function start(engine,labels,debug){
   window.addEventListener('hashchange',pause);
   put('proof-label',local?'NATIVE RUST':'RUST / WASM');
   example(0,false);
+  if(location.hash==='#from-scene'){
+    try{
+      const item=JSON.parse(sessionStorage.getItem('iron.fromScene'));
+      if(item&&Object.hasOwn(labels,item.language)&&typeof item.source==='string'){
+        mode=from.value=item.language;draft.value=item.source;input.value=JSON.stringify(item.values);
+        render();get('showcase').scrollIntoView();
+      }
+    }catch{issue('Cannot open this script. Select a working example.')}
+  }
   return {example};
 }

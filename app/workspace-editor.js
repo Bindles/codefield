@@ -1,7 +1,7 @@
 import {mobilePad} from './mobile-pad.js';
 import {createEditor as mountInput} from '../src/editor.js';
 import {inferVariables,inferContext} from '../src/inference.js';
-import {completeWithRuntime} from './shared-completion.js';
+import {completeWithRuntimeLazy} from './shared-completion-loader.js';
 import {content} from './content.js';
 import {methodGuide} from './method-guides.js';
 import {loadMethodInfo, loadedMethodInfo} from './method-info-loader.js';
@@ -11,16 +11,19 @@ const usefulMethodCopy = value => typeof value === 'string' && value.length > 4 
 import {tokenizers} from './languages.js';
 import {officialGuide} from './official-guide.js';
 import {documentationUrl} from './documentation.js';
-import {openDocReader} from './doc-reader.js';
 import {pythonDocs} from './python-catalog.js';
+import {openDocReader} from './doc-reader-loader.js';
 import {pythonGuide} from './python-methods.js';
 import {completionContext,selectionContext} from '../src/completion.js';
 import {methodPreview,previewText,expressionPreview,visibleBindings,previewKnownValue} from '../src/method-preview.js';
 import {visibleMethodName,showOperatorsNow} from './method-filter.js';
 import {createValueHistoryPanel} from './value-history-panel.js';
-import {focusForStep} from './iteration-card.js';
+let focusForStepPromise=null;
+function loadFocusForStep(){
+ if(!focusForStepPromise)focusForStepPromise=import('./iteration-card.js').then(module=>module.focusForStep).catch(error=>{focusForStepPromise=null;throw error});
+ return focusForStepPromise;
+}
 import {createEditorModel} from './editor-model.js';
-import {connectDisplayHost} from './second-display.js';
 
 
 export function createEditor(target,options) {
@@ -55,7 +58,7 @@ export function createEditor(target,options) {
   peekTitle.textContent='Method preview';
   peekDescription.textContent='Highlight a suggestion to explore its result.';
   const peekClose=document.createElement('button');
-  peekClose.type='button';peekClose.textContent='×';peekClose.setAttribute('aria-label','Close method explorer');
+  peekClose.type='button';peekClose.className='method-peek-close';peekClose.textContent='×';peekClose.setAttribute('aria-label','Close method explorer');peekClose.style.setProperty('min-width','24px','important');peekClose.style.setProperty('min-height','24px','important');
   peekClose.hidden=true;
   peek.append(peekClose,peekTitle,peekDescription,peekDocs,peekValues,peekPreview);
   const valueName=document.createElement('select');
@@ -273,7 +276,7 @@ export function createEditor(target,options) {
     const inferred=inferContext(code,caret,language,receiver,context.chain || []);
     const bindings=options.getBindings?.() || {};
     try {
-      const completions=await completeWithRuntime(language,code,caret,{receiver,chain:context.chain || [],prefix:''},bindings);
+      const completions=await completeWithRuntimeLazy(language,code,caret,{receiver,chain:context.chain || [],prefix:''},bindings);
       const visible=completions.filter(item=>visibleMethodName(item.label,showOperatorsNow()));
       const methods=visible.map(item=>item.label);
       if(revision!==selectionRevision || code!==editor.getValue() || !host.isConnected)return;
@@ -287,10 +290,10 @@ export function createEditor(target,options) {
     } catch { /* Keep the local reference available if Ruby cannot load. */ }
   }
   picker.onchange=()=>inspect(picker.value);
-  let model,typeActions,displayBridge=null,activateDisplay=null;
+  let model,typeActions,displayBridge=null,activateDisplay=null,displayOptions=null,displayPromise=null,displayModule=null;
   const editor=mountInput(host,{...options,autoIndent:initialAutoIndent,formatOnEnter:initialFormatOnEnter,tokenize:tokenizers[language] || options.tokenize,
     complete:options.complete || (async ctx=>{
-      const items=await completeWithRuntime(language,editor.getValue(),editor.getCaret(),ctx,options.getBindings?.() || {});
+      const items=await completeWithRuntimeLazy(language,editor.getValue(),editor.getCaret(),ctx,options.getBindings?.() || {});
       if(options.completionOverlay === false)return items;
       let methodInfo=null;
       try{methodInfo=await loadMethodInfo()}catch{}
@@ -298,7 +301,7 @@ export function createEditor(target,options) {
         const doc=(content[language]?.docs || []).find(entry=>entry.name.split(/[.#]/).at(-1)===item.label);
         const guide=language==='python'?pythonGuide(item.label,item.receiverType || referenceType || ''):methodGuide(language,item.label,doc);
         const info=methodInfo ? methodInfo(language,item.receiverType || (language === 'c' ? 'String' : referenceType || ''),item.label,doc) : {};
-        return {...item,detail:item.preview?.description || usefulMethodCopy(info.description) || doc?.description || item.detail || guide?.description};
+        return {...item,signature:info.signature,returns:info.returns,detail:item.preview?.description || usefulMethodCopy(info.description) || doc?.description || item.detail || guide?.description};
       });
     }),
     describeFunction:fn => {
@@ -328,19 +331,42 @@ export function createEditor(target,options) {
     onChange:(value,info)=>{session.setSource(value,info);observedSnapshot=null;model?.clearObserved();typeActions?.schedule();previewContext=null;preview.textContent='Highlight a method to preview the updated code.';options.onChange?.(value,info);model?.schedule();if(tools.open) renderMap();displayBridge?.sync();if(has('preview')||has('values')) queueMicrotask(updateExpression);},
     onSetValue:value=>{session.setSource(value);observedSnapshot=null;model?.clearObserved();queueMicrotask(updateExpression);typeActions?.schedule();previewContext=null;preview.textContent='Highlight a method to preview the updated code.';options.onSetValue?.(value);model?.schedule();displayBridge?.sync();}
   });
-  if(options.surface!=='popout')displayBridge=connectDisplayHost({
-    label:options.displayLabel || options.label || `${language} editor`,
-    getState:()=>({language,code:editor.getValue()}),
-    onEdit:({code})=>{
-      if(typeof code!=='string' || code===editor.getValue())return;
-      editor.setValue(code);
-      options.onChange?.(code,{caret:editor.getCaret(),source:'second-display'});
-    }
-  });
-  if(displayBridge){
-    activateDisplay=()=>displayBridge?.activate();
-    host.addEventListener('focusin',activateDisplay);
+  if(options.surface!=='popout'){
+    displayOptions={
+      label:options.displayLabel || options.label || `${language} editor`,
+      getState:()=>({language,code:editor.getValue()}),
+      onEdit:({code})=>{
+        if(typeof code!=='string' || code===editor.getValue())return;
+        editor.setValue(code);
+        options.onChange?.(code,{caret:editor.getCaret(),source:'second-display'});
+      }
+    };
   }
+  async function ensureDisplayBridge(){
+    if(displayBridge)return displayBridge;
+    if(!displayOptions)return null;
+    if(!displayPromise){
+      displayPromise=import('./second-display.js').then(module=>{
+        if(editorDestroyed){displayPromise=null;return null;}
+        displayModule=module;
+        displayBridge=module.connectDisplayHost(displayOptions);
+        if(displayBridge){
+          activateDisplay=()=>displayBridge?.activate();
+          host.addEventListener('focusin',activateDisplay);
+        }
+        displayPromise=null;
+        return displayBridge;
+      }).catch(error=>{displayPromise=null;throw error});
+    }
+    return displayPromise;
+  }
+  editor.warmDisplay=()=>ensureDisplayBridge().catch(()=>{});
+  editor.openDisplay=async()=>{
+    const bridge=await ensureDisplayBridge();
+    if(!bridge)return {ok:false,error:'Second display is unavailable for this editor.'};
+    const module=displayModule || await import('./second-display.js');
+    return module.requestOpenDisplay();
+  };
   autoIndentToggle.onchange=()=>{editor.setAutoIndent(autoIndentToggle.checked);try{localStorage.setItem('codefield.autoindent',autoIndentToggle.checked?'1':'0')}catch{}};
   formatOnEnterToggle.onchange=()=>{editor.setFormatOnEnter(formatOnEnterToggle.checked);try{localStorage.setItem('codefield.formatonenter',formatOnEnterToggle.checked?'1':'0')}catch{}};
   formatButton.onclick=()=>{editor.format();editor.focus()};
@@ -352,7 +378,10 @@ export function createEditor(target,options) {
     if (history && previewLayout) {
       previewLayout.classList.add('with-value-history');
       previewLayout.insertBefore(history.panel, codeArea);
-      const syncFocus = () => history.setFocus(session.stale ? null : focusForStep(session.source, session.steps, session.stepIndex));
+      const syncFocus = () => {
+        if(session.stale){history.setFocus(null);return;}
+        void loadFocusForStep().then(focusForStep=>{if(!editorDestroyed && !session.stale)history.setFocus(focusForStep(session.source,session.steps,session.stepIndex))}).catch(()=>{});
+      };
       session.subscribe(reason => {
         if (reason === 'source' || reason === 'language' || reason === 'trace' || reason === 'steps' || reason === 'step') syncFocus();
         if (reason === 'source' || reason === 'trace' || reason === 'steps' || reason === 'step') syncObservedLabel();
@@ -403,10 +432,12 @@ export function createEditor(target,options) {
     explorerDock.setAttribute('aria-label','Code and value explorers');
     host.append(explorerDock);
   }
+  let editorDestroyed=false;
+  const optionalEvents=new AbortController();
   let optionalMounted=false;
   function mountOptional(){
-    if(optionalMounted)return;
-    if(!host.isConnected)return;
+    if(optionalMounted||editorDestroyed)return;
+    if(!host.isConnected){armOptionalIntent();return;}
     optionalMounted=true;
     Promise.resolve(window.__cfLoadDeferredWorkspaceCss?.()).then(()=>Promise.all([
       has('values')?import('./type-actions.js'):null,
@@ -415,12 +446,19 @@ export function createEditor(target,options) {
       has('values')?import('./value-explorer.js'):null,
       has('insights')?import('./model-panel.js'):null
     ])).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{
-      if(!host.isConnected)return;
-      if(typeModule)typeActions=typeModule.mountTypeActions(host,language,editor,observation);
+      if(editorDestroyed)return;
+      if(!host.isConnected){optionalMounted=false;armOptionalIntent();return;}
+      if(typeModule){
+        typeActions=typeModule.mountTypeActions(host,language,editor,observation);
+        if(options.surface==='projects'||options.surface==='documentation'){
+          const actions=host.parentElement.querySelector('.type-actions');
+          if(actions)tools.append(actions);
+        }
+      }
       if(filesModule)removeFiles=filesModule.mountFileManager(host,language,()=>editor);
       if(insightsModule)insights=insightsModule.mountInsights(host,language,()=>editor,observation);
       if(valueModule&&explorerDock){removeValueExplorer=valueModule.mountValueExplorer(host,language,()=>editor);const valuePanel=host.previousElementSibling;if(valuePanel?.classList.contains('value-explorer'))explorerDock.append(valuePanel);}
-      if(modelModule&&explorerDock){model=modelModule.modelPanel(host,language,()=>editor,name=>{inspect(name);if(!options.playground&&!options.onReferenceUpdate)tools.open=true;},!!options.modelOpen,!!options.compactModel);const codePanel=host.previousElementSibling;if(codePanel?.classList.contains('semantic-panel'))explorerDock.prepend(codePanel);}
+      if(modelModule&&explorerDock){model=modelModule.modelPanel(host,language,()=>editor,name=>{inspect(name);if(!options.playground&&!options.onReferenceUpdate&&options.surface!=='documentation')tools.open=true;},!!options.modelOpen,!!options.compactModel);const codePanel=host.previousElementSibling;if(codePanel?.classList.contains('semantic-panel'))explorerDock.prepend(codePanel);}
       if(options.playground&&previewLayout){
         const toolbar=host.parentElement.querySelector('.editor-tools');
         const files=host.parentElement.querySelector('.file-manager-trigger');
@@ -429,17 +467,20 @@ export function createEditor(target,options) {
         if(actions)host.querySelector('.insights-panel')?.after(actions);
       }
       options.onOptionalMount?.();
+      mountViewControls();
     }).catch(()=>{optionalMounted=false;armOptionalIntent()});
   }
   function armOptionalIntent(){
-    document.addEventListener('pointerdown',optionalIntent,{capture:true,once:true});
-    document.addEventListener('focusin',optionalIntent,{capture:true,once:true});
-    document.addEventListener('keydown',optionalIntent,{capture:true,once:true});
-    window.addEventListener('scroll',optionalIntent,{capture:true,once:true,passive:true});
+    if(editorDestroyed)return;
+    document.addEventListener('pointerdown',optionalIntent,{signal:optionalEvents.signal,capture:true,once:true});
+    document.addEventListener('focusin',optionalIntent,{signal:optionalEvents.signal,capture:true,once:true});
+    document.addEventListener('keydown',optionalIntent,{signal:optionalEvents.signal,capture:true,once:true});
+    window.addEventListener('scroll',optionalIntent,{signal:optionalEvents.signal,capture:true,once:true,passive:true});
   }
   const optionalIntent=()=>mountOptional();
-  armOptionalIntent();
-  if(options.modelOpen||!options.playground)mountOptional();
+  // Mount at once so the Playground panels are not blank while the editor
+  // settles. A failed import or a detached host arms the retry listeners.
+  mountOptional();
   tools.ontoggle=()=>{if(tools.open) renderMap();};
   const [find,indent,undo,redo,download]=tools.querySelectorAll('.edit-actions button');
   find.onclick=()=>editor.find(tools.querySelector('input').value);
@@ -449,9 +490,18 @@ export function createEditor(target,options) {
     const link=document.createElement('a');link.href=url;link.download=content[language]?.filename||'solution.txt';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  const removeMobile = previewLayout ? mobilePad(previewLayout, editor, language) : null;
+  // The touch pad is phone UI. Mount it only at the phone breakpoint so a
+  // desktop page does not build and lay out its hidden controls.
+  const mobileQuery = matchMedia('(max-width: 759px), (pointer: coarse) and (max-width: 1024px)');
+  let removeMobile = null;
+  const syncMobile = () => {
+    if (editorDestroyed || !previewLayout) return;
+    if (mobileQuery.matches && !removeMobile) removeMobile = mobilePad(previewLayout, editor, language);
+    else if (!mobileQuery.matches && removeMobile) { removeMobile(); removeMobile = null; }
+  };
+  syncMobile();
+  mobileQuery.addEventListener?.('change', syncMobile);
   const destroy=editor.destroy;
-  let editorDestroyed=false;
   let atlas=null, atlasOff=null, scene=null, sceneOff=null, atlasLaunch=null, sceneLaunch=null, viewSwitch=null, removeViewSwitch=()=>{};
   let recorderPromise=null, atlasPromise=null, scenePromise=null;
   async function recordRun(){
@@ -533,22 +583,29 @@ export function createEditor(target,options) {
     if(open)scene?.open();
     return scene;
   }
-  if(has('execution') && insights?.element){
+  // The controls depend on the lazily mounted insights panel. Build them only
+  // after that panel exists, otherwise the block is skipped for the whole visit
+  // and the Playground loses both Write/Explore and the Atlas quick-launch.
+  let viewControlsMounted=false;
+  function mountViewControls(){
+    if(viewControlsMounted || !has('execution') || !insights?.element)return;
+    viewControlsMounted=true;
     atlasLaunch=document.createElement('button');
     atlasLaunch.type='button';
     atlasLaunch.className='atlas-launch';
-    atlasLaunch.innerHTML='<span class="atlas-spark" aria-hidden="true">✦</span><span class="atlas-launch-label">Atlas to map</span><small>run to map</small>';
+    atlasLaunch.innerHTML='<span class="atlas-spark" aria-hidden="true">✦</span><span class="atlas-launch-label">Atlas</span><small>run to map</small>';
     atlasLaunch.title='Open the execution atlas';
     atlasLaunch.onclick=()=>{ensureAtlas(true).catch(()=>{});};
     if(options.playground){
       sceneLaunch=document.createElement('button');
       sceneLaunch.type='button';
       sceneLaunch.className='atlas-launch scene-launch';
-      sceneLaunch.innerHTML='<span class="atlas-spark" aria-hidden="true">✦</span><span class="atlas-launch-label">Scenes full view</span><small>full view</small>';
+      sceneLaunch.innerHTML='<span class="atlas-spark" aria-hidden="true">✦</span><span class="atlas-launch-label">Scenes</span><small>full view</small>';
       sceneLaunch.title='Open the execution scene full view';
       sceneLaunch.onclick=()=>{ensureScene(true).catch(()=>{});};
     }
-    const toolbar=host.parentElement?.querySelector('.editor-tools');
+    // The toolbar lives on the editor panel, not inside the editor host.
+    const toolbar=host.closest('.editor-panel')?.querySelector('.editor-tools');
     if(options.playground && toolbar){
       // Explore is the working default: it keeps the old analysis pipeline
       // (current value, value history, method peek, code map, insights) in
@@ -570,6 +627,39 @@ export function createEditor(target,options) {
         const panel=host.closest('.panel');
         panel?.classList.toggle('writing-focus',writingFocus);
         host.closest('.layout')?.classList.toggle('writing-focus-layout',writingFocus);
+        // The Playground shell uses layered !important display rules for its
+        // analysis surfaces. Inline values keep Write deterministic across
+        // those layers, and the exact old values are restored on Explore.
+        // Keep the execution rail and its Output panel: Write hides analysis,
+        // never the result of the run the learner just started.
+        const area=host.closest('.editor-area');
+        if(!area)return;
+        if(!viewSwitch.outputPanel){
+          viewSwitch.outputPanel=area.querySelector('.output-panel');
+          viewSwitch.outputHidden=viewSwitch.outputPanel?.hidden;
+        }
+        if(viewSwitch.outputPanel)viewSwitch.outputPanel.hidden=writingFocus?false:viewSwitch.outputHidden;
+        if(!viewSwitch.writeSurfaces){
+          viewSwitch.writeSurfaces=[...area.querySelectorAll('.code-map,.insights-panel,.method-rail,.live-preview')]
+            .map(el=>({el,display:el.style.getPropertyValue('display'),priority:el.style.getPropertyPriority('display')}));
+        }
+        for(const item of viewSwitch.writeSurfaces){
+          if(writingFocus)item.el.style.setProperty('display','none','important');
+          else if(item.display)item.el.style.setProperty('display',item.display,item.priority);
+          else item.el.style.removeProperty('display');
+        }
+        if(writingFocus){
+          area.style.setProperty('grid-template-columns','minmax(0,1fr)','important');
+          area.style.setProperty('grid-template-rows','auto auto','important');
+          area.style.setProperty('height','auto','important');
+          // The compact runner defaults to its Atlas tab. In Write the learner
+          // needs the run result, so open the output pane with the editor.
+          area.querySelector('.compact-runner-tabs [data-pane="output"]')?.click();
+        }else{
+          area.style.removeProperty('grid-template-columns');
+          area.style.removeProperty('grid-template-rows');
+          area.style.removeProperty('height');
+        }
       };
       write.onclick=()=>{writingFocus=true;applyWriting();};
       explore.onclick=()=>{writingFocus=false;applyWriting();};
@@ -609,6 +699,7 @@ export function createEditor(target,options) {
   editor.plan=plan;
   editor.openAtlas=()=>ensureAtlas(true);
   editor.openScene=()=>ensureScene(true);
-  editor.destroy=()=>{editorDestroyed=true;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();removeMobile?.();typeActions?.destroy();insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.mountViewControls=mountViewControls;
+  editor.destroy=()=>{editorDestroyed=true;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

@@ -4,10 +4,11 @@ Status: **analysis only**. No application code changed for this ranking.
 
 Follow-up (12 December 2026): rank 5 is partly done. The Playground's five
 head `@import` sheets are now one minified, immutable `route-core.<HASH>.css`
-(5 requests, 87 KiB → 1 request, 46 KiB). Route-index CSS is unchanged and
-still the next cut. The "per-route budget" idea at the end of this page is now
-`npm run perf:budget`, which checks load, LCP, heap, transfer, requests and the
-longest long task against `docs/perf-budget.json`. Ranks 1–4 are still open.
+(5 requests, 87 KiB → 1 request, 46 KiB). Route-index CSS was unchanged at that
+point; it was split on 13 December 2026 (below). The "per-route budget" idea at
+the end of this page is now `npm run perf:budget`, which checks load, LCP, heap,
+transfer, requests and the longest long task against `docs/perf-budget.json`.
+Ranks 1–4 are still open.
 
 Follow-up (12 December 2026, second pass): ranks 1–4 are implemented on the
 Playground — the startup task builds the method reader, studio shelf and
@@ -23,6 +24,51 @@ studio, practice lab, studio shelf and optional editor panels until intent.
 Boot JS fell from 1.02 MB to 0.669 MB, load from 437 to 185 ms, and the longest
 long task from 263 to 77 ms; all six budget measures pass. See the startup
 module split note in `docs/performance-notes.md`.
+
+Follow-up (13 December 2026, boot graph split): account sync, the completion
+catalogue and the doc reader now load on first use; the Playground boot graph
+fell from 620.7 to 553.6 KiB minified (entry 139.4 → 112.2 KiB). Book Studio
+stops paying for JSZip until an EPUB is chosen: its static graph fell 378.2 →
+281.3 KiB, and JSZip is a 95.7 KiB dynamic chunk. PurgeCSS was measured at
+5,951.5 → 4,237.3 KiB of route CSS (−28.8%) for about 3 extra build seconds, so
+it stays. The five-sample load measure on this desktop ranged 219–537 ms for the same
+split; an intermediate 521 ms run was 1 ms over the 520 ms limit. The final
+build passed all six measures at 460 ms load, 280 ms LCP, 2.3 MB heap, 345.5
+KiB transfer, 55 resources and a 207 ms longest task. The limit was not raised. The next best boot cut is the Go/Elixir/C operations and docs block
+(44.4 KiB), loaded when one of those languages is chosen. See the dependency
+ledger in `docs/performance-notes.md`.
+
+Follow-up (13 December 2026, second boot split): the remaining optional
+blocks are off the Playground boot graph. Go/Elixir/C operations load on
+language choice, the run-atlas scene mounts after paint or on the first run,
+the second-display bridge loads on hover/focus, Brain loads after the load
+event, and live insight plus the iteration card load on the first trace. Boot
+fell 553.6 → 427.8 KiB (−22.7%, entry 112.2 → 109.8 KiB). The five-sample
+budget passed all six measures at 397 ms load, 256 ms LCP, 2.1 MB heap, 329.7
+KiB transfer, 57 resources and a 142 ms longest task. An earlier split run
+measured 242/156/345.2/60/97; the load difference is machine variance. After
+the audit, the hidden run atlas stopped loading at boot, which cut transfer
+345.2 → 329.7 KiB. The win is first-paint parse and the hidden chunk, not a
+4× wire cut. Four-times-lighter boot
+would be 138.4 KiB, but `app.js` + editor + workspace editor alone are 133.3
+KiB before inference or content; 10× load would be 24 ms against a 355 KiB
+blocking shell CSS. Reaching either needs a later editor or a smaller shell,
+which changes first paint. The safe ceiling is about 400–430 KiB boot JS; see
+`docs/performance-notes.md`.
+
+Follow-up (13 December 2026, route-index split): rank 5 is implemented. The
+Playground route-index CSS is now a blocking `route-index.02DF5104A9.css`
+(252,279 B, 39,462 B brotli) and a deferred
+`route-index-deferred.5DD4E4CD37.css` (30,756 B, 6,341 B brotli) for the trace
+atlas, studio, compact runner and space workspace panels. A cold load does not
+request the deferred sheet. Budget transfer fell from 394.1 to 387.9 KiB with
+the same 52 resources. The five-sample load was 417–438 ms against 409 ms
+before the split, so this is a transfer cut, not a measured load win. The Playground
+layout audit passes 59/59 at 1440×900, 1366×768 and 390×844, both cold and with
+the deferred sheet forced on. At best-case q11 the combined brotli is 45,803 B
+against 44,200 B in one sheet; the local server's q5 responses are larger, so
+treat the win as cold transfer, not total bytes. See
+`docs/performance-notes.md`.
 
 Follow-up (11 December 2026, later): the machine was carrying about 2,000
 leaked headless browsers when this table was recorded. After cleanup, the
@@ -66,6 +112,15 @@ Rank 4 was implemented and then measured flat on 13 December 2026: the three
 targets were on screen, hidden, or 0×0, and the Playground paint and layout
 traces did not move. The rules were removed. See the paint containment note in
 `docs/performance-notes.md`.
+
+Rank 5 was implemented on 13 December 2026. The blocking sheet drops from
+283,034 B raw / 44,200 B brotli to 252,279 B / 39,462 B, and the four
+late-panel sources move to a 30,756 B deferred sheet that cold load does not
+fetch. At best-case q11 the combined brotli is 45,803 B, about 1.6 KiB larger
+than the single sheet, so the measured gain is the 6.2 KiB lower cold transfer
+(394.1 → 387.9 KiB) and the smaller blocking parse, not a smaller total
+payload. Load moved from 409 to 417–438 ms, within this machine's noise; the
+blocking sheet is still 252,279 B. The Playground layout audit is 59/59.
 
 ## Ideas worth testing after the top five
 

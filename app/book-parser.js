@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import {CODE_LANGUAGES} from './code-languages.js';
 import {
   buildDocumentFromEpubSections,
   buildDocumentFromPdfPages,
@@ -116,6 +116,9 @@ function sectionTitleFromBlocks(blocks, fallback) {
 async function parseEpub(file, { onProgress } = {}) {
   const buffer = await file.arrayBuffer();
   onProgress?.({ stage: 'unpacking', fileName: file.name, loaded: 0, total: buffer.byteLength });
+  // An EPUB needs a ZIP reader; a PDF and the Studio library do not. Keep the
+  // 95 KiB JSZip graph in a chunk that only an EPUB import requests.
+  const {default: JSZip} = await import('jszip');
   const zip = await JSZip.loadAsync(buffer);
   const containerFile = zip.file('META-INF/container.xml');
   if (!containerFile) throw new Error('This EPUB is missing META-INF/container.xml.');
@@ -215,12 +218,65 @@ async function parsePdf(file, { onProgress } = {}) {
   }
 }
 
+// Retain headings, fenced code and indentation in the same block model as EPUB.
+export function parseLessonText(source,title='Imported lessons'){
+  const sections=[];
+  let section={title,blocks:[]},fence='',language='',lines=[];
+  function flush(){
+    const text=lines.join('\n').trimEnd();
+    if(text.trim())section.blocks.push({type:fence?'code':'text',text,...(fence?{fenced:true,language}:{})});
+    lines=[];
+  }
+  for(const line of source.replace(/\r\n?/g,'\n').split('\n')){
+    const marker=line.match(/^\s*(\x60{3,}|~{3,})/);
+    if(marker&&(!fence||(marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!line.slice(marker[0].length).trim()))){
+      flush();
+      fence=fence?'':marker[1];
+      const tag=line.slice(marker[0].length).trim().split(/\s/)[0].toLowerCase();
+      const aliases={rb:'ruby',py:'python',js:'javascript',rs:'rust','c++':'cpp','c#':'csharp',cs:'csharp',golang:'go',sh:'shell',bash:'shell'};
+      language=Object.hasOwn(CODE_LANGUAGES,tag)?tag:Object.hasOwn(aliases,tag)?aliases[tag]:'';
+      continue;
+    }
+    if(fence){lines.push(line);continue}
+    const heading=line.match(/^(#{1,6})\s+(.+)/);
+    if(heading||/^chapter\s+\d+\b/i.test(line)){
+      flush();
+      const level=heading?.[1].length||1;
+      const label=heading?.[2]||line;
+      if(level<=2){
+        if(section.blocks.length)sections.push(section);
+        section={title:label,blocks:[]};
+      }
+      section.blocks.push({type:'heading',level,text:label});
+    }else if(!line.trim())flush();
+    else lines.push(line);
+  }
+  flush();if(section.blocks.length)sections.push(section);
+  return sections;
+}
+
 export async function parseBookFile(file, options = {}) {
   if (!(file instanceof Blob)) throw new Error('Choose a PDF or EPUB file first.');
   const extension = extensionOf(file);
   if (extension === 'pdf' || file.type === PDF_MIME) return parsePdf(file, options);
   if (extension === 'epub' || file.type === EPUB_MIME) return parseEpub(file, options);
-  throw new Error('Book Studio reads PDF and EPUB files. Choose a .pdf or .epub file.');
+  if(['md','markdown','txt','html','htm'].includes(extension)){
+    if(file.size>12*1024*1024)throw Error('Split text imports larger than 12 MB into smaller books.');
+    const title=fileBookTitle(file.name,extension);
+    const source=await file.text();
+    let sections;
+    if(['htm','html'].includes(extension)){
+      const template=document.createElement('template');
+      template.innerHTML=source;
+      const wrapper=document.createElement('div');wrapper.append(template.content);
+      sections=[{title,blocks:blocksFromHtml(wrapper)}];
+    }else sections=parseLessonText(source,title);
+    const doc=buildDocumentFromEpubSections(sections,{title,fileName:file.name,format:extension});
+    if(!doc.blocks.length)throw Error('No readable lessons found. Add headings and text or fenced code.');
+    doc.language=inferBookLanguage({title,sample:source.slice(0,20000)});
+    return doc;
+  }
+  throw new Error('Choose a PDF, EPUB, Markdown, HTML or text file.');
 }
 
 export { blocksFromHtml, resolveZipPath };

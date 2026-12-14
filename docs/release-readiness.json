@@ -11,8 +11,8 @@
     "Security isolation for untrusted code",
     "Hosted-network and production deploy checks"
   ],
-  "generatedAt": "2026-12-12T17:12:56.462Z",
-  "fingerprint": "9437ed0067946ad8d268d3673d7dc32d677edc106f6d41821b314ee4d797dc46",
+  "generatedAt": "2026-12-14T03:18:37.007Z",
+  "fingerprint": "89b55c09d332da3885dadbe185c62b6d6abf46a1e91322ad5e69d9896b1b25af",
   "status": "ready",
   "total": 100,
   "earned": 100,
@@ -36,7 +36,7 @@
           "pass": true,
           "unknown": false,
           "earned": 12,
-          "detail": "1069 pass · 0 fail · 4 skipped",
+          "detail": "1099 pass · 0 fail · 4 skipped",
           "dimension": "correctness"
         },
         {
@@ -47,7 +47,7 @@
           "pass": true,
           "unknown": false,
           "earned": 5,
-          "detail": "2592 ms",
+          "detail": "3152 ms",
           "dimension": "correctness"
         },
         {
@@ -69,7 +69,7 @@
           "pass": true,
           "unknown": false,
           "earned": 4,
-          "detail": "javascript · 1767 ms",
+          "detail": "javascript · 1721 ms",
           "dimension": "correctness"
         }
       ]
@@ -90,7 +90,7 @@
           "pass": true,
           "unknown": false,
           "earned": 2,
-          "detail": "closed → String#capitalize · \"hello\" → \"Hello\" · 19 ms",
+          "detail": "closed → String#capitalize · \"hello\" → \"Hello\" · 11 ms",
           "dimension": "core"
         },
         {
@@ -177,7 +177,7 @@
           "pass": true,
           "unknown": false,
           "earned": 16,
-          "detail": "1261/1261 checks · 0 failed",
+          "detail": "1280/1280 checks · 0 failed",
           "dimension": "layout"
         },
         {
@@ -231,7 +231,7 @@
           "pass": true,
           "unknown": false,
           "earned": 4,
-          "detail": "slowest 450 ms across 4 routes",
+          "detail": "slowest 168 ms across 4 routes",
           "dimension": "performance"
         },
         {
@@ -242,7 +242,7 @@
           "pass": true,
           "unknown": false,
           "earned": 4,
-          "detail": "197 ms",
+          "detail": "167 ms",
           "dimension": "performance"
         },
         {
@@ -253,7 +253,7 @@
           "pass": true,
           "unknown": false,
           "earned": 2,
-          "detail": "max 333 ms · polish target 200 ms",
+          "detail": "max 65 ms · polish target 200 ms",
           "dimension": "performance"
         },
         {
@@ -264,7 +264,7 @@
           "pass": true,
           "unknown": false,
           "earned": 2,
-          "detail": "CLS 0.053 · soft demo gap",
+          "detail": "CLS 0.049 · soft demo gap",
           "dimension": "performance"
         },
         {
@@ -275,7 +275,7 @@
           "pass": true,
           "unknown": false,
           "earned": 3,
-          "detail": "p95 10 ms · 6 samples",
+          "detail": "p95 22 ms · 6 samples",
           "dimension": "performance"
         }
       ]
@@ -296,7 +296,7 @@
           "pass": true,
           "unknown": false,
           "earned": 4,
-          "detail": "8.8 MB after use",
+          "detail": "9 MB after use",
           "dimension": "memory"
         },
         {
@@ -307,7 +307,7 @@
           "pass": true,
           "unknown": false,
           "earned": 4,
-          "detail": "+0.1% after 14 cycles",
+          "detail": "+0.3% after 14 cycles",
           "dimension": "memory"
         },
         {
@@ -380,36 +380,36 @@
   ],
   "metrics": {
     "tests": {
-      "total": 1073,
-      "pass": 1069,
+      "total": 1103,
+      "pass": 1099,
       "fail": 0,
       "skipped": 4
     },
     "layout": {
-      "passed": 1261,
-      "total": 1261,
+      "passed": 1280,
+      "total": 1280,
       "failed": 0,
       "failures": []
     },
-    "phoneSlowestLoadMs": 450,
-    "desktopReadyMs": 197,
-    "longTaskMaxMs": 333,
-    "lcpWorstMs": 536,
-    "clsWorst": 0.053,
-    "hoverP95Ms": 10,
-    "heapMb": 8.8,
-    "heapGrowthPct": 0.1,
+    "phoneSlowestLoadMs": 168,
+    "desktopReadyMs": 167,
+    "longTaskMaxMs": 65,
+    "lcpWorstMs": 176,
+    "clsWorst": 0.049,
+    "hoverP95Ms": 22,
+    "heapMb": 9,
+    "heapGrowthPct": 0.3,
     "nodeGrowth": 0,
     "listenerGrowth": 0,
     "consoleErrors": 0,
     "failedRequests": 0
   },
   "evidence": {
-    "runId": "2026-12-12T17-05-08-565Z",
-    "base": "http://127.0.0.1:8765",
+    "runId": "2026-12-14T03-11-02-378Z",
+    "base": "http://127.0.0.1:8976",
     "quick": false,
-    "durationMs": 467896,
-    "logs": "C:\\Users\\B1NDL\\OneDrive\\Documents\\ChatGPT\\Codepg\\Codefield-Current\\.cache\\release\\2026-12-12T17-05-08-565Z"
+    "durationMs": 454628,
+    "logs": "C:\\Users\\B1NDL\\OneDrive\\Documents\\ChatGPT\\Codepg\\Codefield-Current\\.cache\\release\\2026-12-14T03-11-02-378Z"
   },
-  "durationMs": 467897
+  "durationMs": 454629
 }

@@ -84,7 +84,6 @@ body.practice-page .space-drawer .problem-list-panel {
     display: grid;
     grid-template-columns: minmax(320px, .82fr) minmax(440px, 1.18fr);
     gap: 10px;
-    transition: grid-template-columns .25s cubic-bezier(.2, .7, .2, 1);
   }
   body.practice-page.practice-problem-open.sig-brief-collapsed .problem-grid:not([hidden]) {
     grid-template-columns: 44px minmax(0, 1fr);
@@ -1640,9 +1639,10 @@ html body.practice-page :is(.space-drawer-close, .path-dialog-close) {
   .space-drawer .problem-rail-tab { display: none !important; }
 
   @media (min-width: 1200px) {
+    /* No grid transition here: animating the track relaid out the shell on
+       every frame while the rail mounted. */
     html body.practice-page .practice-shell[class]:has(> .problem-list-panel[class]:not([hidden])) {
       grid-template-columns: var(--problem-rail-width) minmax(0, 1fr) !important;
-      transition: grid-template-columns .26s cubic-bezier(.2, .7, .2, 1) !important;
     }
 
     html body.practice-page .practice-shell[class] > .problem-list-panel[class] {

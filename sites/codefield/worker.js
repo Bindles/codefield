@@ -5,8 +5,8 @@
 // and long-lived caching for content-hashed bundles.
 
 const ORIGIN = 'https://codefield-gz63gc.freebuff.site';
-const HASHED_ASSET = /^\/app\/(?:route-[^/]+?\.[A-Z0-9]{10}\.(?:bundle\.js|js|css)|route-chunk-[A-Z0-9]+\.js|route-palette\.[A-Z0-9]+\.js)$/;
-const CAPTURE = /^\/app\/ui-history\/[^/]+\/[^/]+\.png$/;
+const HASHED_ASSET = /^\/app\/(?:route-[^/]+?\.[A-Z0-9]{10}\.(?:bundle\.js|js|css)|route-chunk-[A-Z0-9]+\.js|route-asset-[A-Z0-9]+\.[A-Za-z0-9]+|route-palette\.[A-Z0-9]+\.js)$/;
+const CAPTURE = /^\/app\/ui-history\/[^/]+\/[^/]+\.(?:png|webp)$/;
 
 function responseWith(body, headers) {
   return new Response(body, {headers});
@@ -69,7 +69,7 @@ export default {
     if (HASHED_ASSET.test(url.pathname)) {
       headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     } else if (CAPTURE.test(url.pathname)) {
-      headers.set('Cache-Control', 'public, max-age=86400');
+      headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     } else if (url.pathname.endsWith('/')) {
       headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
     } else if (/\.(?:js|css|png|svg|webp|woff2?)$/.test(url.pathname)) {

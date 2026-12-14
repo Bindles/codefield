@@ -19,7 +19,7 @@ body.learn-page .top { flex: 0 0 auto; }
 /* The assist layer is mounted after idle. Reserve its two rows in the static
    workbench so the checkpoint does not jump when the expand control and tool
    strip arrive. */
-body.learn-page .workbench-expand-reserve { height: 45px; flex: none !important; }
+body.learn-page .workbench-expand-reserve { height: 0; flex: none !important; }
 body.learn-page .workbench-tools-reserve { height: 60px; flex: none !important; }
 body.learn-page .learn-workbench .workbench-head { min-height: 82px !important; }
 body.learn-page .learn-workbench:has(.core-expand) .workbench-expand-reserve { display: none; }

@@ -5,6 +5,7 @@
 // it only makes the same workspace readable at every size.
 
 import { createCollapsibleTab } from './collapsible-tab.js';
+import { openDocReader } from './doc-reader-loader.js';
 
 const STYLESHEET = new URL('./signature.css?v=20261211-3', import.meta.url);
 const LYRA_STYLESHEET = new URL('./lyra.css?v=20261213-2', import.meta.url);
@@ -12,7 +13,7 @@ const PAGE = (location.pathname.split('/').pop() || 'index.html').replace(/\.htm
 document.documentElement.dataset.sigPage = PAGE;
 
 // The Playground's hashed core link already contains this sheet and lyra.css.
-const preloaded = Boolean(document.querySelector('link[data-core-sources]'));
+const preloaded = Boolean(document.querySelector('link[data-core-sources],link[data-sources*="./signature.css"]'));
 
 if (!preloaded) {
   const signature = document.createElement('link');
@@ -85,7 +86,6 @@ function decentTitle(anchor) {
 }
 
 async function openDocsFromLink(anchor) {
-  const {openDocReader} = await import('./doc-reader.js');
   const url = anchor.href;
   openDocReader({
     title: decentTitle(anchor),
@@ -126,7 +126,6 @@ function docsForLanguage(language) {
 
 async function openLanguageDocs(language) {
   const [title, url] = docsForLanguage(language);
-  const {openDocReader} = await import('./doc-reader.js');
   openDocReader({
     title,
     subtitle: 'Official documentation · opens inside Codefield',
@@ -152,7 +151,7 @@ function addRailTabs() {
   tabs.className = 'sig-rail-tabs';
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Execution panes');
-  const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 699px)').matches;
+  const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 759px)').matches;
   const panes = [
     ['result', rail.querySelector('.live-preview'), phone ? 'Live' : 'Result'],
     ['run', rail.querySelector('.compact-runner-panel'), 'Run'],
@@ -173,17 +172,18 @@ function addRailTabs() {
   rail.dataset.sigActive = ['result', 'run', 'methods'].includes(requested) ? requested : 'result';
   setActive(rail.dataset.sigActive);
   function setActive(id) {
+    const requestedRun=id==='run';
     if (!panes.some(([paneId]) => paneId === id)) id = 'result';
     rail.dataset.sigActive = id;
     // On a phone the same rail holds the live result and the method explorer.
     // Check the width here, not only at load, so a resized window still opens
     // Methods instead of leaving the tab pointing at a hidden pane.
-    const phoneNow = window.matchMedia?.('(max-width: 699px)').matches;
+    const phoneNow = window.matchMedia?.('(max-width: 1099px)').matches;
     if (phoneNow) {
       rail.classList.toggle('is-phone-methods', id === 'methods');
       // The Live tab means the live result. Reset the inner drawer too, because
       // it may still be showing Run & atlas from an earlier visit.
-      if (id === 'result') rail.querySelector('.live-preview-tabs [data-drawer="auto"]')?.click();
+      if (id === 'result' && !requestedRun) rail.querySelector('.live-preview-tabs [data-drawer="auto"]')?.click();
     } else {
       rail.classList.remove('is-phone-methods');
     }
@@ -196,7 +196,8 @@ function addRailTabs() {
   }
   tabs.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-    const ids = panes.map(([id]) => id);
+    const ids = [...tabs.querySelectorAll('button')].filter(tab=>tab.getClientRects().length).map(tab=>tab.dataset.sigTarget);
+    if(!ids.length)return;
     const current = ids.indexOf(rail.dataset.sigActive);
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const next = (current + delta + ids.length) % ids.length;

@@ -1,4 +1,4 @@
-import { activeEditor } from '../src/editor.js';
+import { executeCoreCommand, markCoreReady } from './core-commands.js';
 import { spokenApi } from './voice-core-bridge.js';
 // Quiet, model-free friction notes under the editor (loaded on every route).
 import './friction-strip.js';
@@ -12,7 +12,7 @@ layerOrder.textContent = '@layer playground-cockpit;';
 document.head.append(layerOrder);
 // The Playground loads these two sheets in one hashed core link so the cockpit
 // grid is in place before first paint. Other routes load them here.
-if (!document.querySelector('link[data-core-sources]')) {
+if (!document.querySelector('link[data-core-sources],link[data-sources*="./core-foundation.css"]')) {
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet';
   sheet.href = new URL('./core-foundation.css?v=20261210-3', import.meta.url).href;
@@ -22,29 +22,11 @@ if (!document.querySelector('link[data-core-sources]')) {
   document.head.append(sheet, cockpit);
 }
 
-// A small, stable command surface for the forthcoming voice client. All edits
-// use the editor's normal insertion/undo pipeline; no simulated keystrokes.
-export function executeCoreCommand(command, payload = {}) {
-  const editor = activeEditor();
-  if (!editor) return { ok: false, error: 'Open an editor first.' };
-  switch (command) {
-    case 'snapshot': return { ok: true, language: editor.getLanguage(), code: editor.getValue(), selection: editor.getSelection(), range: editor.getSelectionRange() };
-    case 'insert': if (typeof payload.text !== 'string') return { ok: false, error: 'Text is required.' }; editor.insert(payload.text); break;
-    case 'undo': editor.undo(); break;
-    case 'redo': editor.redo(); break;
-    case 'find': return { ok: editor.find(String(payload.text || '')) };
-    case 'focus': editor.focus(); break;
-    case 'run': {
-      const run = [...document.querySelectorAll('#run, #test-run, [data-core-run]')].find(button => button.getClientRects().length && !button.disabled);
-      if (!run) return {ok: false, error: 'No available Run action on this page.'};
-      run.click(); break;
-    }
-    default: return { ok: false, error: 'Unknown editor command.' };
-  }
-  document.dispatchEvent(new CustomEvent('codefield:command-complete', {detail: {command}}));
-  return { ok: true };
-}
-window.codefieldCore = Object.freeze({version: 1, execute: executeCoreCommand, spoken: spokenApi});
+// A small, stable command surface for the voice client. All edits use the
+// editor's normal insertion/undo pipeline in core-commands.js. Mark the core
+// ready only after the complete surface exists; the event and promise then
+// describe the same object.
+markCoreReady(Object.freeze({version: 1, execute: executeCoreCommand, spoken: spokenApi}));
 
 const prompts = [
   ['Explain selection', 'Explain the selected code, or the current code if nothing is selected. Follow its actual values and transformations. Distinguish observed results from your reasoning.'],
@@ -147,7 +129,7 @@ function mountExpanders() {
   }
 }
 
-function groupStudyTools() {
+export function groupStudyTools() {
   const lesson = document.querySelector('.lesson-main');
   if (!lesson) return;
   const sections = [...lesson.children].filter(node => !node.matches('.core-study-tools') && (node.matches('.lesson-constellation-host, .recall-deck-host, .loop-mastery-host, .study-board-host, .learn-constellation, .recall-deck, .loop-mastery, .study-board') || node.querySelector('.learn-constellation, .recall-deck, .loop-mastery, .study-board')));
@@ -161,10 +143,32 @@ function groupStudyTools() {
 
 // Pages replace workspace nodes on lesson/problem changes. Batch enhancements
 // once per animation frame and never observe text, styles or attribute churn.
+const observeSelector = [
+  '.editor-panel > .editor-tools',
+  '.learn-workbench .workbench-head',
+  '.problem-head',
+  '.compact-runner-panel',
+  '.live-preview',
+  '.insights-panel',
+  '.practice-output-panel',
+  '.learn-workbench',
+  '.lesson-main',
+  '.lesson-constellation-host',
+  '.recall-deck-host',
+  '.loop-mastery-host',
+  '.study-board-host',
+  '.learn-constellation',
+  '.recall-deck',
+  '.loop-mastery',
+  '.study-board'
+].join(',');
+const addedWorkspaceNode = node => node.nodeType === 1
+  && (node.matches(observeSelector) || Boolean(node.querySelector(observeSelector)));
 let frame = 0;
 const enhance = () => { mountTools(); mountExpanders(); groupStudyTools(); };
-const observer = new MutationObserver(() => {
+const observer = new MutationObserver(records => {
   if (frame) return;
+  if (!records.some(record => [...record.addedNodes].some(addedWorkspaceNode))) return;
   frame = requestAnimationFrame(() => { frame = 0; enhance(); });
 });
 observer.observe(document.body, {childList: true, subtree: true});

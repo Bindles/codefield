@@ -1,3 +1,5 @@
+import {mountWorkspaceRail} from '../workspace-rail.js';
+mountWorkspaceRail(document.querySelector('body > header'), '../');
 const $=q=>document.querySelector(q);
 const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 const version=new URL(import.meta.url).search;
@@ -277,7 +279,7 @@ async function route(){
     const back=$('header a');back.href='../index.html';back.textContent='← Codefield';
   }
   for(const s of document.querySelectorAll('main>section'))s.hidden=s.id!==name;
-  for(const a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+name);
+  for(const a of document.querySelectorAll('nav:not(#workspace-rail) a'))a.classList.toggle('active',a.hash==='#'+name);
   if(name==='showcase'){
     showcase??=Promise.all([import('./core.js'+version),import('./showcase.js'+version)]).then(([core,ui])=>
       ui.start(core,labels,state=>{pendingDebug=state;location.hash='demo-1';}));

@@ -55,18 +55,30 @@ test('snapshots are bounded and structurally complete', async () => {
     assert.ok(snapshot.sourceFiles >= 1);
     assert.ok(snapshot.bytes >= 1);
   }
+  assert.ok(
+    uiHistory.snapshots.some(snapshot => (snapshot.images || []).length === uiCaptures.length),
+    'at least one snapshot keeps a complete capture gallery'
+  );
   const latest = uiHistory.snapshots.at(-1);
   assert.equal(latest.routes, uiHistory.current.routes);
   assert.equal(latest.sourceFiles, uiHistory.current.sourceFiles);
-  assert.equal(latest.visualFingerprint, latest.fingerprint, 'the latest captures belong to the current UI fingerprint');
   const latestImages = latest.images || [];
-  assert.equal(latestImages.length, uiCaptures.length, 'the latest snapshot has every captured frame');
-  for (const capture of uiCaptures) {
-    assert.ok(latestImages.some(image => image.id === capture.id), `the latest snapshot includes the ${capture.id} frame`);
+  // A structural build can add a snapshot before the next screenshot pass.
+  // When captures exist, they must belong to the current fingerprint and cover
+  // every configured frame.
+  if (latestImages.length) {
+    assert.equal(latest.visualFingerprint, latest.fingerprint, 'the latest captures belong to the current UI fingerprint');
+    assert.equal(latestImages.length, uiCaptures.length, 'the latest snapshot has every captured frame');
+    for (const capture of uiCaptures) {
+      assert.ok(latestImages.some(image => image.id === capture.id), `the latest snapshot includes the ${capture.id} frame`);
+    }
   }
   for (const snapshot of uiHistory.snapshots) {
+    if ((snapshot.images || []).length) {
+      assert.equal(snapshot.visualFingerprint, snapshot.fingerprint, `${snapshot.capturedAt} captures match their UI fingerprint`);
+    }
     for (const image of snapshot.images || []) {
-      assert.match(image.src, /^\.\/ui-history\/\d{4}-\d{2}-\d{2}\/[a-z-]+\.png$/);
+      assert.match(image.src, /^\.\/ui-history\/\d{4}-\d{2}-\d{2}\/[a-z-]+\.(?:png|webp)$/);
       const file = new URL(`../app/${image.src.replace(/^\.\//, '')}`, import.meta.url);
       await access(file);
       assert.ok((await stat(file)).size > 1000, `${image.src} is a real capture`);

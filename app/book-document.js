@@ -480,8 +480,8 @@ export function buildDocumentFromEpubSections(sections, metadata = {}) {
         blocks.push({ type: 'heading', text: value, level: block.level || 2, page });
       } else if (block.type === 'code') {
         const last = blocks[blocks.length - 1];
-        if (last?.type === 'code' && last.page === page) last.text += '\n' + text(block.text).trim();
-        else blocks.push({ type: 'code', text: text(block.text).replace(/^\n+|\n+$/g, ''), page, ...(text(block.caption) ? { caption: cleanBookLine(block.caption) } : {}) });
+        if (!block.fenced && last?.type === 'code' && last.page === page) last.text += '\n' + text(block.text).trim();
+        else blocks.push({ type: 'code', ...(block.language ? {language:block.language} : {}), text: text(block.text).replace(/^\n+|\n+$/g, ''), page, ...(text(block.caption) ? { caption: cleanBookLine(block.caption) } : {}) });
       } else {
         blocks.push({ type: 'text', text: text(block.text).trim(), page });
       }
@@ -508,8 +508,8 @@ export function inferBookLanguage(input = {}) {
   if (/\brust\b/.test(haystack)) return 'rust';
   if (/\bjavascript\b|\bnode\.?js\b/.test(haystack)) return 'javascript';
   if (/\bgo(?:lang)?\b/.test(title)) return 'go';
-  if (/\bc\+\+\b/.test(haystack)) return 'cpp';
-  if (/\bc#\b|\.net\b/.test(haystack)) return 'csharp';
+  if (/\bc\+\+(?!\w)/.test(haystack)) return 'cpp';
+  if (/\bc#(?!\w)|\.net\b/.test(haystack)) return 'csharp';
   if (/\bjava\b/.test(haystack)) return 'java';
   if (/\belixir\b/.test(haystack)) return 'elixir';
   return 'javascript';
@@ -523,6 +523,7 @@ export function inferCodeLanguage(code, fallback = 'javascript') {
   if (/^#!\/(?:usr\/bin\/env\s+)?(?:bash|sh)\b/m.test(source)) return 'shell';
   if (/^\s*(?:\$|>)\s+\S/m.test(source)) return 'shell';
   if (/^\s*(?:cd|mkdir|touch|git|bundle|gem|rails|rvm|rbenv|npm|npx|node|python|python3|ruby\s+\S+\.rb|curl|wget|ls|cat|mv|cp|rm|brew|apt|sudo|vim|nano|irb|sinatra)\b/m.test(source)) return 'shell';
+  if (/^\s*(?:def|class)\s+\w+.*:\s*$/m.test(source)) return 'python';
   if (/\b(?:puts|print)\b[\s(]/.test(source) && /\b(?:def|end|nil|true|false|require)\b|[A-Za-z_][\w!?]*\s*=\s*/.test(source)) return 'ruby';
   if (/\bconsole\.(?:log|error)\b|\b(?:const|let)\s+\w+\s*=/.test(source)) return 'javascript';
   if (/\bdef\s+\w+\(|\bprint\s*\(|\bNone\b|\bself\b|:\s*$/m.test(source)) return 'python';
@@ -616,7 +617,7 @@ export function buildBookDraft(document, options = {}) {
 
   const addCode = (block, language) => {
     const chapter = ensureChapter(block.page);
-    const codeLanguage = inferCodeLanguage(block.text, language || fallbackLanguage);
+    const codeLanguage = block.language || inferCodeLanguage(block.text, language || fallbackLanguage);
     currentSection = {
       type: 'code',
       ...(block.caption ? { caption: cleanBookLine(block.caption) } : {}),
@@ -795,7 +796,7 @@ export function buildBookDraft(document, options = {}) {
     },
     chapters: cleanedChapters,
     metadata: {
-      description: `Imported from ${document?.format === 'epub' ? 'EPUB' : 'PDF'} with deterministic extraction.`,
+      description: `Imported from ${String(document?.format || 'text').toUpperCase()} with deterministic extraction.`,
       tags: [language]
     }
   };

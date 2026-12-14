@@ -8,7 +8,7 @@ This is the copy layer for the public launch. It keeps one voice across the READ
 
 ## Boilerplate
 
-**Codefield** is a local-first coding workspace for learning, experimenting, and practicing problems. It keeps the program visible: live values beside the code, a run atlas built from real trace steps, method previews at the cursor, and guided practice in 11 languages. The core works in the browser without an account. The optional Node server adds live imports, local model connections, documentation proxying, and account sync for Playground drafts and versions.
+**Codefield** is a local-first coding workspace for learning, experimenting, and practicing problems. It keeps the program visible: live values beside the code, a run atlas built from real trace steps, method previews at the cursor, and guided practice in 11 languages. The core works in the browser without an account. The optional Node server adds live imports, local model connections, and documentation proxying. An optional email link syncs Playground drafts and named versions; the browser saves locally first, and Supabase row-level security keeps each account's rows private.
 
 **Live:** <https://codefield-gz63gc.freebuff.site/app/>  
 **Blog:** <https://codefield-gz63gc.freebuff.site/app/blog>  
@@ -38,7 +38,7 @@ Codefield keeps the program in view while you write, run, and practice.
 - Method completion that stays on the receiver you are browsing.
 - A Program Board that runs a pure value pipeline and explains each step.
 - 11 languages, 12 guided paths, hundreds of tutorials, and a local recall system.
-- Optional local account sync for Playground drafts and named versions.
+- Optional email-link sync for Playground drafts and named versions; local saves come first, and no account server is required.
 - Learn first paint within a 1,000 ms budget at desktop and phone widths.
 - A free offline coach and optional hosted models.
 
@@ -77,7 +77,7 @@ Title: **See your code think: the Codefield launch story**
 
 Dek: *Most tools tell you what your program printed. Codefield shows how it got there: the values, the path, and the method you are about to use — while the code is still under your hands.*
 
-The published post lives at `/app/blog`. The source is `app/blog.html`. Its article covers the problem, the three design principles, the canonical trace, receiver-first method browsing, the cockpit pass, the 12 December pass, the honest limits, and the next work. The update covers Learn first paint, local account sync, the Program Board, and compact errors.
+The published post lives at `/app/blog`. The source is `app/blog.html`. Its article covers the problem, the three design principles, the canonical trace, receiver-first method browsing, the cockpit pass, the 12 December pass, the honest limits, and the next work. The 13 December update covers the final account path: one email link, a local-first queue, one Supabase table, row-level security, and no account server. It also covers Learn first paint, the Program Board, and compact errors.
 
 ## Social copy
 

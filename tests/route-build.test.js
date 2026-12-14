@@ -30,6 +30,11 @@ test('generated route HTML points at content-hashed, existing assets', async () 
     }
     const bundle = await readFile(resolve(appDirectory, source));
     assert.equal(source.match(/\.([A-Z0-9]+)\.bundle\.js$/)[1], digest(bundle), `${page} bundle hash is current`);
+    if (page !== 'index.html') {
+      const preloads = [...markup.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/gi)].map(match => match[0]);
+      assert.equal(preloads.length, 1, `${page} has one route preload`);
+      assert.ok(preloads[0].includes(`href="./${source}"`), `${page} preloads its own bundle`);
+    }
 
     const styles = [...markup.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi)].map(match => match[0]);
     // The Playground also links one shared shell sheet (route-core) that the
@@ -68,7 +73,7 @@ test('generated route HTML points at content-hashed, existing assets', async () 
       for (const tag of routeSheets) {
         const name = attribute(tag, 'href').replace(/^\.\//, '');
         assert.match(name, /^route-[\w-]+\.[A-Z0-9]+\.css$/, `${page} uses a hashed stylesheet`);
-        const sources = attribute(tag, 'data-sources').split(',').filter(Boolean);
+        const sources = attribute(tag, 'data-sources').split(',').filter(Boolean).map(entry => entry.split(':')[0]);
         assert.ok(sources.length, `${page} records its stylesheet sources`);
         for (const stylesheet of sources) await access(resolve(appDirectory, stylesheet));
         const css = await readFile(resolve(appDirectory, name));

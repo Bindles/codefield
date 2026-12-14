@@ -5,11 +5,25 @@ This release is about the moment after the code runs. The workspace had the feat
 ## 12 December update
 
 - **Learn first paint.** `app/learn.html` carries a generated conditional `modulepreload` map for the saved path, the Rust entry point, and the full pack graph. An early inline preload script chooses the track from the URL and saved state; `app/learn-initial.js` applies the same rule to the first lesson. A focused browser test opens Rust Learn at 1440×900 and 320×568 and fails above 1,000 ms.
-- **Local account sync.** On the local server, a one-time email code signs in and syncs Playground drafts and named versions. Saves always write to the browser first; a per-item queue retries after an offline session. Signing out keeps the local copy, and a browser with another account's sync data pauses instead of uploading it. The public site is static and has no account service.
+- **Account sync.** One email link signs in and syncs Playground drafts and named versions. Saves always write to the browser first; a per-item queue retries after an offline session. The browser talks to one Supabase table with a public publishable key; row-level security keeps rows private, and a last-write-wins function rejects older uploads. Signing out keeps the local copy, and a browser with another account's sync data pauses instead of uploading it. The static public site needs no account server. See [the account sync guide](./account-sync.md).
 - **Program Board.** `app/program-board.html` attaches up to eight pure scripts to one source value, runs each step on every edit, stops on a failed guard, and copies the pipeline as pseudocode. Four presets cover request, order state, number branch, and retry. The model and code renderer are tested without a browser.
 - **Compact errors.** Run failures render as one card with the code, a line and column that jump to the editor, the source line, and one short help line. The full diagnostic stays under a disclosure.
 - **Phone workspace.** The Playground keeps a 60/40 editor/result split from 360 to 699 px. The live result is the default, a Live / Methods switch opens the explorer, code is 14 px at 430 px and below, and the compact gutter keeps three-digit line numbers inside the code column. The small-phone acceptance cards pass 28/28 and 29/29, the focused focus/layout probe passes 133/133, and the full layout matrix stays at 1,261/1,261. Safe-area and soft-keyboard work remains queued.
 - **iPhone install.** On first open, a banner says **Install Codefield**. **Add** opens the Safari steps: Share → Add to Home Screen. **Not now** snoozes it for 30 days; the More menu keeps **Add to Home Screen** as the fallback and gives screen readers an “Install available” label. iOS Chrome, Firefox, and Edge get a **Use Safari** path with **Copy link**. The banner is hidden in standalone mode. Checked in Edge with an iPhone user agent at 390×844: the banner mounted automatically, had 44 px controls, no horizontal overflow, worked on Learn and Practice, persisted dismissal, and returned focus to More. A physical-iPhone check is still open.
+
+## Account sync final — 13 December 2026
+
+The first pass mixed a local server email-code API with the browser sync client. This pass makes the browser use one path and keeps the old local API for existing local clients.
+
+- **One browser sign-in path.** The browser uses a Supabase email link and the public publishable key. The old `/api/account` and `/api/sync` routes and `server/account.js` remain for local clients that already call them; the current sheet does not call them. Do not mix the two stores.
+- **One small data shape.** The account stores only `playground.draft.<language>` items and `playground.versions`. A batch is limited to 100 items, one value to 512 KiB, and a batch to 900 KiB.
+- **One ownership rule.** Row-level security limits every row to `auth.uid() = user_id`. The push function is `security invoker` and applies last-write-wins on `updated_at`.
+- **One local-first flow.** Every save lands in this browser first. The queue retries after offline, sign-out, or a failed request. A different account pauses rather than receives another learner's queue; **Use this browser for this account** clears the old queue after a confirmation if the learner chooses to switch.
+- **One clear boundary.** The account code loads after idle, a draft change, or a link return. The editor first paint does not wait for it.
+
+Setup, privacy, limits, and the manual check are in [the account sync guide](./account-sync.md). The transport and core tests use a fake endpoint and do not send email.
+
+Checks on this pass: the account test files pass 15/15; the full unit suite passes 1,095 of 1,099 tests with 0 failures and 4 skipped; the build and stage complete; the Worker check passes 37/37; and a headless DOM check finds the Sync button and the email-link copy, with no old “10 minutes” claim.
 
 ## Playground
 

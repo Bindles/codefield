@@ -2,7 +2,7 @@
    Static shell only. Navigation is network-first with an offline fallback;
    hashed build assets are cache-first; API and event-stream responses are
    never intercepted or stored. */
-const CACHE = 'codefield-shell-v7';
+const CACHE = 'codefield-shell-v8';
 const OFFLINE_URL = './offline.html';
 const RUNTIME_HOSTS = new Set(['cdn.jsdelivr.net']);
 const RUNTIME_PREFIXES = ['/npm/@ruby/', '/pyodide/'];
@@ -31,7 +31,13 @@ const isPrivate = url =>
   || url.pathname.endsWith('/events');
 
 const isHashedAsset = pathname =>
-  /\.[A-Z0-9]{8,}(?:\.bundle)?\.(?:js|css)$/i.test(pathname);
+  /\.[A-Z0-9]{8,}(?:\.bundle)?\.(?:js|css)$/i.test(pathname)
+  || /^\/app\/route-asset-[A-Z0-9]+\.[A-Za-z0-9]+$/.test(pathname);
+
+const isCapture = pathname =>
+  /^\/app\/ui-history\/\d{4}-\d{2}-\d{2}\/[^/]+\.(?:png|webp)$/.test(pathname);
+
+const isStaticImage = pathname => /\.(?:png|svg|webp|ico|woff2?)$/i.test(pathname);
 
 const cacheable = response =>
   response.ok
@@ -76,9 +82,10 @@ async function runtimeResponse(request) {
   }
 }
 
-async function assetResponse(request) {
+async function assetResponse(request, event) {
   const cache = await caches.open(CACHE);
-  if (isHashedAsset(new URL(request.url).pathname)) {
+  const path = new URL(request.url).pathname;
+  if (isHashedAsset(path)) {
     const cached = await cache.match(request);
     if (cached) return cached;
     try {
@@ -86,6 +93,17 @@ async function assetResponse(request) {
     } catch {
       return new Response('', { status: 504, statusText: 'Offline' });
     }
+  }
+  if (isCapture(path) || isStaticImage(path)) {
+    const cached = await cache.match(request);
+    const refresh = fetch(request)
+      .then(response => store(cache, request, response))
+      .catch(() => null);
+    if (cached) {
+      event.waitUntil(refresh);
+      return cached;
+    }
+    return (await refresh) || new Response('', { status: 504, statusText: 'Offline' });
   }
   try {
     return await store(cache, request, await fetch(request));
@@ -129,5 +147,5 @@ self.addEventListener('fetch', event => {
   }
   if (url.origin !== self.location.origin || url.pathname.endsWith('/sw.js')) return;
   if (isPrivate(url) || request.headers.get('accept')?.includes('text/event-stream')) return;
-  event.respondWith(request.mode === 'navigate' ? navigationResponse(request) : assetResponse(request));
+  event.respondWith(request.mode === 'navigate' ? navigationResponse(request) : assetResponse(request, event));
 });

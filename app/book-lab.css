@@ -131,7 +131,7 @@
 .momentum-meter-row { display: flex; align-items: center; gap: 8px; }
 .momentum-meter { height: 6px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .08); }
 .momentum-meter-row .momentum-meter { flex: 1 1 auto; }
-.momentum-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8dd6c7, #f4d58d); transition: width .35s ease; }
+.momentum-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8dd6c7, #f4d58d); }
 .momentum-pips { display: flex; flex: 0 0 auto; gap: 3px; }
 .momentum-pips i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, .1); }
 .momentum-pips i.is-done { background: #f4d58d; box-shadow: 0 0 0 2px rgba(244, 213, 141, .12); }

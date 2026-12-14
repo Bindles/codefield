@@ -19,13 +19,17 @@ export function createCollapsibleTab({
   wide = '(min-width: 761px)',
   className = '',
   mountTo = surface,
+  tab: existingTab,
   focusOnOpen,
   onChange
 } = {}) {
   if (!surface || !id || !labelOpen || !labelClosed) return null;
   const media = window.matchMedia(wide);
   const nodes = (Array.isArray(content) ? content : [content]).filter(Boolean);
-  const tab = document.createElement('button');
+  // Accept a tab that is already in the page. It keeps the handle visible on
+  // first paint when a stored collapsed state hides the surface before this
+  // module runs. The helper still owns its contents and behavior.
+  const tab = existingTab || document.createElement('button');
   tab.type = 'button';
   tab.id = id;
   tab.className = `collapsible-tab ${className}`.trim();

@@ -4,15 +4,8 @@ import {stageLessons} from './path-stage-lessons.js';
 import {pathDepth} from './path-depth.js';
 import {paths as originalPaths} from './learning-paths-data.js';
 import {languages,languageOptions} from './languages.js';
-import {mountStudyBoard} from './learning-board.js';
-import {mountRecallDeck} from './recall-deck.js';
-import {buildLedgerCards, completedLessonIds, loadRecallState} from './recall-model.js';
-import {mountLearningLoop} from './learning-loop.js';
-import {curriculumIndex} from './content/curriculum-index.js';
 import {contentPaths} from './content/path-index.js';
-import {recallCards} from './content/recall-index.js';
-import {catalogPathProblems,catalogDifficulty} from './catalog-summary.js';
-import {curriculum as coreCurriculum} from './curriculum.js';
+import {catalogPathProblems} from './catalog-path-problems.js';
 
 const paths=[...originalPaths,...extraPaths,...contentPaths];
 const $=selector=>document.querySelector(selector);
@@ -102,6 +95,8 @@ const catalog=catalogPathProblems.map(([slug,title,difficulty])=>({slug,title,di
 let learningLoop=null;
 let recallDeck=null;
 let recallAutoStarted=false;
+let supportObserver=null;
+let renderVersion=0;
 let store={attempts:{},solutions:[]};
 try {store={...store,...JSON.parse(localStorage.getItem('codefield.practice.v1') || '{}')};}catch{}
 languageOptions(language,Object.hasOwn(languages,params.get('language'))?params.get('language'):'javascript');
@@ -294,7 +289,125 @@ function renderRunner(){
   runnerRail.append(actions);
   runnerRail.append(node('p','The path keeps your place on this device.','path-runner-note'));
 }
+function mountSupport(options){
+  const {version,selected,support,recallHost,loopHost,studyHost,all,next,activeIndex}=options;
+  if(version!==renderVersion||!support.isConnected)return;
+  Promise.all([
+    import('./learning-board.js'),
+    import('./recall-deck.js'),
+    import('./recall-model.js'),
+    import('./learning-loop.js'),
+    import('./content/curriculum-index.js'),
+    import('./content/recall-index.js'),
+    import('./curriculum.js')
+  ]).then(([board,deck,recallModel,loop,curriculumIndexModule,recallIndexModule,curriculumModule])=>{
+    if(version!==renderVersion||!support.isConnected)return;
+    const {mountStudyBoard}=board;
+    const {mountRecallDeck}=deck;
+    const {buildLedgerCards,completedLessonIds,loadRecallState}=recallModel;
+    const {mountLearningLoop}=loop;
+    const {curriculumIndex}=curriculumIndexModule;
+    const {recallCards}=recallIndexModule;
+    const {curriculum:coreCurriculum}=curriculumModule;
+    let learnProgress={completed:{}};
+    try {learnProgress=JSON.parse(localStorage.getItem('codefield.learn.v1') || '{}') || {completed:{}};}catch{}
+    const recallCompleted=completedLessonIds(learnProgress);
+    const priorityLessonId=selected.lessons?.[activeIndex>=0?activeIndex:selected.stages.length-1] || selected.lesson;
+    if(priorityLessonId)recallCompleted.add(priorityLessonId);
+    const nextProblem=catalog.find(problem=>problem.slug===next);
+    const lessons=[...coreCurriculum.lessons,...curriculumIndex.lessons];
+    const tracks=[...coreCurriculum.tracks,...curriculumIndex.tracks];
+    const stageCards=[...recallCards];
+    recallDeck=mountRecallDeck(recallHost,{
+      lessons,
+      cards:stageCards,
+      tracks,
+      scope:'completed',
+      completedIds:recallCompleted,
+      priorityLessonId,
+      language:language.value,
+      contextLabel:selected.title,
+      next:next?{href:problemLink(next),label:'Next: '+(nextProblem?.title||next.replaceAll('-',' '))}:null
+    });
+    const masteryStages=selected.stages.map((stage,index)=>({
+      id:selected.id+'-'+(index+1),
+      title:stage[0],
+      lessonIds:selected.lessons?.[index]?[selected.lessons[index]]:index===0&&selected.lesson?[selected.lesson]:[],
+      problemSlugs:stage.slice(2),
+      attempts:store.attempts,
+      cards:stageCards
+    }));
+    const nextProblemInfo=next?{
+      slug:next,
+      title:nextProblem?.title||next.replaceAll('-',' '),
+      stage:selected.stages.find(stage=>stage.slice(2).includes(next))?.[0]||'',
+      difficulty:nextProblem?.difficulty||'practice'
+    }:null;
+    learningLoop=mountLearningLoop(loopHost,{
+      next:()=>{
+        const state=loadRecallState((()=>{try{return window.localStorage}catch{return null}})());
+        return {
+        state,
+        cards:[...stageCards,...buildLedgerCards(state)],
+        lessons:[],
+        completedIds:recallCompleted,
+        currentLessonId:'',
+        path:nextProblemInfo?{title:selected.title,nextProblem:nextProblemInfo}:null,
+        attempts:store.attempts,
+        language:language.value,
+        hrefs:{recall:'./learning-paths.html?'+new URLSearchParams({path:selected.id,language:language.value,recall:'1'}),learn:'./learn.html',practice:'./problems-v2.html',bug:'./bug-hunt.html'}
+        };
+      },
+      map:()=>({stages:masteryStages,state:loadRecallState((()=>{try{return window.localStorage}catch{return null}})())})
+    });
+    if(new URLSearchParams(location.search).get('recall')==='1'&&!recallAutoStarted){
+      recallAutoStarted=true;
+      requestAnimationFrame(()=>{recallDeck?.start();const u=new URL(location.href);u.searchParams.delete('recall');history.replaceState(null,'',u);});
+    }
+    mountStudyBoard(studyHost,{
+      key:'path:'+selected.id,
+      surface:'path',
+      context:{
+        title:selected.title,
+        kind:'Skill path',
+        track:selected.stages.length+' stages · '+all.length+' problems',
+        language:languages[language.value]||language.value,
+        objective:selected.intro,
+        stage:selected.stages[0]?.[0]||'',
+        actionHref:next?problemLink(next):'./problems-v2.html',
+        actionLabel:next?'Open '+(nextProblem?.title||next.replaceAll('-',' ')):'Browse practice'
+      }
+    });
+  }).catch(error=>{
+    console.warn('Path support panels could not load.',error);
+    if(version!==renderVersion||!support.isConnected)return;
+    learningLoop?.destroy();learningLoop=null;recallDeck?.destroy?.();recallDeck=null;
+    recallHost.replaceChildren();loopHost.replaceChildren();studyHost.replaceChildren();
+    const notice=node('div',undefined,'path-support-error');
+    notice.setAttribute('role','status');
+    notice.append(node('p','The review tools could not load. Your path is still saved.','path-runner-note'));
+    const retry=node('button','Retry','pill-button');
+    retry.type='button';
+    retry.onclick=()=>{notice.remove();mountSupport(options);};
+    notice.append(retry);
+    support.append(notice);
+  });
+}
+function scheduleSupport(options){
+  if(options.version!==renderVersion||!options.support.isConnected)return;
+  if(new URLSearchParams(location.search).get('recall')==='1'){mountSupport(options);return;}
+  supportObserver?.disconnect();
+  if(!('IntersectionObserver' in window)){mountSupport(options);return;}
+  supportObserver=new IntersectionObserver(entries=>{
+    if(!entries.some(entry=>entry.isIntersecting))return;
+    supportObserver?.disconnect();supportObserver=null;
+    mountSupport(options);
+  },{rootMargin:'600px 0px',threshold:0});
+  supportObserver.observe(options.support);
+}
 function render(){
+  const version=++renderVersion;
+  supportObserver?.disconnect();supportObserver=null;
   learningLoop?.destroy();learningLoop=null;recallDeck=null;
   const url=new URL(location.href);url.searchParams.set('path',selected.id);url.searchParams.set('language',language.value);history.replaceState(null,'',url);
   renderList();
@@ -351,76 +464,13 @@ function render(){
   const loopHost=node('div',undefined,'path-learning-loop');
   const studyHost=node('div',undefined,'path-study-board');
   support.append(recallHost,loopHost,studyHost);content.append(support);
-  let learnProgress={completed:{}};
-  try {learnProgress=JSON.parse(localStorage.getItem('codefield.learn.v1') || '{}') || {completed:{}};}catch{}
-  const recallCompleted=completedLessonIds(learnProgress);
-  const priorityLessonId=selected.lessons?.[activeIndex>=0?activeIndex:selected.stages.length-1] || selected.lesson;
-  if(priorityLessonId)recallCompleted.add(priorityLessonId);
-  const nextProblem=catalog.find(problem=>problem.slug===next);
-  const lessons=[...coreCurriculum.lessons,...curriculumIndex.lessons];
-  const tracks=[...coreCurriculum.tracks,...curriculumIndex.tracks];
-  const stageCards=[...recallCards];
-  recallDeck=mountRecallDeck(recallHost,{
-    lessons,
-    cards:stageCards,
-    tracks,
-    scope:'completed',
-    completedIds:recallCompleted,
-    priorityLessonId,
-    language:language.value,
-    contextLabel:selected.title,
-    next:next?{href:problemLink(next),label:'Next: '+(nextProblem?.title||next.replaceAll('-',' '))}:null
-  });
-  const masteryStages=selected.stages.map((stage,index)=>({
-    id:selected.id+'-'+(index+1),
-    title:stage[0],
-    lessonIds:selected.lessons?.[index]?[selected.lessons[index]]:index===0&&selected.lesson?[selected.lesson]:[],
-    problemSlugs:stage.slice(2),
-    attempts:store.attempts,
-    cards:stageCards
-  }));
-  const nextProblemInfo=next?{
-    slug:next,
-    title:nextProblem?.title||next.replaceAll('-',' '),
-    stage:selected.stages.find(stage=>stage.slice(2).includes(next))?.[0]||'',
-    difficulty:nextProblem?.difficulty||'practice'
-  }:null;
-  learningLoop=mountLearningLoop(loopHost,{
-    next:()=>{
-      const state=loadRecallState((()=>{try{return window.localStorage}catch{return null}})());
-      return {
-      state,
-      cards:[...stageCards,...buildLedgerCards(state)],
-      lessons:[],
-      completedIds:recallCompleted,
-      currentLessonId:'',
-      path:nextProblemInfo?{title:selected.title,nextProblem:nextProblemInfo}:null,
-      attempts:store.attempts,
-      language:language.value,
-      hrefs:{recall:'./learning-paths.html?'+new URLSearchParams({path:selected.id,language:language.value,recall:'1'}),learn:'./learn.html',practice:'./problems-v2.html',bug:'./bug-hunt.html'}
-      };
-    },
-    map:()=>({stages:masteryStages,state:loadRecallState((()=>{try{return window.localStorage}catch{return null}})())})
-  });
-  if(new URLSearchParams(location.search).get('recall')==='1'&&!recallAutoStarted){
-    recallAutoStarted=true;
-    requestAnimationFrame(()=>{recallDeck?.start();const u=new URL(location.href);u.searchParams.delete('recall');history.replaceState(null,'',u);});
-  }
-  mountStudyBoard(studyHost,{
-    key:'path:'+selected.id,
-    surface:'path',
-    context:{
-      title:selected.title,
-      kind:'Skill path',
-      track:selected.stages.length+' stages · '+all.length+' problems',
-      language:languages[language.value]||language.value,
-      objective:selected.intro,
-      stage:selected.stages[0]?.[0]||'',
-      actionHref:next?problemLink(next):'./problems-v2.html',
-      actionLabel:next?'Open '+(nextProblem?.title||next.replaceAll('-',' ')):'Browse practice'
-    }
-  });
-  content.append(progressCharts(catalogDifficulty,store.attempts));
+  scheduleSupport({version,selected,support,recallHost,loopHost,studyHost,all,next,activeIndex});
+  const chartPlaceholder=node('section','Loading practice chart…','progress-charts progress-charts-loading');
+  chartPlaceholder.setAttribute('aria-live','polite');
+  content.append(chartPlaceholder);
+  import('./catalog-difficulty.js').then(({catalogDifficulty})=>{
+    if(chartPlaceholder.isConnected)chartPlaceholder.replaceWith(progressCharts(catalogDifficulty,store.attempts));
+  }).catch(()=>chartPlaceholder.remove());
   renderLessonRail();
   renderRunner();
   const unique=new Set(paths.flatMap(path=>path.stages.flatMap(stage=>stage.slice(2))));

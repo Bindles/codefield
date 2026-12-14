@@ -1,12 +1,21 @@
 // A dedicated VM per session. The runtime is loaded only when Ruby is selected.
-import { DefaultRubyVM } from 'https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/dist/browser/+esm';
 import { rubyValueHistory } from './ruby-value-history.js';
 let vm;
 async function boot() {
-  const response = await fetch('https://cdn.jsdelivr.net/npm/@ruby/4.0-wasm-wasi@2.10.1/dist/ruby+stdlib.wasm');
-  if (!response.ok) throw new Error(`Ruby runtime download failed (${response.status})`);
-  const binary = await response.arrayBuffer();
-  ({ vm } = await DefaultRubyVM(await WebAssembly.compile(binary)));
+  let failure;
+  for (const [loader, binary] of [
+    ['./vendor/runtimes/ruby.mjs','./vendor/runtimes/ruby+stdlib.wasm'],
+    ['https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/dist/browser/+esm','https://cdn.jsdelivr.net/npm/@ruby/4.0-wasm-wasi@2.10.1/dist/ruby+stdlib.wasm']
+  ]) {
+    try {
+      const {DefaultRubyVM}=await import(loader);
+      const response=await fetch(binary,{signal:AbortSignal.timeout(25000)});
+      if(!response.ok)throw Error('Ruby engine HTTP '+response.status);
+      ({vm}=await DefaultRubyVM(await WebAssembly.compile(await response.arrayBuffer())));
+      break;
+    }catch(error){failure=error}
+  }
+  if(!vm)throw Error('Ruby could not start. Reconnect and run again, or rebuild the local runtime assets. '+failure?.message);
   vm.eval(`require 'js'
 require 'json'
 require 'stringio'
@@ -165,7 +174,7 @@ self.onmessage = async event => {
     if (event.data.type === 'run') {
       self.__codefieldSource = event.data.code;
       const result = vm.eval(`__codefield_run(JS.global[:__codefieldSource].to_s, ${event.data.observe === true ? 'true' : 'false'})`).toString();
-      self.postMessage({type:'result', result:JSON.parse(result)});
+      self.postMessage({type:'result', id:event.data?.id, result:JSON.parse(result)});
     }
-  } catch (error) { self.postMessage({type:'failure', error:String(error?.message || error)}); }
+  } catch (error) { self.postMessage({type:'failure', id:event.data?.id, error:String(error?.message || error)}); }
 };

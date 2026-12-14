@@ -119,7 +119,8 @@ function host() {
 function triggerHost(input) {
   const known = document.querySelector('.editor-panel > .editor-tools')
     || document.querySelector('.learn-workbench .workbench-head')
-    || document.querySelector('.problem-head');
+    || document.querySelector('.problem-head')
+    || document.querySelector('.lr-workbench-head');
   if (known) return known;
   const scope = input?.closest('main') || input?.closest('.voice-workspace, .workspace, .layout') || document;
   return scope.querySelector('.heading, .voice-actions, .panel-title, .editor-tools')
@@ -175,7 +176,7 @@ function ensureTrigger(input) {
     setOff(false);
     openDialog();
   };
-  if (tools.matches('.heading, .voice-actions, .panel-title, .editor-tools')) {
+  if (tools.matches('.heading, .voice-actions, .panel-title, .editor-tools, .lr-workbench-head')) {
     tools.insertBefore(trigger, tools.querySelector('.tool-spacer') || null);
   } else {
     const row = document.createElement('div');

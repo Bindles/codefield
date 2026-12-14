@@ -186,6 +186,7 @@ async function runSample(index, executable) {
     await client.page('Runtime.enable');
     await client.page('Network.enable');
     await client.page('HeapProfiler.enable');
+    await client.page('Performance.enable');
     await client.page('Network.setCacheDisabled', { cacheDisabled: true });
     await client.page('Network.clearBrowserCache');
     await client.page('Network.setBypassServiceWorker', { bypass: true }).catch(() => {});
@@ -199,6 +200,22 @@ async function runSample(index, executable) {
     await client.page('Page.navigate', { url });
     await client.waitFor('location.href !== "about:blank" && document.readyState === "complete" && performance.getEntriesByType("navigation").length > 0');
     await sleep(settleMs);
+    // Optional first-click probe: open the first problem and wait two frames.
+    const clickMs = args.click ? await client.evaluate(`(() => new Promise(resolve => {
+      const item = document.querySelector('#problem-list .problem-item');
+      if (!item) { resolve(null); return; }
+      const start = performance.now();
+      const deadline = start + 5000;
+      item.click();
+      const check = () => {
+        const editor = document.querySelector('#practice-editor .code-editor');
+        const title = document.querySelector('#practice-status-problem')?.textContent?.trim();
+        if (editor && editor.getClientRects().length && title) { resolve(performance.now() - start); return; }
+        if (performance.now() > deadline) { resolve(-1); return; }
+        setTimeout(check, 16);
+      };
+      check();
+    }))()`) : null;
 
     const state = await client.evaluate(`(() => {
       const nav = performance.getEntriesByType('navigation')[0] || {};
@@ -238,15 +255,19 @@ async function runSample(index, executable) {
     await client.page('HeapProfiler.collectGarbage');
     await sleep(300);
     const heap = await client.page('Runtime.getHeapUsage');
+    const performanceMetrics = await client.page('Performance.getMetrics');
+    const performance = Object.fromEntries((performanceMetrics.metrics || []).map(item => [item.name, item.value]));
 
     return {
       sample: index + 1,
       wallMs: Date.now() - started,
       url,
       browser: client.browser,
+      clickMs,
       ...state,
       heapUsedBytes: heap.usedSize || 0,
-      heapTotalBytes: heap.totalSize || 0
+      heapTotalBytes: heap.totalSize || 0,
+      performance
     };
   } finally {
     await client?.close();
@@ -317,7 +338,10 @@ async function main() {
         min: round(Math.min(...heapMB), 2),
         max: round(Math.max(...heapMB), 2),
         samples: heapMB.map(value => round(value, 2))
-      }
+      },
+      ...(runs.some(run => Number.isFinite(run.clickMs))
+        ? { clickMs: summary(runs.filter(run => Number.isFinite(run.clickMs)), 'clickMs') }
+        : {})
     },
     runs
   };
@@ -332,6 +356,7 @@ async function main() {
   console.log(`Load: median ${report.results.loadMs.median} ms (range ${report.results.loadMs.min}-${report.results.loadMs.max})`);
   console.log(`LCP: median ${report.results.lcpMs.median} ms (range ${report.results.lcpMs.min}-${report.results.lcpMs.max})`);
   console.log(`JS heap after GC: median ${report.results.heapUsedMB.median} MB (range ${report.results.heapUsedMB.min}-${report.results.heapUsedMB.max})`);
+  if (report.results.clickMs) console.log(`First click: median ${report.results.clickMs.median} ms (range ${report.results.clickMs.min}-${report.results.clickMs.max})`);
   if (output) console.log(`Wrote ${output}`);
 }
 

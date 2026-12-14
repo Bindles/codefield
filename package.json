@@ -12,10 +12,11 @@
     "release:probe": "node tools/release-probe.js",
     "release:perf": "node tools/perf-benchmark.js --mode browser --out .cache/release/perf-raw.json",
     "perf:cold": "node tools/cold-load-benchmark.mjs --samples 7 --out .cache/perf/cold-load.json",
+    "perf:boot": "node tools/boot-graph.mjs",
     "perf:budget": "node tools/perf-budget.mjs --run --samples 5",
     "perf:deployed": "node tools/deployed-load-benchmark.mjs --samples 5 --out .cache/perf/deployed-load.json",
     "perf:encodings": "node tools/encoding-compare.mjs --samples 3 --out .cache/perf/encodings.json",
-    "build": "node tools/copy-book-assets.js && node tools/build-routes.js",
+    "build": "node tools/copy-runtimes.mjs && node tools/precompress-runtimes.mjs && node tools/copy-book-assets.js && node tools/build-routes.js",
     "ui:capture": "node tools/capture-ui-history.js",
     "sites:stage": "node tools/stage-sites.js",
     "sites:check": "node tools/stage-sites.js --check && node tools/worker-check.mjs",
@@ -27,6 +28,11 @@
     "test:lyra:upstream": "node tools/check-lyra-upstream.mjs",
     "check:lyra:release": "npm run test:lyra && npm run test:lyra:upstream",
     "check:rail": "node tools/practice-rail-check.mjs",
+    "check:playground-rail": "node tools/playground-rail-check.mjs",
+    "check:core": "node tools/core-workflow.js --core-only",
+    "check:core:full": "node tools/core-workflow.js",
+    "soak:core": "node tools/core-soak.js",
+    "soak:core:smoke": "node tools/core-soak.js --smoke",
     "check:room": "node tools/battle-room-check.mjs",
     "validate:content": "node tools/validate-content.js",
     "validate:rustlings": "node tools/validate-rustlings.js"
@@ -36,8 +42,11 @@
     "purgecss": "^7.0.2"
   },
   "dependencies": {
+    "@ruby/4.0-wasm-wasi": "2.10.1",
+    "@ruby/wasm-wasi": "2.10.1",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^6.5.438",
+    "pyodide": "0.27.7",
     "qrcode": "^1.5.4"
   }
 }

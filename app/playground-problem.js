@@ -29,8 +29,8 @@ function mirrorDraft(problem,language,variant,code){
   try{const library=loadLibrary();saveProblemDraft(library,workspaceProblem(problem,variant),language,code);saveLibrary(library);}catch{}
 }
 
-export function initPlaygroundProblem({editor,language,changeLanguage,backup}) {
-  let active=null, runner=null, controller=null, revision=0, checkTimer=null;
+export function initPlaygroundProblem({editor,language,changeLanguage,backup,restore}) {
+  let active=null, runner=null, controller=null, revision=0, checkTimer=null, freePlay=null;
   const remoteConsent=new Set();
   const isRemote=lang=>['rust','cpp','csharp','java','crystal','go','elixir'].includes(lang);
   const bar=document.createElement('section');
@@ -89,11 +89,27 @@ export function initPlaygroundProblem({editor,language,changeLanguage,backup}) {
     }
     catch{output.textContent='Could not save this draft. Copy it before leaving.';return false;}
   }
+  function rememberFreePlay(){
+    if(freePlay || active)return;
+    try{const saved=JSON.parse(sessionStorage.getItem('codefield.playground.freeplay')||'null');if(saved&&typeof saved.code==='string'){freePlay=saved;return}}catch{}
+    freePlay={language:language(),code:editor().getValue()};
+  }
+  function restoreFreePlay(){
+    const saved=freePlay;freePlay=null;
+    try{sessionStorage.removeItem('codefield.playground.freeplay')}catch{}
+    if(!saved||typeof saved.code!=='string')return false;
+    if(language()!==saved.language)changeLanguage(saved.language);
+    editor().setValue(saved.code);editor().focus();
+    return true;
+  }
   function close(){
+    saveDraft();
     revision++;clearTimeout(checkTimer);runner?.dispose();runner=null;controller?.abort();controller=null;active=null;bar.hidden=true;
     const url=new URL(location.href);url.searchParams.delete('problem');url.searchParams.delete('language');url.searchParams.delete('variant');history.replaceState(null,'',url);
+    if(restoreFreePlay()){restore?.();output.textContent='Free-play draft restored.';}
   }
   async function open(slug,lang,variant){
+    rememberFreePlay();
     const current=++revision;
     clearTimeout(checkTimer);
     runner?.dispose();runner=null;controller?.abort();controller=null;

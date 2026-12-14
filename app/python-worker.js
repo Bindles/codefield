@@ -1,5 +1,4 @@
 import {debugSource} from '../src/debug-print.js';
-import {loadPyodide} from 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.mjs';
 let output=[],errors=[],outputBytes=0,errorBytes=0,outputLimited=false,errorLimited=false;
 const outputLimit=200000;
 const writeOut=line=>{
@@ -24,7 +23,15 @@ function errorDetails(error){
  return {runtime:'python',className:error?.type||classMatch?.[1]||'PythonError',message,detail,line:user?.line,column:1,frames:frames.slice(0,16)};
 }
 try {
- const python=await loadPyodide({stdout:line=>writeOut(line),stderr:line=>writeErr(line)});
+ let python, failure;
+ for(const base of [new URL('./vendor/runtimes/',self.location.href).href,'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/']){
+   try{
+     const {loadPyodide}=await import(base+'pyodide.mjs');
+     python=await loadPyodide({indexURL:base,stdout:writeOut,stderr:writeErr});
+     break;
+   }catch(error){failure=error;}
+ }
+ if(!python)throw Error('Python could not start. Reconnect and run again, or rebuild the local runtime assets. '+failure?.message);
  python.runPython(`import ast, builtins, json
 
 def __cf_docs(value):
@@ -114,10 +121,10 @@ json.dumps({name: {m: ("method" if callable(getattr(t, m)) else "property") for 
      python.runPython("del __cf_visual\ntry:\n    del __cf_json\nexcept Exception:\n    pass");
     }catch{}
    }
-   self.postMessage({type:'result',result:{ok:true,output:output.join('\n'),outputLimited,stderr:errors.join('\n'),errorLimited,value:value==null?'':String(value).slice(0,200000),visualJson,visualType,methods:[]}});
+   self.postMessage({type:'result',id:data.id,result:{ok:true,output:output.join('\n'),outputLimited,stderr:errors.join('\n'),errorLimited,value:value==null?'':String(value).slice(0,200000),visualJson,visualType,methods:[]}});
    if(!remembered&&value?.destroy)value.destroy();
   }
-  catch(error){self.postMessage({type:'result',result:{ok:false,output:output.join('\n'),outputLimited,stderr:errors.join('\n'),errorLimited,error:String(error.message||error),errorInfo:errorDetails(error)}})}
+  catch(error){self.postMessage({type:'result',id:data.id,result:{ok:false,output:output.join('\n'),outputLimited,stderr:errors.join('\n'),errorLimited,error:String(error.message||error),errorInfo:errorDetails(error)}})}
  };
  self.postMessage({type:'ready'});
 } catch(error){self.postMessage({type:'failure',error:String(error)})}

@@ -1,6 +1,6 @@
 # Collapsible UI
 
-Status: **Phase 1 implemented** (2026-12-10). The Method explorer is deliberately not collapsible. Later phases are planned, not built.
+Status: **Phase 1 plus the Playground workspace rail implemented** (2026-12-13). The Method explorer is deliberately not collapsible. Later phases are planned, not built.
 
 ## Why this exists
 
@@ -98,10 +98,30 @@ adds:
 - A resize handle to drag the width.
 - Remembering the rail state per problem.
 
+## Playground workspace rail (2026-12-13)
+
+The colored workspace rail at 1100 px and wider now uses the same tab and
+saved-state model as the other collapsible surfaces.
+
+- The open rail is **80 px** wide, or 72 px between 1100 and 1279 px. A compact
+  menu tab sits at its top right.
+- The tab collapses the rail to a **44 px** mint handle. The colored
+  destinations keep their colors when open. The handle shows a vertical
+  **Open menu** label, a return hint, and a short pulse.
+- `codefield.playground.rail.v1` stores the choice. A small inline script
+  applies it before paint, so the first frame does not flash open. The state
+  survives reloads, navigation to another route, and a later return to the
+  Playground. A `storage` event keeps open tabs in sync.
+- Opening returns focus to the current destination. Text size and Focus move
+  with the menu, and the rail's scroll position is kept.
+- Below 1100 px the rail is hidden as before. The saved choice stays in place
+  for the next wide layout; resizing never changes the choice by itself.
+
 ## Surface map
 
 | Surface | Where | Current state | Phase |
 | --- | --- | --- | --- |
+| Playground workspace rail | Playground | **Collapsible tab built** | — |
 | Problem search rail | Practice / LeetCode | **Collapsible tab built** | 1 |
 | Problem statement column | Practice | Static split; can be collapsed by the existing briefing toggle | 2 |
 | Method explorer | Playground | Split list and full-method dialog; **not collapsible** | — |
@@ -175,7 +195,10 @@ motion respected.
 ## Focused browser check
 
 With the dev server running, `npm run check:rail -- http://127.0.0.1:8765`
-drives Edge through the tab with real mouse input. It covers the 292 px and
+drives Edge through the Practice tab with real mouse input, and
+`npm run check:playground-rail -- http://127.0.0.1:8765` covers the
+Playground rail, first paint, boundaries, keyboard focus and the route round
+trip. It covers the 292 px and
 48 px widths, saved state, inert content, the pulse and hint, reduced motion,
 search marks, result keyboard navigation, recents, scroll restore, the narrow
 drawer and the return to desktop. See `tools/practice-rail-check.mjs`.
@@ -194,3 +217,15 @@ drawer and the return to desktop. See `tools/practice-rail-check.mjs`.
    the recent chips stay hidden.
 7. Narrow the window below 1200 px. The tab disappears and the Browse problems
    drawer still opens.
+
+## Manual check: Playground workspace rail
+
+1. Open `/app/index.html` at 1440 px. The colored rail is 80 px wide and the
+   menu tab is at its top right.
+2. Press the tab. The rail becomes a 44 px mint handle with a vertical
+   "Open menu" label and a short hint. Focus stays on the handle.
+3. Reload. The rail stays collapsed. Open it. The current destination has focus.
+4. Collapse it, visit Learn, then return to the Playground. It is still
+   collapsed.
+5. Narrow the window below 1100 px. The rail and tab are hidden, with no
+   sideways overflow. Widen it again. The collapsed choice returns.

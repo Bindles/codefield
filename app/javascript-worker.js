@@ -112,8 +112,8 @@ self.onmessage = async event => {
       vars=[...new Set([...vars,...added])].slice(-40);
       self.__codefieldVars=vars;
     } catch {}
-    self.postMessage({type:'result',result:{ok:true,value:format(value).slice(0,200000),type:value===null?'null':typeof value,output:outputText(),outputLimited,methods:value == null?[]:Object.getOwnPropertyNames(Object.getPrototypeOf(value)).sort().slice(0,400),vars}});
+    self.postMessage({type:'result',id:event.data.id,result:{ok:true,value:format(value).slice(0,200000),type:value===null?'null':typeof value,output:outputText(),outputLimited,methods:value == null?[]:Object.getOwnPropertyNames(Object.getPrototypeOf(value)).sort().slice(0,400),vars}});
   }
-  catch(error){self.postMessage({type:'result',result:{ok:false,error:`${error.name}: ${error.message}`,errorInfo:errorDetails(error),output:outputText(),outputLimited}})} finally {console.log=old}
+  catch(error){self.postMessage({type:'result',id:event.data.id,result:{ok:false,error:`${error.name}: ${error.message}`,errorInfo:errorDetails(error),output:outputText(),outputLimited}})} finally {console.log=old}
 };
 self.postMessage({type:'ready'});

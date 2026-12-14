@@ -1,18 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="stylesheet" href="./route-problems-v2.E9BDB0780E.css" data-sources="./field.css,./field-study.css,./studio-layout.css,./compact-error.css,../src/editor.css,./style.css,./shell.css,./modern.css,./unified-nav.css,lesson-bench.css,./board-ui.css,./ui-system.css,./solution-compare.css,./space-workspace.css,./practice-workspace.css,./problem-visual.css">
+  <link rel="stylesheet" href="./route-problems-v2.99FEE28218.css" data-sources="./field.css,./field-study.css,./studio-layout.css,./compact-error.css,../src/editor.css,./style.css,./shell.css,./modern.css,./unified-nav.css,lesson-bench.css,./board-ui.css,./ui-system.css,./solution-compare.css,./space-workspace.css,./practice-workspace.css,./problem-visual.css,./signature.css,./lyra.css,./core-foundation.css,./playground-cockpit.css,./practice-frame.css:practiceFrame">
   <script defer src="./studio-layout.js"></script>
   <meta charset="utf-8">
   <style>@layer phone-polish;</style>
-  <script>document.documentElement.classList.add('cf-booting');</script>
-  <style>html.cf-booting{overflow:hidden}html.cf-booting body>.top,html.cf-booting body>.battle-panel,html.cf-booting body>.practice-shell{visibility:hidden!important}html.cf-booting .cf-boot{display:flex}.cf-boot{display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;gap:10px;background:#0c101a;color:#e8ecf5;font:600 14px/1.4 Inter,system-ui,sans-serif;letter-spacing:.02em}.cf-boot-mark{color:#b7a0ff;font-size:20px}</style>
-  <script>window.__cfReady=function(){var root=document.documentElement;Promise.resolve(document.fonts&&document.fonts.ready).then(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){root.classList.remove('cf-booting');var boot=document.querySelector('.cf-boot');if(boot)boot.remove()})})})};setTimeout(function(){if(document.documentElement.classList.contains('cf-booting'))window.__cfReady()},3000)  </script>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Practice LeetCode-style problems in the browser with published examples, instant results, and a local AI coach.">
   <title>Problems 2.0 — Codefield</title>
-  <style>@import url("./practice-frame.css") layer(practiceFrame);</style>
   
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -23,15 +19,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
-  <script defer src="./pwa.js"></script>
-<script type="module" src="./route-problems-v2.DAF83C27C8.bundle.js" data-modules="unified-nav.js,practice.js,appearance.js"></script><script>if(parent!==window && new URLSearchParams(location.search).get("view")==="lesson")document.documentElement.classList.add("lesson-view")</script>
+  <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
+<link rel="modulepreload" href="./route-problems-v2.F2B8869C14.bundle.js">
+  <script type="module" src="./route-problems-v2.F2B8869C14.bundle.js" data-modules="unified-nav.js,practice.js,appearance.js"></script><script>if(parent!==window && new URLSearchParams(location.search).get("view")==="lesson")document.documentElement.classList.add("lesson-view")</script>
 
 
 
 
 </head>
 <body class="practice-page">
-<div class="cf-boot" role="status" aria-live="polite"><span class="cf-boot-mark" aria-hidden="true">⌘</span> Loading Codefield…</div>
 <script>try{if(matchMedia('(min-width:1200px)').matches&&localStorage.getItem('codefield.practice.problem-rail.v1')==='1')document.body.classList.add('problem-rail-collapsed')}catch{}</script>
 <header class="top">
   <a class="brand" href="./index.html" aria-label="Codefield home"><span class="brand-icon" aria-hidden="true">⌘</span> codefield</a>
@@ -147,6 +143,7 @@
         <div class="problem-search-grid">
           <label class="problem-search-control" for="problem-tag"><span>Topic</span><select id="problem-tag"><option value="">All topics</option></select></label>
           <label class="problem-search-control" for="problem-progress"><span>Progress</span><select id="problem-progress"><option value="">Any progress</option><option value="unsolved">Not solved</option><option value="solved">Examples passed</option><option value="draft">In progress</option><option value="bookmarked">Bookmarked</option></select></label>
+          <label class="problem-search-control" for="problem-source"><span>Source</span><select id="problem-source"><option value="all">All problems</option><option value="catalog">LeetCode catalog</option><option value="mine">My problems</option></select></label>
           <label class="problem-search-control" for="problem-sort"><span>Sort</span><select id="problem-sort"><option value="match">Best match</option><option value="number">Problem number</option><option value="acceptance">High acceptance</option><option value="title">Title A–Z</option></select></label>
           <label class="problem-search-free"><input id="problem-free" type="checkbox"><span>Free only</span></label>
         </div>
@@ -186,6 +183,7 @@
     </div>
 
     <div id="source-banner" class="practice-banner" hidden></div>
+    <div id="problem-banner" class="practice-banner" hidden></div>
 
     <div class="practice-quick"><button id="quick-code" class="run" type="button">Start coding →</button><button id="quick-learn" class="pill-button" type="button">Study guide</button><button id="path-open-quick" class="pill-button" type="button">Learning paths</button></div><section class="progress-card"><strong>Your practice</strong><span id="progress-summary">No solutions yet</span><div class="progress-chart" id="progress-chart" aria-label="Solutions by language"></div><div id="progress-legend"></div></section><section class="briefing" id="briefing" hidden aria-label="Before you code">
       <div class="briefing-head">
@@ -414,6 +412,15 @@ body.practice-page .practice-result-links button {
   body.practice-page .practice-status-strip { position: static !important; bottom: auto !important; }
 }
 }
+</style>
+<style id="practice-next-card">
+/* A pass is a decision point, not a dead end. Keep the next action next to the result. */
+.results-next-card{margin:12px 0;padding:14px;border:1px solid rgba(142,217,183,.35);border-radius:12px;background:rgba(142,217,183,.07)}
+.results-next-card strong{display:block;color:#dff7ec;font-size:14px;line-height:1.3}
+.results-next-card p{margin:6px 0 10px;color:#a9b8c8;font-size:12px;line-height:1.45}
+.results-next-actions{display:flex;flex-wrap:wrap;gap:8px}
+.results-next-actions .run,.results-next-actions .pill-button{min-height:36px}
+@media (min-width:761px) and (max-width:1239px){body.practice-page #problem-banner:not([hidden]){display:flex !important}}
 </style>
 </body>
 </html>

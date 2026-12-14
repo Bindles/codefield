@@ -1,10 +1,10 @@
+import {indexFiles,findFiles} from './file-finder.js';
 import {
   createFile,
-  deleteEntry,
+  trashEntry,saveFailure,
   ensureFolder,
   extensionFor,
   loadLibrary,
-  pathFor,
   saveLibrary,
   writeFile,
   findEntry,
@@ -48,6 +48,8 @@ export function mountFileManager(host, language, getEditor) {
         <option value="language">This language</option>
         <option value="problems">Problems · all languages</option>
         <option value="all">All files</option>
+        <option value="pinned">Pinned</option>
+        <option value="recent">Recent</option>
       </select>
     </div>
     <p data-status role="status"></p>
@@ -67,6 +69,12 @@ export function mountFileManager(host, language, getEditor) {
   nameInput.placeholder = 'untitled.' + extensionFor(language);
 
   let library = loadLibrary();
+  let index;
+  function rebuildLibraryMaps(){
+    index=indexFiles(library.entries);
+  }
+  const pathOf=id=>index.paths.get(id)||'';
+  rebuildLibraryMaps();
 
   function setStatus(text, state = '') {
     status.textContent = text;
@@ -75,23 +83,28 @@ export function mountFileManager(host, language, getEditor) {
   }
 
   function persist() {
-    if (saveLibrary(library)) return true;
-    setStatus('Could not save. Browser storage may be full or unavailable.', 'error');
+    if (saveLibrary(library)) {
+      rebuildLibraryMaps();
+      return true;
+    }
+    setStatus(saveFailure(library)||'Could not save. Browser storage may be full or unavailable.', 'error');
     return false;
   }
 
   function refreshLibrary() {
     library = loadLibrary();
+    const count=library.entries.length;
     const saved = ensureFolder(library, 'Saved', 'root');
-    saveLibrary(library);
+    if(count!==library.entries.length)persist();
+    rebuildLibraryMaps();
     const selected = folderSelect.value;
     folderSelect.replaceChildren();
     const folders = library.entries
       .filter(entry => entry.type === 'folder')
-      .sort((a, b) => pathFor(library, a.id).localeCompare(pathFor(library, b.id), undefined, {numeric: true}));
+      .map(folder => ({id: folder.id, path: pathOf(folder.id)}))
+      .sort((a, b) => a.path.localeCompare(b.path, undefined, {numeric: true}));
     for (const folder of folders) {
-      const option = new Option(pathFor(library, folder.id), folder.id);
-      folderSelect.add(option);
+      folderSelect.add(new Option(folder.path, folder.id));
     }
     folderSelect.value = folders.some(folder => folder.id === selected) ? selected : saved.id;
   }
@@ -120,35 +133,33 @@ export function mountFileManager(host, language, getEditor) {
     list.replaceChildren();
     const query = search.value.trim().toLowerCase();
     const show = scope.value;
-    const files = library.entries
-      .filter(entry => entry.type === 'file')
-      .filter(entry => show !== 'language' || entry.language === language)
-      .filter(entry => show !== 'problems' || Boolean(entry.problem))
-      .filter(entry => {
-        if (!query) return true;
-        return [entry.name, entry.language, entry.problem?.title, pathFor(library, entry.id)]
-          .filter(Boolean).join(' ').toLowerCase().includes(query);
-      })
-      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const files=findFiles(index,query,{scope:show==='language'?'all':show,recent:library.recent,
+      language:show==='language'?language:null,pins:library.pins}).filter(hit=>hit.entry.type==='file');
     countLabel.textContent = `${files.length} ${files.length === 1 ? 'file' : 'files'} · local`;
     if (!files.length) {
       const empty = document.createElement('p');
       empty.className = 'file-manager-empty';
-      empty.textContent = show === 'problems' ? 'No problem files yet. Save a solution from Practice or LeetCode.' : 'No matching files in this language yet.';
+      empty.textContent = query?'No results. Try fewer terms or choose All files.':show==='pinned'?'Pin a file in the Files workspace to find it here.':'No files in this view. Try All files.';
       list.append(empty);
       return;
     }
-    for (const entry of files) {
+    for (const {entry,line,snippet,pinned} of files) {
       const row = document.createElement('div');
       row.className = 'file-manager-row';
       const label = document.createElement('span');
       const title = document.createElement('strong');
-      title.textContent = entry.name;
+      title.textContent = (pinned?'★ ':'')+entry.name;
       const meta = document.createElement('small');
-      const path = pathFor(library, entry.id);
+      const path = pathOf(entry.id);
       meta.textContent = `${path} · ${languageName(entry.language)}${entry.problem ? ' · ' + entry.problem.title : ''}`;
       meta.title = meta.textContent;
       label.append(title, meta);
+      if(line){
+        const match=document.createElement('small');
+        match.textContent='Line '+line+' · '+snippet;
+        match.title=match.textContent;
+        label.append(match);
+      }
       const badge = document.createElement('i');
       badge.className = 'file-manager-badge';
       badge.textContent = (entry.language || 'text').slice(0, 2);
@@ -172,9 +183,9 @@ export function mountFileManager(host, language, getEditor) {
       remove.textContent = '✕';
       remove.setAttribute('aria-label', 'Delete ' + entry.name);
       remove.onclick = () => {
-        if (!confirm(`Delete “${entry.name}” from the local library?`)) return;
-        deleteEntry(library, entry.id);
-        if (persist()) { setStatus('Deleted.', 'success'); render(); }
+        if (!confirm(`Move “${entry.name}” to Trash?`)) return;
+        trashEntry(library, entry.id);
+        if (persist()) { setStatus('Moved to Trash. Restore it in Files.', 'success'); render(); }
       };
       row.append(badge, label, open, remove);
       list.append(row);
@@ -203,7 +214,7 @@ export function mountFileManager(host, language, getEditor) {
       writeFile(library, existing.id, code, {version: true, label: 'Quick save'});
       existing.language = fileLanguage;
       existing.kind = kind;
-      if (persist()) { nameInput.value = ''; setStatus('Updated ' + pathFor(library, existing.id), 'success'); render(); }
+      if (persist()) { nameInput.value = ''; setStatus('Updated ' + pathOf(existing.id), 'success'); render(); }
       return;
     }
     const file = createFile(library, {
@@ -215,7 +226,7 @@ export function mountFileManager(host, language, getEditor) {
     });
     if (persist()) {
       nameInput.value = '';
-      setStatus('Saved to ' + pathFor(library, file.id), 'success');
+      setStatus('Saved to ' + pathOf(file.id), 'success');
       render();
     }
   }

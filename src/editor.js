@@ -185,10 +185,10 @@ export function createEditor(target, options = {}) {
     const parent = root.getBoundingClientRect(), position = marker.getBoundingClientRect();
     const lineHeight = parseFloat(style.lineHeight) || 20;
     const x = position.left - parent.left - input.scrollLeft, y = position.top - parent.top - input.scrollTop;
-    const width = Math.min(300, Math.max(120, root.clientWidth - 16));
+    const width = Math.min(460, Math.max(72, root.clientWidth - 16));
     completion.style.width = width + 'px';
     completion.style.left = Math.max(8, Math.min(x, root.clientWidth - width - 8)) + 'px';
-    const height = Math.min(140, Math.floor(root.clientHeight * .55), completion.scrollHeight);
+    const height = Math.min(282, Math.floor(root.clientHeight * .6), completion.scrollHeight);
     completion.style.maxHeight = height + 'px';
     const below = y + lineHeight + 4, spaceBelow = root.clientHeight - below - 4;
     completion.style.top = (spaceBelow >= height ? below : Math.max(4, y - height - 4)) + 'px';
@@ -248,7 +248,18 @@ export function createEditor(target, options = {}) {
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(index === completionIndex));
       const name = document.createElement('span'); name.textContent = item.display || item.label;
-      const detail = document.createElement('small'); detail.textContent = item.detail || 'method';
+      const detail = document.createElement('small');
+      const summary = item.description || item.detail || item.signature || item.insert || item.label;
+      const context = [item.receiverType,item.returns].filter(Boolean).join(' → ');
+      detail.textContent = summary;
+      name.title = item.signature || item.label;
+      if(context){
+        const type = document.createElement('em');
+        type.textContent = context;
+        name.append(type);
+      }
+      row.title = [item.signature || item.label, context, summary].filter(Boolean).join('\n');
+      row.setAttribute('aria-label',row.title);
       row.append(name, detail);
       row.addEventListener('mouseenter', () => {
         if (index !== completionIndex) {

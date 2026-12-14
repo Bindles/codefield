@@ -32,3 +32,42 @@ test('transcript reads the newest recognizer alternative', () => {
   assert.equal(transcriptFrom([]), '');
   assert.equal(transcriptFrom([{ results: [[{ transcript: 'a' }]] }, { results: [[{ transcript: 'b' }]] }]), 'b');
 });
+
+test('a custom run handler is guarded and readiness resolves once', async () => {
+  const events = [];
+  const previousWindow = globalThis.window;
+  const previousDocument = globalThis.document;
+  const fakeWindow = {};
+  globalThis.window = fakeWindow;
+  globalThis.document = { dispatchEvent: event => { events.push(event); return true; } };
+  try {
+    const commands = await import(`../app/core-commands.js?voice-test=${Date.now()}`);
+    let clicks = 0;
+    const unregister = commands.registerCoreCommand('run', () => { clicks += 1; return { ok: true }; });
+    assert.equal(commands.executeCoreCommand('run').ok, true);
+    const duplicate = commands.executeCoreCommand('run');
+    assert.equal(duplicate.ok, false);
+    assert.match(duplicate.error, /just requested/);
+    assert.equal(clicks, 1);
+    unregister();
+
+    const core = { version: 1, execute: commands.executeCoreCommand };
+    commands.markCoreReady(core);
+    assert.equal(fakeWindow.codefieldCore, core);
+    await Promise.race([
+      fakeWindow.codefieldCoreReady,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('core-ready did not resolve')), 250))
+    ]);
+    const readyEvents = events.filter(event => event.type === 'codefield:core-ready');
+    assert.equal(readyEvents.length, 1);
+    assert.equal(readyEvents[0].detail.version, 1);
+    assert.equal(commands.isCoreReady(), true);
+    commands.markCoreReady({ version: 1, execute: commands.executeCoreCommand });
+    assert.equal(events.filter(event => event.type === 'codefield:core-ready').length, 1);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});

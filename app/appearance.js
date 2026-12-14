@@ -1,3 +1,5 @@
+import { createCollapsibleTab } from './collapsible-tab.js';
+
 const button = document.createElement('button');
 button.type = 'button';
 button.className = 'offline-link';
@@ -118,3 +120,46 @@ desktop.addEventListener('change', placeControls);
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeControls, {once:true});
 else placeControls();
 applyFocus(focusOn, false);
+
+// The Playground workspace menu uses the same tab and saved-state model as
+// the other collapsible surfaces. The tab is in the HTML so a stored collapse
+// has its handle on first paint; this only adds behavior and keeps the state
+// in sync when another tab or a back/forward cache page changes it.
+const playgroundRail = document.querySelector('body.playground-page .rail');
+const playgroundRailMenu = playgroundRail?.querySelector(':scope > .rail-menu');
+const playgroundRailTab = playgroundRail?.querySelector(':scope > .rail-tab');
+if (playgroundRail && playgroundRailMenu && playgroundRailTab) {
+  let railScroll = 0;
+  playgroundRail.addEventListener('scroll', () => {
+    if (!document.body.classList.contains('playground-rail-collapsed')) railScroll = playgroundRail.scrollTop;
+  }, {passive:true});
+  const railControl = createCollapsibleTab({
+    id: 'playground-rail-tab',
+    tab: playgroundRailTab,
+    surface: playgroundRail,
+    content: [playgroundRailMenu, playgroundRail.querySelector(':scope > .rail-view')].filter(Boolean),
+    controls: 'playground-rail-menu',
+    labelOpen: 'Menu',
+    labelClosed: 'Open menu',
+    icon: '☰',
+    hint: 'Open menu',
+    storageKey: 'codefield.playground.rail.v1',
+    collapsedClass: 'is-collapsed',
+    bodyClass: 'playground-rail-collapsed',
+    pulseClass: 'playground-rail-calling',
+    wide: '(min-width: 1100px)',
+    className: 'rail-tab',
+    onChange: collapsed => {
+      playgroundRailTab.setAttribute('aria-label', collapsed ? 'Open menu' : 'Hide menu');
+      playgroundRailTab.title = collapsed ? 'Open menu' : 'Collapse menu';
+      if (!collapsed) playgroundRail.scrollTop = railScroll;
+    },
+    focusOnOpen: () => (playgroundRail.querySelector('.rail-item.active') || playgroundRail.querySelector('.rail-item'))?.focus()
+  });
+  addEventListener('storage', event => {
+    if (event.key === 'codefield.playground.rail.v1') railControl?.sync();
+  });
+  addEventListener('pageshow', event => {
+    if (event.persisted) railControl?.sync();
+  });
+}

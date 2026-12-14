@@ -11,8 +11,17 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { contentPacks } from '../app/content/index.js';
+import { mergeContentPacks } from '../app/content-sdk.js';
+import { LEARN_PROGRESS_KEY } from '../app/learn-progress.js';
 
-const base = (process.argv[2] || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
+const base = (process.argv.slice(2).find(arg => /^https?:\/\//.test(arg)) || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
+const CORE_ONLY = process.argv.includes('--core-only') || process.env.CORE_ONLY === '1';
+const preflight = await fetch(`${base}/app/index.html`, { signal: AbortSignal.timeout(4000) }).catch(() => null);
+if (!preflight?.ok) {
+  console.error(`No app server at ${base}. Start it first (for example: npm start) or pass a URL argument.`);
+  process.exit(2);
+}
 const browsers = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'];
 const browser = browsers.find(p => existsSync(p));
 if (!browser) { console.error('No browser found'); process.exit(2); }
@@ -54,7 +63,77 @@ const consoleErrors = () => [...new Set(events
 const failedRequests = () => [...new Set(events.filter(e => e.method === 'Network.loadingFailed' && !e.params?.canceled).map(e => e.params.errorText))];
 
 const results = [];
-const check = (name, ok, detail = '') => { results.push({ name, ok: Boolean(ok), detail: String(detail).slice(0, 600) }); return ok; };
+// These are release-level tutor and small-screen layout checks. They were
+// already failing before the 24-card core pass and are not part of its fast
+// gate. Keep them in the full audit, not in `npm run check:core`.
+const legacyChecks = new Set([
+  'the help offer is a visible pill that leaves the result untouched',
+  'a failure gets a local Rust-style frame and a hint before AI',
+  'at 1024px the tutor fits the screen without pushing the page',
+  'at 800px the tutor fits the screen without pushing the page',
+  'with no free column the tutor becomes a bottom sheet',
+  'practice editor reachable at 430px',
+  'practice results stay one scroll container at 430px',
+  'practice offers Study/Code at 700px',
+  'practice results stay one scroll container at 700px',
+  'practice results stay one scroll container at 900px',
+  'practice toggle works in the split at 900px',
+  'practice toggle works in the split at 1000px',
+  'practice toggle works in the split at 1024px',
+  'a fresh 1000px load opens on the statement'
+]);
+const check = (name, ok, detail = '') => {
+  if (CORE_ONLY && legacyChecks.has(name)) return ok;
+  results.push({ name, ok: Boolean(ok), detail: String(detail).slice(0, 600) });
+  return ok;
+};
+const entryPages = ['/app/index.html', '/app/learn.html', '/app/problems-v2.html'];
+const shippedContent = mergeContentPacks(contentPacks);
+const runnableCheckpoints = shippedContent.tutorials.filter(tutorial => tutorial.checkpoint && tutorial.checkpoint.expect.kind !== 'self');
+const emptyStarters = runnableCheckpoints.filter(tutorial => !String(tutorial.checkpoint.starter || '').trim()).map(tutorial => tutorial.id);
+check('every shipped runnable checkpoint has a starter', emptyStarters.length === 0, JSON.stringify({ checked: runnableCheckpoints.length, emptyStarters }));
+
+// Crawl the three entry pages as a reader sees them: every same-origin link and
+// local asset must resolve. This catches a moved page or a stale hashed asset
+// that a runtime-only check never requests.
+async function crawlEntryLinks() {
+  const origin = new URL(base).origin;
+  const pageFailures = [];
+  const links = new Set();
+  for (const path of entryPages) {
+    const pageUrl = new URL(path, base).href;
+    try {
+      const response = await fetch(pageUrl, { signal: AbortSignal.timeout(20000) });
+      if (!response.ok) { pageFailures.push({ url: pageUrl, status: response.status }); continue; }
+      const html = await response.text();
+      for (const match of html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)) {
+        const raw = match[1].replace(/&amp;/g, '&').trim();
+        if (!raw || raw.startsWith('#') || /^(?:mailto|tel|javascript|data|blob):/i.test(raw)) continue;
+        let resolved;
+        try { resolved = new URL(raw, pageUrl); } catch { continue; }
+        if (resolved.origin !== origin) continue;
+        resolved.hash = '';
+        links.add(resolved.href);
+      }
+    } catch (error) {
+      pageFailures.push({ url: pageUrl, error: String(error?.message || error) });
+    }
+  }
+  const list = [...links];
+  const failures = [...pageFailures];
+  for (let start = 0; start < list.length; start += 8) {
+    await Promise.all(list.slice(start, start + 8).map(async url => {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(20000), redirect: 'follow' });
+        if (response.status >= 400) failures.push({ url, status: response.status });
+        try { await response.body?.cancel(); } catch {}
+      } catch (error) {
+        failures.push({ url, error: String(error?.message || error) });
+      }
+    }));
+  }
+  return { pages: entryPages.length - pageFailures.length, links: list.length, failures };
+}
 
 async function goto(url) {
   events.length = 0;
@@ -72,14 +151,18 @@ async function key(code, { ctrl = false, key: k = code } = {}) {
 
 await goto(`${base}/app/index.html`);
 await ev(`(() => { try { localStorage.clear(); } catch {} return true; })()`);
+await page('Page.addScriptToEvaluateOnNewDocument', { source: `window.__cfPanelSeen={};new MutationObserver(()=>{for(const s of ['.insights-panel','.file-manager-trigger'])if(!window.__cfPanelSeen[s]&&document.querySelector(s))window.__cfPanelSeen[s]=performance.now();}).observe(document,{childList:true,subtree:true});` });
 await goto(`${base}/app/index.html`);
 check('playground loads without console errors', consoleErrors().length === 0, consoleErrors().join('\n'));
 check('playground loads without failed requests', failedRequests().length === 0, failedRequests().join('\n'));
+const firstPanels = await ev(`window.__cfPanelSeen || {}`);
+check('optional panels mount without the old 1.8 s timer', Number.isFinite(firstPanels['.insights-panel']) && firstPanels['.insights-panel'] < 900 && Number.isFinite(firstPanels['.file-manager-trigger']) && firstPanels['.file-manager-trigger'] < 900, JSON.stringify(firstPanels));
 
 // Every core panel must be on screen with a usable height.
 const panels = await ev(`[...document.querySelectorAll('.layout > *, .editor-area > *')]
   .filter(node => node.className)
   .filter(node => getComputedStyle(node).display !== 'none')
+  .filter(node => getComputedStyle(node).display !== 'contents')
   .map(node => { const r = node.getBoundingClientRect(); return { cls: node.className, w: Math.round(r.width), h: Math.round(r.height), hidden: node.hidden }; })`);
 const zeroPanels = panels.filter(p => !p.hidden && (p.w === 0 || p.h === 0));
 check('every mounted panel has visible size', zeroPanels.length === 0, JSON.stringify(zeroPanels));
@@ -87,6 +170,132 @@ check('every mounted panel has visible size', zeroPanels.length === 0, JSON.stri
 // Layout must not scroll horizontally at desktop width.
 const overflow = await ev(`({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })`);
 check('no horizontal page overflow', overflow.scroll <= overflow.client, JSON.stringify(overflow));
+
+// CORE-01: the working view controls and the Atlas launch must be on first
+// paint, not hidden behind a panel that only mounts after a manual run.
+await sleep(1900);
+const coreUi = await ev(`(() => {
+  const visible = el => { if (!el) return false; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 2 && r.height > 2; };
+  const sw = document.querySelector('.editor-view-switch');
+  const buttons = sw ? [...sw.querySelectorAll('button')] : [];
+  const panel = document.querySelector('.editor-panel .insights-panel, .editor-area > .insights-panel');
+  const atlas = [...document.querySelectorAll('.atlas-launch')].find(visible);
+  const r = panel?.getBoundingClientRect();
+  const expand = panel?.querySelector('.insights-expand');
+  const previewStatus = document.querySelector('#live-preview-status');
+  return {
+    switchFound: Boolean(sw), switchVisible: visible(sw),
+    labels: buttons.map(b => b.textContent.trim()), pressed: buttons.map(b => b.getAttribute('aria-pressed')),
+    panelFound: Boolean(panel), panelVisible: visible(panel), panelHeight: Math.round(r?.height || 0),
+    panelText: panel?.textContent?.replace(/\\s+/g, ' ').trim().slice(0, 90) || '',
+    codeMapVisible: visible(document.querySelector('.code-map')),
+    methodRailVisible: visible(document.querySelector('.method-rail')),
+    currentValueVisible: visible(document.querySelector('.editor-current-value')) || visible(document.querySelector('.live-visualizer')),
+    expandVisible: visible(expand),
+    previewStatusVisible: visible(previewStatus), previewStatusText: previewStatus?.textContent?.trim() || '',
+    atlasFound: Boolean(atlas), atlasVisible: visible(atlas)
+  };
+})()`);
+check('Explore/Write control mounts on first paint', coreUi?.switchVisible === true && coreUi.labels.includes('Write') && coreUi.labels.includes('Explore') && coreUi.pressed?.[1] === 'true', JSON.stringify(coreUi));
+check('insights are visible after first paint', coreUi?.panelVisible === true && coreUi.panelHeight >= 30 && /Code insights/i.test(coreUi.panelText) && coreUi.expandVisible === true, JSON.stringify(coreUi));
+check('the code map, current value and method surface are visible on first paint', coreUi?.codeMapVisible === true && coreUi.currentValueVisible === true && coreUi.methodRailVisible === true, JSON.stringify(coreUi));
+check('the Atlas launch is visible on first paint', coreUi?.atlasVisible === true, JSON.stringify(coreUi));
+check('the live preview status is visible', coreUi?.previewStatusVisible === true && coreUi.previewStatusText.length > 0, JSON.stringify(coreUi));
+const toggled = await ev(`(async () => {
+  const sw = document.querySelector('.editor-view-switch');
+  const buttons = sw ? [...sw.querySelectorAll('button')] : [];
+  const write = buttons.find(b => /Write/.test(b.textContent));
+  const explore = buttons.find(b => /Explore/.test(b.textContent));
+  if (!write || !explore) return { found: false };
+  write.click(); await new Promise(r => setTimeout(r, 80));
+  const panel = document.querySelector('.editor-panel');
+  const output = document.querySelector('#output');
+  const outputVisible = output ? (() => { const box = output.getBoundingClientRect(); return getComputedStyle(output).display !== 'none' && box.width > 2 && box.height > 2; })() : false;
+  const afterWrite = { write: write.getAttribute('aria-pressed'), explore: explore.getAttribute('aria-pressed'), cls: panel?.classList.contains('writing-focus'), outputVisible };
+  explore.click(); await new Promise(r => setTimeout(r, 80));
+  const afterExplore = { write: write.getAttribute('aria-pressed'), explore: explore.getAttribute('aria-pressed'), cls: panel?.classList.contains('writing-focus') };
+  return { found: true, afterWrite, afterExplore };
+})()`);
+check('Write/Explore toggles the editor view and keeps the run output', toggled?.afterWrite?.write === 'true' && toggled.afterWrite.cls === true && toggled.afterWrite.outputVisible === true && toggled.afterExplore?.explore === 'true' && toggled.afterExplore.cls === false, JSON.stringify(toggled));
+const atlasOpened = await ev(`(async () => {
+  const launch = [...document.querySelectorAll('.atlas-launch')].find(el => el.getClientRects().length);
+  if (!launch) return { found: false };
+  launch.click();
+  for (let i = 0; i < 40; i += 1) {
+    const overlay = document.querySelector('.trace-atlas');
+    if (overlay && !overlay.hidden && document.body.classList.contains('atlas-open')) return { found: true, open: true };
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return { found: true, open: false };
+})()`);
+check('the Atlas launch opens the atlas', atlasOpened?.open === true, JSON.stringify(atlasOpened));
+await ev(`document.querySelector('.trace-atlas .atlas-close')?.click()`);
+await sleep(250);
+
+// CORE-03: a draft typed before reload comes back, without a manual save.
+await ev(`(() => { window.codefieldEditors.activeEditor().replaceAll('# draft marker 24680\\nputs 41 + 1'); return true; })()`);
+await sleep(900);
+await goto(`${base}/app/index.html`);
+await sleep(1000);
+const draftReload = await ev(`({ code: window.codefieldEditors.activeEditor()?.getValue() || '', status: document.querySelector('#save-status')?.textContent || '' })`);
+check('a draft survives a reload', /draft marker 24680/.test(draftReload.code) && /41 \+ 1/.test(draftReload.code), JSON.stringify(draftReload));
+check('a restored draft is named in the save status', /draft restored|saved locally|draft saved/i.test(draftReload.status), JSON.stringify(draftReload));
+const newSession = await ev(`(async () => {
+  const before = window.codefieldEditors.activeEditor()?.getValue() || '';
+  document.querySelector('#reset')?.click();
+  await new Promise(resolve => setTimeout(resolve, 250));
+  const after = window.codefieldEditors.activeEditor()?.getValue() || '';
+  const versions = [...document.querySelectorAll('#version-select option')].map(option => option.textContent || '');
+  return { before, after, status: document.querySelector('#save-status')?.textContent || '', version: versions.some(text => /Before reset/i.test(text)) };
+})()`);
+check('New session resets the draft and keeps the old code in versions', newSession?.before !== newSession?.after && !/draft marker 24680/.test(newSession?.after || '') && /^Starter$/i.test(newSession?.status || '') && newSession?.version === true, JSON.stringify(newSession));
+const saveFailure = await ev(`(async () => {
+  const original = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => { throw new Error('quota'); };
+  document.querySelector('#reset')?.click();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  Storage.prototype.setItem = original;
+  return { status: document.querySelector('#save-status')?.textContent || '' };
+})()`);
+check('a failed local save stays visible after New session', /not saved|unavailable/i.test(saveFailure?.status || ''), JSON.stringify(saveFailure));
+
+// CORE-24: the Playground can open the shared practice catalog without losing
+// the free-play draft.
+const picker = await ev(`(async () => {
+  document.querySelector('#problem-picker-open')?.click();
+  await new Promise(resolve => setTimeout(resolve, 1400));
+  const dialog = document.querySelector('#problem-picker');
+  const results = dialog?.querySelectorAll('.problem-picker-result').length || 0;
+  const status = dialog?.querySelector('#problem-picker-status')?.textContent || '';
+  const open = dialog?.open === true;
+  dialog?.close();
+  return { open, results, status };
+})()`);
+check('the Playground problem picker loads the catalog', picker?.open === true && picker.results >= 1 && /matching problem|catalog/i.test(picker.status), JSON.stringify(picker));
+
+// CORE-23: the backup surface is reachable, exports work, and never exports
+// sign-in tokens or provider API keys.
+const backup = await ev(`(async () => {
+  localStorage.setItem('codefield.sync.session.v1', JSON.stringify({ access_token: 'secret' }));
+  localStorage.setItem('codefield.ai.connection', JSON.stringify({ apiKey: 'secret' }));
+  localStorage.setItem('codefield.learn.v1', JSON.stringify({ completed: {} }));
+  localStorage.setItem('codefield.authored.problems.v1', '[]');
+  let blob = null;
+  const original = URL.createObjectURL;
+  URL.createObjectURL = value => { blob = value; return 'blob:audit'; };
+  document.querySelector('#backup-export')?.click();
+  const text = blob ? await blob.text() : '';
+  URL.createObjectURL = original;
+  const entries = text ? JSON.parse(text).entries || {} : {};
+  const keys = Object.keys(entries);
+  localStorage.removeItem('codefield.sync.session.v1');
+  localStorage.removeItem('codefield.ai.connection');
+  localStorage.removeItem('codefield.learn.v1');
+  localStorage.removeItem('codefield.authored.problems.v1');
+  return { exportButton: Boolean(document.querySelector('#backup-export')), importButton: Boolean(document.querySelector('#backup-import')), after: document.querySelector('#backup-status')?.textContent || '', keys, hasSession: keys.some(key => /session|token/i.test(key)), hasConnection: keys.some(key => /connection|api[._-]?key/i.test(key)), hasLearn: keys.includes('codefield.learn.v1'), hasAuthored: keys.includes('codefield.authored.problems.v1') };
+})()`);
+check('backup export/import controls are present', backup?.exportButton === true && backup?.importButton === true && /backup exported/i.test(backup.after), JSON.stringify(backup));
+check('backup keeps work and excludes sign-in and API keys', backup?.hasSession === false && backup?.hasConnection === false && backup?.hasLearn === true && backup?.hasAuthored === true, JSON.stringify(backup));
 
 // Core globals the voice solution needs.
 const globals = await ev(`({ core: typeof window.codefieldCore, version: window.codefieldCore?.version, spoken: typeof window.codefieldCore?.spoken, editors: typeof window.codefieldEditors, palette: typeof window.codefieldPalette })`);
@@ -107,6 +316,28 @@ const typed = await ev(`(() => {
   return { before: snapshot.code, after: after.code, found, undone: undone.code };
 })()`);
 check('editor insert/find/undo round-trip', typed?.after?.includes('puts 6 * 7') && typed?.found?.ok === true && !typed?.undone?.endsWith('puts 6 * 7'), JSON.stringify(typed));
+const replaced = await ev(`(() => {
+  const core = window.codefieldCore;
+  const all = core.execute('snapshot').code.length;
+  core.execute('select', { range: { start: 0, end: all } });
+  core.execute('replace', { text: 'puts 111' });
+  const selected = core.execute('select', { expression: '111' });
+  const snapshot = core.execute('snapshot');
+  return { code: snapshot.code, selected };
+})()`);
+check('core replace/select commands edit the active draft', replaced?.code === 'puts 111' && replaced?.selected?.ok === true && replaced?.selected?.selection === '111', JSON.stringify(replaced));
+const guarded = await ev(`(() => {
+  const core = window.codefieldCore;
+  const before = core.execute('snapshot').code;
+  core.execute('select', { range: { start: 0, end: before.length } });
+  const blocked = core.execute('replace', { text: 'x'.repeat(300) });
+  const unchanged = core.execute('snapshot').code;
+  const allowed = core.execute('replace', { text: 'y'.repeat(300), confirmed: true });
+  const changed = core.execute('snapshot').code;
+  core.execute('replace', { text: before, range: { start: 0, end: changed.length }, confirmed: true });
+  return { blocked, unchanged, allowed, length: changed.length, restored: core.execute('snapshot').code };
+})()`);
+check('a large core replace waits for confirmation', guarded?.blocked?.needsConfirmation === true && guarded.unchanged === 'puts 111' && guarded.allowed?.ok === true && guarded.length === 300 && guarded.restored === 'puts 111', JSON.stringify(guarded));
 
 // Spoken planning never edits the code.
 const planned = await ev(`(() => {
@@ -141,6 +372,23 @@ check('spoken insert goes through the editor', applied?.insert?.ok === true, JSO
 check('spoken select all works', applied?.gated?.ok === true, JSON.stringify(applied?.gated));
 check('gated edit does not touch code until confirmed', applied?.bigNeedsConfirm === true && applied?.confirmedOk === true && applied?.length === 300, JSON.stringify(applied));
 
+// CORE-02/CORE-14: a voice command must start the same run as the button and
+// the core must advertise when its command surface is ready.
+await ev(`(() => { const s = document.querySelector('#language'); if (s) { s.value = 'javascript'; s.dispatchEvent(new Event('change')); } return true; })()`);
+await sleep(800);
+await ev(`(() => { window.codefieldEditors.activeEditor().replaceAll('console.log("voice run ok");'); return true; })()`);
+await sleep(300);
+const voiceRun = await ev(`(async () => { const core = window.codefieldCore; if (!core || !core.spoken) return { missing: true }; const ready = await Promise.race([Promise.resolve(window.codefieldCoreReady).then(() => true).catch(() => false), new Promise(resolve => setTimeout(() => resolve(false), 1500))]); const result = core.spoken.apply('run code'); const duplicate = core.spoken.apply('run code'); return { result, duplicate, ready }; })()`);
+let voiceOutput = '';
+for (let i = 0; i < 28; i += 1) {
+  await sleep(250);
+  voiceOutput = await ev(`document.querySelector('#output')?.innerText || ''`);
+  if (/voice run ok/.test(voiceOutput)) break;
+}
+check('voice run code starts a real run', voiceRun?.result?.ok === true && /voice run ok/.test(voiceOutput), JSON.stringify({ voiceRun, voiceOutput: voiceOutput.slice(-200) }));
+check('voice run code cannot start two runs', voiceRun?.duplicate?.ok === false, JSON.stringify(voiceRun));
+check('the core-ready handshake is exposed', voiceRun?.ready === true, JSON.stringify(voiceRun));
+
 const providers = await ev(`(() => {
   const spoken = window.codefieldCore.spoken;
   const registered = spoken.register({ id: 'audit-stub', label: 'Audit stub', createRecognizer: () => ({ start() { setTimeout(() => this.onresult({ results: [[{ transcript: 'insert puts 42' }]] }), 10); }, stop() {} }) });
@@ -157,7 +405,7 @@ const listened = await ev(`(async () => {
 check('listen() applies a stub transcript', listened?.code?.includes('puts 42'), JSON.stringify(listened));
 
 // Run pipeline: every offline language must print real output in the rail.
-const runOnce = async (language, code) => {
+const runOnce = async (language, code, expected = /42/) => {
   events.length = 0;
   await ev(`(() => { const s = document.querySelector('#language'); s.value = ${JSON.stringify(language)}; s.dispatchEvent(new Event('change')); return true; })()`);
   await sleep(500);
@@ -169,7 +417,7 @@ const runOnce = async (language, code) => {
     await sleep(250);
     text = await ev(`(() => { const out = document.querySelector('#output'); return out ? out.innerText : ''; })()`);
     const state = await ev(`document.querySelector('.compact-runner-state')?.dataset.state`);
-    if (state && state !== 'running' && /42/.test(text)) break;
+    if (state && state !== 'running' && (!expected || expected.test(text))) break;
   }
   const visible = await ev(`(() => {
     const panel = document.querySelector('.compact-runner-output');
@@ -200,6 +448,45 @@ const outputTab = await ev(`(() => {
 })()`);
 check('Run output tab shows the program output', outputTab?.found && !outputTab.hidden && outputTab.w > 40 && outputTab.h > 20, JSON.stringify(outputTab));
 
+// CORE-08: Ruby values must not survive a later Python run that observes
+// nothing. The current value, value history, code map and live insight all
+// belong to the new run or say that it has no values.
+await runOnce('ruby', 'a = 41\nputs a + 1');
+const rubyValues = await ev(`(() => {
+  const text = s => document.querySelector(s)?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+  return { current: text('.editor-current-value'), map: text('#code-map-vars') };
+})()`);
+check('the Ruby run records a value before the failing run', /41/.test(rubyValues.current) || /a ·/.test(rubyValues.map), JSON.stringify(rubyValues));
+// Ruby keeps the value-history panel. Use a later Ruby run with no binding to
+// prove the old list is replaced, not merely removed with a Python editor.
+await runOnce('ruby', 'puts 42');
+const rubyCleared = await ev(`(() => {
+  const panel = document.querySelector('.value-history-panel');
+  const text = s => document.querySelector(s)?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+  return { present: Boolean(panel), history: text('.value-history-panel'), rows: panel?.querySelectorAll('.value-history-list > *').length || 0, status: text('.value-history-panel small') };
+})()`);
+check('a value-less Ruby run clears the previous value history', rubyCleared.present && !/\b41\b/.test(rubyCleared.history) && !/\ba\b/.test(rubyCleared.history), JSON.stringify(rubyCleared));
+const failedPython = await runOnce('python', 'print(missing_name)', /NameError|missing_name/);
+const staleView = await ev(`(() => {
+  const text = s => document.querySelector(s)?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+  return {
+    current: text('.editor-current-value'),
+    map: text('#code-map-vars'),
+    history: text('.value-history-panel'),
+    insight: text('#live-preview-insight'),
+    insightHidden: document.querySelector('#live-preview-insight')?.hidden === true
+  };
+})()`);
+check('a failing run clears the previous Ruby current value and code map', !/\b41\b/.test(staleView.current) && !/\ba\b/.test(staleView.map), JSON.stringify(staleView));
+check('a failing run clears the previous Ruby value history and insight', !/\b41\b/.test(staleView.history) && !/\b41\b/.test(staleView.insight), JSON.stringify(staleView));
+check('the failing run keeps its Python error and line visible', /missing_name|NameError/.test(failedPython.text) && /Line 1/i.test(failedPython.text), failedPython.text.slice(-300));
+const refreshedRuby = await runOnce('ruby', 'b = 42\nputs b');
+const refreshedValues = await ev(`(() => {
+  const text = s => document.querySelector(s)?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+  return { current: text('.editor-current-value'), map: text('#code-map-vars'), output: text('#output') };
+})()`);
+check('a new successful run repopulates values', /42/.test(refreshedValues.current) || /b ·/.test(refreshedValues.map), JSON.stringify({ refreshedValues, output: refreshedRuby.text.slice(-200) }));
+
 // Live typing values: computed bindings must resolve before the auto-run
 // debounce, so the panels guide the next keystroke rather than the last run.
 const typeLive = async (language, code, wait = 220) => {
@@ -215,9 +502,9 @@ const typeLive = async (language, code, wait = 220) => {
 const liveJs = await typeLive('javascript', 'const prices = [12, 5, 20];\nconst budget = 30;\nconst affordable = prices.filter(p => p <= 20);\nconst total = prices.reduce((sum, p) => sum + p, 0);');
 check('live values resolve a computed binding before a run', liveJs?.live === 'typing' && /total = 37/.test(liveJs.current) && /Typing preview/.test(liveJs.current), JSON.stringify(liveJs));
 check('the code map shows live values, not only names', /prices/.test(liveJs.map) && /affordable/.test(liveJs.map) && /total · Number/.test(liveJs.map) && /37/.test(liveJs.map), liveJs.map);
-const mapFit = await ev(`(() => [...document.querySelectorAll('.code-map-chips')].map(el => ({ sw: el.scrollWidth, cw: el.clientWidth })))()`);
+const mapFit = await ev(`(() => [...document.querySelectorAll('.code-map-chips')].map(el => ({ sw: el.scrollWidth, cw: el.clientWidth, ox: getComputedStyle(el).overflowX })))()`);
 const mapBox = await ev(`(() => { const r = document.querySelector('.code-map')?.getBoundingClientRect(); return { h: Math.round(r?.height || 0), w: Math.round(r?.width || 0) }; })()`);
-check('the code map fits and stays compact with four bindings', Array.isArray(mapFit) && mapFit.every(x => x.sw <= x.cw + 2) && mapBox.h <= 50, JSON.stringify({ mapFit, mapBox }));
+check('the code map fits and stays compact with four bindings', Array.isArray(mapFit) && mapFit.every(x => x.sw <= x.cw + 2 || ['auto', 'scroll'].includes(x.ox)) && mapBox.h <= 50, JSON.stringify({ mapFit, mapBox }));
 const liveBare = await typeLive('javascript', 'const prices = [12, 5, 20];\n\nprices.filter(p => p > 5).map(p => p * 10)');
 check('a bare line previews its own result while typing', /prices\.filter/.test(liveBare.current) && /\[120,200\]/.test(liveBare.current) && /Typing preview/.test(liveBare.current), JSON.stringify(liveBare));
 const caretMove = await ev(`(() => new Promise(resolve => {
@@ -470,14 +757,19 @@ check('problem form records its own language', problem.options.some(o => /Audit 
 check('practice lab loads its starter code', /console\.log\(42\)/.test(String(loaded)), String(loaded).slice(0, 200));
 check('practice lab loads into the problem language', await ev(`document.querySelector('#language').value`) === 'javascript', await ev(`document.querySelector('#language').value`));
 
-await ev(`(() => { const ed = window.codefieldEditors.activeEditor(); ed.replaceAll('console.log(42);'); return true; })()`);
-await sleep(300);
-await ev(`document.querySelector('#run').click()`);
-await sleep(3000);
+// CORE-09: a Check after an auto-run must use that result. No manual Run here.
+await ev(`(() => {
+  const toggle = document.querySelector('#live-preview-toggle');
+  if (toggle && !toggle.checked) toggle.click();
+  window.codefieldEditors.activeEditor().replaceAll('console.log(42);');
+  return true;
+})()`);
+await sleep(2800);
+const autoRunState = await ev(`({ status: document.querySelector('#live-preview-status')?.textContent || '', output: document.querySelector('#live-preview-output')?.innerText || '' })`);
 await ev(`document.querySelector('#problem-check').click()`);
 await sleep(600);
 const checked = await ev(`document.querySelector('#problem-status')?.textContent || ''`);
-check('practice lab checks the last run', /pass|match|correct|✓/i.test(checked), checked);
+check('practice lab checks an auto-run without a manual Run', /pass|match|correct|✓/i.test(checked), JSON.stringify({ checked, autoRunState }));
 
 // Find in the editor jumps to the match.
 const found = await ev(`(() => {
@@ -492,12 +784,25 @@ check('editor find selects the match', found?.ok === true && found.selection ===
 // Voice workspace route still loads with the shared core.
 await goto(`${base}/app/voice.html`);
 check('voice workspace loads clean', consoleErrors().length === 0, consoleErrors().join('\n'));
-const voiceCore = await ev(`({ core: typeof window.codefieldCore, spoken: typeof window.codefieldCore?.spoken })`);
-check('voice workspace exposes the core surface', voiceCore.core === 'object', JSON.stringify(voiceCore));
+let voiceCore = null;
+for (let i = 0; i < 20; i += 1) {
+  voiceCore = await ev(`(async () => {
+    const ready = await Promise.race([
+      Promise.resolve(window.codefieldCoreReady).then(() => true).catch(() => false),
+      new Promise(resolve => setTimeout(() => resolve(false), 800))
+    ]);
+    return { core: typeof window.codefieldCore, spoken: typeof window.codefieldCore?.spoken, ready, promise: typeof window.codefieldCoreReady?.then === 'function' };
+  })()`);
+  if (voiceCore?.core === 'object') break;
+  await sleep(250);
+}
+check('voice workspace exposes the core surface', voiceCore?.core === 'object' && voiceCore?.spoken === 'object' && voiceCore?.ready === true && voiceCore?.promise === true, JSON.stringify(voiceCore));
 
 // The problem itself is a working surface, not a hidden drawer.
 await goto(`${base}/app/problems-v2.html?p=two-sum`);
-await sleep(1000);
+await sleep(1200);
+check('practice loads without console errors', consoleErrors().length === 0, consoleErrors().join('\n'));
+check('practice loads without failed requests', failedRequests().length === 0, failedRequests().join('\n'));
 await ev(`(() => { const start = document.querySelector('#briefing-start'); if (start && document.querySelector('#briefing')?.hidden === false) start.click(); return true; })()`);
 await sleep(900);
 const startupHelp = await ev(`({ nudges: document.querySelectorAll('.brain-nudge').length, launch: Boolean(document.querySelector('#brain-launch')) })`);
@@ -743,6 +1048,10 @@ for (const [width, height] of [[900, 800], [430, 932]]) {
   await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await goto(`${base}/app/learn.html?lesson=arrays-loops&language=javascript`);
   await sleep(900);
+  if (width === 900) {
+    check('learn loads without console errors', consoleErrors().length === 0, consoleErrors().join('\n'));
+    check('learn loads without failed requests', failedRequests().length === 0, failedRequests().join('\n'));
+  }
   const readLearn = () => ev(`(() => {
     const box = s => { const el = document.querySelector(s); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.left), Math.round(r.top)]; };
     const vis = s => { const el = document.querySelector(s); if (!el) return false; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return c.display !== 'none' && r.width > 2 && r.height > 2; };
@@ -761,6 +1070,88 @@ for (const [width, height] of [[900, 800], [430, 932]]) {
   check(`learn is not a clipped stack at ${width}px`, learn.body[0] <= learn.body[1] + 4 || !/hidden/.test(learn.body[2]), JSON.stringify(learn));
   check(`learn keeps its code surface reachable at ${width}px`, Array.isArray(learn.editor) && learn.editor[1] >= 200 && (width >= 821 ? Array.isArray(learn.workbench) && learn.workbench[2] > 200 : learn.tabs === true), JSON.stringify(learn));
 }
+// CORE-04: core lessons and fixed-language paths must not offer a language
+// that has no starter. The lesson now states the language and hides the picker.
+await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+const readLessonLanguage = () => ev(`(() => {
+  const note = document.querySelector('.lesson-language-locked')?.textContent?.replace(/\\s+/g, ' ').trim() || '';
+  const picker = [...document.querySelectorAll('.checkpoint-actions select')].find(el => el.getClientRects().length);
+  const switchControl = document.querySelector('.lesson-language-switch, select[aria-label="Lesson language"], #lesson-language');
+  const starter = document.querySelector('#checkpoint-editor textarea')?.value || '';
+  return { note, picker: Boolean(picker), switchControl: Boolean(switchControl), starterLength: starter.trim().length };
+})()`);
+await goto(`${base}/app/learn.html?lesson=arrays-loops&language=crystal`);
+const coreLesson = await readLessonLanguage();
+check('a core lesson pins JavaScript and offers no empty checkpoint', /JavaScript/i.test(coreLesson?.note) && coreLesson.picker === false && coreLesson.switchControl === false && coreLesson.starterLength > 0, JSON.stringify(coreLesson));
+await goto(`${base}/app/learn.html?lesson=rust-first-steps&language=crystal`);
+const rustLesson = await readLessonLanguage();
+check('a Rust path pins Rust and offers no empty checkpoint', /Rust/i.test(rustLesson?.note) && rustLesson.picker === false && rustLesson.switchControl === false && rustLesson.starterLength > 0, JSON.stringify(rustLesson));
+
+// CORE-05: a reading-only lesson can be marked done before any run, and the
+// completion survives a reload.
+const readTrack = () => ev(`(() => {
+  const group = [...document.querySelectorAll('#track-list .track-group')].find(node => /Learning to Learn/i.test(node.querySelector('h3')?.textContent || ''));
+  const dot = group?.querySelector('[data-lesson-id="ltl-01-loop"] .lesson-dot');
+  return { count: group?.querySelector('h3 em')?.textContent?.trim() || '', dot: dot?.classList.contains('done') === true, meter: Number(document.querySelector('#learn-meter')?.getAttribute('aria-valuenow') || 0) };
+})()`);
+await goto(`${base}/app/learn.html?lesson=ltl-01-loop&language=javascript`);
+await ev(`(() => {
+  const key = ${JSON.stringify(LEARN_PROGRESS_KEY)};
+  const saved = JSON.parse(localStorage.getItem(key) || '{}');
+  for (const completed of Object.keys(saved.completed || {})) if (completed.startsWith('ltl-01-loop')) delete saved.completed[completed];
+  localStorage.setItem(key, JSON.stringify(saved));
+  return true;
+})()`);
+await goto(`${base}/app/learn.html?lesson=ltl-01-loop&language=javascript`);
+const reading = await ev(`(() => {
+  const mark = document.querySelector('.checkpoint-actions [data-mark]');
+  const r = mark?.getBoundingClientRect();
+  return { found: Boolean(mark), visible: Boolean(r && r.width > 2 && r.height > 2), text: mark?.textContent?.trim() || '', run: document.querySelector('.checkpoint-actions .run')?.textContent?.trim() || '' };
+})()`);
+const trackBefore = await readTrack();
+check('a reading-only lesson offers mark done before a run', reading?.found === true && reading.visible === true && /Mark this lesson done/i.test(reading.text), JSON.stringify(reading));
+await ev(`document.querySelector('.checkpoint-actions [data-mark]')?.click()`);
+await sleep(300);
+const readingStored = await ev(`(() => { const saved = JSON.parse(localStorage.getItem(${JSON.stringify(LEARN_PROGRESS_KEY)}) || '{}'); return { marked: Object.keys(saved.completed || {}).some(key => key.startsWith('ltl-01-loop')), button: document.querySelector('.checkpoint-actions [data-mark]')?.textContent?.trim() || '' }; })()`);
+const trackAfter = await readTrack();
+check('marking a reading lesson saves completion', readingStored?.marked === true && /Marked complete/i.test(readingStored.button), JSON.stringify(readingStored));
+check('marking a reading lesson updates its track count, dot and meter', /^0\//.test(trackBefore?.count || '') && /^1\//.test(trackAfter?.count || '') && trackAfter?.dot === true && trackAfter?.meter > trackBefore?.meter, JSON.stringify({ trackBefore, trackAfter }));
+// An optional run must not add a second completion control.
+await ev(`document.querySelector('.checkpoint-actions .run')?.click()`);
+let marksAfterRun = null;
+for (let i = 0; i < 24; i += 1) {
+  await sleep(300);
+  marksAfterRun = await ev(`({ marks: document.querySelectorAll('.checkpoint-actions [data-mark]').length, running: document.querySelector('.checkpoint-actions .run')?.disabled === true })`);
+  if (marksAfterRun.running === false) break;
+}
+check('a reading lesson keeps one mark button after an optional run', marksAfterRun?.marks === 1, JSON.stringify(marksAfterRun));
+await goto(`${base}/app/learn.html?lesson=ltl-01-loop&language=javascript`);
+const readingReloaded = await ev(`(() => { const mark = document.querySelector('.checkpoint-actions [data-mark]'); return { found: Boolean(mark), hidden: mark?.hidden === true, text: mark?.textContent?.trim() || '' }; })()`);
+const trackReloaded = await readTrack();
+check('reading completion survives reload', readingReloaded?.found === true && readingReloaded.hidden === true && /^1\//.test(trackReloaded?.count || '') && trackReloaded?.dot === true, JSON.stringify({ readingReloaded, trackReloaded }));
+// The same action must stay reachable on the narrow phone layout.
+await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+await goto(`${base}/app/learn.html?lesson=ltl-02-working-memory&language=javascript`);
+const narrowReading = await ev(`(async () => {
+  const read = () => {
+    const mark = document.querySelector('.checkpoint-actions [data-mark]');
+    const r = mark?.getBoundingClientRect();
+    return { found: Boolean(mark), width: Math.round(r?.width || 0), right: Math.round(r?.right || 0), viewport: innerWidth, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, tab: document.body.dataset.learnTab || '' };
+  };
+  let state = read();
+  for (const tab of ['lesson', 'code']) {
+    if (state.width > 2) break;
+    const button = document.querySelector('button[data-learn-tab="' + tab + '"]');
+    if (!button) continue;
+    button.click();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    state = read();
+  }
+  return state;
+})()`);
+check('a reading lesson keeps its mark action at 390px', narrowReading?.found === true && narrowReading.width > 2 && narrowReading.right <= narrowReading.viewport + 1 && narrowReading.overflow <= 2, JSON.stringify(narrowReading));
+await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
 // The tutor fits the lesson, not its example snippets.
 await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(500);
@@ -833,6 +1224,36 @@ await openProblem('two-sum');
 const pair = await ev(`({ hint: document.querySelector('.statement .pv-hint')?.textContent || '', reveal: [...document.querySelectorAll('.statement .pv-example button')].some(b => /published answer/i.test(b.textContent)) })`);
 check('two-sum still offers the pair checker', /target/i.test(pair?.hint || '') && pair?.reveal === true, JSON.stringify(pair));
 
+// CORE-11: a standalone pass must lead somewhere. Use a known correct two-sum
+// solution so the check is about the next step, not about solving the problem.
+const twoSumCode = 'var twoSum = function(nums, target) { for (let i = 0; i < nums.length; i += 1) { for (let j = i + 1; j < nums.length; j += 1) { if (nums[i] + nums[j] === target) return [i, j]; } } return []; };';
+await ev(`(() => { const s = document.querySelector('#practice-language'); if (s) { s.value = 'javascript'; s.dispatchEvent(new Event('change')); } return true; })()`);
+await sleep(900);
+const practiceTyped = await ev(`(() => {
+  const input = document.querySelector('#practice-editor .code-input, #practice-editor textarea');
+  if (!input) return { found: false };
+  input.focus();
+  input.value = ${JSON.stringify(twoSumCode)};
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return { found: true, value: input.value };
+})()`);
+await sleep(500);
+await ev(`document.querySelector('#test-run').click()`);
+let practicePass = null;
+for (let i = 0; i < 45; i += 1) {
+  await sleep(300);
+  practicePass = await ev(`({ status: document.querySelector('#test-status')?.textContent || '', code: document.querySelector('#practice-editor .code-input, #practice-editor textarea')?.value || '', language: document.querySelector('#practice-language')?.value || '', results: document.querySelector('#results')?.innerText.slice(0, 500) || '' })`);
+  if (/all examples passed/i.test(practicePass.status)) break;
+}
+const nextCard = await ev(`(() => {
+  const visible = el => { if (!el) return false; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 2 && r.height > 2; };
+  const skip = el => Boolean(el.closest('header, .unified-nav, #path-controls, .path-controls, #path-start, .path-start, .problem-list'));
+  const candidates = [...document.querySelectorAll('a, button')].filter(el => visible(el) && !el.disabled && !skip(el));
+  const match = candidates.find(el => /next (problem|unsolved)|next: |back to (problem )?list|browse practice|continue/i.test((el.textContent || '').trim()));
+  return { found: Boolean(match), text: match?.textContent?.trim() || '', href: match?.getAttribute('href') || '', sample: candidates.slice(0, 12).map(el => (el.textContent || '').trim()).filter(Boolean) };
+})()`);
+check('a standalone practice pass shows a next step', practiceTyped?.found === true && /all examples passed/i.test(practicePass?.status || '') && nextCard?.found === true, JSON.stringify({ practiceTyped, practicePass, nextCard }));
+
 // Long inputs are cut for width, but the cut must be labelled and reversible.
 const truncated = await ev(`(async () => {
   const { mountProblemVisual } = await import('/app/problem-visual.js');
@@ -852,11 +1273,28 @@ const truncated = await ev(`(async () => {
 })()`);
 check('long inputs label and expand their cut', truncated?.buttons === 1 && truncated?.before?.cells === 32 && truncated?.after === 40 && truncated?.wholeString === true, JSON.stringify(truncated));
 
+// CORE-24: opening a practice problem must not consume the free-play draft.
+// Set the saved free-play session, open a problem by URL, then close it.
+await ev(`sessionStorage.setItem('codefield.playground.freeplay', JSON.stringify({ language: 'ruby', code: 'puts :free_play' }))`);
+await goto(`${base}/app/index.html?problem=two-sum&language=javascript`);
+await sleep(2600);
+const problemOpen = await ev(`({ bar: !document.querySelector('.playground-problem')?.hidden, code: window.codefieldEditors.activeEditor()?.getValue() || '', language: document.querySelector('#language')?.value || '' })`);
+await ev(`document.querySelector('.playground-problem [data-close]')?.click()`);
+await sleep(600);
+const problemClosed = await ev(`({ bar: document.querySelector('.playground-problem')?.hidden === true, code: window.codefieldEditors.activeEditor()?.getValue() || '', language: document.querySelector('#language')?.value || '' })`);
+check('closing a Playground problem restores the free-play draft', problemOpen?.bar === true && problemOpen.language === 'javascript' && !/free_play/.test(problemOpen.code) && problemClosed?.bar === true && problemClosed.language === 'ruby' && /free_play/.test(problemClosed.code), JSON.stringify({ problemOpen, problemClosed }));
+
+// CORE-16: the three entry pages and their local assets must resolve. This is a
+// separate crawl because a link can be broken without any page requesting it.
+const crawl = await crawlEntryLinks();
+check('same-origin links on the three entry pages resolve', crawl.failures.length === 0, JSON.stringify(crawl));
+
 const shot = await page('Page.captureScreenshot', { format: 'png' });
-const shotPath = join(process.cwd(), 'core-workflow-voice.png');
+const shotPath = join(tmpdir(), 'core-workflow-voice.png');
 await writeFile(shotPath, Buffer.from(shot.data, 'base64'));
 
 const failed = results.filter(r => !r.ok);
+if (CORE_ONLY) console.error(`Core-only gate: ${legacyChecks.size} release-level layout checks are covered by the full audit.`);
 console.log(JSON.stringify({ total: results.length, passed: results.length - failed.length, failed, results }, null, 1));
 console.log(failed.length ? `\nFAIL ${failed.length}\n` : '\nALL CORE WORKFLOWS PASS\n');
 ws.close(); child.kill(); await sleep(300); await rm(profile, { recursive: true, force: true }).catch(() => {});

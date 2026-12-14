@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
-  <script defer src="./pwa.js"></script>
+  <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
   <link rel="canonical" href="https://codefield-gz63gc.freebuff.site/app/blog">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Codefield">
@@ -38,7 +38,7 @@
       "headline": "See your code think: the Codefield launch story",
       "description": "A local-first coding workspace that keeps the program visible while you learn, run, and practice.",
       "datePublished": "2026-12-09",
-      "dateModified": "2026-12-11",
+      "dateModified": "2026-12-13",
       "mainEntityOfPage": "https://codefield-gz63gc.freebuff.site/app/blog",
       "image": "https://codefield-gz63gc.freebuff.site/app/og-codefield.png",
       "publisher": {
@@ -301,7 +301,7 @@
       <p class="kicker">Field notes / 01 · Launch story</p>
       <h1>See your code <span>think.</span></h1>
       <p class="dek">Most tools tell you what your program printed. Codefield shows how it got there: the values, the path, and the method you are about to use — while the code is still under your hands.</p>
-      <p class="byline"><span>December 12, 2026</span><span class="dot" aria-hidden="true"></span><span>9 min read</span><span class="dot" aria-hidden="true"></span><span>Alpha field notes</span></p>
+      <p class="byline"><span>December 13, 2026</span><span class="dot" aria-hidden="true"></span><span>10 min read</span><span class="dot" aria-hidden="true"></span><span>Alpha field notes</span></p>
     </header>
 
     <figure class="hero-shot shot">
@@ -314,9 +314,9 @@
 
       <p>Codefield started as a different kind of editor: one that keeps the program in view. It is a coding workspace for learning, experimenting, and practicing problems. It runs in the browser, keeps your work on your machine, and works best when you can see the shape of an idea before you name it.</p>
 
-      <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12 December pass.</p>
+      <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12–13 December pass.</p>
 
-      <div class="note"><strong>12 December update</strong>This story was first published on 11 December. It now covers the Learn first-paint work, local-first account sync, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide.</div>
+      <div class="note"><strong>13 December update</strong>This story was first published on 11 December. It now covers the final account path — one email link, a local-first queue, one small Supabase table, and no account server — plus the Learn first-paint work, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide.</div>
 
       <h2>The problem with “it works”</h2>
       <p>When a run only returns output, a learner has very little to hold. A string becomes an array; an array becomes a tally; a loop visits one more element than expected. The final line can be right while the mental model is wrong.</p>
@@ -360,9 +360,11 @@
       <p>Learn used to parse the page, choose a lesson, and only then ask for its pack. The build now writes a conditional <code>modulepreload</code> map into the page for the saved path or the Rust entry point, including every lesson track. The page's early preload script chooses the track from the URL and saved state, and <code>learn-initial.js</code> applies the same rule as the lesson renders. The shell and the lesson text can paint earlier.</p>
       <p>A focused browser test opens the Rust lesson at 1440×900 and at 320×568 and fails if the shell or the title is not ready within 1,000 ms. On this machine the loader cleared at 359 ms for the default lesson, 388 ms for arrays and loops, and 420 ms for Rust. Under a 150 ms / 1.2 Mbps profile it cleared at 1,491–1,519 ms, against 1,934–1,944 ms before the preload. The pack still has to arrive; the request just starts earlier.</p>
 
-      <h3>Work that stays with the account</h3>
-      <p>Account sync is local-first. On the local server, a one-time email code opens an account. Playground drafts and named versions save to this browser first, then a durable queue catches up in the background. An offline edit stays queued. Signing out keeps the local copy, and a browser that already holds another account's work pauses instead of uploading it to the new one.</p>
-      <p>The public site is static, so it has no account service. This is a local-server feature, and only Playground drafts and named versions sync. Other tools and preferences stay on the device.</p>
+      <h3>A small account, on purpose</h3>
+      <p>Account sync is optional and narrow. One email link signs in. Playground drafts and named versions save to this browser first, then a durable queue catches up in the background. An offline edit stays queued. Signing out keeps the local copy, and a browser that already holds another account's work pauses instead of uploading it to the new one.</p>
+      <p>The browser talks to one Supabase table with the public publishable key. Row-level security gives each learner only their own rows. A server-side function applies last-write-wins per item, so a slow upload cannot replace a newer edit from another device. No service-role key reaches the browser, and the static site needs no account server.</p>
+      <p>Only Playground drafts and named versions sync. Other tools, preferences, recall cards, and progress stay on the device. The whole account path stays off the first paint; it loads after idle, a draft change, or a link return.</p>
+      <p><a href="https://github.com/bindlez/codefield-learning/blob/main/docs/account-sync.md">Read the account sync guide</a> for the table, setup, limits, and privacy notes.</p>
 
       <h3>A pipeline you can see</h3>
       <p>The <a href="./program-board.html">Program Board</a> is a different kind of script board. Attach up to eight small, pure scripts to one source value: trim it, replace text, validate it, branch, retry, format, or log. Every edit runs the pipeline in the browser. A failed guard stops the later steps and says which condition failed. Presets cover a request, an order state machine, a number branch, and a retry path. The board autosaves locally and can copy the whole pipeline as pseudocode.</p>
@@ -385,7 +387,7 @@
         <li>Books: import a PDF or EPUB and read it beside the code</li>
         <li>Rustlings Rebuilt and the Rustlings 6.5.0 port</li>
         <li>Algorithm Studio, a spatial Script Board, and Program Board pipelines</li>
-        <li>Optional local account sync for Playground drafts and versions</li>
+        <li>Optional email-link account sync for Playground drafts and versions</li>
         <li>Web Lab, Voice, Bug Hunt, and Learning Lab</li>
         <li>An offline coach that never calls a model</li>
         <li>Local files, versions, recall cards, and progress</li>

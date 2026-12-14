@@ -22,7 +22,6 @@
     radial-gradient(ellipse 80% 54% at 70% -10%, rgba(121, 82, 214, .26), transparent 64%),
     radial-gradient(ellipse 55% 45% at -10% 45%, rgba(30, 136, 132, .12), transparent 70%),
     linear-gradient(180deg, #100b1c 0%, #0c0816 55%, #0d0918 100%) !important;
-  background-attachment: fixed !important;
 }
 
 .ui-history-page .uih-shell {

@@ -131,7 +131,7 @@ For untrusted code, the next architectural step is a disposable, resource-limite
 3. Returns a normal `{ok, output, stderr, error, value}` result when the local run succeeds or fails to compile.
 4. Falls back to the existing remote provider only on `null`.
 
-Results keep `cached` and `compileMs`. `app/run-pipeline.js` normalizes the diagnostics list to at most 20 entries, and `app/app.js` shows them as compact `file:line:column` lines in the failed run entry with the raw compiler text in a collapsed "Full compiler output" block. Successful results and failures without diagnostics render as before.
+Results keep `cached` and `compileMs`. `app/run-pipeline.js` normalizes the diagnostics list to at most 20 entries, and `app/app.js` shows them as compact `file:line:column` lines in the failed run entry. A compiler failure with real compiler output shows one compiler block. Repeated summaries, compiler banners, build footers, and error-count lines are removed. Structured-only compiler records and runtime failures keep their details collapsed until the reader asks for more. Successful results and failures without diagnostics render as before.
 
 `app/languages.js` prepares Rust/C++ wrappers once, tries the local provider for Rust/C/C++/Go, then uses the existing remote request. `app/app.js` uses the same local client for the Rust `compileProgram` path so the wrapper toggle and remote fallback stay consistent.
 

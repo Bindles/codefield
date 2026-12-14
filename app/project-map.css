@@ -79,7 +79,6 @@ main.project-shell {
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--mint), var(--violet));
-  transition: width .35s ease;
 }
 .project-summary {
   margin: 0;

@@ -1,5 +1,5 @@
 import {
-  SYNC_ACCOUNT_KEY,
+  SYNC_STORAGE_KEY,
   draftKey,
   draftsFromItems,
   mergeServerItems,
@@ -13,15 +13,18 @@ import {
   versionsFromItems,
   writeSyncState
 } from './account-sync-core.js';
+import {createSyncClient, SYNC_SESSION_KEY} from './account-sync-api.js';
+import {SUPABASE_ANON_KEY, SUPABASE_URL} from './account-sync-config.js';
 
 /*
  * The visible slice of account sync. The Playground owns the editor and sends
  * its per-language drafts and named versions here. Every save lands in the
  * local sync store first; the network is only asked to catch up afterwards.
  */
+const client = createSyncClient({url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY});
 const dialogId = 'account-sync-dialog';
 let syncState = readSyncState(localStorage);
-let account = readAccountCache();
+let account = client.configured ? (client.readSession()?.user || null) : null;
 let syncPaused = false;
 let syncing = false;
 let syncAgain = false;
@@ -30,7 +33,7 @@ let bridge = null;
 let lastError = '';
 let syncPhase = account ? (pendingCount(syncState) ? 'pending' : 'synced') : 'local';
 let refs = null;
-let challengeEmail = '';
+let linkSentEmail = '';
 let authMessage = '';
 let authTone = 'muted';
 let signoutMessage = '';
@@ -39,24 +42,6 @@ let authBusy = false;
 if (account && syncState.owner && syncState.owner !== account.id) {
   syncPaused = true;
   syncPhase = 'paused';
-}
-
-function readAccountCache() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SYNC_ACCOUNT_KEY) || 'null');
-    return parsed && typeof parsed.id === 'string' && typeof parsed.email === 'string'
-      ? {id: parsed.id, email: parsed.email}
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function cacheAccount(value) {
-  try {
-    if (value) localStorage.setItem(SYNC_ACCOUNT_KEY, JSON.stringify({id: value.id, email: value.email}));
-    else localStorage.removeItem(SYNC_ACCOUNT_KEY);
-  } catch {}
 }
 
 function persistLocal() {
@@ -71,6 +56,12 @@ function signedIn() {
 }
 
 function currentStatus() {
+  if (!client.configured) {
+    return {
+      text: 'Account sync is not set up on this build. Your work stays in this browser.',
+      tone: 'warn'
+    };
+  }
   if (!signedIn()) {
     return {
       text: 'Your work stays in this browser until you sign in.',
@@ -79,7 +70,7 @@ function currentStatus() {
   }
   if (syncPaused) {
     return {
-      text: 'Sync is paused because this browser has local sync data for a different account. Sign out to keep that work separate.',
+      text: 'Sync is paused because this browser has local sync data for a different account. Use this browser for this account to start fresh, or sign out to keep that work separate.',
       tone: 'warn'
     };
   }
@@ -109,31 +100,8 @@ function applyLocalItems() {
   });
 }
 
-async function api(path, {method = 'GET', body} = {}) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-  let response;
-  try {
-    response = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: body === undefined ? undefined : {'Content-Type': 'application/json'},
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
-  let data = null;
-  try { data = await response.json(); } catch {}
-  if (!response.ok) {
-    const error = new Error(data?.error || 'The server did not answer.');
-    error.status = response.status;
-    throw error;
-  }
-  return data || {};
-}
+// Network calls live in account-sync-api.js. This file keeps the local store,
+// the merge policy, and the account sheet.
 
 function claimOrPause(nextAccount) {
   if (syncState.owner && syncState.owner !== nextAccount.id) {
@@ -153,7 +121,6 @@ function claimOrPause(nextAccount) {
 function acceptAccount(nextAccount) {
   if (!nextAccount?.id || typeof nextAccount.email !== 'string') return;
   account = {id: nextAccount.id, email: nextAccount.email};
-  cacheAccount(account);
   signoutMessage = '';
   const canSync = claimOrPause(account);
   if (canSync) {
@@ -167,7 +134,6 @@ function acceptAccount(nextAccount) {
 
 function clearAccount(message = '') {
   account = null;
-  cacheAccount(null);
   syncPaused = false;
   syncPhase = 'local';
   lastError = '';
@@ -180,24 +146,27 @@ function clearAccount(message = '') {
 
 async function refreshSession() {
   try {
-    const data = await api('/api/account');
-    if (data?.account) {
-      acceptAccount(data.account);
-    } else {
+    const session = await client.validate();
+    if (session?.user) {
+      acceptAccount(session.user);
+      return;
+    }
+    account = null;
+    syncPaused = false;
+    syncPhase = 'local';
+  } catch (error) {
+    if (error.status === 400 || error.status === 401) {
+      client.clear();
       account = null;
-      cacheAccount(null);
       syncPaused = false;
       syncPhase = 'local';
-      render();
-    }
-  } catch {
-    if (account) {
+      authMessage = 'Your sign-in ended. Your local work is still here.';
+      authTone = 'muted';
+    } else if (account) {
       syncPhase = 'offline';
-      render();
-    } else {
-      render();
     }
   }
+  render();
 }
 
 function scheduleSync(delay = 800) {
@@ -228,12 +197,12 @@ async function syncNow() {
   setPhase('syncing');
   const accountId = account.id;
   const ensureSameAccount = () => {
-    if (account?.id !== accountId) throw accountChangedError();
+    if (account?.id !== accountId || client.currentUser()?.id !== accountId) throw accountChangedError();
   };
   try {
-    const snapshot = await api(`/api/sync?accountId=${encodeURIComponent(accountId)}`);
+    const snapshot = await client.pull();
     ensureSameAccount();
-    if (snapshot.accountId !== accountId) throw accountChangedError();
+    if (snapshot.userId && snapshot.userId !== accountId) throw accountChangedError();
     const appliedPull = mergeServerItems(syncState, snapshot.items, snapshot.serverTime);
     persistLocal();
     if (appliedPull.length) applyLocalItems();
@@ -244,9 +213,9 @@ async function syncNow() {
 
     const queued = pendingItems(syncState);
     if (queued.length) {
-      const pushed = await api('/api/sync', {method: 'POST', body: {accountId, items: queued}});
+      const pushed = await client.push(queued);
       ensureSameAccount();
-      if (pushed.accountId !== accountId) throw accountChangedError();
+      if (pushed.userId && pushed.userId !== accountId) throw accountChangedError();
       const appliedPush = reconcileServerItems(syncState, pushed.items);
       persistLocal();
       if (appliedPush.length) applyLocalItems();
@@ -260,6 +229,7 @@ async function syncNow() {
     syncPhase = pendingCount(syncState) ? 'pending' : 'synced';
   } catch (error) {
     if (error.status === 401) {
+      client.clear();
       clearAccount('Your sign-in ended. Your local work is still here.');
     } else if (error.status === 409) {
       // Do not merge or upload when the server account no longer matches this
@@ -354,7 +324,7 @@ function render() {
   }
   if (!refs) return;
   const status = currentStatus();
-  const {signedOut, signedInStage, emailText, statusText, syncButton, signOutButton, authStatus, codeStep, codeHint, emailInput, sendButton, closeButton, signoutStatus} = refs;
+  const {signedOut, signedInStage, emailText, statusText, syncButton, signOutButton, resetOwnerButton, authStatus, linkStep, linkHint, linkInput, emailInput, sendButton, closeButton, signoutStatus} = refs;
   signedOut.hidden = signedIn();
   signedInStage.hidden = !signedIn();
   if (signedIn()) {
@@ -363,33 +333,36 @@ function render() {
     syncButton.disabled = syncing || syncPaused;
     syncButton.textContent = syncing ? 'Syncing…' : 'Sync now';
     syncButton.hidden = syncPaused;
+    resetOwnerButton.hidden = !syncPaused || !syncState.owner;
     signOutButton.disabled = authBusy;
     setMessage(signoutStatus, signoutMessage, signoutMessage ? 'error' : 'muted');
   } else {
-    codeStep.hidden = !challengeEmail;
-    codeHint.textContent = challengeEmail
-      ? `Enter the code sent to ${challengeEmail}. It expires in 10 minutes.`
+    const unavailable = !client.configured;
+    linkStep.hidden = !linkSentEmail || unavailable;
+    linkHint.textContent = linkSentEmail
+      ? `Check ${linkSentEmail}. Open the link on this device. It can only be used once. If it opens in another browser, copy it and paste it below.`
       : '';
-    emailInput.disabled = Boolean(challengeEmail) || authBusy;
-    sendButton.hidden = Boolean(challengeEmail);
-    sendButton.disabled = authBusy;
+    emailInput.disabled = Boolean(linkSentEmail) || authBusy || unavailable;
+    sendButton.hidden = Boolean(linkSentEmail) || unavailable;
+    sendButton.disabled = authBusy || unavailable;
     closeButton.disabled = authBusy;
-    setMessage(authStatus, authMessage || status.text, authMessage ? authTone : 'muted');
+    if (unavailable) setMessage(authStatus, 'Account sync is not set up on this build.', 'error');
+    else setMessage(authStatus, authMessage || status.text, authMessage ? authTone : 'muted');
   }
 }
 
 function resetAuthStep() {
-  challengeEmail = '';
+  linkSentEmail = '';
   authMessage = '';
   authTone = 'muted';
   if (refs) {
-    refs.codeInput.value = '';
-    refs.codeStep.hidden = true;
+    refs.linkInput.value = '';
+    refs.linkStep.hidden = true;
     refs.emailInput.disabled = false;
     refs.sendButton.hidden = false;
     refs.sendButton.disabled = false;
-    refs.codeInput.disabled = false;
-    refs.verifySendButton.disabled = false;
+    refs.linkInput.disabled = false;
+    refs.verifyLinkButton.disabled = false;
     setMessage(refs.authStatus, '');
   }
 }
@@ -405,12 +378,18 @@ function openDialog() {
     if (typeof refs.dialog.showModal === 'function') refs.dialog.showModal();
     else refs.dialog.setAttribute('open', '');
   }
-  if (challengeEmail) refs.codeInput.focus();
+  if (linkSentEmail) refs.linkInput.focus();
   else refs.emailInput.focus();
 }
 
-async function sendCode() {
+async function sendLink() {
   if (!refs || authBusy) return;
+  if (!client.configured) {
+    authMessage = 'Account sync is not set up on this build.';
+    authTone = 'error';
+    render();
+    return;
+  }
   const email = refs.emailInput.value.trim();
   if (!email) {
     authMessage = 'Enter your email address first.';
@@ -425,61 +404,82 @@ async function sendCode() {
   refs.sendButton.textContent = 'Sending…';
   render();
   try {
-    const result = await api('/api/account/code', {method: 'POST', body: {email}});
-    challengeEmail = result.email || email;
-    refs.emailInput.value = challengeEmail;
-    refs.codeStep.hidden = false;
+    const result = await client.sendLink(email, location.origin + location.pathname);
+    linkSentEmail = result.email;
+    refs.emailInput.value = linkSentEmail;
+    refs.linkStep.hidden = false;
     refs.sendButton.hidden = true;
-    refs.codeInput.value = result.devCode || '';
-    refs.codeInput.disabled = false;
-    refs.verifySendButton.disabled = false;
-    authMessage = result.delivery === 'email'
-      ? `Check ${challengeEmail} for the 6-digit code. It expires in 10 minutes.`
-      : result.devCode
-        ? 'Local test code filled in below. It also appears in the server window.'
-        : 'Local development: read the 6-digit code in the server window.';
-    authTone = result.delivery === 'email' || result.devCode ? 'ok' : 'muted';
+    refs.linkInput.value = '';
+    refs.linkInput.disabled = false;
+    refs.verifyLinkButton.disabled = false;
+    authMessage = `Check ${linkSentEmail}. Open the link on this device. It can only be used once. If it opens in another browser, copy it and paste it below.`;
+    authTone = 'ok';
     render();
-    refs.codeInput.focus();
+    refs.linkInput.focus();
   } catch (error) {
-    authMessage = error.message || 'The code could not be sent. Try again.';
+    authMessage = error.message || 'The sign-in link could not be sent. Try again.';
     authTone = 'error';
-    refs.codeStep.hidden = !challengeEmail;
+    refs.linkStep.hidden = !linkSentEmail;
   } finally {
     authBusy = false;
-    refs.sendButton.textContent = 'Email me a code';
+    refs.sendButton.textContent = 'Email me a sign-in link';
     refs.sendButton.disabled = false;
     render();
   }
 }
 
-async function verifyCode() {
-  if (!refs || authBusy || !challengeEmail) return;
-  const code = refs.codeInput.value.trim();
-  if (!/^\d{6}$/.test(code)) {
-    authMessage = 'Enter the 6-digit code.';
+async function verifyLink() {
+  if (!refs || authBusy || !linkSentEmail) return;
+  const link = refs.linkInput.value.trim();
+  if (!link) {
+    authMessage = 'Paste the sign-in link from the email.';
     render();
-    refs.codeInput.focus();
+    refs.linkInput.focus();
     return;
   }
   authBusy = true;
   authMessage = '';
-  refs.verifySendButton.disabled = true;
-  refs.verifySendButton.textContent = 'Signing in…';
+  refs.verifyLinkButton.disabled = true;
+  refs.verifyLinkButton.textContent = 'Signing in…';
   render();
   try {
-    const result = await api('/api/account/session', {method: 'POST', body: {email: challengeEmail, code}});
-    acceptAccount(result.account);
+    const user = await client.verifyLink(link);
+    acceptAccount(user);
     resetAuthStep();
     refs.dialog.close();
   } catch (error) {
-    authMessage = error.message || 'That code is not valid.';
+    authMessage = error.message || 'That link is not valid. Request a new one.';
     authTone = 'error';
   } finally {
     authBusy = false;
-    refs.verifySendButton.disabled = false;
-    refs.verifySendButton.textContent = 'Sign in';
+    refs.verifyLinkButton.disabled = false;
+    refs.verifyLinkButton.textContent = 'Sign in';
     render();
+  }
+}
+
+async function consumeIncomingLink() {
+  if (!client.configured) return;
+  try {
+    const user = await client.consumeRedirect(location.href);
+    if (!user) return;
+    history.replaceState({}, '', location.pathname + location.search);
+    acceptAccount(user);
+    authMessage = 'Signed in. Your local work is syncing.';
+    authTone = 'ok';
+    render();
+  } catch (error) {
+    history.replaceState({}, '', location.pathname + location.search);
+    authMessage = error.message || 'That sign-in link did not work. Request a new one.';
+    authTone = 'error';
+    render();
+    // A failed link should explain itself, not wait for the learner to find
+    // the Sync button. Success is visible through the header status.
+    if (refs && !refs.dialog.open) {
+      if (typeof refs.dialog.showModal === 'function') refs.dialog.showModal();
+      else refs.dialog.setAttribute('open', '');
+      (refs.linkStep.hidden ? refs.emailInput : refs.linkInput).focus();
+    }
   }
 }
 
@@ -489,13 +489,15 @@ async function signOut() {
   signoutMessage = '';
   render();
   try {
-    await api('/api/account/session', {method: 'DELETE'});
+    const remote = await client.signOut();
     clearAccount();
     resetAuthStep();
-    authMessage = 'Signed out. Your local work is still here.';
-    render();
+    authMessage = remote
+      ? 'Signed out. Your local work is still here.'
+      : 'Signed out on this device. The online session will end on its own.';
+    authTone = 'muted';
   } catch (error) {
-    signoutMessage = error.message || 'Sign out could not finish. Try again when the server is available.';
+    signoutMessage = error.message || 'Sign out could not finish. Try again.';
   } finally {
     authBusy = false;
     render();
@@ -563,9 +565,8 @@ function installUi() {
 .account-sync-status[data-tone="error"]{color:#ff9aa8}
 .account-sync-note{margin:0;padding-top:2px;border-top:1px solid #2d2941;color:#8e86a2;font-size:11px;line-height:1.55}
 .account-sync-email{margin:0;color:#f1edff;font:600 13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
-.account-sync-code-step{display:grid;gap:12px;padding-top:2px}
-.account-sync-code-hint{margin:0;color:#b8b0ca;font-size:12px;line-height:1.5}
-.account-sync-dev-code{color:#d8f9e9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.account-sync-link-step{display:grid;gap:12px;padding-top:2px}
+.account-sync-link-hint{margin:0;color:#b8b0ca;font-size:12px;line-height:1.5}
 @media(max-width:700px){
   .account-sync-trigger{min-height:40px;padding:0 10px;font-size:10.5px}
   .account-sync-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
@@ -590,20 +591,20 @@ function installUi() {
         <button class="account-sync-close" type="button" data-action="close" aria-label="Close account sync">×</button>
       </div>
       <div data-stage="signed-out">
-        <p class="account-sync-copy">Sign in with a one-time email code. Drafts and named versions save here first, then sync in the background.</p>
+        <p class="account-sync-copy">Sign in with a one-time email link. Drafts and named versions save here first, then sync in the background.</p>
         <div class="account-sync-actions">
           <label class="account-sync-field">Email
             <input data-email type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" aria-label="Email address">
           </label>
-          <button class="account-sync-primary" data-action="send" type="submit">Email me a code</button>
+          <button class="account-sync-primary" data-action="send" type="submit">Email me a sign-in link</button>
         </div>
-        <div class="account-sync-code-step" data-code-step hidden>
-          <p class="account-sync-code-hint" data-code-hint></p>
-          <label class="account-sync-field">6-digit code
-            <input data-code type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" aria-label="Six-digit sign-in code">
+        <div class="account-sync-link-step" data-link-step hidden>
+          <p class="account-sync-link-hint" data-link-hint></p>
+          <label class="account-sync-field">Sign-in link
+            <input data-link type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste the link from the email" aria-label="Sign-in link from the email">
           </label>
           <div class="account-sync-actions">
-            <button class="account-sync-primary" data-action="verify" type="submit">Sign in</button>
+            <button class="account-sync-primary" data-action="verify-link" type="submit">Sign in</button>
             <button class="account-sync-link" data-action="change-email" type="button">Use a different email</button>
           </div>
         </div>
@@ -617,6 +618,7 @@ function installUi() {
           <button class="account-sync-primary" data-action="sync" type="button">Sync now</button>
           <button class="account-sync-secondary" data-action="signout" type="button">Sign out</button>
         </div>
+        <button class="account-sync-link" data-action="reset-owner" type="button" hidden>Use this browser for this account</button>
         <p class="account-sync-status" data-signout-status role="status" aria-live="polite"></p>
       </div>
       <p class="account-sync-note">Drafts and named versions sync. Other local tools and browser-only preferences stay on this device. Signing out keeps its local copy here, and saves made while signed out stay on this device.</p>
@@ -629,16 +631,17 @@ function installUi() {
     signedInStage: dialog.querySelector('[data-stage="signed-in"]'),
     emailInput: dialog.querySelector('[data-email]'),
     emailText: dialog.querySelector('[data-email-text]'),
-    codeStep: dialog.querySelector('[data-code-step]'),
-    codeInput: dialog.querySelector('[data-code]'),
-    codeHint: dialog.querySelector('[data-code-hint]'),
+    linkStep: dialog.querySelector('[data-link-step]'),
+    linkInput: dialog.querySelector('[data-link]'),
+    linkHint: dialog.querySelector('[data-link-hint]'),
     authStatus: dialog.querySelector('[data-auth-status]'),
     statusText: dialog.querySelector('[data-sync-status]'),
     signoutStatus: dialog.querySelector('[data-signout-status]'),
     sendButton: dialog.querySelector('[data-action="send"]'),
-    verifySendButton: dialog.querySelector('[data-action="verify"]'),
+    verifyLinkButton: dialog.querySelector('[data-action="verify-link"]'),
     syncButton: dialog.querySelector('[data-action="sync"]'),
     signOutButton: dialog.querySelector('[data-action="signout"]'),
+    resetOwnerButton: dialog.querySelector('[data-action="reset-owner"]'),
     closeButton: dialog.querySelector('[data-action="close"]')
   };
   refs = refsValue;
@@ -646,8 +649,8 @@ function installUi() {
   dialog.addEventListener('submit', event => {
     event.preventDefault();
     if (signedIn()) return;
-    if (challengeEmail) void verifyCode();
-    else void sendCode();
+    if (linkSentEmail) void verifyLink();
+    else void sendLink();
   });
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
@@ -661,6 +664,13 @@ function installUi() {
   });
   dialog.querySelector('[data-action="sync"]').addEventListener('click', () => void syncNow());
   dialog.querySelector('[data-action="signout"]').addEventListener('click', () => void signOut());
+  dialog.querySelector('[data-action="reset-owner"]').addEventListener('click', () => {
+    if (authBusy) return;
+    const go = typeof confirm === 'function' && confirm('This browser has sync data for another account. Clear the old sync queue and use this browser for this account? Your current Playground drafts stay in the editor.');
+    if (!go) return;
+    try { localStorage.removeItem(SYNC_STORAGE_KEY); } catch {}
+    location.reload();
+  });
 
   render();
 }
@@ -684,9 +694,13 @@ window.addEventListener('offline', () => {
   }
 });
 window.addEventListener('storage', event => {
-  if (event.key !== SYNC_ACCOUNT_KEY) return;
-  const cached = readAccountCache();
-  if (cached?.id === account?.id) return;
+  if (event.key !== SYNC_SESSION_KEY) return;
+  const session = client.readSession();
+  const next = session?.user || null;
+  if ((next?.id || null) === (account?.id || null)) {
+    if (next && !account) acceptAccount(next);
+    return;
+  }
   if (account) {
     // Another tab changed the shared session. Stop before a queued item can
     // travel to a different account, then adopt the real current account.
@@ -694,10 +708,18 @@ window.addEventListener('storage', event => {
     syncPhase = 'paused';
     render();
   }
-  void refreshSession();
+  if (next) acceptAccount(next);
+  else {
+    account = null;
+    syncPaused = false;
+    syncPhase = 'local';
+    render();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && signedIn() && !syncPaused && pendingCount(syncState)) scheduleSync(0);
 });
 
-if (account) void refreshSession();
+void consumeIncomingLink();
+if (account && client.configured) void refreshSession();
+else if (account) { syncPhase = 'local'; render(); }

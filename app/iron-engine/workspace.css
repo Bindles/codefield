@@ -1,0 +1,53 @@
+/* Keep the standalone compiler's layout and controls in the Codefield palette. */
+:root {color-scheme:dark;--edge:#30353e;--muted:#bbc5d4;--accent:#ff995c}
+body {background:#0c0e11;color:#f2f4f7;font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+header {background:#13161a;border-color:var(--edge);padding:12px 3vw;gap:18px}
+.cf-home {display:flex;gap:9px;align-items:center;color:white}
+a,i,small {color:var(--accent)}
+a:hover {text-decoration:underline}
+main {padding:24px 3vw 60px;max-width:2300px}
+h1 {font-size:clamp(32px,4vw,62px);letter-spacing:-.045em}
+p,article p,details p,.guide,#tip,main li {color:var(--muted)}
+nav a,button,input,select {background:#1e222a;color:#f3f5fa;border:1px solid #393f49;border-radius:8px;padding:8px 12px}
+nav a:hover,button:hover,.active:not(a),button[aria-pressed=true] {background:#39271f;border-color:var(--accent);color:#ffbd90}
+:focus-visible {outline:2px solid #9bcaff;outline-offset:3px}
+details,article,.lane,.lane h3,#result-strip {background:#16191e;border-color:var(--edge);color:#f2f4f7}
+.flow article {border-top:3px solid #8edcc5;min-width:0}
+.flow article:nth-child(2) {border-top-color:#c9b6ff}
+.flow article:nth-child(3) {border-top-color:var(--accent)}
+.flow article pre,.flow article:nth-child(2) pre,#draft,pre,#result-strip input {background:#101317;color:#e3e9f3;border-color:var(--edge);font:15px/1.65 Consolas,monospace}
+.flow pre button {color:inherit}
+.flow article:nth-child(2) pre button:is(.current,:hover,:focus-visible) {background:#382b4d;color:#eee5ff}
+#result-strip {border:1px solid var(--edge)}
+#result-strip small,#fast,#confirmed {color:#87e8ce}
+#save-app {background:var(--accent);color:#221408}
+#problem {background:#371c24;color:#ffc4ce}
+#showcase {scroll-margin-top:16px}
+@media(max-width:650px){header{gap:10px;font-size:13px}header b{font-size:15px}main{padding-inline:12px}nav a,button{font-size:14px;padding:8px}#draft{font-size:16px}}
+
+
+#proof-note,#how summary,nav a.active,details summary small,#up p,#spec p,.guide a {color:#cbbcff}
+nav a.active {border-color:#ff995c}
+nav {border-color:#30353e}
+.up-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.up-actions strong {margin-right:auto;color:#e7d9ff}
+#reverse-view {background:#ff995c;color:#211207;font-weight:650}
+#up-matrix {width:min(1440px,96vw);max-height:90dvh;background:#111419;color:white;border:1px solid #434955;border-radius:14px}
+#up-matrix::backdrop {background:#05070ae0;backdrop-filter:blur(6px)}
+#up-matrix header {position:sticky;top:-16px;padding:10px;z-index:2}
+#matrix-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px}
+#matrix-cards button {min-width:0;text-align:left;border-top:3px solid #8ce5cd;padding:16px}
+#matrix-cards button:nth-child(3n+2){border-top-color:#cfb6ff}
+#matrix-cards button:nth-child(3n){border-top-color:#ffbd86}
+#matrix-cards small {display:block;margin:6px 0;color:#a6e9dc}
+#matrix-cards pre {height:190px;overflow:auto;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+#matrix-cards [data-match=false] small {color:#ffacb9}
+@media(prefers-reduced-motion:no-preference){
+  #matrix-cards button,.flow pre button,#ticks button {transition:background-color .17s,transform .17s,height .17s}
+  #matrix-cards button:hover {transform:translateY(-3px)}
+}
+@media(max-width:760px){.up-actions strong{width:100%}.up-actions button{flex:1;font-size:13px;padding:6px}.flow{display:grid!important;grid-template-columns:minmax(0,1fr)!important}.flow article{width:100%;max-width:100%}#result-strip{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+
+#matrix-cards button[data-diagnostic=true]{border-top-color:#ff9da9}
+#matrix-cards [data-diagnostic=true] small,.flow article pre button.fault {color:#ffbfca;background:#4a2432}

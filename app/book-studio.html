@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="stylesheet" href="./route-book-studio.6165F326B8.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./unified-nav.css,./ui-system.css,./board-ui.css,./book-lab.css,./book-studio.css,./book-code-lab.css">
+  <link rel="stylesheet" href="./route-book-studio.EB6DDAF62F.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./unified-nav.css,./ui-system.css,./board-ui.css,./book-lab.css,./book-studio.css,./book-code-lab.css">
   <script defer src="./studio-layout.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -17,7 +17,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
-  <script defer src="./pwa.js"></script>
+  <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
   
   
   
@@ -25,7 +25,8 @@
   
   
   
-  <script type="module" src="./route-book-studio.B9A4F2D852.bundle.js" data-modules="unified-nav.js,book-studio.js"></script>
+  <link rel="modulepreload" href="./route-book-studio.4E6BBC7B56.bundle.js">
+  <script type="module" src="./route-book-studio.4E6BBC7B56.bundle.js" data-modules="unified-nav.js,book-studio.js"></script>
   
 </head>
 <body class="book-studio-page">
@@ -84,7 +85,7 @@
     <div class="book-empty" id="book-library-empty">
       <div class="book-empty-glyph" aria-hidden="true">▤</div>
       <h3>Your shelf is empty</h3>
-      <p>Drop in a PDF or EPUB. Codefield will show you exactly what it found before anything is saved.</p>
+      <p>Import PDF, EPUB, Markdown, HTML or plain text. Codefield will show you exactly what it found before anything is saved.</p>
       <div class="book-empty-actions">
         <button class="book-button book-button--primary" type="button" data-open-import>Import your first book</button>
         <button class="book-button book-button--agent" type="button" data-open-import-agent>✦ Import with agent</button>
@@ -104,7 +105,7 @@
     <div class="book-import-layout">
       <aside class="book-import-steps" aria-label="Import steps">
         <ol>
-          <li class="is-active" data-import-step="upload"><span>01</span><div><strong>Choose a file</strong><small>PDF, EPUB, or Book Pack</small></div></li>
+          <li class="is-active" data-import-step="upload"><span>01</span><div><strong>Choose a file</strong><small>Book, text or Book Pack</small></div></li>
           <li data-import-step="extract"><span>02</span><div><strong>Read the shape</strong><small>Chapters, prose, code</small></div></li>
           <li data-import-step="review"><span>03</span><div><strong>Review &amp; save</strong><small>You approve the cut</small></div></li>
         </ol>
@@ -112,6 +113,7 @@
           <p class="book-kicker">LOCAL EXTRACTION</p>
           <p>Extraction is deterministic. We preserve what the book contains and mark uncertain code for your review. No text is paraphrased.</p>
           <p class="book-format-line"><span>PDF</span> selectable text <span>EPUB</span> spine order</p>
+          <p class="book-format-line">Markdown · HTML · plain text · Book Pack JSON</p>
           <p class="book-format-line"><span>✦</span> the optional guide never rewrites the book</p>
         </div>
       </aside>
@@ -128,12 +130,18 @@
         </div>
         <p class="book-import-mode-note" id="book-import-mode-note" role="status">Standard import extracts the book without a model. You can add a guide in the review.</p>
         <p class="book-form-error book-import-error-top" id="book-import-error-top" role="alert"></p>
+        <details class="book-model-settings">
+          <summary>Study guide provider</summary>
+          <label>Guide builder <select id="book-provider"><option value="gemini">Gemini with local fallback</option><option value="ambient">Configured Codefield provider</option><option value="local">Local guide · no key</option></select></label>
+          <label id="book-key-label">Gemini key <input type="password" id="book-provider-key" autocomplete="off" placeholder="Optional · this page only"></label>
+          <p>Guided import sends chapter titles and excerpts to the selected provider. Leave the key blank for a free local guide. Standard extraction runs on this device.</p>
+        </details>
         <div class="book-dropzone" id="book-dropzone" tabindex="0" role="button" aria-controls="book-file">
-          <input id="book-file" type="file" accept=".pdf,.epub,.json,application/pdf,application/epub+zip,application/json" hidden>
+          <input id="book-file" type="file" accept=".pdf,.epub,.md,.markdown,.txt,.html,.htm,.json,application/pdf,application/epub+zip,application/json" hidden>
           <div class="book-drop-glyph" aria-hidden="true">↥</div>
           <h3>Drop a book here</h3>
           <p>or <span>choose a file</span> from your computer</p>
-          <small>PDF, EPUB, or a Book Pack · processed locally · no upload</small>
+          <small>Books, lesson files and Book Packs · extracted locally</small>
         </div>
         <div class="book-import-progress" id="book-import-progress" hidden>
           <div class="book-progress-head"><p class="book-kicker" id="book-import-stage">READING</p><span id="book-import-percent">0%</span></div>
@@ -169,6 +177,7 @@
               <button class="book-button book-button--agent" id="book-agent-build" type="button"><span aria-hidden="true">✦</span> Build study guide</button>
               <button class="book-quiet-button book-button--danger-quiet" id="book-agent-remove" type="button" hidden>Remove guide</button>
             </div>
+            <label><input type="checkbox" id="book-guide-exercises" checked> Add a guided practice exercise to chapters without one</label>
             <p class="book-agent-status" id="book-agent-status" role="status">Build a guide, or choose agent-guided import before dropping the file.</p>
             <div class="book-agent-plan" id="book-agent-plan" hidden></div>
           </section>

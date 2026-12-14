@@ -16,6 +16,13 @@ const loadApiHandler = () => (apiHandlerPromise ??= import('./server/api.js').th
 // Route output is content-addressed by the build. These files can live in the
 // browser cache forever; HTML and unversioned source files still revalidate.
 const IMMUTABLE_ROUTE = /^(?:route-chunk-[A-Z0-9]+\.js|route-asset-[A-Z0-9]+\.[A-Za-z0-9]+|route-[\w-]+\.[A-Z0-9]+\.(?:bundle\.)?(?:js|css|svg|png|webp|woff2|wasm))$/;
+// Local language runtimes use stable file names across releases. Keep the
+// large bodies for a day, then revalidate with the ETag so updated glue and
+// WASM files cannot stay paired in a stale browser cache.
+const VENDOR_RUNTIME = /^app\/vendor\/runtimes\//;
+// A dated capture belongs to one UI state. Serve it for a day, then refresh it
+// in the background so an updated same-day capture cannot stay stale forever.
+const CAPTURE_ASSET = /^app\/ui-history\/\d{4}-\d{2}-\d{2}\/[^/]+\.(?:png|webp)$/;
 
 const root = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.CODEFIELD_PORT || process.env.PORT) || 8765;
@@ -79,15 +86,28 @@ async function serveStatic(req, res, pathname) {
   try {
     const accepts=req.headers['accept-encoding']||'';
     const acceptsEncoding=name=>new RegExp('\\b'+name+'\\b(?![^,;]*;\\s*q=0(?:\\.0*)?(?:,|$))','i').test(accepts);
-    const compressible=info.size>=2048 && /\.(css|html|js|mjs|json|svg)$/.test(path);
+    const compressible=info.size>=2048 && /\.(css|html|js|mjs|json|svg|wasm)$/.test(path);
     const encoding=compressible&&acceptsEncoding('br')?'br':compressible&&acceptsEncoding('gzip')?'gzip':null;
     const etag='W/"'+info.size+'-'+info.mtimeMs+'"';
     res.setHeader('Vary','Accept-Encoding');
     const immutable=IMMUTABLE_ROUTE.test(basename(path));
+    const vendorRuntime=VENDOR_RUNTIME.test(relative);
+    const capture=CAPTURE_ASSET.test(relative);
     res.setHeader('ETag',etag);
     if(req.headers['if-none-match']===etag){res.writeHead(304).end();return;}
-    let data;
-    if(encoding){
+        let data;
+    let sidecar=false;
+    if(encoding==='br'){
+      const cachedPath=join(root,'.cache','precompressed',relative+'.br');
+      try{
+        const cachedInfo=await stat(cachedPath);
+        if(cachedInfo.mtimeMs>=info.mtimeMs){data=await readFile(cachedPath);sidecar=true;res.setHeader('Content-Encoding','br');}
+      }catch{}
+    }
+    if(sidecar){
+      // The build wrote the immutable Brotli body once; this request only
+      // reads it. Large WASM files no longer pay a per-process encode.
+    }else if(encoding){
       const key=path+'\n'+encoding;
       let cached=compressed.get(key);
       if(cached?.etag!==etag){
@@ -102,7 +122,7 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(200, {
       'Content-Type': types[extension] || 'application/octet-stream',
       'Content-Length': data.length,
-      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : ['.html', '.js', '.mjs', '.css'].includes(extension) ? 'no-cache' : 'public, max-age=60',
+      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : vendorRuntime ? 'public, max-age=86400' : capture ? 'public, max-age=86400, stale-while-revalidate=604800' : ['.html', '.js', '.mjs', '.css'].includes(extension) ? 'no-cache' : 'public, max-age=60',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer'
     });

@@ -272,7 +272,7 @@
 .study-total span { color: #778f98; font: 8.5px/1.2 var(--study-mono); }
 .study-progress-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 9px 0 4px; color: #849ca4; font: 8px/1.2 var(--study-mono); }
 .study-meter { height: 4px; overflow: hidden; border-radius: 999px; background: #263d48; }
-.study-meter span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #75e8c2, #b7a7ff); transition: width .25s ease; }
+.study-meter span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #75e8c2, #b7a7ff); }
 .study-script-lines { display: grid; gap: 5px; max-height: 258px; margin: 10px 0 0; overflow: auto; padding-right: 2px; scrollbar-width: thin; }
 .study-script-line {
   display: grid; grid-template-columns: 21px minmax(0, 1fr); gap: 6px; padding: 6px 6px 6px 5px;
@@ -326,9 +326,9 @@
 .study-session.is-out-of-time .study-session-timer { color: var(--study-rose); }
 .study-session-bar, .study-session-timer-bar { height: 3px; overflow: hidden; border-radius: 999px; background: #263b47; }
 .study-session-bar { margin-top: 7px; }
-.study-session-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #75e8c2, #b7a7ff); transition: width .25s; }
+.study-session-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #75e8c2, #b7a7ff); }
 .study-session-timer-bar { height: 2px; margin-top: 3px; background: #302d26; }
-.study-session-timer-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd28a, #ff9f8a); transition: width .25s linear; }
+.study-session-timer-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd28a, #ff9f8a); }
 .study-session-card { position: relative; padding: clamp(17px, 3vw, 25px); border: 1px solid #304c58; border-radius: 14px; background: linear-gradient(150deg, rgba(25, 44, 55, .86), rgba(10, 23, 32, .93)); }
 .study-session-card::before { content: ""; position: absolute; top: 0; left: 24px; width: 58px; height: 2px; border-radius: 0 0 3px 3px; background: var(--move-accent); box-shadow: 0 0 22px var(--move-accent); }
 .study-session-glyph {

@@ -381,3 +381,11 @@
 @media (max-width: 480px) {
   .doc-reader-context { max-height: 27dvh; }
 }
+
+.doc-wayfinding {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 15px;background:#16191e;border-bottom:1px solid #373d46}
+.doc-wayfinding :is(a,select,button) {color:#cfc2ff;background:#20242b;font:550 13px/1.45 system-ui;border:1px solid #39404c;border-radius:7px;padding:6px 9px;text-decoration:none;max-width:100%}
+.doc-wayfinding a {color:#9ce8ce}
+.doc-wayfinding select:last-child {min-width:0;width:min(290px,40vw);flex:1 1 130px}
+.doc-wayfinding :is(a,button,select):hover {border-color:#ff995c}
+@media(max-width:700px){.doc-wayfinding{padding:6px;gap:3px;max-height:23dvh;overflow:auto}.doc-wayfinding :is(a,select,button){padding:4px;font-size:12px}}
+

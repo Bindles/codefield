@@ -1,5 +1,5 @@
-const key='iron-practice-33a9d51af97b';
-const assets=['./index.html',...['style.css','site.js','programs.json','programs.wasm','showcase.js','core.js','labs.js','snapshot.json','prism.wasm'].map(x=>'./'+x+'?v=33a9d51af97b')];
+const key='iron-practice-33a9d51af97b-field2';
+const assets=['./index.html','./workspace.css','./verify-rust.js','../local-execution.js','../runtime-picker.js','../code-languages.js','../workspace-rail.js','../field.css','../favicon.svg',...['style.css','site.js','programs.json','programs.wasm','showcase.js','core.js','labs.js','snapshot.json','prism.wasm'].map(x=>'./'+x+'?v=33a9d51af97b')];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(key);
   await cache.addAll(assets.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));
@@ -10,7 +10,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
   await self.clients.claim();
 })()));
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;
+  if(e.request.method!=='GET'||!assets.some(path=>new URL(path,self.registration.scope).href===e.request.url)&&!e.request.url.startsWith(self.registration.scope))return;
   e.respondWith((async()=>{
     const cache=await caches.open(key);
     if(e.request.mode==='navigate'){

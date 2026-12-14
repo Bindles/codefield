@@ -14,6 +14,35 @@ export function mountInsights(host,language,getEditor,getObservation){
   const pad = host.querySelector('.editor-preview-layout') || host.querySelector('.code-editor');
   if (pad) pad.after(root);
   else host.append(root);
+  // Skip the 180 ms input rebuild while the panel is detached, collapsed or
+  // offscreen. The dirty flag replays the latest state when it returns.
+  let panelVisible = true,
+      panelDirty = false,
+      visibilityObserver = null;
+  const panelReady = () => !document.hidden && root.isConnected && root.getClientRects().length > 0;
+  const flushInsights = () => {
+    if (!panelDirty || !panelVisible || !panelReady()) return;
+    panelDirty = false;
+    render();
+  };
+  // Every rebuild goes through the same visibility gate, including trace
+  // updates. A hidden or offscreen panel only records that it is stale.
+  const requestRender = () => {
+    if (!panelVisible || !panelReady()) { panelDirty = true; return; }
+    panelDirty = false;
+    render();
+  };
+  if ('IntersectionObserver' in window) {
+    visibilityObserver = new IntersectionObserver(entries => {
+      const entry = entries.find(candidate => candidate.target === root);
+      if (!entry) return;
+      panelVisible = entry.isIntersecting;
+      if (panelVisible) flushInsights();
+    }, {rootMargin: '120px'});
+    visibilityObserver.observe(root);
+  }
+  const visibleAgain = () => { if (!document.hidden) flushInsights(); };
+  document.addEventListener('visibilitychange', visibleAgain);
   const tabs=root.querySelector('.insights-tabs'),body=root.querySelector('.insights-body'),tabPrev=root.querySelector('.insights-tab-prev'),tabNext=root.querySelector('.insights-tab-next');
   const names=['Overview','X-Ray','Terminal','Signals','Execution','Code structure','Dissect','Chains','Trace','Skills','Edit','Appearance'];
   let active=names[0],steps=[],index=0,onStep=null,marker=0,timer,renderRevision=0,traceView=null,disposeView=()=>{},pinnedFlow=null,focusFlow=null;
@@ -350,10 +379,14 @@ export function mountInsights(host,language,getEditor,getObservation){
   }
   function schedule(event){
     if(!ownsEvent(event.target))return;
-    if(event.target.closest?.('#reset')){clearTimeout(timer);timer=setTimeout(()=>render(),60);return;}
+    if(event.target.closest?.('#reset')){clearTimeout(timer);timer=setTimeout(()=>{if(!panelVisible||!panelReady()){panelDirty=true;return;}render();},60);return;}
     if(!event.target.matches('.code-input'))return;
     clearTimeout(timer);
     timer=setTimeout(()=>{
+      if(!panelVisible||!panelReady()){
+        panelDirty=true;
+        return;
+      }
       if(['X-Ray','Overview','Signals','Code structure','Dissect','Chains'].includes(active))render();
       else {
         const editor=getEditor();if(!editor)return;
@@ -365,5 +398,5 @@ export function mountInsights(host,language,getEditor,getObservation){
   document.addEventListener('input',schedule);document.addEventListener('keyup',schedule);document.addEventListener('click',schedule);
   if(document.body.classList.contains('playground-page'))window.__codefieldInsightsOpenTerminal=openTerminalView;
   render();
-  return {element:root,setTrace(next,selected,handler){steps=next || [];index=selected || 0;onStep=handler || onStep;traceView=steps.length?createTraceView({steps},{selectedId:steps[index]?.id}):null;if(active==='Trace')render();},selectTraceStep(next){index=Math.max(0,Math.min(steps.length-1,Number(next)||0));if(active==='Trace')render();},destroy(){disposeView();clearTimeout(timer);document.removeEventListener('input',schedule);document.removeEventListener('keyup',schedule);document.removeEventListener('click',schedule);window.removeEventListener('resize',syncTabScroll);window.removeEventListener('resize',syncExpandedSize);if(window.__codefieldInsightsOpenTerminal===openTerminalView)delete window.__codefieldInsightsOpenTerminal;const area=root.closest('.editor-area');area?.classList.remove('is-insights-expanded');area?.style.removeProperty('grid-template-rows');root.style.removeProperty('height');root.remove();}};
+  return {element:root,setTrace(next,selected,handler){steps=next || [];index=selected || 0;onStep=handler || onStep;traceView=steps.length?createTraceView({steps},{selectedId:steps[index]?.id}):null;if(active==='Trace')requestRender();},selectTraceStep(next){index=Math.max(0,Math.min(steps.length-1,Number(next)||0));if(active==='Trace')requestRender();},destroy(){disposeView();clearTimeout(timer);visibilityObserver?.disconnect();document.removeEventListener('visibilitychange',visibleAgain);panelDirty=false;document.removeEventListener('input',schedule);document.removeEventListener('keyup',schedule);document.removeEventListener('click',schedule);window.removeEventListener('resize',syncTabScroll);window.removeEventListener('resize',syncExpandedSize);if(window.__codefieldInsightsOpenTerminal===openTerminalView)delete window.__codefieldInsightsOpenTerminal;const area=root.closest('.editor-area');area?.classList.remove('is-insights-expanded');area?.style.removeProperty('grid-template-rows');root.style.removeProperty('height');root.remove();}};
 }

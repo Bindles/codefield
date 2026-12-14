@@ -4,6 +4,58 @@ import {defineProblem} from './problem-sdk.js';
 import { originalProblems } from './original-problems.js';
 import { problemIds } from './content/problem-index.js';
 
+const authoredKey = 'codefield.authored.problems.v1';
+
+/** Read the problems saved by Problem Maker without letting one bad record break the list. */
+export function authoredProblems() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(authoredKey) || '[]');
+    return Array.isArray(stored) ? stored.filter(item => item && typeof item.id === 'string' && typeof item.title === 'string') : [];
+  } catch { return []; }
+}
+
+function authoredTags(tags) {
+  return (Array.isArray(tags) ? tags : []).filter(tag => typeof tag === 'string' && tag.trim()).map(name => ({ name, slug: name.toLowerCase().replace(/\s+/g, '-') }));
+}
+
+/** List shape used by the Practice browser. */
+export function authoredQuestions() {
+  return authoredProblems().map(problem => ({
+    id: problem.id,
+    slug: problem.id,
+    title: problem.title,
+    number: null,
+    difficulty: ['Easy', 'Medium', 'Hard'].includes(problem.difficulty) ? problem.difficulty : 'Easy',
+    acceptance: null,
+    tags: authoredTags(problem.tags),
+    paidOnly: false,
+    language: problem.language || 'javascript',
+    source: 'authored'
+  }));
+}
+
+function authoredDetail(input) {
+  const problem = defineProblem(input);
+  const detail = seedDetail(problem);
+  const content = '<p>' + String(problem.statement || '').replace(/[&<>\"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[character])).replace(/\n/g, '<br>') + '</p>';
+  return { ...detail, id: problem.id, slug: problem.id, source: 'authored', userAuthored: true, language: problem.language || 'javascript', content };
+}
+
+function mergeAuthored(data, query, append) {
+  if ((query.get('source') || 'all') === 'catalog') return data;
+  const mine = filterCatalog(authoredQuestions(), {
+    query: query.get('query') || '',
+    difficulty: query.get('difficulty') || '',
+    tag: query.get('tag') || '',
+    skip: 0,
+    limit: 1000
+  }).questions;
+  if (query.get('source') === 'mine') return { ...data, total: mine.length, questions: mine, source: 'authored' };
+  if (append) return data;
+  const base = Array.isArray(data.questions) ? data.questions : [];
+  const seen = new Set(mine.map(item => item.slug));
+  return { ...data, total: (Number(data.total) || base.length) + mine.length, questions: [...mine, ...base.filter(item => !seen.has(item.slug))], source: data.source || 'live' };
+}
 
 let index;
 export async function catalogIndex() {
@@ -29,17 +81,31 @@ export async function practiceData(route, parameters, signal) {
       catch { bundledProblems = []; }
     }
     const authored = fromOriginal || bundledProblems.find(p=>p.id===slug);
-    if(authored){const detail=seedDetail(authored);return {...detail,id:authored.id,slug:authored.id,source:fromOriginal?'authored':'sdk'};}
-    try { const stored = JSON.parse(localStorage.getItem('codefield.authored.problems.v1') || '[]'); const found = stored.find(p => p.id === slug); if (found) { const problem = defineProblem(found); const detail = seedDetail(problem); return {...detail, id:problem.id, slug:problem.id, source:'authored', content:'<p>'+problem.statement.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/\n/g,'<br>')+'</p>'}; } } catch {}
+    if(authored){const detail=seedDetail(authored);return {...detail,id:authored.id,slug:authored.id,source:fromOriginal?'original':'sdk'};}
+    const found = authoredProblems().find(p => p.id === slug);
+    if (found) return authoredDetail(found);
+  }
+  if (route === 'resolve') {
+    const text = (query.get('q') || '').trim().toLowerCase();
+    const found = authoredProblems().find(problem => problem.id.toLowerCase() === text || problem.title.toLowerCase() === text);
+    if (found) return authoredDetail(found);
   }
   try {
     const response = await fetch('/api/leetcode/' + route + '?' + query, {signal});
-    if (response.ok && response.headers.get('content-type')?.includes('application/json')) return await response.json();
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      const data = await response.json();
+      if (route === 'problems') return mergeAuthored(data, query, Number(query.get('skip') || 0) > 0);
+      return data;
+    }
   } catch (error) {
     if (signal?.aborted) throw error;
   }
+  if (route === 'problems') {
+    if (query.get('source') === 'mine') return { ...filterCatalog(authoredQuestions(), Object.fromEntries(query)), source: 'authored' };
+    const questions = query.get('source') === 'catalog' ? await catalogIndex() : [...authoredQuestions(), ...(await catalogIndex())];
+    return filterCatalog(questions, Object.fromEntries(query));
+  }
   const questions = await catalogIndex();
-  if (route === 'problems') return filterCatalog(questions, Object.fromEntries(query));
   const input = (query.get('slug') || query.get('q') || '').trim().toLowerCase();
   const slug = input.match(/^https?:\/\/(?:www\.)?leetcode\.com\/problems\/([\w-]+)/)?.[1] || input;
   const item = questions.find(entry => entry.slug === slug || entry.id === slug);

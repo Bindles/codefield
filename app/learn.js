@@ -1,6 +1,8 @@
+import {mountPaneWidths} from './pane-widths.js';
+import {groupStudyTools} from './core-foundation.js';
 import {concepts} from './universal-concepts.js';
 import {goVisual} from './go-visual.js';
-import {languages,tokenizers,languageOptions,runProgram} from './languages.js';
+import {languages,tokenizers,runProgram} from './languages.js';
 import {RUST_ATLAS_HREF, applyRustAtlasVisibility} from './rust-atlas-link.js';
 import { curriculum as coreCurriculum } from './curriculum.js';
 import { curriculumIndex } from './content/curriculum-index.js';
@@ -132,6 +134,19 @@ const curriculum={
 const lessons = curriculum.lessons;
 const byId = new Map(lessons.map(lesson => [lesson.id, lesson]));
 const trackById = new Map(curriculum.tracks.map(track => [track.id, track]));
+const coreTrackIds = new Set(coreCurriculum.tracks.map(track => track.id));
+
+// A lesson has one working language. Core lessons and reflective lessons are
+// authored in JavaScript; content-pack paths keep their track language. Do not
+// offer a language switch when the prose, starter, and solution only exist in
+// one language.
+function fixedLanguageFor(lesson) {
+  const track = trackById.get(lesson?.track);
+  if (track?.language && Object.hasOwn(languages, track.language)) return track.language;
+  if (isLearningTrack(track) || coreTrackIds.has(track?.id)) return 'javascript';
+  if (Object.hasOwn(languages, lesson?.language || '')) return lesson.language;
+  return 'javascript';
+}
 // Loaded when the memory deck approaches the viewport. The first lesson paint
 // should not wait for 170 KB of prompt/answer metadata.
 const recallCards = [];
@@ -151,11 +166,21 @@ let labEditors = [];
 let learningLoop = null;
 let recallDeck = null;
 let traceWalkthrough = null;
+let supportMountToken = 0;
+let sidebarRendered = false;
 let momentumHost = null;
 let momentumSignatureValue = '';
 const requestedLanguage = new URLSearchParams(location.search).get('language') || (['python','rust','go'].includes(courseKey)?courseKey:'');
 let lessonLanguage = Object.hasOwn(languages,requestedLanguage) ? requestedLanguage : 'javascript';
 const draftId = id => lessonLanguage === 'javascript' ? id : id + ':' + lessonLanguage + (course ? ':course' : '');
+const completionKeys = id => [
+  id,
+  ...Object.keys(languages).map(language => `${id}:${language}`),
+  ...Object.keys(languages).map(language => `${id}:${language}:course`)
+];
+function isLessonComplete(id) {
+  return Boolean(id) && completionKeys(id).some(key => progress.completed[key]);
+}
 let lastCheck = '';
 let focusSnippet = null;
 let notebook = null;
@@ -165,11 +190,11 @@ const save = () => {
 };
 
 function markComplete(id, silent = false) {
-  if (progress.completed[draftId(id)]) return;
+  if (isLessonComplete(id)) return;
   progress.completed[draftId(id)] = new Date().toISOString();
   awardXp(50, `checkpoint:${draftId(id)}`, 'Checkpoint cleared');
   save();
-  renderSidebar();
+  if (sidebarRendered) renderSidebar();
   renderProgress();
   conceptConstellation?.update();
   learningLoop?.next?.refresh();
@@ -565,22 +590,41 @@ function confidenceNode(initial, onChange) {
 }
 
 function renderProgress() {
-  const done = ordered.filter(lesson => progress.completed[draftId(lesson.id)]).length;
-  const percent = Math.round((done / lessons.length) * 100);
+  const activeTrack = activeLesson ? trackById.get(activeLesson.track) : null;
+  const trackLabel = activeTrack ? activeTrack.title.replace(/^The\s+/, '').replace(/\s+path$/i, '') : '';
+  const trackLessons = activeTrack ? activeTrack.lessonIds.map(id => byId.get(id)).filter(Boolean) : [];
+  const scopedLessons = trackLessons.length ? trackLessons : ordered;
+  const done = scopedLessons.filter(lesson => isLessonComplete(lesson.id)).length;
+  const total = scopedLessons.length;
+  const doneGlobal = ordered.filter(lesson => isLessonComplete(lesson.id)).length;
+  const percent = total ? Math.round((done / total) * 100) : 0;
   const bar = $('#learn-progress');
   const meter = $('#learn-meter');
   if (bar) bar.style.width = `${percent}%`;
-  if (meter) meter.setAttribute('aria-valuenow', String(percent));
+  if (meter) {
+    meter.setAttribute('aria-valuenow', String(percent));
+    meter.setAttribute('aria-label', activeTrack ? `Progress in ${activeTrack.title}` : 'Lesson progress');
+  }
   const modalBar = $('#learn-progress-modal');
   const modalMeter = $('#learn-meter-modal');
   if (modalBar) modalBar.style.width = `${percent}%`;
-  if (modalMeter) modalMeter.setAttribute('aria-valuenow', String(percent));
+  if (modalMeter) {
+    modalMeter.setAttribute('aria-valuenow', String(percent));
+    modalMeter.setAttribute('aria-label', activeTrack ? `Progress in ${activeTrack.title}` : 'Lesson progress');
+  }
   const progressLabel = $('#learn-progress-label');
-  if (progressLabel) progressLabel.textContent = `${done} of ${lessons.length} lessons complete`;
+  if (progressLabel) progressLabel.textContent = activeTrack
+    ? `${done} of ${total} lessons in ${trackLabel}`
+    : `${doneGlobal} of ${lessons.length} lessons complete`;
   const paneLabel = $('#pane-progress-label');
-  if (paneLabel) paneLabel.textContent = `${done} / ${lessons.length} lessons`;
+  if (paneLabel) {
+    paneLabel.textContent = activeTrack ? `${done} / ${total} lessons` : `${doneGlobal} / ${lessons.length} lessons`;
+    paneLabel.title = `${doneGlobal} of ${lessons.length} lessons complete overall`;
+  }
   const trackSummary = $('#track-summary');
-  if (trackSummary) trackSummary.textContent = `${lessons.length} lessons across ${curriculum.tracks.length} tracks`;
+  if (trackSummary) trackSummary.textContent = activeTrack
+    ? `${activeTrack.title} · ${doneGlobal} of ${lessons.length} lessons overall`
+    : `${doneGlobal} of ${lessons.length} lessons across ${curriculum.tracks.length} tracks`;
   updatePathHead();
   const xp = Math.max(0, Number(progress.xp) || 0);
   const combo = Math.max(0, Number(progress.combo) || 0);
@@ -614,13 +658,15 @@ function updatePathHead() {
 function renderSidebar() {
   const list = $('#track-list');
   if (!list) return;
+  sidebarRendered = true;
   list.replaceChildren();
   for (const track of curriculum.tracks) {
     const group = document.createElement('div');
     group.className = 'track-group';
     const heading = document.createElement('h3');
-    const done = track.lessonIds.filter(id => progress.completed[draftId(id)]).length;
+    const done = track.lessonIds.filter(id => isLessonComplete(id)).length;
     heading.innerHTML = `<span>${track.title}</span><em>${done}/${track.lessonIds.length}</em>`;
+    group.dataset.trackSearch = track.title.toLowerCase();
     group.append(heading);
     for (const id of track.lessonIds) {
       const lesson = byId.get(id);
@@ -630,8 +676,10 @@ function renderSidebar() {
       button.className = 'lesson-link';
       button.setAttribute('aria-current', String(id === activeId));
       button.title = lesson.title;
+      button.dataset.lessonId = id;
+      button.dataset.search = [track.title, lesson.title, lesson.summary].filter(Boolean).join(' ').toLowerCase();
       const dot = document.createElement('span');
-      dot.className = 'lesson-dot' + (progress.completed[draftId(id)] ? ' done' : '');
+      dot.className = 'lesson-dot' + (isLessonComplete(id) ? ' done' : '');
       const label = document.createElement('span');
       label.textContent = lesson.title;
       const minutes = document.createElement('small');
@@ -657,7 +705,12 @@ function renderSidebar() {
   );
   resources.append(resourcesHeading, atlas);
   list.append(resources);
+  filterPathList($('#path-search')?.value || '');
   updatePathHead();
+}
+
+function ensureSidebar() {
+  if (!sidebarRendered) renderSidebar();
 }
 
 function retrievalNode(section, lesson, sectionIndex) {
@@ -1396,7 +1449,7 @@ function practiceNode(lesson) {
   link.href = 'problems-v2.html?' + new URLSearchParams({
     p: lesson.problem,
     mode: 'problem',
-    language: lesson.language || lessonLanguage,
+    language: fixedLanguageFor(lesson) || lessonLanguage,
     // Practice uses this to offer a one-click return to the lesson.
     fromLesson: lesson.id
   });
@@ -1468,7 +1521,32 @@ function learnLoopOptions(lesson) {
   };
 }
 
+let deferredCssPromise = null;
+function loadDeferredLearnCss() {
+  if (deferredCssPromise) return deferredCssPromise;
+  const link = document.querySelector('link[data-deferred]');
+  if (!link) return Promise.resolve(false);
+  if (!link.disabled) return Promise.resolve(true);
+  deferredCssPromise = new Promise(resolve => {
+    const done = event => {
+      link.removeEventListener('load', done);
+      link.removeEventListener('error', done);
+      // A failed sheet must not mount an unstyled panel. Leave the loader
+      // retryable and let the caller show its own message.
+      if (event.type === 'error') { deferredCssPromise = null; link.disabled = true; resolve(false); return; }
+      resolve(true);
+    };
+    link.addEventListener('load', done);
+    link.addEventListener('error', done);
+    link.disabled = false;
+  });
+  return deferredCssPromise;
+}
+
 function renderLesson() {
+  // Start the support sheet while the lesson DOM is built. The below-fold
+  // support boards still await it before they mount.
+  loadDeferredLearnCss();
   const lesson = activeLesson;
   const main = $('#lesson-main');
   const workbench = $('#workbench-body');
@@ -1496,10 +1574,11 @@ function renderLesson() {
   top.className = 'lesson-top';
   const track = trackById.get(lesson.track);
   const learningPath = isLearningTrack(track);
-  // The Learning to Learn checkpoints are reflective JavaScript comments, not
-  // translations of a coding lesson. A language query string must not turn the
-  // editor into an empty shell.
-  if (learningPath && lessonLanguage !== 'javascript') lessonLanguage = 'javascript';
+  // The prose, examples, starter, and solution for a lesson are authored in
+  // one language. Pin the editor to it so a stale language query string cannot
+  // open an empty checkpoint or show JavaScript prose as Ruby.
+  const fixedLanguage = fixedLanguageFor(lesson);
+  if (fixedLanguage) lessonLanguage = fixedLanguage;
   const crumb = document.createElement('span');
   crumb.className = 'crumb';
   const pathSequence = lessonSequence(lesson);
@@ -1518,7 +1597,7 @@ function renderLesson() {
     lab.textContent = 'Learning Lab →';
     top.append(lab);
   }
-  if (progress.completed[draftId(lesson.id)]) {
+  if (isLessonComplete(lesson.id)) {
     const done = document.createElement('span');
     done.className = 'chip chip--easy';
     done.textContent = '✓ complete';
@@ -1538,11 +1617,11 @@ function renderLesson() {
     item.textContent = objective;
     objectives.append(item);
   }
-  const languageBar=document.createElement('label');languageBar.className='lesson-language-switch';languageBar.textContent='Working language ';
-  const languagePicker=document.createElement('select');languagePicker.setAttribute('aria-label','Lesson language');languageOptions(languagePicker,lessonLanguage);
-  if(track?.language && Object.hasOwn(languages,track.language)){languagePicker.value=track.language;languagePicker.disabled=true;languageBar.title='This path runs in '+languages[track.language]+'.';}
-  languagePicker.onchange=()=>{saveDraft();lessonLanguage=languagePicker.value;const url=new URL(location.href);url.searchParams.set('language',lessonLanguage);url.searchParams.delete('course');history.replaceState(null,'',url);renderSidebar();renderProgress();renderLesson();};
-  languageBar.append(languagePicker);
+  const languageBar = document.createElement('p');
+  languageBar.className = 'lesson-language-note lesson-language-locked';
+  languageBar.textContent = track?.language && Object.hasOwn(languages, track.language)
+    ? `This path uses ${languages[fixedLanguage]}.`
+    : 'Examples and checkpoint use JavaScript.';
   if (learningPath) main.append(top, title, summary, objectives);
   else main.append(top, title, summary, languageBar, objectives);
   // The assist layer inserts a study-tools disclosure after the objectives.
@@ -1564,7 +1643,7 @@ function renderLesson() {
     walkthrough.append(walkthroughTitle);
     main.append(walkthrough);
   } else {
-    walkthroughTitle.textContent='Worked examples and quiz · ' + (languages[lesson.language] || 'Code');
+    walkthroughTitle.textContent='Worked examples and quiz · ' + (languages[fixedLanguage] || 'Code');
     walkthrough.append(walkthroughTitle);
     // Reading-first paths show the concept, worked example, trace, quiz, and
     // recall before the practice handoff. The content pack carries the flag.
@@ -1600,12 +1679,11 @@ function renderLesson() {
   recallHost.innerHTML = '<p class="recall-deck-loading" role="status">Loading your memory loop…</p>';
   main.append(recallHost);
 
+  const supportToken = ++supportMountToken;
+  learningLoop = null;
+  recallDeck = null;
   const loopHost = document.createElement('div');
   loopHost.className = 'lesson-learning-loop';
-  learningLoop = mountLearningLoop(loopHost, {
-    next: () => learnLoopOptions(lesson),
-    map: () => ({stages: masteryStages(), state: loadRecallState(browserStorage())})
-  });
   main.append(loopHost);
 
   const recallRequested = new URLSearchParams(location.search).get('recall') === '1';
@@ -1615,6 +1693,8 @@ function renderLesson() {
     recallLoadStarted = true;
     try {
       const { recallCards: cards } = await import('./content/recall-index.js');
+      const stylesReady = await loadDeferredLearnCss();
+      if (!stylesReady) { recallHost.textContent = 'The recall deck styles could not load. Refresh to try again.'; return; }
       if (!recallHost.isConnected) return;
       if (!recallCards.length) recallCards.push(...cards);
       recallDeck = mountRecallDeck(recallHost, {
@@ -1656,20 +1736,31 @@ function renderLesson() {
   const studyHost=document.createElement('div');
   studyHost.className='lesson-study-board';
   const tutorial=Boolean(track?.language);
-  mountStudyBoard(studyHost,{
-    key:(tutorial?'tutorial:':'lesson:')+lesson.id+':'+lessonLanguage,
-    surface:tutorial?'tutorial':'lesson',
-    context:{
-      title:lesson.title,
-      kind:tutorial?'Tutorial':'Lesson',
-      track:track?.title||'Learning path',
-      language:languages[lessonLanguage]||lessonLanguage,
-      objective:lesson.objectives?.[0]||lesson.summary,
-      actionHref:'#checkpoint-editor',
-      actionLabel:'Jump to the checkpoint'
-    }
-  });
   main.append(studyHost);
+  // The support boards sit below the fold and their sheets are in the
+  // deferred Learn CSS group. Wait for that sheet before mounting; a second
+  // lesson render invalidates this token so an older pass cannot mount late.
+  loadDeferredLearnCss().then(stylesReady => {
+    if (!stylesReady) { loopHost.textContent = 'The study tools could not load their styles. Refresh to try again.'; return; }
+    if (supportToken !== supportMountToken || !loopHost.isConnected || !studyHost.isConnected) return;
+    learningLoop = mountLearningLoop(loopHost, {
+      next: () => learnLoopOptions(lesson),
+      map: () => ({stages: masteryStages(), state: loadRecallState(browserStorage())})
+    });
+    mountStudyBoard(studyHost,{
+      key:(tutorial?'tutorial:':'lesson:')+lesson.id+':'+lessonLanguage,
+      surface:tutorial?'tutorial':'lesson',
+      context:{
+        title:lesson.title,
+        kind:tutorial?'Tutorial':'Lesson',
+        track:track?.title||'Learning path',
+        language:languages[lessonLanguage]||lessonLanguage,
+        objective:lesson.objectives?.[0]||lesson.summary,
+        actionHref:'#checkpoint-editor',
+        actionLabel:'Jump to the checkpoint'
+      }
+    });
+  });
 
   const concept=concepts[lesson.id];
   if(concept){
@@ -1715,6 +1806,7 @@ function renderLesson() {
   const practice = practiceNode(lesson);
   if (practice) main.append(practice);
   main.append(footerNode(lesson));
+  groupStudyTools();
 
   // The lesson keeps the reading surface. The checkpoint lives in the code
   // workbench so the learner can read and build at the same time.
@@ -1812,11 +1904,36 @@ function checkpointNode(lesson) {
   const status = document.createElement('span');
   status.className = 'run-hint';
   status.setAttribute('role', 'status');
-  const language = document.createElement('select');
-  language.setAttribute('aria-label','Checkpoint language');
-  languageOptions(language, lessonLanguage);
-  language.hidden=false;
-  language.hidden=true;actions.append(run, hint, reset, solution, status);
+  actions.append(run, hint, reset, solution, status);
+  // Reading-first checkpoints use expect.kind = 'self'. Their completion action
+  // must be available before a run; running is optional practice, not a gate.
+  const selfCheck = (checkpoint.expect || {}).kind === 'self';
+  const markButton = selfCheck ? document.createElement('button') : null;
+  if (markButton) {
+    markButton.type = 'button';
+    markButton.className = 'outline';
+    markButton.dataset.mark = '1';
+    markButton.textContent = 'Mark this lesson done';
+    markButton.hidden = isLessonComplete(lesson.id);
+    markButton.onclick = () => {
+      const wasComplete = isLessonComplete(lesson.id);
+      markComplete(lesson.id);
+      if (!wasComplete) {
+        const captured = captureCheckpointOutcome(browserStorage(), {
+          lessonId: lesson.id,
+          lessonTitle: lesson.title,
+          language: lessonLanguage,
+          prompt: checkpoint.prompt,
+          passed: true,
+          detail: 'Marked done after reading.'
+        });
+        if (captured?.saved) window.dispatchEvent(new Event(RECALL_UPDATED_EVENT));
+      }
+      markButton.disabled = true;
+      markButton.textContent = '✓ Marked complete';
+    };
+    actions.append(markButton);
+  }
   const hints = document.createElement('div');
   hints.className = 'hint-list';
   const result = document.createElement('div');
@@ -1830,8 +1947,18 @@ function checkpointNode(lesson) {
   languageNote.className = 'lesson-language-note';
   languageNote.setAttribute('aria-live', 'polite');
   const compiledSolutions = {c:cLessonSolutions,go:goLessonSolutions, java:javaLessonSolutions, cpp:cppLessonSolutions, rust:rustLessonSolutions, csharp:csharpLessonSolutions};
-  const nativeCheckpoint = Boolean(checkpoint.language && checkpoint.language === lessonLanguage);
-  const starterFor = () => nativeCheckpoint ? checkpoint.starter || '' : course || lessonLanguage === 'javascript' ? checkpoint.starter || '' : '';
+  // A checkpoint without an explicit language belongs to the lesson's fixed
+  // language. That keeps a content-pack starter from being discarded just
+  // because it did not repeat the track language.
+  const nativeCheckpoint = checkpoint.language ? checkpoint.language === lessonLanguage : true;
+  const starterFor = () => {
+    const starter = nativeCheckpoint ? checkpoint.starter || '' : course || lessonLanguage === 'javascript' ? checkpoint.starter || '' : '';
+    if (String(starter).trim()) return starter;
+    // Never mount an empty checkpoint. A language-appropriate comment is a
+    // valid starting point and tells the learner the editor is ready.
+    const marker = ['python', 'ruby', 'elixir', 'crystal'].includes(lessonLanguage) ? '#' : '//';
+    return `${marker} Write your solution here.\n`;
+  };
   const selectedSolution = () => nativeCheckpoint ? checkpoint.solution || '' : course ? checkpoint.solution : lessonLanguage === 'javascript' ? checkpoint.solution
     : compiledSolutions[lessonLanguage]?.[lesson.id] ?? lessonSolutions[lesson.id]?.[lessonLanguage];
   solutionPre.textContent = selectedSolution() || '';
@@ -1919,12 +2046,6 @@ function checkpointNode(lesson) {
     run.disabled = false;
     publishBrainState({kind:'start',code:checkpointEditor?.getValue() || '',title:lesson.title+' · checkpoint',output:{prompt:checkpoint.prompt,expected:checkpoint.expect},host:resultPanel});
   }
-  language.onchange = () => {
-    saveDraft();
-    lessonLanguage = language.value;
-    const url=new URL(location.href);url.searchParams.set('language',lessonLanguage);url.searchParams.delete('course');history.replaceState(null,'',url);
-    renderSidebar();renderProgress();renderLesson();
-  };
   // On phones the workbench is hidden until the Code tab opens. Wait for it to
   // become visible instead of downloading the editor for a panel nobody sees.
   const workbench = $('#learn-workbench');
@@ -2017,7 +2138,7 @@ function checkpointNode(lesson) {
     }
     const passed = comparison(checkpoint.expect || { kind: 'self' }, output);
     publishBrainState({kind:passed===true?'success':'mismatch',code,output:{actual:output,expected:checkpoint.expect},title:lesson.title+' checkpoint',host:resultPanel});
-    const wasComplete = Boolean(progress.completed[draftId(lesson.id)]);
+    const wasComplete = isLessonComplete(lesson.id);
     let milestone = '';
     if (passed === true) {
       if (previousAttempt?.ok === false && previousAttempt.code !== code) milestone = 'recovered';
@@ -2037,18 +2158,8 @@ function checkpointNode(lesson) {
       result.className = 'checkpoint-result';
       result.textContent = `Program ran.\n\n${expectationText(checkpoint.expect)}\n\nOutput:\n${output || '(no output)'}`;
       status.textContent = 'Reviewed by you or the coach.';
-      if (!card.querySelector('[data-mark]')) {
-        const mark = document.createElement('button');
-        mark.type = 'button';
-        mark.className = 'outline';
-        mark.dataset.mark = '1';
-        mark.textContent = 'Mark this lesson done';
-        mark.onclick = () => {
-          markComplete(lesson.id);
-          mark.remove();
-        };
-        actions.append(mark);
-      }
+      // The immediate Mark button is already in the actions row. Do not add a
+      // second one after an optional run.
     } else if (passed) {
       result.className = 'checkpoint-result pass';
       result.textContent = milestone === 'first-pass'
@@ -2166,10 +2277,43 @@ function setLearnTab(tab) {
   }
 }
 
+function filterPathList(query) {
+  if (!sidebarRendered) return;
+  const list = $('#track-list');
+  if (!list) return;
+  const term = String(query || '').trim().toLowerCase();
+  let visible = 0;
+  for (const group of list.querySelectorAll('.track-group')) {
+    const lessons = [...group.querySelectorAll('.lesson-link[data-search]')];
+    if (!lessons.length) {
+      group.hidden = Boolean(term);
+      continue;
+    }
+    let matches = 0;
+    for (const link of lessons) {
+      const match = !term || link.dataset.search.includes(term);
+      link.hidden = !match;
+      if (match) matches += 1;
+    }
+    group.hidden = Boolean(term) && !matches;
+    visible += matches;
+  }
+  const count = $('#path-search-count');
+  if (count) count.textContent = term ? `${visible} lesson${visible === 1 ? '' : 's'}` : '';
+  const empty = $('#path-search-empty');
+  if (empty) empty.hidden = !term || visible > 0;
+}
+
 function openPathModal() {
   const modal = $('#path-modal');
   if (!modal) return;
+  ensureSidebar();
   updatePathHead();
+  const search = $('#path-search');
+  if (search) {
+    search.value = '';
+    filterPathList('');
+  }
   if (typeof modal.showModal === 'function') {
     if (!modal.open) modal.showModal();
   } else {
@@ -2189,6 +2333,11 @@ function openPathModal() {
     const currentRect = current.getBoundingClientRect();
     body.scrollTop += (currentRect.top - (bodyRect.top + bodyRect.height / 2)) / .88;
   }, 30);
+  // On a pointer-sized screen the search box is the fastest way around a long
+  // path. Do not auto-focus on phones, where the keyboard would cover the map.
+  if (search && window.matchMedia('(min-width: 821px)').matches) {
+    setTimeout(() => search.focus({preventScroll: true}), 80);
+  }
 }
 
 function closePathModal() {
@@ -2208,7 +2357,7 @@ function hydrateTrack(trackId) {
       const target = byId.get(lesson.id);
       if (target) Object.assign(target, lesson);
     }
-    renderSidebar();
+    if (sidebarRendered) renderSidebar();
     renderProgress();
     const current = activeLesson && byId.get(activeLesson.id);
     if (current && !activeLesson.sections) {
@@ -2257,8 +2406,8 @@ async function openLesson(id) {
     progress.drafts[draftId(activeLesson.id)] = checkpointEditor.getValue();
   }
   const previousTrackLanguage = activeLesson ? trackById.get(activeLesson.track)?.language : '';
-  const trackLanguage = trackById.get(lesson.track)?.language;
-  if (trackLanguage && Object.hasOwn(languages, trackLanguage)) lessonLanguage = trackLanguage;
+  const fixedLanguage = fixedLanguageFor(lesson);
+  if (fixedLanguage) lessonLanguage = fixedLanguage;
   else if (previousTrackLanguage) lessonLanguage = 'javascript';
   activeId = id;
   activeLesson = lesson;
@@ -2271,19 +2420,14 @@ async function openLesson(id) {
   lessonURL.searchParams.set('lesson',id);
   lessonURL.searchParams.set('language',lessonLanguage);
   history.replaceState(null,'',lessonURL);
-  renderSidebar();
+  if (sidebarRendered) renderSidebar();
+  updatePathHead();
+  renderProgress();
   renderLesson();
   setLearnTab('lesson');
   const main = $('#lesson-main');
   if (main) main.scrollTop = 0;
   main?.focus?.({preventScroll: true});
-  // Let the freshly inserted sections settle behind the loader. The page is
-  // visible well before the 2.5 s failure guard, and the editor is not a
-  // prerequisite for reading.
-  const revealLesson = activeLesson;
-  setTimeout(() => {
-    if (activeLesson === revealLesson) window.__cfLearnReveal?.();
-  }, 200);
 }
 
 const coach = lazyCoach({
@@ -2334,6 +2478,24 @@ initLibrary({
 
 $('#path-open')?.addEventListener('click', openPathModal);
 $('#path-close')?.addEventListener('click', closePathModal);
+const pathSearch = $('#path-search');
+pathSearch?.addEventListener('input', () => { ensureSidebar(); filterPathList(pathSearch.value); });
+pathSearch?.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && pathSearch.value) {
+    event.preventDefault();
+    pathSearch.value = '';
+    filterPathList('');
+    return;
+  }
+  if (event.key === 'Enter') {
+    ensureSidebar();
+    const first = [...document.querySelectorAll('#track-list .lesson-link')].find(link => !link.hidden && !link.closest('.track-group')?.hidden);
+    if (first) {
+      event.preventDefault();
+      first.click();
+    }
+  }
+});
 $('#path-modal')?.addEventListener('click', event => {
   if (event.target === event.currentTarget) closePathModal();
 });
@@ -2347,8 +2509,14 @@ window.addEventListener('hashchange', () => {
   }
 });
 
-renderSidebar();
 renderProgress();
+// The path list is 1,112 nodes. Build it after the first paint so it is ready
+// for the closed dialog and for completion counts, without holding the startup
+// task that the editor and lesson text need.
+const settleSidebar = () => { if (!sidebarRendered) ensureSidebar(); };
+if ('requestIdleCallback' in window) requestIdleCallback(settleSidebar, {timeout: 300});
+else setTimeout(settleSidebar, 50);
+
 const initialParams = new URLSearchParams(location.search);
 const requested = initialParams.get('lesson');
 const initial = initialLessonId({
@@ -2359,3 +2527,5 @@ const initial = initialLessonId({
   hasLesson: id => byId.has(id)
 });
 if (initial) openLesson(initial);
+
+mountPaneWidths(document.querySelector('.learn-shell'),[document.querySelector('.lesson-pane'),document.querySelector('.learn-workbench')],[385,415],['Resize lesson and workbench'],'learn',1100);

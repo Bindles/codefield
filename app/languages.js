@@ -25,7 +25,7 @@ export async function runProgram(language, code, {signal} = {}) {
   if (['javascript','ruby','python'].includes(language)) {
     return new Promise(resolve => {
       let worker;
-      try { worker = new Worker('./' + ({javascript:'javascript',ruby:'ruby',python:'python'}[language]) + '-worker.js?v=20261207-17', {type:'module'}); }
+      try { worker = new Worker('./' + ({javascript:'javascript',ruby:'ruby',python:'python'}[language]) + '-worker.js?v=20261214-core08', {type:'module'}); }
       catch (error) { resolve({ok:false,error:error.message,output:''}); return; }
       let settled = false;
       let timer = setTimeout(() => finish({ok:false,error:'Runtime did not start in time.',output:''}), 60000);
@@ -33,7 +33,7 @@ export async function runProgram(language, code, {signal} = {}) {
       function finish(result) { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); worker.terminate(); resolve(result && typeof result === 'object' ? {provider:'browser-worker', tool:language, phase:'run', ...result} : result); }
       signal?.addEventListener('abort', abort, {once:true});
       if (signal?.aborted) { abort(); return; }
-      worker.onerror = event => finish({ok:false,error:event.message || 'Runtime failed to load.',output:''});
+      worker.onerror = event => finish({ok:false,error:languages[language]+' could not start. Retry the run, or rebuild local runtimes with npm run build. '+(event.message || ''),output:''});
       worker.onmessage = ({data}) => {
         if (data.type === 'ready') {
           clearTimeout(timer);

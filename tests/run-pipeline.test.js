@@ -271,8 +271,9 @@ test('the JavaScript runtime stops capturing output at the run limit', async () 
   let message;
   const sandbox={self:{onmessage:null,postMessage:value=>{message=value;}},console:{log(){}}};
   runInNewContext(source,sandbox);
-  await sandbox.self.onmessage({data:{code:'for (let i = 0; i < 30000; i++) console.log("x".repeat(100));'}});
+  await sandbox.self.onmessage({data:{id:17,code:'for (let i = 0; i < 30000; i++) console.log("x".repeat(100));'}});
   assert.equal(message.type,'result');
+  assert.equal(message.id,17);
   assert.equal(message.result.outputLimited,true);
   assert.ok(message.result.output.length <= RUN_OUTPUT_LIMIT);
 });

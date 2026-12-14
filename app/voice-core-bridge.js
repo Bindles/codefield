@@ -7,6 +7,7 @@
 // object with `createRecognizer(options)` and it is used when requested.
 
 import { activeEditor } from '../src/editor.js';
+import { executeCoreCommand } from './core-commands.js';
 import { findVoiceMatches, parseVoiceCommand, resolveVoiceSelection } from '../src/voice-commands.js';
 import { needsVoiceConfirmation } from '../src/voice-core.js';
 import { normalizeRecognitionError } from '../src/voice-recognition.js';
@@ -14,6 +15,9 @@ import { normalizeRecognitionError } from '../src/voice-recognition.js';
 const spokenProviders = new Map();
 let activeRecognizer = null;
 let pendingSpeak = null;
+let lastRunState = null;
+let lastRunComplete = null;
+const runListeners = new Set();
 
 const SPOKEN_LANGUAGES = { 'c plus plus': 'cpp', 'c sharp': 'csharp' };
 
@@ -52,7 +56,13 @@ export function planSpoken(transcript, code = '', caret = 0) {
 }
 
 export function applySpoken(editor, transcript, { confirmed = false } = {}) {
-  if (!editor) return { ok: false, error: 'Open an editor first.' };
+  if (!editor) {
+    // `run code` addresses the page, not the focused editor. Let it work on a
+    // route where the runtime button is present but no editor currently has
+    // focus, while every edit command still requires an editor.
+    if (spokenCommand(transcript).type === 'run') return executeCoreCommand('run');
+    return { ok: false, error: 'Open an editor first.' };
+  }
   const { command, selection, needsConfirmation } = planSpoken(transcript, editor.getValue(), editor.getCaret());
   switch (command.type) {
     case 'empty':
@@ -174,6 +184,23 @@ export function registerSpokenProvider(provider) {
   } catch { return false; }
 }
 
+function recordRun(type, detail = {}) {
+  if (type === 'state') {
+    lastRunState = detail;
+    if (detail.state === 'start') lastRunComplete = null;
+  } else {
+    lastRunComplete = detail;
+  }
+  for (const listener of runListeners) {
+    try { listener({ ...detail, type }); } catch {}
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('codefield:run-state', event => recordRun('state', event.detail || {}));
+  document.addEventListener('codefield:run-complete', event => recordRun('complete', event.detail || {}));
+}
+
 export const spokenApi = Object.freeze({
   schema: 1,
   providers: () => [...spokenProviders.values()].map(({ id, label, transport }) => ({ id, label, transport })),
@@ -184,6 +211,13 @@ export const spokenApi = Object.freeze({
   speak,
   cancelSpeech,
   readOutput,
+  // Run status is additive: listeners still get the document events directly.
+  runStatus: () => ({ state: lastRunState, complete: lastRunComplete }),
+  onRun: listener => {
+    if (typeof listener !== 'function') return () => {};
+    runListeners.add(listener);
+    return () => runListeners.delete(listener);
+  },
   // Preview what a transcript would do without touching the editor.
   plan: transcript => {
     const editor = activeEditor();

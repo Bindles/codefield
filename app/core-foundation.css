@@ -604,7 +604,6 @@ html body .study-shelf-list::-webkit-scrollbar { display: none !important; }
     min-height: 0 !important;
     max-height: none !important;
     overflow: visible !important;
-    transition: grid-template-columns .25s cubic-bezier(.2, .7, .2, 1);
   }
   html body.practice-page.sig-brief-collapsed.practice-problem-open .problem-grid:not([hidden]) {
     grid-template-columns: 44px minmax(0, 1fr) !important;

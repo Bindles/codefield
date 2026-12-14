@@ -47,7 +47,7 @@ export function mountMethodDock({ host, methods, inspector }) {
   tabs.setAttribute('aria-label', 'Method explorer view');
 
   const tabButtons = {};
-  for (const [id, label] of [['methods', 'Methods'], ['inspect', 'Inspector']]) {
+  for (const [id, label] of [['methods', 'Methods'], ['inspect', 'Inspector'], ['explore', 'Explore']]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'method-dock-tab';
@@ -90,7 +90,10 @@ export function mountMethodDock({ host, methods, inspector }) {
   empty.className = 'method-dock-empty';
   empty.textContent = 'Run your code, then open a result to inspect its methods.';
   inspectPane.append(empty, inspector);
-  body.append(methodsPane, inspectPane);
+  const explore=document.createElement('div');
+  explore.id='method-pane-explore';explore.className='method-dock-pane';
+  explore.setAttribute('role','tabpanel');explore.setAttribute('aria-labelledby','method-tab-explore');
+  body.append(methodsPane, inspectPane, explore);
   dock.append(body);
   host.append(dock);
 
@@ -151,7 +154,9 @@ export function mountMethodDock({ host, methods, inspector }) {
   }
 
   function show(name = 'methods', {scroll = false} = {}) {
-    selected = name === 'inspect' ? 'inspect' : 'methods';
+    selected = Object.hasOwn(tabButtons,name) ? name : 'methods';
+    explore.hidden=selected!=='explore';
+    if(!explore.hidden)import('./explore-reader.js').then(m=>m.drawExplorer(explore)).catch(()=>{explore.textContent='Reader unavailable. Reopen Explore to retry.'});
     for (const [id, button] of Object.entries(tabButtons)) {
       const active = id === selected;
       button.setAttribute('aria-selected', String(active));
@@ -169,7 +174,8 @@ export function mountMethodDock({ host, methods, inspector }) {
     button.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
-      show(selected === 'methods' ? 'inspect' : 'methods');
+      const ids=Object.keys(tabButtons);
+      show(ids[(ids.indexOf(selected)+(event.key==='ArrowRight'?1:-1)+ids.length)%ids.length]);
       tabButtons[selected].focus();
     });
   }
