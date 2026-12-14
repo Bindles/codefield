@@ -292,13 +292,13 @@
       "images": []
     },
     {
-      "id": "da7a8b679244",
+      "id": "a8247a8f164a",
       "capturedAt": "2026-12-14",
       "routes": 30,
       "surfaces": 11,
       "sourceFiles": 390,
-      "bytes": 6319145,
-      "fingerprint": "da7a8b679244820c1930d6810997d582da5ac91baa7af2337ca029d07652e1cc",
+      "bytes": 6321123,
+      "fingerprint": "a8247a8f164ae0ae230d49c657433a1d2324088ca7a25e372523ddca36c4e0d9",
       "images": []
     }
   ]

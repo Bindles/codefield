@@ -4,15 +4,16 @@ Card: **RUN05 — Establish runtime registry.** Every offered language needs a
 checked provider, an availability reason, a documentation link and a recovery
 path.
 
-Status: registry data and a checker are in place and pass against the current
-source. The editor does not read the registry yet; wiring it into the language
-picker is the follow-up at the end of this page.
+Status: the registry is the source for the language picker. Each row shows the
+registry label, provider, availability, documentation link, reason and recovery
+step. The `?runtime=<id>` handoff selects the language and saves the workspace
+state and the draft. A plain page load after that restores the same language.
 
 ## Run it
 
 ```bash
 node tools/runtime-registry-check.mjs
-node --test tests/runtime-registry.test.js
+node --test tests/runtime-registry.test.js tests/runtime-picker.test.js
 ```
 
 The check reads `app/index.html`, `app/languages.js` and `server/execution.js`.
@@ -53,24 +54,37 @@ that runs it.
 - Export-only records have an export-only branch in `app/languages.js`.
 - Every `file:line` source points at a file that exists and a line inside it.
 
+## Picker and reload
+
+```bash
+node tools/runtime-picker-check.mjs
+npm run check:runtime-picker
+```
+
+The browser check opens `index.html?runtime=python` and
+`index.html?runtime=csharp`, waits for the editor, and then loads the plain
+Playground again. It checks the draft and the selected language after the
+reload. It also opens the picker and compares every row with `RUNTIMES`: label,
+availability, docs link, reason, recovery and the Playground link. Last, it
+opens the picker at 390 px to show that the dialog fits the screen.
+
+Result on 14 December: 80/80 checks at 1280, with the open dialog also checked at
+390, and no console error on any load. Evidence is in
+`.cache/qa/runtime-picker.json`.
+
 ## What it does not prove
 
-- Whether a toolchain is installed on this machine. That is a runtime question:
-  `GET /api/execution/capabilities` answers it, and the answer changes per
-  computer.
+- Whether a toolchain is installed on this machine. The picker asks
+  `GET /api/execution/capabilities` after it opens and replaces the local row
+  text with the answer for this computer.
 - That a hosted provider is reachable now. The check makes no network call.
 - That Elixir works elsewhere. It is export only until a runner is wired.
-- That the picker explains any of this to the learner. It does not yet.
 
 ## Follow-up
 
-1. Import `RUNTIMES` in the Playground and Practice language pickers, and show
-   the provider and direction (local or hosted) beside the language name.
-2. Read `/api/execution/capabilities` on load and replace
-   `when-toolchain-installed` with the real availability for that machine.
-3. Add the recovery text to the failed-run state instead of the generic retry
+1. Add the recovery text to the failed-run state instead of the generic retry
    line.
-4. Repeat the check in RUN06 when a cold runtime or a blocked CDN must recover.
+2. Repeat the check in RUN06 when a cold runtime or a blocked CDN must recover.
 
 ## Sources
 

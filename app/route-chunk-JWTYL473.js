@@ -1,0 +1,1 @@
+var t=Object.freeze({javascript:"JavaScript",ruby:"Ruby",python:"Python",go:"Go",rust:"Rust",c:"C",cpp:"C++",csharp:"C#",java:"Java",crystal:"Crystal",elixir:"Elixir"}),a=["ruby","javascript","python","rust","go","c","cpp","csharp","java","crystal","elixir"],c=Object.freeze(a.filter(r=>t[r]).map(r=>[r,t[r]]));export{t as a,c as b};

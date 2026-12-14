@@ -29,6 +29,7 @@
     "check:lyra:release": "npm run test:lyra && npm run test:lyra:upstream",
     "check:rail": "node tools/practice-rail-check.mjs",
     "check:playground-rail": "node tools/playground-rail-check.mjs",
+    "check:runtime-picker": "node tools/runtime-picker-check.mjs",
     "check:core": "node tools/core-workflow.js --core-only",
     "check:core:full": "node tools/core-workflow.js",
     "soak:core": "node tools/core-soak.js",
