@@ -5,7 +5,7 @@ samples, p50 and p95, transfer bytes and long tasks on named hardware.
 
 Status: measured on 14 December 2026. 20 cold and 20 warm samples completed,
 plus 10 picker interactions. No sample failed and no sample had a console error
-or a failed request.
+or a failed request. Latest quiet run: 21:49 UTC.
 
 ## Environment
 
@@ -53,52 +53,52 @@ Every raw sample is written to `.cache/perf/startup.json`.
 
 | Measure | p50 | p95 | min | max |
 | --- | ---: | ---: | ---: | ---: |
-| Usable editor | 223 ms | 227 ms | 211 ms | 235 ms |
-| Load event | 224 ms | 227 ms | 212 ms | 236 ms |
-| DOMContentLoaded | 197 ms | 202 ms | 186 ms | 210 ms |
-| Time to first byte | 3 ms | 4 ms | 3 ms | 4 ms |
-| Transfer | 425,400 B | 426,120 B | 425,400 B | 426,120 B |
+| Usable editor | 192 ms | 209 ms | 181 ms | 256 ms |
+| Load event | 193 ms | 210 ms | 181 ms | 256 ms |
+| DOMContentLoaded | 171 ms | 188 ms | 159 ms | 235 ms |
+| Time to first byte | 3 ms | 3 ms | 2 ms | 4 ms |
+| Transfer | 428,432 B | 428,432 B | 428,432 B | 428,432 B |
 | Long tasks | 1 | 1 | 1 | 1 |
-| Long-task total | 74 ms | 75 ms | 72 ms | 77 ms |
+| Long-task total | 67 ms | 132 ms | 64 ms | 133 ms |
 
 ## Warm results (n = 20)
 
 | Measure | p50 | p95 | min | max |
 | --- | ---: | ---: | ---: | ---: |
-| Usable editor | 155 ms | 183 ms | 67 ms | 193 ms |
-| Load event | 138 ms | 172 ms | 64 ms | 179 ms |
-| DOMContentLoaded | 106 ms | 140 ms | 49 ms | 141 ms |
-| Time to first byte | 10 ms | 18 ms | 6 ms | 25 ms |
-| Transfer | 40,818 B | 40,818 B | 40,818 B | 40,818 B |
-| Long tasks | 1 | 1 | 0 | 1 |
-| Long-task total | 54 ms | 70 ms | 0 ms | 74 ms |
+| Usable editor | 94 ms | 148 ms | 64 ms | 153 ms |
+| Load event | 83 ms | 139 ms | 60 ms | 150 ms |
+| DOMContentLoaded | 64 ms | 115 ms | 46 ms | 120 ms |
+| Time to first byte | 7 ms | 34 ms | 5 ms | 36 ms |
+| Transfer | 41,101 B | 41,101 B | 41,101 B | 41,101 B |
+| Long tasks | 0 | 1 | 0 | 1 |
+| Long-task total | 0 ms | 50 ms | 0 ms | 51 ms |
 
 ## Interaction (n = 10)
 
 | Measure | p50 | p95 | min | max |
 | --- | ---: | ---: | ---: | ---: |
-| Click **Find a problem** to open dialog | 7 ms | 12 ms | 7 ms | 13 ms |
+| Click **Find a problem** to open dialog | 12 ms | 19 ms | 12 ms | 19 ms |
 
 ## What the numbers say
 
-- A cold first visit transfers about 425 KB and becomes usable in about 223 ms
+- A cold first visit transfers about 428 KB and becomes usable in about 192 ms
   on this machine. The load event adds almost nothing after that, because the
   editor is ready before the last resources settle.
-- A warm reload transfers about 40.8 KB. The HTML file is 40,518 B; every
-  script and style comes from the cache and reports 0 transfer bytes.
-- The one cold long task is about 74 ms. It runs during boot and does not push
-  the usable editor past 235 ms. A warm reload has one short long task or none
-  (0–74 ms).
-- The picker opens in one frame. The handler does not wait for the catalog
+- A warm reload transfers about 41.1 KB. Every script and style comes from the
+  cache and reports 0 transfer bytes.
+- The one cold long task is about 67 ms. It runs during boot and does not push
+  the usable editor past 256 ms. A warm reload has one short long task or none
+  (0–51 ms).
+- The picker opens in about 12 ms. The handler does not wait for the catalog
   request before the dialog becomes visible.
 
 ## Spread between runs
 
-Three earlier runs on the same machine measured cold p50 204, 213 and 245 ms,
-and warm p50 140, 69 and 87 ms. This run, made alone, measured cold p50 223 ms
-and warm p50 155 ms. The warm samples split into two groups: the fastest reload
-was 67 ms and the slowest 193 ms, so the warm median is unstable. Treat both
-numbers as samples, not a budget; PF03 sets the budgets.
+Earlier runs on the same machine measured cold p50 204, 213, 223 and 245 ms,
+and warm p50 140, 69, 87 and 155 ms. This run, made alone, measured cold p50
+192 ms and warm p50 94 ms. The warm samples split into two groups: the fastest
+reload was 64 ms and the slowest 153 ms, so the warm median can move between
+runs. Treat both numbers as samples, not a budget; PF03 sets the budgets.
 
 ## Limits
 
