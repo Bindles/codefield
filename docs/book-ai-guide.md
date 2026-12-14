@@ -5,33 +5,56 @@ promise, goals, a focus and objectives for every chapter, a check question with
 an answer, and next steps. The guide is saved as book metadata beside the
 reader. It never rewrites the imported text.
 
-Status: delivered on 14 December 2026. The guide builder now works with no key
-and no server setup. Standard import stays the default. A small nudge in the
+Status: delivered on 14 December 2026. The guide builder works with no key and
+no server setup. Standard import stays the default. A small nudge in the
 import view offers the AI guide when it can run.
 
 ## What the learner sees
 
 - **Standard import stays the starting mode.** It extracts the book on this
   device and never calls a model.
-- **A nudge appears when the guide can run.** On a first visit, online, the
-  import view shows **Free AI is ready · no key** with a **Use AI guide**
-  button. The button switches to **Agent-guided import**. When a server model
-  is ready, the nudge names that model instead.
+- **A nudge appears when the guide can run.** When the import view opens in
+  standard mode with no review, and Auto resolves to free public AI, the view
+  shows **Free AI is ready · no key.** with a **Use AI guide** button. When a
+  server model is ready, the same strip names it (**Server AI is ready ·
+  model**). The button switches to **Agent-guided import**. The nudge is not a
+  one-time dismissal; it appears whenever those conditions hold.
 - **The guide builder defaults to Auto.** Auto uses a ready server model, then
-  the free public model, then the local guide. No key is needed for any of them.
-- **The cost is shown before the request.** The provider note, the nudge and
-  the review card's builder line say that free public AI sends chapter titles
-  and excerpts to a public, rate-limited service: about one request every 45
-  seconds and 100 replies a day per network. The same line is visible before
-  **Build study guide** and **Rebuild study guide**. Local says that no excerpts
-  are sent. Gemini names Google and shows its key field only for Gemini.
+  the free public model, then the local guide. No key is needed for any of
+  them.
+- **The builder is resolved fresh before it is named and again before a send.**
+  Auto and Codefield server AI check `/api/ai/status?refresh=1` each time the
+  nudge, the guided note, the review cost line or the reader status is
+  rendered. **Build study guide** and **Rebuild guide** resolve once more,
+  render that resolution in the review cost line or the reader status, and
+  send the guide request to exactly that builder. If the server went away, the
+  review line updates to the free public cost before the request leaves.
+- **The cost is shown before the request.** The provider note names the
+  recipient for each choice. The nudge and the Auto note say that free public
+  AI is a public, rate-limited service. The review card's builder line and the
+  explicit Free provider note carry the limits: about one request every 45
+  seconds and 100 replies a day per network. The reader status says that
+  questions and a guide rebuild send chapter excerpts to it. Local says that
+  no excerpts are sent. Gemini names Google and shows its key field only for
+  Gemini. The 45-second and 100-a-day numbers live in one constant,
+  `FREE_ONLINE_LIMIT` in `app/free-ai.js`; the coach note, provider note, cost
+  line and reader status all use it.
 - **Explicit choices do not switch recipients.** If a chosen server model is
-  missing or a model request fails, the local guide answers and the status says
-  why. The free public model is used by Auto, or when Free public AI is chosen.
-- **Reader questions use the same choice.** **Explain this chapter**, **Quiz
-  me** and **What next?** use the server model, or free public AI when Auto is
-  online with no server. The status names the source. If the free request is
-  rate-limited or fails, the answer comes from the saved plan with a notice.
+  missing or a model request fails, the local guide answers and the status
+  says why. The free public model is used by Auto, or when Free public AI is
+  chosen.
+- **A failed rebuild keeps a saved agent guide.** When a reader rebuild's model
+  call fails or is rate-limited, the saved agent guide stays in place and the
+  status says it was kept. An explicit Local rebuild still replaces it.
+- **Reader questions use the server or free public AI.** With Auto, **Explain
+  this chapter**, **Quiz me** and **What next?** use a ready server model, or
+  free public AI when no server is ready and the browser is online. Gemini
+  builds the saved guide only; live questions need a server model or Free
+  public AI, and the status says so. The status line names the source. If the
+  free request is rate-limited or fails, the answer comes from the saved plan
+  with a notice. If the builder changed since the dialog opened (for example a
+  ready server went down), the reader shows the free public cost and answers
+  from the saved plan on that click; the next click uses free public AI.
 - **The guide adds practice.** A chapter without an exercise receives one
   guided manual exercise built from its listing and the guide entry. The book
   text, listings and page provenance stay as extracted.
@@ -42,40 +65,56 @@ import view offers the AI guide when it can run.
   title, authors, language, chapter ids and titles, and bounded excerpts of
   prose, listings and exercises. It does not send the whole file.
 - The free public request sends only that evidence and the fixed guide prompt.
-  It sends no key, no cookies and no account data.
+  Its body has only `model`, `messages` and `stream`; it sends no key, cookie or
+  account data (`credentials: 'omit'`).
 - Reader questions send the saved guide entry and the bounded evidence for the
   current chapter.
 - The public model is best-effort. The local guide is the guarantee.
 
 ## Proof
 
-- A live probe of the free public model on 14 December 2026 used the real guide
-  prompt and a two-chapter sample book. It returned valid JSON in 9.5 s (2,335
-  characters): both chapter ids, a practical prediction and edit question with
-  answers for each chapter, 3 goals and a short overview. `parseAgentGuide`
-  accepted it as an agent guide for `openai-fast`.
-- `tests/book-guide-ai.test.js` checks the provider rule and the cost notes.
-- `node tools/book-ai-check.mjs` runs the real Book Studio in Edge with a fresh
-  profile. It blocks the local server status so free is the default, imports a
-  sample Markdown book in guided mode, and stubs only the public endpoint. It
-  proves the nudge, the default provider, the cost notes, the review builder
-  line, the free guide, the chapter entries, the practice exercises, the
-  unchanged book text, the free reader answer, the local fallback on HTTP 429,
-  the local and Gemini notes, and a standard-import **Build study guide** that
-  uses free public AI with the cost still visible. Result on 14 December 2026:
-  **36/36 checks, 0 console errors**.
-- The existing AI checks still pass: `node tools/free-ai-check.mjs` (23/23) and
-  `node tools/free-ai-nudge-check.mjs` (23/23).
+- `node tools/book-ai-probe.mjs` (or `npm run probe:book-ai`) is the repeatable
+  live probe. It sends one real guide request to the free public model with
+  the real prompt and a two-chapter Ruby sample. It is deliberately not part
+  of the default checks.
+- Live result on 14 December 2026: success in **271 ms**, **2,342
+  characters**, **490 characters of evidence**, 4 goals, 2 next steps and a
+  valid guide for both chapters. Each chapter got a prediction, a specific
+  edit (`2 + 2` to `2 + 3`; `"Ada"` to `"Grace"`) and an explained answer. The
+  probe also caught a parser bug: the model wrote a fenced code block inside a
+  JSON string, and the old parser mistook it for a wrapper fence.
+  `jsonObjectFromText` now matches braces inside strings first, and
+  `tests/book-agent.test.js` covers the case.
+- `tests/book-guide-ai.test.js` checks the provider rule, the cost notes, the
+  review cost line and the reader status.
+- `node tools/book-ai-check.mjs` runs the real Book Studio in headless Edge
+  with a fresh profile. It stubs only the public endpoint and `/api/ai/status`
+  (no real model call). It checks the nudge and its cost, the Auto default,
+  the guided note, the free guide build, the review cost line, the two chapter
+  entries, the practice exercises, the unchanged book text, the free request
+  body and headers, the free reader answer, the local fallback on HTTP 429, a
+  failed rebuild that keeps the saved agent guide, the Local and Gemini notes,
+  a ready server model named in the nudge, and a standard import where the
+  server goes away before Build: the review shows the free public cost, no
+  request is sent until Build, and Build then uses free public AI. Result on
+  14 December 2026: **44/44 checks, 0 console errors**.
+- Existing checks still pass: `node tools/free-ai-check.mjs` (23/23),
+  `node tools/free-ai-nudge-check.mjs` (23/23), and the focused unit run
+  (`book-guide-ai`, `book-agent`, `book-import`, `free-ai`, `free-ai-nudge`,
+  `ai-fallback`) 33/33.
 
 ## Limits
 
-- A larger or denser book has the same 18,000-character evidence window, so
-  later chapters may get shorter evidence. A chapter with no guide entry falls
-  back to the local entry.
-- The free public service can be slow or rate-limited. The guide then falls
-  back to the local guide, and a reader question falls back to the saved plan.
-- No learner study was run, so this page does not claim a learning gain. It
-  proves the path works and names its cost.
+- The evidence window is 18,000 characters for any book. Dense books may get
+  shorter later-chapter evidence; a missing guide entry falls back to the local
+  entry.
+- The free public service can be slow, return malformed text, or rate-limit. A
+  malformed guide reply fails parsing and falls back to the local guide; a
+  reader question falls back to the saved plan.
+- The 45-second and 100-a-day figures are the limits recorded in
+  `FREE_ONLINE_PROVIDER.note` (`app/free-ai.js`). The public service can change
+  them, so re-run the live probe if you need current behavior.
+- No learner study was run, so this page does not claim a learning gain.
 - The browser check stubs the public endpoint and the local server status. No
   real server model or Gemini call is part of that check.
 
@@ -84,4 +123,5 @@ import view offers the AI guide when it can run.
 ```bash
 node --test tests/book-guide-ai.test.js tests/book-agent.test.js
 node tools/book-ai-check.mjs
+node tools/book-ai-probe.mjs   # one real free request, optional
 ```

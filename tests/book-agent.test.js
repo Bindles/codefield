@@ -71,6 +71,28 @@ test('an agent answer is parsed from fenced JSON and fills missing chapters', ()
   assert.ok(guide.chapters[1].focus);
 });
 
+test('agent JSON may contain a fenced code block inside an answer', () => {
+  const answer = JSON.stringify({
+    overview: 'A practical path with a listing.',
+    promise: 'You can edit the listing.',
+    goals: ['Edit the code.'],
+    chapters: [
+      {
+        chapterId: 'chapter-1',
+        focus: 'Change the sum.',
+        objectives: ['Predict 4.', 'Edit 2 to 3.'],
+        question: 'Edit the code so it prints 5:\n```ruby\nputs 2 + 2\n```',
+        answer: 'Change it to:\n```ruby\nputs 2 + 3\n```\nIt prints 5.'
+      }
+    ],
+    nextSteps: ['Try chapter 2.']
+  });
+  const guide = parseAgentGuide(book, answer, { model: 'free-test' });
+  assert.equal(guide.source, 'agent');
+  assert.match(guide.chapters[0].question, /puts 2 \+ 2/);
+  assert.match(guide.chapters[0].answer, /puts 2 \+ 3/);
+});
+
 test('invalid agent output is rejected instead of becoming an empty guide', () => {
   assert.throws(() => parseAgentGuide(book, 'I cannot help with that.'), /did not return JSON/);
   assert.throws(() => parseAgentGuide(book, '{"chapters": []}'), /no guide content|overview/);

@@ -1,11 +1,16 @@
 // Book Studio AI guide: free by default, cost shown, local fallback.
 //
-// The check opens Book Studio on a fresh profile, blocks the local server
-// status endpoint (so the free public model is the default), and imports a
-// small Markdown book in guided mode. Only the public endpoint is stubbed.
+// The check opens Book Studio on a fresh profile and stubs only the public
+// free endpoint and the local server status endpoint. It starts with no server
+// model, so free public AI is the default. It imports a small Markdown book in
+// guided mode, saves it, asks the reader free questions, forces a rate limit,
+// then checks a failed rebuild, the explicit providers, a ready server model
+// and a standard import whose server goes away before Build.
+//
 // It proves the free guide is built, adds practice, leaves the book text
-// unchanged, and that reader questions use the free model and fall back to the
-// saved plan when the public service is rate-limited.
+// unchanged, that every excerpt request is preceded by a cost line for the
+// same builder, that free requests carry no key or cookie header, and that a
+// failed rebuild keeps a saved agent guide.
 //
 // Run: node tools/book-ai-check.mjs [http://127.0.0.1:8765]
 // Evidence: .cache/qa/book-ai.json
@@ -15,7 +20,7 @@ import {openBrowser} from './lib/browser-session.mjs';
 
 const BASE = (process.argv[2] || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
 const results = [];
-let statusPump = null;
+let pump = null;
 
 function check(ok, label, detail = '') {
   results.push({ok, label, detail});
@@ -48,49 +53,38 @@ const guideOverview = 'A short guided path through two Ruby chapters.';
 
 const session = await openBrowser({url: BASE + '/app/book-studio.html', width: 1280, height: 900});
 try {
-  await session.page('Network.setBlockedURLs', {urls: ['*/api/ai/status*']});
   await session.evaluate(`localStorage.clear(); sessionStorage.clear(); true`);
   await session.goto(BASE + '/app/book-studio.html');
-  await session.waitFor(`Boolean(document.querySelector('#book-import-open'))`, {attempts: 200});
 
-  await session.evaluate(`document.querySelector('#book-import-open').click(); true`);
-  await session.waitFor(`document.querySelector('#book-import-view')?.hidden === false`, {attempts: 100});
-  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false`, {attempts: 250});
-
-  const nudge = await session.evaluate(`({
-    title: document.querySelector('#book-ai-nudge-title')?.textContent || '',
-    text: document.querySelector('#book-ai-nudge-text')?.textContent || '',
-    provider: document.querySelector('#book-provider')?.value || '',
-    note: document.querySelector('#book-provider-note')?.textContent || '',
-    standard: document.querySelector('[data-import-mode="standard"]')?.getAttribute('aria-pressed') === 'true'
-  })`);
-  check(/Free AI is ready/.test(nudge.title), 'the book import shows the free AI nudge', nudge.title);
-  check(/public, rate-limited/i.test(nudge.text), 'the nudge names the public rate limit', nudge.text);
-  check(nudge.provider === 'auto', 'the guide builder defaults to auto', nudge.provider);
-  check(/free public AI/i.test(nudge.note) && /No key needed/.test(nudge.note), 'the provider note names the free fallback', nudge.note);
-  check(nudge.standard, 'standard import stays the starting mode');
-
-  await session.evaluate(`document.querySelector('#book-ai-nudge-use').click(); true`);
-  await session.waitFor(`document.querySelector('[data-import-mode="guided"]')?.getAttribute('aria-pressed') === 'true'`, {attempts: 50});
-  await session.waitFor(`/free public AI/.test(document.querySelector('#book-import-mode-note')?.textContent || '')`, {attempts: 150});
-  const guided = await session.evaluate(`({
-    nudgeHidden: document.querySelector('#book-ai-nudge')?.hidden === true,
-    note: document.querySelector('#book-import-mode-note')?.textContent || ''
-  })`);
-  check(guided.nudgeHidden, 'the nudge leaves after it enables the AI guide');
-  check(/free public AI \(public and rate-limited\)/.test(guided.note), 'the guided mode names the public cost', guided.note);
-
-  // Stub only the public free endpoint. The local server status stays blocked.
-  await session.page('Fetch.enable', {patterns: [{urlPattern: 'https://text.pollinations.ai/*', requestStage: 'Request'}]});
+  // Stub only the free public endpoint and the local server status endpoint.
+  await session.page('Fetch.enable', {patterns: [
+    {urlPattern: 'https://text.pollinations.ai/*', requestStage: 'Request'},
+    {urlPattern: '*/api/ai/status*', requestStage: 'Request'}
+  ]});
   let freeMode = 'ok';
+  let statusMode = 'down';
   const freeRequests = [];
+  const statusRequests = [];
   const handled = new Set();
-  statusPump = setInterval(() => {
+  pump = setInterval(() => {
     for (const event of session.events) {
       if (event.method !== 'Fetch.requestPaused') continue;
       const {requestId, request} = event.params;
       if (handled.has(requestId)) continue;
       handled.add(requestId);
+      if (request.url.includes('/api/ai/status')) {
+        statusRequests.push(request.url);
+        const ready = statusMode === 'ready';
+        const status = ready
+          ? {ok: true, ready: true, provider: 'server', model: 'probe-server-model', label: 'Server model', hint: ''}
+          : {ok: true, ready: false, provider: '', model: '', label: '', hint: 'No model is ready.'};
+        session.page('Fetch.fulfillRequest', {
+          requestId, responseCode: 200,
+          responseHeaders: [{name: 'Content-Type', value: 'application/json'}],
+          body: Buffer.from(JSON.stringify(status)).toString('base64')
+        }).catch(() => {});
+        continue;
+      }
       if (!request.url.startsWith('https://text.pollinations.ai/')) {
         session.page('Fetch.continueRequest', {requestId}).catch(() => {});
         continue;
@@ -105,7 +99,7 @@ try {
       }
       let body = null;
       try { body = JSON.parse(request.postData || '{}'); } catch {}
-      freeRequests.push(body);
+      freeRequests.push({body, headers: request.headers || {}});
       if (freeMode === 'error') {
         session.page('Fetch.fulfillRequest', {
           requestId, responseCode: 429,
@@ -145,6 +139,34 @@ try {
     }
   }, 25);
 
+  await session.waitFor(`Boolean(document.querySelector('#book-import-open'))`, {attempts: 200});
+  await session.evaluate(`document.querySelector('#book-import-open').click(); true`);
+  await session.waitFor(`document.querySelector('#book-import-view')?.hidden === false`, {attempts: 100});
+  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false`, {attempts: 250});
+
+  const nudge = await session.evaluate(`({
+    title: document.querySelector('#book-ai-nudge-title')?.textContent || '',
+    text: document.querySelector('#book-ai-nudge-text')?.textContent || '',
+    provider: document.querySelector('#book-provider')?.value || '',
+    note: document.querySelector('#book-provider-note')?.textContent || '',
+    standard: document.querySelector('[data-import-mode="standard"]')?.getAttribute('aria-pressed') === 'true'
+  })`);
+  check(/Free AI is ready/.test(nudge.title), 'the book import shows the free AI nudge', nudge.title);
+  check(/public, rate-limited/i.test(nudge.text), 'the nudge names the public rate limit', nudge.text);
+  check(nudge.provider === 'auto', 'the guide builder defaults to auto', nudge.provider);
+  check(/free public AI/i.test(nudge.note) && /No key needed/.test(nudge.note), 'the provider note names the free fallback', nudge.note);
+  check(nudge.standard, 'standard import stays the starting mode');
+
+  await session.evaluate(`document.querySelector('#book-ai-nudge-use').click(); true`);
+  await session.waitFor(`document.querySelector('[data-import-mode="guided"]')?.getAttribute('aria-pressed') === 'true'`, {attempts: 50});
+  await session.waitFor(`/free public AI/.test(document.querySelector('#book-import-mode-note')?.textContent || '')`, {attempts: 150});
+  const guided = await session.evaluate(`({
+    nudgeHidden: document.querySelector('#book-ai-nudge')?.hidden === true,
+    note: document.querySelector('#book-import-mode-note')?.textContent || ''
+  })`);
+  check(guided.nudgeHidden, 'the nudge leaves after it enables the AI guide');
+  check(/free public AI \(public and rate-limited\)/.test(guided.note), 'the guided mode names the public cost', guided.note);
+
   const dropped = await session.evaluate(`(() => {
     const transfer = new DataTransfer();
     transfer.items.add(new File([${JSON.stringify(bookText)}], 'a-small-ruby-book.md', {type: 'text/markdown'}));
@@ -167,19 +189,23 @@ try {
     prose: document.querySelector('#book-review-list')?.textContent || '',
     stats: [...document.querySelectorAll('.book-review-stat')].map(node => ({label: node.querySelector('span')?.textContent || '', value: node.querySelector('strong')?.textContent || ''}))
   })`);
+  check(/Free public AI/.test(review.cost) && /rate-limited/.test(review.cost), 'the guided review shows the free public cost', review.cost);
   check(review.badge === 'Agent guide', 'the free model builds an agent guide', review.badge);
   check(/Free public guide ready from openai-fast/.test(review.status), 'the status names the free model', review.status);
-  check(/Free public AI/.test(review.cost) && /rate-limited/.test(review.cost), 'the guided review shows the free public cost', review.cost);
   check(review.plan.includes(guideOverview), 'the plan shows the free guide overview');
   check(review.planChapters === 2, 'the plan has one entry per chapter', String(review.planChapters));
   check(/A program is a list of instructions/.test(review.prose), 'the extracted book text stays unchanged');
   const exercises = review.stats.find(row => row.label === 'exercises');
   check(exercises?.value === '2', 'the guide adds practice to chapters without an exercise', exercises?.value || '');
 
-  const guideRequest = freeRequests.find(body => /Respond only with JSON/i.test(body?.messages?.[0]?.content || ''));
+  const guideItem = freeRequests.find(item => /Respond only with JSON/i.test(item.body?.messages?.[0]?.content || ''));
+  const guideRequest = guideItem?.body;
   const evidence = guideRequest?.messages?.find(message => message.role === 'user')?.content || '';
   check(Boolean(guideRequest), 'the guide request goes to the free public model');
   check(/chapter-1/.test(evidence) && /chapter-2/.test(evidence) && /Listing|puts 2 \+ 2/.test(evidence), 'the free request carries the bounded chapter evidence');
+  check(freeRequests.every(item => !Object.keys(item.headers || {}).some(name => /^(authorization|cookie)$/i.test(name))), 'free requests carry no key or cookie header', Object.keys(guideItem?.headers || {}).join(', '));
+  check(freeRequests.every(item => Object.keys(item.body || {}).sort().join(',') === 'messages,model,stream'), 'free requests carry only the model, messages and stream fields');
+  check(statusRequests.length > 0, 'the server status is checked fresh before resolving the builder', String(statusRequests.length));
 
   // Save and open the guide in the reader.
   await session.evaluate(`(() => {
@@ -226,6 +252,22 @@ try {
   check(/Rate limit reached|429/i.test(fallback.status), 'the fallback status names the failure', fallback.status);
   check(freeRequests.length === 3, 'the free model handled the guide and two reader questions', String(freeRequests.length));
 
+  // A failed rebuild must not replace a saved agent guide with the local one.
+  const beforeRebuild = await session.evaluate(`({
+    source: document.querySelector('#book-guide-source')?.textContent || '',
+    overview: document.querySelector('#book-guide-overview')?.textContent || ''
+  })`);
+  await session.evaluate(`document.querySelector('#book-guide-rebuild').click(); true`);
+  await session.waitFor(`/saved agent guide was kept/.test(document.querySelector('#book-guide-ai-status')?.textContent || '') && document.querySelector('#book-guide-rebuild')?.disabled !== true`, {attempts: 200});
+  const kept = await session.evaluate(`({
+    source: document.querySelector('#book-guide-source')?.textContent || '',
+    overview: document.querySelector('#book-guide-overview')?.textContent || '',
+    status: document.querySelector('#book-guide-ai-status')?.textContent || ''
+  })`);
+  check(/Free public AI could not finish/.test(kept.status) && /429|Rate limit/i.test(kept.status), 'a failed free rebuild reports the failure and keeps the saved guide', kept.status);
+  check(kept.source === beforeRebuild.source && kept.overview === beforeRebuild.overview, 'the saved agent guide text is unchanged after a failed rebuild');
+  check(freeRequests.length === 4, 'the failed rebuild made one free attempt', String(freeRequests.length));
+
   // Close the guide, return to the library, and check the provider notes.
   await session.evaluate(`(() => {
     document.querySelector('#book-guide-dialog [data-book-dialog-close]')?.click();
@@ -257,15 +299,21 @@ try {
   })`);
   check(gemini.keyVisible && /Google/.test(gemini.note), 'Gemini shows its key field and recipient', gemini.note);
 
-  // Standard import: the review names the builder and its cost before Build.
-  freeMode = 'ok';
+  // A ready server is named; when it goes away, Auto must show the free cost
+  // before a standard-import Build sends excerpts to free public AI.
+  statusMode = 'ready';
   await session.evaluate(`(() => {
     const select = document.querySelector('#book-provider');
     select.value = 'auto';
     select.dispatchEvent(new Event('change', {bubbles: true}));
     return true;
   })()`);
-  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false`, {attempts: 200});
+  await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false && /Server AI is ready/.test(document.querySelector('#book-ai-nudge-title')?.textContent || '')`, {attempts: 200});
+  const readyTitle = await session.evaluate(`document.querySelector('#book-ai-nudge-title')?.textContent || ''`);
+  check(/Server AI is ready · probe-server-model/.test(readyTitle), 'a ready server model is named in the nudge', readyTitle);
+
+  statusMode = 'down';
+  freeMode = 'ok';
   const standardBook = [
     '# Chapter 1: One More Step',
     '',
@@ -284,15 +332,16 @@ try {
     return true;
   })()`);
   await session.waitFor(`document.querySelector('#book-agent-badge')?.textContent === 'Not built' && document.querySelector('#book-review')?.hidden === false`, {attempts: 200});
-  await session.waitFor(`document.querySelector('#book-agent-cost')?.hidden === false`, {attempts: 150});
+  await session.waitFor(`document.querySelector('#book-agent-cost')?.hidden === false && /Free public AI/.test(document.querySelector('#book-agent-cost')?.textContent || '')`, {attempts: 250});
   const standardReview = await session.evaluate(`({
     cost: document.querySelector('#book-agent-cost')?.textContent || '',
     nudgeHidden: document.querySelector('#book-ai-nudge')?.hidden === true,
     prose: document.querySelector('#book-review-list')?.textContent || ''
   })`);
-  check(/Free public AI/.test(standardReview.cost) && /rate-limited/.test(standardReview.cost), 'the review names the builder and cost before Build', standardReview.cost);
+  check(/Free public AI/.test(standardReview.cost) && /rate-limited/.test(standardReview.cost), 'after the server goes away the review names free AI and its cost', standardReview.cost);
   check(standardReview.nudgeHidden, 'the nudge leaves once a review is open');
   check(/A loop repeats work/.test(standardReview.prose), 'the standard import keeps the book text');
+  check(freeRequests.length === 4, 'no excerpt request is sent before Build is clicked', String(freeRequests.length));
 
   await session.evaluate(`document.querySelector('#book-agent-build').click(); true`);
   await session.waitFor(`document.querySelector('#book-agent-badge')?.textContent === 'Agent guide'`, {attempts: 300});
@@ -305,12 +354,12 @@ try {
   check(/Free public guide ready from openai-fast/.test(standardBuilt.status), 'Build study guide uses free public AI without a key', standardBuilt.status);
   check(standardBuilt.costVisible && /Free public AI/.test(standardBuilt.cost), 'the rebuild cost stays visible beside the guide');
   check(standardBuilt.plan.includes(guideOverview), 'the standard review gets the free guide plan');
-  check(freeRequests.length === 4, 'the free model handled the guide, two questions and the standard build', String(freeRequests.length));
+  check(freeRequests.length === 5, 'the free model handled the guide, two questions, the rebuild and the standard build', String(freeRequests.length));
 
   const errors = session.consoleErrors();
   check(errors.length === 0, 'no console error', errors.join(' | '));
 } finally {
-  if (statusPump) clearInterval(statusPump);
+  if (pump) clearInterval(pump);
   await session.close();
 }
 

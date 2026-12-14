@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GUIDE_CHAT_PROMPT, GUIDE_SYSTEM_PROMPT, guideBuilderLabel, guideBuilderNote, resolveGuideBuilder} from '../app/book-guide-ai.js';
+import {
+  GUIDE_CHAT_PROMPT,
+  GUIDE_SYSTEM_PROMPT,
+  guideBuilderCost,
+  guideBuilderNote,
+  guideReaderStatus,
+  resolveGuideBuilder
+} from '../app/book-guide-ai.js';
+import { FREE_ONLINE_LIMIT } from '../app/free-ai.js';
 
 test('auto prefers a ready server, then free public AI, then local', () => {
   assert.equal(resolveGuideBuilder({choice: 'auto', serverReady: true, online: true}), 'ambient');
@@ -22,10 +30,31 @@ test('the provider notes state the cost and the limits', () => {
   assert.match(guideBuilderNote('free'), /rate-limited/i);
   assert.match(guideBuilderNote('free'), /45 seconds/i);
   assert.match(guideBuilderNote('free'), /excerpts/i);
+  assert.match(guideBuilderNote('free'), new RegExp(FREE_ONLINE_LIMIT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(guideBuilderNote('local'), /No excerpts are sent/i);
   assert.match(guideBuilderNote('gemini'), /Google/);
   assert.match(guideBuilderNote('auto'), /free public AI/i);
-  assert.equal(guideBuilderLabel('free'), 'Free public AI');
+});
+
+test('the review cost line names each builder and the free limit', () => {
+  for (const builder of ['free', 'ambient', 'gemini']) {
+    assert.match(guideBuilderCost(builder, {serverModel: 'local-7b'}), /excerpts|guide is built/);
+  }
+  assert.match(guideBuilderCost('free'), /Free public AI/);
+  assert.match(guideBuilderCost('free'), /rate-limited/);
+  assert.match(guideBuilderCost('free'), /45 seconds/);
+  assert.match(guideBuilderCost('ambient', {serverModel: 'local-7b'}), /Server AI \(local-7b\)/);
+  assert.match(guideBuilderCost('gemini'), /Google/);
+  assert.equal(guideBuilderCost('local'), '');
+});
+
+test('the reader status names the builder and what a rebuild sends', () => {
+  assert.match(guideReaderStatus('free'), /Free public AI ready/);
+  assert.match(guideReaderStatus('free'), /rate-limited/);
+  assert.match(guideReaderStatus('free'), /guide rebuild send chapter excerpts/);
+  assert.match(guideReaderStatus('ambient', {serverModel: 'local-7b'}), /Server AI ready · local-7b/);
+  assert.match(guideReaderStatus('gemini'), /set for guide builds/);
+  assert.match(guideReaderStatus('local', {online: false}), /offline/);
 });
 
 test('the guide prompts ask for JSON and treat the book as data', () => {

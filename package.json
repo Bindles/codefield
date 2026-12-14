@@ -38,6 +38,7 @@
     "check:free-ai": "node tools/free-ai-check.mjs",
     "check:free-ai-nudge": "node tools/free-ai-nudge-check.mjs",
     "check:book-ai": "node tools/book-ai-check.mjs",
+    "probe:book-ai": "node tools/book-ai-probe.mjs",
     "check:core": "node tools/core-workflow.js --core-only",
     "check:core:full": "node tools/core-workflow.js",
     "soak:core": "node tools/core-soak.js",

@@ -166,12 +166,41 @@ export function normalizeBookGuide(book, raw, { source = 'agent', model = '', cr
 
 function jsonObjectFromText(value) {
   const source = text(value).trim();
-  const fenced = source.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : source;
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('The agent did not return JSON.');
-  return JSON.parse(candidate.slice(start, end + 1));
+  // Try the raw reply first: valid guide JSON may contain fenced code blocks
+  // inside its answer strings, so a fence does not always wrap the JSON.
+  const attempts = [source, ...[...source.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map(match => match[1])];
+  let lastError = null;
+  for (const attempt of attempts) {
+    const start = attempt.indexOf('{');
+    if (start < 0) continue;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+    for (let index = start; index < attempt.length; index++) {
+      const char = attempt[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+      if (char === '"') { inString = true; continue; }
+      if (char === '{') depth += 1;
+      else if (char === '}') {
+        depth -= 1;
+        if (depth === 0) { end = index; break; }
+      }
+    }
+    if (end <= start) continue;
+    try {
+      return JSON.parse(attempt.slice(start, end + 1));
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (lastError) throw lastError;
+  throw new Error('The agent did not return JSON.');
 }
 
 /** Parse one model answer and merge it into a complete, safe guide. */

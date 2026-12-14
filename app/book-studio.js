@@ -8,7 +8,7 @@ import {
   validateBookPack
 } from '../sdk/book-pack/index.js';
 import { ambientAssist, ambientStatus } from './ai-ambient.js';
-import { GUIDE_CHAT_PROMPT, GUIDE_SYSTEM_PROMPT, guideBuilderNote, resolveGuideBuilder } from './book-guide-ai.js';
+import { GUIDE_CHAT_PROMPT, GUIDE_SYSTEM_PROMPT, guideBuilderCost, guideBuilderNote, guideReaderStatus, resolveGuideBuilder } from './book-guide-ai.js';
 import { FREE_ONLINE_MODEL, FREE_ONLINE_PROVIDER } from './free-ai.js';
 import { buildBookDraft } from './book-document.js';
 import {
@@ -79,6 +79,7 @@ const state = {
   importMode: 'standard',
   guideBusy: false,
   ambientInfo: null,
+  readerGuideBuilder: null,
   guideResponse: '',
   guideActionBusy: false,
   settingsDraft: null,
@@ -402,7 +403,7 @@ function updateImportModeUI() {
   }
   const nudge = $('#book-ai-nudge');
   if (nudge && guided) nudge.hidden = true;
-  void refreshGuideNudge();
+  void refreshGuideUi();
 }
 
 function updateProviderNote() {
@@ -412,26 +413,29 @@ function updateProviderNote() {
   if (keyLabel) keyLabel.hidden = ($('#book-provider')?.value || 'auto') !== 'gemini';
 }
 
-let guideNudgeSeq = 0;
+let guideUiSeq = 0;
 
-/** Resolve what the current provider choice would use, with the cost visible. */
-async function refreshGuideNudge() {
-  const nudge = $('#book-ai-nudge');
-  if (!nudge && !$('#book-import-mode-note')) return;
-  const seq = ++guideNudgeSeq;
+/** Resolve the current provider choice with a fresh server status. */
+async function resolveGuideChoice() {
   const choice = $('#book-provider')?.value || 'auto';
   const key = $('#book-provider-key')?.value.trim() || '';
-  let server = null;
-  if (choice === 'auto' || choice === 'ambient') server = await ensureGuideAgentInfo();
-  if (seq !== guideNudgeSeq) return;
-  const builder = resolveGuideBuilder({choice, serverReady: Boolean(server?.ready), online: navigator.onLine, hasKey: Boolean(key)});
-  const cost = builder === 'free'
-    ? 'Free public AI: chapter titles and excerpts go to a public, rate-limited service; about one request every 45 seconds and 100 replies a day.'
-    : builder === 'ambient'
-      ? `Server AI${server?.model ? ` (${server.model})` : ''}: the guide is built on the configured Codefield server.`
-      : builder === 'gemini'
-        ? 'Gemini with your key: chapter titles and excerpts go to Google.'
-        : '';
+  const server = choice === 'auto' || choice === 'ambient' ? await refreshGuideAgentInfo() : null;
+  return {
+    choice,
+    key,
+    server,
+    builder: resolveGuideBuilder({ choice, serverReady: Boolean(server?.ready), online: navigator.onLine, hasKey: Boolean(key) })
+  };
+}
+
+/** Render the resolved builder, its cost and the nudge for every import surface. */
+async function refreshGuideUi(resolved = null) {
+  const nudge = $('#book-ai-nudge');
+  if (!nudge && !$('#book-import-mode-note')) return;
+  const seq = ++guideUiSeq;
+  const { builder, server } = resolved || await resolveGuideChoice();
+  if (seq !== guideUiSeq) return;
+  const cost = guideBuilderCost(builder, { serverModel: server?.model || '' });
   const costNode = $('#book-agent-cost');
   if (costNode) {
     costNode.hidden = !cost || !state.reviewDraft;
@@ -469,30 +473,27 @@ function setImportMode(mode, { autoBuild = false } = {}) {
 }
 
 /** One keyless request to the free public model. No browser key, no cookies. */
-async function askFreeModel(messages, { maxOutputTokens = 2400 } = {}) {
+async function askFreeModel(messages) {
   const { askModel } = await import('./ai-client.js');
   return askModel({
     provider: 'remote',
     base: FREE_ONLINE_PROVIDER.baseUrl,
     key: '',
     model: FREE_ONLINE_MODEL,
-    maxOutputTokens,
     signal: AbortSignal.timeout(60000),
     messages
   });
 }
 
 /** Shared by the import review and the reader. One request, one strict guide. */
-async function requestGuide(book) {
-  const choice = $('#book-provider')?.value || 'auto';
-  const key = $('#book-provider-key')?.value.trim() || '';
-  const local = message => ({ guide: localGuideForBook(book), message, agent: false });
-  let server = null;
-  if (choice === 'auto' || choice === 'ambient') {
-    try { server = await ambientStatus({ refresh: true }); } catch { server = null; }
-    state.ambientInfo = server;
-  }
-  const builder = resolveGuideBuilder({ choice, serverReady: Boolean(server?.ready), online: navigator.onLine, hasKey: Boolean(key) });
+async function requestGuide(book, resolved = null) {
+  const { choice, key, builder } = resolved || await resolveGuideChoice();
+  const local = (message, failedModel = false) => ({
+    guide: localGuideForBook(book),
+    message,
+    agent: false,
+    ...(failedModel ? { failedModel: true } : {})
+  });
   if (builder === 'local') {
     const message = choice === 'gemini' && !key
       ? 'Your local guide is ready. No excerpts left this device.'
@@ -501,7 +502,7 @@ async function requestGuide(book) {
         : !navigator.onLine
           ? 'You are offline. A local guide is ready; reconnect to use free public AI.'
           : 'A local guide is ready. No model was needed.';
-    return local(message);
+    return local(message, choice === 'ambient' || (choice === 'free' && !navigator.onLine));
   }
   if (builder === 'gemini') {
     try {
@@ -515,7 +516,7 @@ async function requestGuide(book) {
       });
       return { guide: parseAgentGuide(book, answer, { model: 'Gemini' }), message: 'Gemini guide ready.', agent: true };
     } catch {
-      return local('Gemini was unavailable or returned an incomplete guide. A local guide is ready.');
+      return local('Gemini was unavailable or returned an incomplete guide. A local guide is ready.', true);
     }
   }
   if (builder === 'free') {
@@ -530,7 +531,7 @@ async function requestGuide(book) {
         agent: true
       };
     } catch (error) {
-      return local(`Free public AI could not finish (${error?.message || 'unknown error'}). A local guide is ready; try again later or use a server model.`);
+      return local(`Free public AI could not finish (${error?.message || 'unknown error'}). A local guide is ready; try again later or use a server model.`, true);
     }
   }
   try {
@@ -551,7 +552,7 @@ async function requestGuide(book) {
       agent: true
     };
   } catch (error) {
-    return local(`The agent could not finish (${error?.message || 'unknown error'}). A local guide is ready; you can rebuild it later.`);
+    return local(`The agent could not finish (${error?.message || 'unknown error'}). A local guide is ready; you can rebuild it later.`, true);
   }
 }
 
@@ -565,7 +566,10 @@ async function buildReviewGuide() {
   if (status) status.textContent = state.importMode === 'guided' ? 'Reading the chapter map and shaping a path…' : 'Building a study guide…';
   updateSaveImportState();
   try {
-    const result = await requestGuide(draft);
+    const resolved = await resolveGuideChoice();
+    if (state.reviewDraft !== draft) return;
+    await refreshGuideUi(resolved);
+    const result = await requestGuide(draft, resolved);
     if (state.reviewDraft !== draft) return;
     draft.metadata = { ...(draft.metadata || {}), guide: result.guide };
     refreshReviewStats();
@@ -605,7 +609,7 @@ function renderAgentPlan(message = '') {
     if (remove) remove.hidden = true;
     if (build) build.innerHTML = '<span aria-hidden="true">✦</span> Build study guide';
     if (status) status.textContent = message || 'Build a guide, or choose agent-guided import before dropping the file.';
-    void refreshGuideNudge();
+    void refreshGuideUi();
     return;
   }
   plan.replaceChildren();
@@ -621,7 +625,7 @@ function renderAgentPlan(message = '') {
       ? 'Agent guide ready. Review the plan, then save the book.'
       : 'Local guide ready. Rebuild with free public AI, a server model, or Gemini for agent guidance.');
   }
-  void refreshGuideNudge();
+  void refreshGuideUi();
   const overview = element('div', 'book-agent-plan-overview');
   overview.append(element('strong', '', 'THE PLAN'), element('p', '', guide.overview));
   if (guide.promise) overview.append(element('p', '', guide.promise));
@@ -730,7 +734,7 @@ async function handleBookFile(file) {
     state.reviewAcknowledged = false;
     renderReview();
     hideImportProgress();
-    void refreshGuideNudge();
+    void refreshGuideUi();
     if (state.importMode === 'guided') void buildReviewGuide();
   } catch (caught) {
     state.importBusy = false;
@@ -975,6 +979,7 @@ async function openBook(id) {
     state.sourceFile = record.sourceFile || null;
     state.bookQuery = '';
     state.ambientInfo = null;
+    state.readerGuideBuilder = null;
     state.guideResponse = '';
     const searchInput = $('#book-search');
     if (searchInput) searchInput.value = '';
@@ -1205,37 +1210,24 @@ function toggleGuideAnswer() {
   reveal.textContent = answer.hidden ? 'Show answer' : 'Hide answer';
 }
 
-function guideBuilderForChoice({ serverReady = false } = {}) {
-  const choice = $('#book-provider')?.value || 'auto';
-  const key = $('#book-provider-key')?.value.trim() || '';
-  return { choice, builder: resolveGuideBuilder({ choice, serverReady, online: navigator.onLine, hasKey: Boolean(key) }) };
+function renderGuideReaderStatus({ builder, server }) {
+  state.readerGuideBuilder = builder;
+  const current = $('#book-guide-ai-status');
+  if (current) current.textContent = guideReaderStatus(builder, { serverModel: server?.model || '', online: navigator.onLine });
 }
 
 async function refreshGuideAgentStatus() {
   if (!$('#book-guide-dialog')?.open || state.guideActionBusy) return;
   const node = $('#book-guide-ai-status');
   if (node) node.textContent = 'Checking the model…';
-  const choice = $('#book-provider')?.value || 'auto';
-  const status = choice === 'auto' || choice === 'ambient' ? await ensureGuideAgentInfo() : null;
-  if (!$('#book-guide-dialog')?.open) return;
-  const current = $('#book-guide-ai-status');
-  if (!current) return;
-  const { builder } = guideBuilderForChoice({ serverReady: Boolean(status?.ready) });
-  current.textContent = builder === 'ambient'
-    ? `Server AI ready${status?.model ? ` · ${status.model}` : ''}. Questions and a guide rebuild use it.`
-    : builder === 'free'
-      ? 'Free public AI ready · no key · public and rate-limited. Questions and a guide rebuild send chapter excerpts to it.'
-      : builder === 'gemini'
-        ? 'Gemini with your key is set for guide builds. The saved plan answers live questions; choose Free public AI or a server model for those.'
-        : navigator.onLine
-          ? 'No AI is selected for questions. The saved plan still works.'
-          : 'You are offline. The saved plan still works.';
+  const resolved = await resolveGuideChoice();
+  if (!$('#book-guide-dialog')?.open || state.guideActionBusy) return;
+  renderGuideReaderStatus(resolved);
 }
 
-async function ensureGuideAgentInfo({ refresh = false } = {}) {
-  if (state.ambientInfo != null && !refresh) return state.ambientInfo;
+async function refreshGuideAgentInfo() {
   try {
-    state.ambientInfo = await ambientStatus({ refresh });
+    state.ambientInfo = await ambientStatus({ refresh: true });
   } catch {
     state.ambientInfo = null;
   }
@@ -1265,16 +1257,20 @@ async function runGuideAction(action) {
   }
   if (status) status.textContent = 'Asking the guide…';
   try {
-    const choice = $('#book-provider')?.value || 'auto';
-    const info = choice === 'auto' || choice === 'ambient' ? await ensureGuideAgentInfo() : null;
-    const { builder } = guideBuilderForChoice({ serverReady: Boolean(info?.ready) });
+    const resolved = await resolveGuideChoice();
+    const { builder } = resolved;
     let text = local;
     let note = builder === 'gemini'
       ? 'Gemini builds the saved plan only; live answers need a server model or Free public AI. Showing the saved plan.'
       : navigator.onLine
         ? 'No AI is selected for questions. Showing the saved plan.'
         : 'You are offline. Showing the saved plan.';
-    if (builder === 'ambient' || builder === 'free') {
+    if (builder === 'free' && state.readerGuideBuilder !== 'free') {
+      // The dialog last named another builder, for example a server that is now
+      // down. Name the free public cost before any chapter excerpt goes to it.
+      renderGuideReaderStatus(resolved);
+      note = 'Free public AI is ready now and sends chapter excerpts to a public, rate-limited service. Ask again to use it. Showing the saved plan.';
+    } else if (builder === 'ambient' || builder === 'free') {
       const saved = [
         `SAVED GUIDE: ${guide.overview}`,
         guide.promise ? `PROMISE: ${guide.promise}` : '',
@@ -1298,7 +1294,7 @@ async function runGuideAction(action) {
           text = await askFreeModel([
             { role: 'system', content: GUIDE_CHAT_PROMPT },
             { role: 'user', content: `${saved}\n\nQUESTION: ${question}` }
-          ], { maxOutputTokens: 700 });
+          ]);
           note = `Answer from ${FREE_ONLINE_MODEL} (free public AI).`;
         }
       } catch (error) {
@@ -1328,7 +1324,14 @@ async function rebuildReaderGuide() {
   setButtonBusy(build, true, 'Building guide…');
   if (status) status.textContent = 'Rebuilding the guide from the current book…';
   try {
-    const result = await requestGuide(state.book);
+    const resolved = await resolveGuideChoice();
+    renderGuideReaderStatus(resolved);
+    const result = await requestGuide(state.book, resolved);
+    if (result.failedModel && currentGuide()?.source === 'agent') {
+      if (status) status.textContent = `${result.message} The saved agent guide was kept.`;
+      showToast('Kept the saved agent guide.', true);
+      return;
+    }
     const next = clone(state.book);
     next.metadata = { ...(next.metadata || {}), guide: result.guide };
     const normalized = normalizeBookPack(next);
@@ -2097,8 +2100,8 @@ function bindEvents() {
   $$('[data-open-import]').forEach(node => node.addEventListener('click', () => openImport('standard')));
   $$('[data-open-import-agent]').forEach(node => node.addEventListener('click', () => openImport('guided')));
   $('#book-guide-exercises')?.addEventListener('change', refreshReviewStats);
-  $('#book-provider')?.addEventListener('change', () => { updateProviderNote(); void refreshGuideNudge(); });
-  $('#book-provider-key')?.addEventListener('input', () => { updateProviderNote(); void refreshGuideNudge(); });
+  $('#book-provider')?.addEventListener('change', () => { updateProviderNote(); void refreshGuideUi(); });
+  $('#book-provider-key')?.addEventListener('input', () => { updateProviderNote(); void refreshGuideUi(); });
   $('#book-ai-nudge-use')?.addEventListener('click', () => setImportMode('guided', { autoBuild: true }));
   document.querySelectorAll('[data-import-mode]').forEach(node => node.addEventListener('click', () => setImportMode(node.dataset.importMode, { autoBuild: true })));
   $('#book-agent-build')?.addEventListener('click', buildReviewGuide);
