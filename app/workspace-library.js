@@ -230,6 +230,7 @@ export function normalizeLibrary(raw) {
     openTabIds: [...new Set((Array.isArray(ui.openTabIds) ? ui.openTabIds : []).filter(id => fileIds.has(id)))].slice(0, 12),
     expandedFolderIds: [...new Set((Array.isArray(ui.expandedFolderIds) ? ui.expandedFolderIds : []).filter(id => folderIds.has(id)))].slice(0, 200)
   };
+  if (typeof raw.updatedAt === 'string' && raw.updatedAt) library.updatedAt = raw.updatedAt;
   return library;
 }
 

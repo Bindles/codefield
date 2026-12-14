@@ -193,6 +193,16 @@ test('named files remain findable across the shared library', () => {
   saveLibrary(loadLibrary(storage), storage);
 });
 
+test('a loaded library keeps its stored modification time', () => {
+  const library = emptyLibrary();
+  createFile(library, {name: 'keep.py', language: 'python', code: 'print(1)\n'});
+  library.updatedAt = '2026-12-01T10:00:00.000Z';
+  const storage = memoryStorage({[LIBRARY_KEY]: JSON.stringify(library)});
+  const loaded = loadLibrary(storage);
+  assert.equal(loaded.updatedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(exportLibrary(loaded), exportLibrary(loaded), 'an export must not restamp the library');
+});
+
 test('a version keeps the Unicode file name from its save time', () => {
   const library = emptyLibrary();
   const file = createFile(library, {name: 'résumé.py', language: 'python', code: 'print(1)\n'});

@@ -4,7 +4,9 @@ Card: **FS11 — Manage groups of files.** Keyboard range select, move, undo and
 restore a mixed set with collisions.
 
 Status: delivered on 14 December 2026. The Files tree keeps a selection group,
-and **Move** acts on the whole group.
+and **Move** acts on the whole group. The card's restore step is **Undo move**:
+it puts the last batch back where it was. A group restore from Trash is not
+part of this card.
 
 ## Select
 

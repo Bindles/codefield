@@ -2,8 +2,8 @@
 //
 // Data only: no DOM, no network, no imports. tools/runtime-registry-check.mjs
 // compares this list with the offered options and with the real run routes in
-// app/languages.js and server/execution.js. The picker does not read this file
-// yet; wiring it in is the follow-up named in docs/runtime-registry.md.
+// app/languages.js and server/execution.js. The picker renders every record;
+// the wiring is checked by tools/runtime-picker-check.mjs.
 //
 // Every record answers four questions a learner can ask before pressing Run:
 // which provider runs the code, why that provider is available, where the

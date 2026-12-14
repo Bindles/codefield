@@ -16,9 +16,9 @@ These facts come from the current checkout, not from a pitch.
 | Hot reload | Live preview exists. Measured step times are 385–817 ms (docs/critical-journey.md), not under 50 ms. |
 | Trace | Recorded steps and value changes work for Ruby and JavaScript (WORKSPACE-READINESS EXP-02). |
 | Startup | Cold p50 223 ms, warm p50 155 ms on an i7-12700KF (docs/startup-baseline.md). |
-| Files | Local library, import/export, versions, trash. The Files workspace merges a concurrent write and keeps both revisions; other callers still use the strict save (docs/concurrent-saves.md). |
+| Files | Local library, import/export, versions, trash, batch select and move with undo, and a version line diff (FS11 and FS12, in review). The Files workspace merges a concurrent write and keeps both revisions; other callers still use the strict save (docs/concurrent-saves.md). |
 | Server | `server.js` and the Start Codefield scripts form the local companion. Accounts and sync are optional and hosted (docs/account-sync.md). |
-| Sharing | A read-only snapshot link ships in HV02 (currently in review). No embeddable snippet yet (HV03). |
+| Sharing | A read-only snapshot link ships in HV02 (done). The iframe embed ships in HV03 (in review). |
 | Money | No billing and no certificates. An entitlement matrix defines free and Pro in `app/entitlements.js` (PA01, in review); `book-entitlement.js` only checks a supplied access code for Books. |
 
 ## Spec deltas
@@ -26,8 +26,8 @@ These facts come from the current checkout, not from a pitch.
 | Sub-spec item | Today | Card |
 | --- | --- | --- |
 | Under-50 ms live re-run | 385–817 ms per step | HV01 |
-| Shareable read-only visual snapshot | Shipped in HV02, in review | HV02 |
-| Embeddable iframe snippet | Missing | HV03 |
+| Shareable read-only visual snapshot | Shipped in HV02 (done) | HV02 |
+| Embeddable iframe snippet | Shipped in HV03, in review | HV03 |
 | SQL (SQLite WASM) | Missing | HV04 |
 | TypeScript | Missing | HV05 |
 | Local companion streams trace diffs for Go and Rust | Local compiler route exists, no trace stream | HV07, RUN05 |

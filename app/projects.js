@@ -1063,28 +1063,6 @@ function closeTab(id) {
   mountActive();
 }
 
-function selectEntry(id) {
-  if (!findEntry(library, id)) return;
-  selectedId = id;
-  selectedIds = new Set([id]);
-  selectionAnchor = id;
-  renderTree();
-  renderBreadcrumb();
-  updateToolbar();
-}
-
-function emptySelection() {
-  editor?.destroy();
-  editor = null;
-  mountedId = '';
-  activeId = '';
-  tabs = [];
-  selectedId = '';
-  persist();
-  syncUrl();
-  renderAll();
-}
-
 function renderStats() {
   const files = library.entries.filter(entry => entry.type === 'file');
   const languages = new Set(files.map(file => file.language).filter(Boolean));
