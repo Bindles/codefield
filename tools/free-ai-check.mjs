@@ -1,8 +1,12 @@
 // AI02: a fresh browser opens the coach on the free keyless model.
 //
-// The check clears saved AI settings, opens the coach, and reads the selected
-// provider, model, status and Include code state. It does not send a model
-// request; the fallback policy is covered by tests/ai-fallback.test.js.
+// Scenario 1 clears saved AI settings, opens the coach, and reads the selected
+// provider, model, status and Include code state. It then blocks the public
+// endpoint and proves the offline coach answers in place.
+//
+// Scenario 2 seeds a saved server-AI choice, blocks the server status endpoint
+// and proves the free public model is selected instead of a local setup form.
+// The fallback policy is also covered by tests/ai-fallback.test.js.
 //
 // Run: node tools/free-ai-check.mjs [http://127.0.0.1:8765]
 // Evidence: .cache/qa/free-ai.json
@@ -62,6 +66,33 @@ try {
   check(fallback.provider === 'free', 'the provider stays free after a fallback', fallback.provider);
   check(/offline/i.test(fallback.status), 'the status names the offline answer', fallback.status);
   check(/free offline coach/.test(fallback.text), 'the answer is labeled as the offline coach');
+
+  // A learner who saved the server model keeps that choice only while the
+  // server answers. When it is gone, the free public model must take over;
+  // no local server setup form may appear in its place.
+  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*']});
+  await session.evaluate(`localStorage.setItem('codefield.ai.settings.v1', JSON.stringify({
+    provider: 'ambient', model: 'server-model', baseUrl: '', level: 'guided',
+    includeCode: false, think: false, offlinePinned: false
+  })); true`);
+  await session.goto(BASE + '/app/');
+  const statusBlocked = await session.evaluate(`fetch('/api/ai/status').then(() => false).catch(() => true)`);
+  check(statusBlocked === true, 'the server status endpoint is blocked');
+  await session.waitFor(`Boolean(document.querySelector('#coach-toggle'))`);
+  await session.evaluate(`document.querySelector('#coach-toggle').click(); true`);
+  await session.waitFor(`document.querySelector('#coach')?.classList.contains('open')`, {attempts: 150});
+  await session.waitFor(`document.querySelector('#coach-provider')?.value === 'free'`, {attempts: 150});
+  const saved = await session.evaluate(`({
+    provider: document.querySelector('#coach-provider')?.value || '',
+    model: document.querySelector('#coach-model')?.value || '',
+    status: document.querySelector('#coach-status')?.textContent || '',
+    setupHidden: document.querySelector('#coach-connection')?.hidden === true,
+    chatVisible: document.querySelector('#coach-conversation')?.hidden === false
+  })`);
+  check(saved.provider === 'free', 'a saved server choice falls to the free provider', saved.provider);
+  check(saved.model === 'openai-fast', 'the fallback uses the free model', saved.model);
+  check(/Free public AI/.test(saved.status), 'the status names the free public model', saved.status);
+  check(saved.setupHidden && saved.chatVisible, 'the local setup form is not shown');
 
   const errors = session.consoleErrors();
   check(errors.length === 0, 'no console error', errors.join(' | '));

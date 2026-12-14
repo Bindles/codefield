@@ -13,6 +13,9 @@ provider does not change.
 - The first coach open needs no key and no setup. If no server model is ready,
   the provider is **Free public AI · no key** and the model is `openai-fast`.
   A ready server model still wins; free is the fallback when it is not there.
+- A saved **Codefield AI (server)** choice is kept only while the server answers.
+  When the status endpoint reports no model, the coach picks the free public
+  model. It does not open a local server setup form.
 - **Include code** starts off. The public service receives the question and
   workspace evidence, but not the source code, until the learner ticks the box.
 - If the free request times out, is rate-limited, is blocked, or returns no
@@ -56,8 +59,9 @@ node tools/free-ai-check.mjs
 The browser check clears saved settings, opens the coach, and proves the free
 provider, model, status, code-off state and chat view. It then blocks the public
 endpoint, asks a question, and proves the offline coach answers while the free
-provider stays selected. Result on 14 December 2026: **10/10 checks, 0 console
-errors**. The check runs without a server model; a ready server model is the
+provider stays selected. It then seeds a saved server choice, blocks the server
+status endpoint, and proves the free provider is selected with no local setup
+form. Result on 14 December 2026: **15/15 checks, 0 console errors**. The check runs without a server model; a ready server model is the
 ambient path in [ai-ambient.md](ai-ambient.md).
 
 On the same day the public endpoint returned HTTP 200 for a one-word test
