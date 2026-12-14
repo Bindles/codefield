@@ -1,13 +1,18 @@
 // Load the coach panel only when a learner asks for it. The page keeps the
 // same public API, so notebook prompts, tutor buttons and keyboard shortcuts
 // still work; the first request pays the module cost.
+import {mountFreeAiNudge} from './free-ai-nudge.js';
+
 export function lazyCoach(options = {}) {
   // Several pages mount the coach from more than one module (brain, section
   // coach, learn, practice). The public facade exposes configure(), and an
   // initializing facade exposes ready(), so both routes reuse the one panel
   // instead of mounting a second #coach.
   const existing = window.codefieldCoach;
-  if (existing && (typeof existing.configure === 'function' || typeof existing.ready === 'function')) return existing;
+  if (existing && (typeof existing.configure === 'function' || typeof existing.ready === 'function')) {
+    mountFreeAiNudge().catch(() => {});
+    return existing;
+  }
   if (options.fallback && document.querySelector('#coach')) return window.codefieldCoach;
   let configuration=options;
   let real = null;
@@ -57,6 +62,9 @@ export function lazyCoach(options = {}) {
     ready: () => load()
   };
   window.codefieldCoach = api;
+  // The first-visit free-AI hint needs the facade above, so it can open the
+  // coach without waiting for a click on the toggle.
+  mountFreeAiNudge().catch(() => {});
   // Deep links such as #gemini should open the lazy panel, not leave the
   // learner on a page with a hidden coach. The initialized panel also listens
   // for later hash changes; this covers the first load before it exists.
