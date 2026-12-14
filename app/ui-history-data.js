@@ -6,9 +6,9 @@ export const uiHistory = Object.freeze({
   "current": {
     "routes": 30,
     "surfaces": 11,
-    "sourceFiles": 392,
-    "bytes": 6343230,
-    "fingerprint": "d0aabbb7d28e7b0d8d98fda6d9b2211a0509514f94ac3187275468cd3eeb31ff",
+    "sourceFiles": 394,
+    "bytes": 6345299,
+    "fingerprint": "e4255ed6a4605b2e065b4f6e9dc018f0e751b559291cb366b9d7a91ce7496f71",
     "capturedAt": "2026-12-14"
   },
   "surfaces": [
@@ -23,7 +23,7 @@ export const uiHistory = Object.freeze({
           "file": "index.html",
           "href": "./index.html",
           "title": "Codefield — See your code think.",
-          "bytes": 40801,
+          "bytes": 40799,
           "modules": 4,
           "styles": 13,
           "label": "Playground",
@@ -417,7 +417,7 @@ export const uiHistory = Object.freeze({
       "file": "index.html",
       "href": "./index.html",
       "title": "Codefield — See your code think.",
-      "bytes": 40801,
+      "bytes": 40799,
       "modules": 4,
       "styles": 13,
       "label": "Playground",
@@ -1005,13 +1005,13 @@ export const uiHistory = Object.freeze({
       "images": []
     },
     {
-      "id": "d0aabbb7d28e",
+      "id": "e4255ed6a460",
       "capturedAt": "2026-12-14",
       "routes": 30,
       "surfaces": 11,
-      "sourceFiles": 392,
-      "bytes": 6343230,
-      "fingerprint": "d0aabbb7d28e7b0d8d98fda6d9b2211a0509514f94ac3187275468cd3eeb31ff",
+      "sourceFiles": 394,
+      "bytes": 6345299,
+      "fingerprint": "e4255ed6a4605b2e065b4f6e9dc018f0e751b559291cb366b9d7a91ce7496f71",
       "images": []
     }
   ]

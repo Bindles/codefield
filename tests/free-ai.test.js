@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FREE_ONLINE_MODEL, FREE_ONLINE_PROVIDER} from '../app/free-ai.js';
+import {DEFAULT_AI_SETTINGS} from '../app/ai-defaults.js';
 import {askConnected, discover} from '../app/connection.js';
 
 test('the free provider is keyless and uses the public Pollinations endpoint', () => {
@@ -9,6 +10,15 @@ test('the free provider is keyless and uses the public Pollinations endpoint', (
   assert.equal(FREE_ONLINE_MODEL, 'openai-fast');
   assert.match(FREE_ONLINE_PROVIDER.note, /rate-limited|45 seconds/i);
   assert.equal('apiKey' in FREE_ONLINE_PROVIDER, false);
+});
+
+test('the coach starts on the free keyless model with code sharing off', () => {
+  assert.equal(DEFAULT_AI_SETTINGS.provider, 'free');
+  assert.equal(DEFAULT_AI_SETTINGS.model, '', 'an empty model lets a ready server model win');
+  assert.equal(DEFAULT_AI_SETTINGS.baseUrl, FREE_ONLINE_PROVIDER.baseUrl);
+  assert.equal(DEFAULT_AI_SETTINGS.apiKey, '');
+  assert.equal(DEFAULT_AI_SETTINGS.includeCode, false);
+  assert.equal(DEFAULT_AI_SETTINGS.offlinePinned, false);
 });
 
 test('the free provider discovers its fixed model without a key', async () => {

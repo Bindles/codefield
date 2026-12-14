@@ -35,6 +35,7 @@
     "check:snapshot-embed": "node tools/snapshot-embed-check.mjs",
     "check:browser-matrix": "node tools/browser-matrix-check.mjs",
     "check:method-inventory": "node tools/method-inventory.mjs --check",
+    "check:free-ai": "node tools/free-ai-check.mjs",
     "check:core": "node tools/core-workflow.js --core-only",
     "check:core:full": "node tools/core-workflow.js",
     "soak:core": "node tools/core-soak.js",

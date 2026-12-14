@@ -5,6 +5,8 @@ import {activeEditor} from '../src/editor.js';
 import {brainRecovery} from './brain-model.js';
 import {browserProviders, chatResponse, discover, askConnected} from './connection.js';
 import {FREE_ONLINE_PROVIDER, FREE_ONLINE_MODEL} from './free-ai.js';
+import {DEFAULT_AI_SETTINGS} from './ai-defaults.js';
+import {shouldFallbackToOffline} from './ai-fallback.js';
 import {ambientStatus, ambientTaskForLabel} from './ai-ambient.js';
 import {OFFLINE_PROVIDER, resetOfflineSession} from './offline-coach.js';
 import { drills } from './ai-drills.js';
@@ -73,9 +75,9 @@ function savedSettings() {
 
 function readSettings() {
   try {
-    return { ...{ provider: 'gemini', model: '', baseUrl: '', apiKey: '', level: 'guided', includeCode: true, think: false }, ...savedSettings() };
+    return { ...DEFAULT_AI_SETTINGS, ...savedSettings() };
   } catch {
-    return { provider: 'gemini', model: '', baseUrl: '', apiKey: '', level: 'guided', includeCode: true, think: false };
+    return { ...DEFAULT_AI_SETTINGS };
   }
 }
 
@@ -267,7 +269,8 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
         baseUrl: baseInput.value.trim(),
         level: levelSelect.value,
         includeCode: includeCode.checked,
-        think: $('#coach-think').checked
+        think: $('#coach-think').checked,
+        offlinePinned: settings.offlinePinned === true
       }));
     } catch {}
     try {
@@ -507,11 +510,12 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       apiKey:keyInput.value.trim(), model:modelInput.value.trim(), think:$('#coach-think').checked, level:levelSelect.value, includeCode:includeCode.checked};
   }
 
-  function switchToOffline(reason = '') {
+  function switchToOffline(reason = '', {remember = false} = {}) {
     if (!providers.some(provider => provider.id === OFFLINE_PROVIDER.id)) return false;
     providerSelect.value = OFFLINE_PROVIDER.id;
     settings.provider = OFFLINE_PROVIDER.id;
     settings.model = 'offline';
+    settings.offlinePinned = remember;
     modelInput.value = 'offline';
     verified = true;
     updateKeyVisibility();
@@ -532,6 +536,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     baseInput.value = saved.baseUrl || '';
     modelInput.value = saved.model || '';
     keyInput.value = saved.apiKey || '';
+    settings.offlinePinned = saved.provider === OFFLINE_PROVIDER.id;
     if (saved.provider === FREE_ONLINE_PROVIDER.id) {
       modelInput.value = FREE_ONLINE_MODEL;
       baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
@@ -766,17 +771,23 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       // reply should still leave the learner with useful feedback. Fall back
       // automatically when the model produced no text and the failure is not
       // an authentication problem; otherwise keep the retry/connection UI.
-      const transient = !aborted && requestedConnection.provider !== 'offline' && !answer.trim()
-        && !/HTTP 40[13]/.test(error.message) && !/rejected the API key|Access denied/i.test(error.message);
+      const transient = shouldFallbackToOffline({
+        provider: requestedConnection.provider,
+        aborted,
+        answer,
+        error: error.message
+      });
       if (transient) {
         try {
           await answerOfflineInPlace(pending, question, label, focusContext, 'The model request did not complete, so this answer comes from the free offline coach.', requestedConnection);
           if (connectionIsCurrent()) {
-            // Stay on the free coach for the next turn. "Retry with model"
-            // restores this exact connection and tries again deliberately.
-            switchToOffline();
-            verified = false;
-            setStatus('✓ Offline fallback · free coach', 'warn');
+            // Keep the chosen provider and the answer visible. The next
+            // question tries the selected model again; "Retry with model"
+            // repeats this one deliberately.
+            verified = true;
+            setStatus(requestedConnection.provider === FREE_ONLINE_PROVIDER.id
+              ? 'Free AI unavailable · offline answer'
+              : '✓ Offline fallback · free coach', 'warn');
           }
           persist();
           return;
@@ -795,7 +806,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         retry.onclick=()=>{if(recovery.action==='connection')showView('setup');else ask(question,label,focusContext);};
         const local=document.createElement('button');local.type='button';local.className='md-code-action';local.textContent='Use free offline coach';
         local.onclick=async()=>{
-          if(!switchToOffline('Switched to the free offline coach. No key or model server needed.'))return;
+          if(!switchToOffline('Switched to the free offline coach. No key or model server needed.', {remember:true}))return;
           try { await answerOfflineInPlace(pending,question,label,focusContext); }
           catch(error){pending.body.innerHTML=`<div class="coach-error">${escapeHtml(error.message)}</div>`;}
         };
@@ -843,13 +854,15 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       // online; the local offline coach remains the explicit no-network choice.
       const noKey = !keyInput.value.trim();
       const preferFree = !explicitGemini && !useAmbient && noKey && navigator.onLine
-        && (settings.provider === FREE_ONLINE_PROVIDER.id || settings.provider === 'gemini' || settings.provider === 'hosted' || !settings.provider);
+        && (settings.provider === FREE_ONLINE_PROVIDER.id || settings.provider === 'gemini' || settings.provider === 'hosted' || !settings.provider
+          || (settings.provider === 'offline' && !settings.offlinePinned));
       const preferOffline = !explicitGemini && !useAmbient && noKey && !preferFree
         && (settings.provider === 'offline' || current === 'offline' || !navigator.onLine);
       providerSelect.value = useAmbient ? 'ambient' : preferFree ? FREE_ONLINE_PROVIDER.id : preferOffline ? 'offline' : providers.some(provider => provider.id === current) ? current : providers[0].id;
       if (providerSelect.value === 'ambient') {
         settings.provider = 'ambient';
         settings.model = ambient.model;
+        settings.offlinePinned = false;
         modelInput.value = ambient.model || '';
       } else if (providerSelect.value === 'offline') {
         settings.provider = 'offline';
@@ -858,6 +871,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       } else if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
         settings.provider = FREE_ONLINE_PROVIDER.id;
         settings.model = FREE_ONLINE_MODEL;
+        settings.offlinePinned = false;
         settings.baseUrl = FREE_ONLINE_PROVIDER.baseUrl;
         modelInput.value = FREE_ONLINE_MODEL;
         baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
@@ -873,13 +887,15 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       providerSelect.innerHTML = providers.map(provider => `<option value="${provider.id}">${escapeHtml(provider.label)}</option>`).join('');
       const noKey = !keyInput.value.trim();
       const preferFree = location.hash !== '#gemini' && !status?.ready && noKey && navigator.onLine
-        && (settings.provider === FREE_ONLINE_PROVIDER.id || settings.provider === 'gemini' || settings.provider === 'hosted' || !settings.provider);
+        && (settings.provider === FREE_ONLINE_PROVIDER.id || settings.provider === 'gemini' || settings.provider === 'hosted' || !settings.provider
+          || (settings.provider === 'offline' && !settings.offlinePinned));
       const preferOffline = location.hash !== '#gemini' && !status?.ready && noKey && !preferFree
         && (settings.provider === 'offline' || providerSelect.value === 'offline' || !navigator.onLine);
       providerSelect.value = preferFree ? FREE_ONLINE_PROVIDER.id : preferOffline ? 'offline' : providers.some(item => item.id === settings.provider) ? settings.provider : status?.ready ? 'ambient' : 'ollama';
       if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
         settings.provider = FREE_ONLINE_PROVIDER.id;
         settings.model = FREE_ONLINE_MODEL;
+        settings.offlinePinned = false;
         settings.baseUrl = FREE_ONLINE_PROVIDER.baseUrl;
         modelInput.value = FREE_ONLINE_MODEL;
         baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
@@ -1128,6 +1144,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
   providerSelect.onchange = () => {
     resetOfflineSession();
     settings.provider = providerSelect.value;
+    settings.offlinePinned = providerSelect.value === OFFLINE_PROVIDER.id;
     modelInput.value = '';
     baseInput.value = '';
     keyInput.value = '';

@@ -4,7 +4,7 @@ Codefield's existing coach is useful, but it used to begin with a connection for
 
 ## What the learner sees
 
-Nothing new in the navigation. On a local server with a model already running, the coach opens on **Codefield AI (server)** and says **Server AI is ready**. The Brain's existing actions and the coach's quick prompts use the same connection. If no model is available, the existing provider setup remains exactly as before.
+Nothing new in the navigation. On a local server with a model already running, the coach opens on **Codefield AI (server)** and says **Server AI is ready**. The Brain's existing actions and the coach's quick prompts use the same connection. If no model is available, the coach starts on the keyless free public model and falls back to the offline coach when that request fails; see [free-ai-fallback.md](free-ai-fallback.md).
 
 The selected server model is shown in the connection view but cannot be edited there; model selection belongs to the server. A learner can still choose Ollama, Strata, LM Studio, llama.cpp, Gemini or another OpenAI-compatible endpoint explicitly. Restarting the server re-detects availability.
 
