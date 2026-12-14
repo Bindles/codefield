@@ -128,6 +128,23 @@ export async function decodeSnapshot(payload) {
   return cleanSnapshot(value);
 }
 
+const ESCAPES = {'&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;'};
+const escapeAttribute = text => String(text).replace(/[&"<>]/g, letter => ESCAPES[letter]);
+
+/** The same snapshot, in the compact read-only layout for an iframe. */
+export function embedUrl(url) {
+  const link = new URL(url);
+  link.searchParams.set('embed', '1');
+  return link.href;
+}
+
+/** The iframe HTML an author pastes into a page. */
+export function embedSnippet(url, {title = 'Codefield snapshot', height = 420} = {}) {
+  const tall = Math.min(1200, Math.max(240, Math.round(Number(height) || 420)));
+  return '<iframe src="' + escapeAttribute(embedUrl(url)) + '" title="' + escapeAttribute(title)
+    + '" width="100%" height="' + tall + '" loading="lazy" style="border:0;border-radius:12px;max-width:100%" referrerpolicy="no-referrer"></iframe>';
+}
+
 /** One label for the viewer. The id stays the source of truth. */
 export const LANGUAGE_LABELS = {
   ruby: 'Ruby', javascript: 'JavaScript', rust: 'Rust', c: 'C', cpp: 'C++',

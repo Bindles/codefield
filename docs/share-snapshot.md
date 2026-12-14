@@ -49,6 +49,9 @@ base64, a broken deflate stream and a payload over 32 KB.
 - Offers **Open a copy in Playground**, which stores the payload in
   `sessionStorage` for one navigation, then loads it as a normal draft. That
   copy is editable and local; the original link never changes.
+- Offers **Copy embed code** for authors. The snippet is an iframe with
+  `?embed=1`; the embed drops the actions and the note, and keeps the code,
+  language and step. See [snapshot-embed.md](snapshot-embed.md).
 
 ## Measured result
 

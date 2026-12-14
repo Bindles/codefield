@@ -20,13 +20,20 @@
     .note { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
     .note strong { color: var(--text); }
     pre { margin: 0; padding: 18px; overflow: auto; max-height: 70vh; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; tab-size: 2; }
-    pre:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    pre:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .error { padding: 18px; background: #2a1717; border: 1px solid #6b2b2b; border-radius: 12px; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
     a.button { display: inline-block; padding: 10px 16px; border-radius: 999px; background: var(--accent); color: #121416; font-weight: 650; text-decoration: none; }
-    a.plain { color: var(--muted); padding: 10px 4px; }
+    a.plain, button.plain { color: var(--muted); background: none; border: 0; padding: 10px 4px; font: inherit; cursor: pointer; }
+    .embed-code { flex: 1 1 100%; width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
     [hidden] { display: none !important; }
     @media (prefers-reduced-motion: no-preference) { a.button { transition: transform .12s ease; } a.button:hover { transform: translateY(-1px); } }
+    html[data-embed] body { background: transparent; }
+    html[data-embed] header { padding: 10px 14px; }
+    html[data-embed] .brand { display: none; }
+    html[data-embed] main { padding: 0; max-width: none; }
+    html[data-embed] .note, html[data-embed] .actions { display: none !important; }
+    html[data-embed] pre { max-height: none; border: 0; border-radius: 0; padding: 14px; }
   </style>
 </head>
 <body>
@@ -40,18 +47,28 @@
     <pre id="snapshot-code" tabindex="0" aria-label="Snapshot code" hidden></pre>
     <div class="actions" id="snapshot-actions" hidden>
       <a class="button" id="snapshot-open" href="./">Open a copy in Playground</a>
+      <button class="plain" id="snapshot-embed" type="button">Copy embed code</button>
       <a class="plain" href="./">Playground</a>
+      <span class="plain" id="snapshot-embed-status" role="status" aria-live="polite"></span>
+      <input class="embed-code" id="snapshot-embed-code" readonly hidden aria-label="Embed code">
     </div>
   </main>
   <script type="module">
-    import {decodeSnapshot, LANGUAGE_LABELS} from './share-snapshot.js';
+    import {decodeSnapshot, embedSnippet, LANGUAGE_LABELS} from './share-snapshot.js';
     const meta = document.querySelector('#snapshot-meta');
     const note = document.querySelector('#snapshot-note');
     const code = document.querySelector('#snapshot-code');
     const error = document.querySelector('#snapshot-error');
     const actions = document.querySelector('#snapshot-actions');
     const open = document.querySelector('#snapshot-open');
+    const embedButton = document.querySelector('#snapshot-embed');
+    const embedStatus = document.querySelector('#snapshot-embed-status');
+    const embedCode = document.querySelector('#snapshot-embed-code');
     const payload = location.hash.replace(/^#/, '').trim();
+    const embed = new URLSearchParams(location.search).has('embed');
+    if (embed) document.documentElement.dataset.embed = '1';
+    // The embed keeps no form control at all, not even the hidden copy field.
+    if (embed) embedCode.remove();
 
     function fail(message) {
       error.textContent = message;
@@ -73,7 +90,8 @@
         code.textContent = snapshot.code;
         code.hidden = false;
         note.textContent = 'This is a read-only snapshot. It cannot be edited or run here. Opening a copy creates your own draft.';
-        actions.hidden = false;
+        // The embed keeps the code only: no actions, no handoff out of the page.
+        actions.hidden = embed;
         open.addEventListener('click', event => {
           event.preventDefault();
           try {
@@ -81,6 +99,22 @@
             location.href = './';
           } catch {
             location.href = './';
+          }
+        });
+        embedButton.addEventListener('click', async () => {
+          const snippet = embedSnippet(location.href);
+          window.__codefieldLastEmbed = snippet;
+          embedCode.value = snippet;
+          try {
+            await navigator.clipboard.writeText(snippet);
+            embedStatus.textContent = 'Embed code copied';
+            embedCode.hidden = true;
+          } catch {
+            // No clipboard permission: show the code, selected, for a manual copy.
+            embedCode.hidden = false;
+            embedCode.focus();
+            embedCode.select();
+            embedStatus.textContent = 'Copy failed. The embed code is selected; press Ctrl+C.';
           }
         });
       } catch (problem) {

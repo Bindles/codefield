@@ -5,6 +5,8 @@ import {
   SNAPSHOT_VERSION,
   cleanSnapshot,
   decodeSnapshot,
+  embedSnippet,
+  embedUrl,
   encodeSnapshot
 } from '../app/share-snapshot.js';
 
@@ -58,6 +60,23 @@ test('malformed payloads are rejected', async () => {
   await assert.rejects(decodeSnapshot('p!!!!'), /not valid/);
   await assert.rejects(decodeSnapshot('dAAAA'), /could not be opened/);
   await assert.rejects(decodeSnapshot('p' + 'A'.repeat(MAX_PAYLOAD_CHARS)), /too large/);
+});
+
+test('an embed URL keeps the payload and turns on the read-only layout', () => {
+  assert.equal(embedUrl('https://example.com/app/snapshot.html#abc'), 'https://example.com/app/snapshot.html?embed=1#abc');
+  assert.equal(embedUrl('https://example.com/app/snapshot.html?embed=1#abc'), 'https://example.com/app/snapshot.html?embed=1#abc');
+  assert.equal(embedUrl('https://example.com/app/snapshot.html?x=1#abc'), 'https://example.com/app/snapshot.html?x=1&embed=1#abc');
+});
+
+test('the iframe snippet is escaped, labelled and sized', () => {
+  const html = embedSnippet('https://example.com/app/snapshot.html#abc', {title: 'A "quoted" <title>', height: 9999});
+  assert.match(html, /^<iframe /);
+  assert.match(html, /src="https:\/\/example\.com\/app\/snapshot\.html\?embed=1#abc"/);
+  assert.match(html, /title="A &quot;quoted&quot; &lt;title&gt;"/);
+  assert.match(html, /height="1200"/);
+  assert.match(html, /loading="lazy"/);
+  assert.match(embedSnippet('https://example.com/x#p', {height: 10}), /height="240"/);
+  assert.match(embedUrl('https://example.com/x#p'), /\?embed=1#p$/);
 });
 
 test('a compressed payload that expands past the cap is rejected', async () => {
