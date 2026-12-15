@@ -52,7 +52,7 @@ function schedule() {
   // the editor a quiet head start; a draft change still starts it at once.
   // requestIdleCallback runs at the next idle gap, not after its timeout, so
   // use an explicit timer to make the delay real.
-  const idle = () => setTimeout(run, 2400);
+  const idle = () => setTimeout(run, 5000);
   if (document.readyState === 'complete') idle();
   else addEventListener('load', idle, {once: true});
 }

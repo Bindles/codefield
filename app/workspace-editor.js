@@ -1,5 +1,4 @@
 import {mobilePad} from './mobile-pad.js';
-import {whenIdleAfterPaint} from './first-intent.js';
 import {createEditor as mountInput} from '../src/editor.js';
 import {inferVariables,inferContext,previewText,expressionPreview,visibleBindings,previewKnownValue,transformText,buildMethodPreview,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';
 import {completeWithRuntimeLazy} from './shared-completion-loader.js';
@@ -9,7 +8,7 @@ import {loadMethodInfo, loadedMethodInfo} from './method-info-loader.js';
 
 const genericMethodCopy = /^(?:Performs the .* operation on this .* value|Tests the .* value:|Returns the .* form of this .* value|Reads .* from this .* value|Updates this .* by |Removes .* from this .* value)/i;
 const usefulMethodCopy = value => typeof value === 'string' && value.length > 4 && !genericMethodCopy.test(value) ? value : '';
-import {tokenizers} from './tokenizers.js';
+import {tokenizers,playgroundTokenizers} from './tokenizers.js';
 import {setRubyInferContext} from '../src/languages/ruby.js';
 import {officialGuide} from './official-guide.js';
 import {documentationUrl} from './documentation.js';
@@ -305,7 +304,8 @@ export function createEditor(target,options) {
   }
   picker.onchange=()=>inspect(picker.value);
   let model,typeActions,displayBridge=null,activateDisplay=null,displayOptions=null,displayPromise=null,displayModule=null;
-  const editor=mountInput(host,{...options,autoIndent:initialAutoIndent,formatOnEnter:initialFormatOnEnter,tokenize:tokenizers[language] || options.tokenize,
+  const languageTokenize=(options.playground?playgroundTokenizers:tokenizers)[language] || options.tokenize;
+  const editor=mountInput(host,{...options,autoIndent:initialAutoIndent,formatOnEnter:initialFormatOnEnter,tokenize:languageTokenize,
     complete:options.complete || (async ctx=>{
       await loadAnalysis();
       const items=await completeWithRuntimeLazy(language,editor.getValue(),editor.getCaret(),ctx,options.getBindings?.() || {});
@@ -444,7 +444,7 @@ export function createEditor(target,options) {
     host.addEventListener('input',wakeExpression);host.addEventListener('keyup',wakeExpression);host.addEventListener('click',wakeExpression);
     queueMicrotask(()=>updateExpression(false));
   }
-  let insights=null, insightsShell=null, insightsPending=null, insightsIdle=null, pendingTrace=null;
+  let insights=null, insightsShell=null, insightsPending=null, pendingTrace=null;
   function showInsightsShell(){
     if(!has('insights') || insights || insightsShell) return;
     const pad=host.querySelector('.editor-preview-layout') || host.querySelector('.code-editor');
@@ -454,15 +454,16 @@ export function createEditor(target,options) {
     root.innerHTML='<div class="insights-heading"><strong>Code insights</strong><span class="insights-health" data-tone="good">—</span><span class="insights-summary"></span><span class="insights-position"></span><button type="button" class="insights-expand" aria-expanded="false" aria-label="Expand Code insights">Expand</button></div><div class="insights-tabbar"><div class="insights-tabs" role="tablist" aria-label="Insight views"></div></div><div class="insights-body" role="tabpanel" id="insights-view"></div>';
     if(pad) pad.after(root); else host.append(root);
     insightsShell=root;
-    root.querySelector('.insights-expand')?.addEventListener('click',()=>{ void mountInsightsLazy(); });
     // The full panel builds charts and code analysis. Keep the compact shell
-    // on first paint and hydrate it on the first gesture or short fallback.
-    insightsIdle=whenIdleAfterPaint(()=>{ void mountInsightsLazy(); },{delay:2400});
+    // on first paint and hydrate it only when the learner opens it.
+    const hydrate=()=>{ void mountInsightsLazy(); };
+    root.addEventListener('pointerdown',hydrate,{passive:true});
+    root.addEventListener('click',hydrate);
+    root.addEventListener('focusin',hydrate);
   }
   function mountInsightsLazy(){
     if(editorDestroyed || !has('insights') || insights) return Promise.resolve(insights);
     if(insightsPending) return insightsPending;
-    insightsIdle?.cancel?.(); insightsIdle=null;
     insightsPending=import('./insights-panel.js').then(module=>{
       insightsPending=null;
       if(editorDestroyed) return null;
@@ -649,7 +650,8 @@ export function createEditor(target,options) {
   // and the Playground loses both Write/Explore and the Atlas quick-launch.
   let viewControlsMounted=false;
   function mountViewControls(){
-    if(viewControlsMounted || !has('execution') || !insights?.element)return;
+    const panel=insights?.element || insightsShell;
+    if(viewControlsMounted || !has('execution') || !panel)return;
     viewControlsMounted=true;
     atlasLaunch=document.createElement('button');
     atlasLaunch.type='button';
@@ -731,7 +733,7 @@ export function createEditor(target,options) {
       if(sceneLaunch)toolbar.insertBefore(sceneLaunch,spacer || null);
       removeViewSwitch=()=>viewSwitch?.remove();
     }else{
-      insights.element.querySelector('.insights-heading')?.append(atlasLaunch);
+      panel.querySelector('.insights-heading')?.append(atlasLaunch);
     }
   }
   editor.valueHistory = history;
@@ -754,7 +756,6 @@ export function createEditor(target,options) {
   const stopAnalysisReady=onAnalysisReady(()=>{
     if(editorDestroyed)return;
     setRubyInferContext(inferContext);
-    editor.refreshHighlight?.();
     updateExpression(false);
     refreshBinding(true);
     if(tools.open)renderMap();
@@ -769,6 +770,6 @@ export function createEditor(target,options) {
   editor.openAtlas=()=>ensureAtlas(true);
   editor.openScene=()=>ensureScene(true);
   editor.mountViewControls=mountViewControls;
-  editor.destroy=()=>{editorDestroyed=true;stopAnalysisReady?.();insightsIdle?.cancel?.();insightsIdle=null;pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.destroy=()=>{editorDestroyed=true;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

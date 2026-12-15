@@ -1,5 +1,4 @@
 import {mountPaneWidths} from './pane-widths.js';
-import {whenIdleAfterPaint} from './first-intent.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
 import {decodeSnapshot,encodeSnapshot} from './share-snapshot.js';
 import {mountResultLinks} from './result-links.js';
@@ -23,13 +22,9 @@ async function runProgram(...args){
 import {officialGuide} from './official-guide.js';
 import {pythonDocs} from './python-catalog.js';
 import { createEditor } from './workspace-editor.js';
-import { tokenizeRuby, setRubyInferContext } from '../src/languages/ruby.js';
-import { tokenizeJavaScript } from '../src/languages/javascript.js';
+import { setRubyInferContext } from '../src/languages/ruby.js';
 import { selectionContext } from '../src/completion.js';
 import { mountMethodDock } from './method-dock.js';
-import { tokenizeRust } from '../src/languages/rust.js';
-import { tokenizePython } from '../src/languages/python.js';
-import { tokenizeCpp } from '../src/languages/cpp.js';
 import { content } from './content.js';
 import { documentationUrl } from './documentation.js';
 import { cppProgram } from './cpp-snippet.js';
@@ -320,6 +315,8 @@ let valueFlowPromise=null;
 function ensureValueFlow(){
  return valueFlowPromise ??= import('./value-flow.js').then(({mountValueFlow})=>{
   renderValueFlow=mountValueFlow(methodRail,previewPanel.querySelector('.live-visualizer'),inspectSelection);
+  const flow=methodRail.querySelector('.value-flow');
+  if(flow)methodRail.prepend(flow);
   if(editor)updateCodeMap();
  }).catch(()=>{valueFlowPromise=null;});
 }
@@ -2159,11 +2156,7 @@ function selectLanguage(language){delete document.querySelector('#editor').explo
  // The first pass waits for a gesture or a quiet fallback so the 85 KiB
  // completion graph does not compete with the first paint.
  if(editor.getValue()===data.starter && ['ruby','javascript','python'].includes(language)){
-  if(!workspaceInitialized){
-   whenIdleAfterPaint(()=>{
-    if(editor && state.language===language && editor.getValue()===data.starter)queueInference(data.starter,data.starter.length,true);
-   },{delay:2600});
-  }else queueInference(data.starter,data.starter.length,true);
+  if(workspaceInitialized)queueInference(data.starter,data.starter.length,true);
  }
 }
 $('#language').onchange=e=>selectLanguage(e.target.value);$('#search').oninput=showReference;$('#method-search').oninput=renderMethods;
@@ -2440,7 +2433,6 @@ window.__cfLoadDeferredWorkspaceCss=loadDeferredWorkspaceCss;
 onAnalysisReady(()=>{
  try{
   setRubyInferContext(inferContext);
-  editor?.refreshHighlight?.();
   if(editor)updateCodeMap();
   if(selectedMethodName)refreshMethodPreview();
  }catch{}
@@ -2666,7 +2658,8 @@ methodCardTab=createCollapsibleTab({
 });
 methodRail.id='method-rail';
 methodRail.append(methodReader);
-methodRail.prepend(methodRail.querySelector('.value-flow'));
+const valueFlow=methodRail.querySelector('.value-flow');
+if(valueFlow)methodRail.prepend(valueFlow);
 const methodDetail=$('#selected-detail');
 if(methodDetail){methodDetail.classList.add('method-reader-detail');methodReaderBody.append(methodDetail);}
 }

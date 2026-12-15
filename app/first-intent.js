@@ -1,7 +1,9 @@
 // Start secondary work after a real learner gesture or once the page has had
 // time to paint. Programmatic clicks (for example, a setup script selecting a
 // tab) are not intent and must not pull optional graphs into the first paint.
-export function whenIdleAfterPaint(task, {delay = 2800, events = ['pointerdown', 'pointerover', 'keydown', 'focusin', 'click', 'touchstart']} = {}) {
+// Hovering is not intent either: moving the mouse must not load the editor
+// graphs before the learner acts.
+export function whenIdleAfterPaint(task, {delay = 5000, events = ['pointerdown', 'keydown', 'focusin', 'click', 'touchstart']} = {}) {
   let timer = 0;
   let done = false;
   if (typeof task !== 'function') return {cancel() {}};

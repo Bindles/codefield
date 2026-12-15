@@ -1,8 +1,26 @@
 // Lightweight, best-effort highlighting; never evaluates the user's code.
 import {completionContext} from '../completion.js';
 let rubyInferContext=null;
-// Registered by the workspace once the lazy analysis graph is available.
-export function setRubyInferContext(infer){rubyInferContext=infer;}
+let rubyInferPromise=null;
+const rubyInferListeners=new Set();
+// Registered by the workspace once the lazy analysis graph is available, or
+// by this tokenizer's own on-demand import on surfaces outside the Playground.
+export function setRubyInferContext(infer){
+  if(typeof infer!=='function')return;
+  rubyInferContext=infer;
+  for(const listener of [...rubyInferListeners]){try{listener()}catch{}}
+  rubyInferListeners.clear();
+}
+export function onRubyInferenceReady(listener){
+  if(typeof listener!=='function')return ()=>{};
+  if(rubyInferContext){queueMicrotask(listener);return ()=>{};}
+  rubyInferListeners.add(listener);
+  return ()=>rubyInferListeners.delete(listener);
+}
+function requestRubyInference(){
+  if(rubyInferContext||rubyInferPromise)return;
+  rubyInferPromise=import('../inference.js').then(module=>setRubyInferContext(module.inferContext)).catch(()=>{rubyInferPromise=null;});
+}
 const tokenPattern = /#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:class|module|def|end|do|if|else|elsif|unless|while|until|for|in|return|yield|require|begin|rescue|ensure|case|when|then|true|false|nil|self|and|or|not)\b|\b\d+(?:\.\d+)?\b|:[a-zA-Z_]\w*[!?]?|\.[a-zA-Z_]\w*[!?]?/g;
 function receiverContext(source, caret, receiver, patterns) {
   const name = receiver?.trim();
@@ -22,13 +40,14 @@ function receiverContext(source, caret, receiver, patterns) {
   }
   return '';
 }
-export function tokenizeRuby(source) {
+export function tokenizeRuby(source,{autoInfer=true}={}) {
   const tokens = [];
   // A highlight does not need a full inference pass for every method token.
   // Reuse the first colour for a repeated receiver chain.
   const methodKinds = new Map();
   const receiverPatterns = new Map();
   let cursor = 0;
+  if(!rubyInferContext && autoInfer && source.includes('.'))requestRubyInference();
   for (const match of source.matchAll(tokenPattern)) {
     if (match.index > cursor) tokens.push({ text: source.slice(cursor, match.index) });
     const text = match[0];

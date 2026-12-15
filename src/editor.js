@@ -6,6 +6,7 @@ import { findMatches, matchIndexAt, nextMatch, replaceMatches } from './find-rep
 import { formatRange } from './format.js';
 import { duplicateLines, indentLines, insertLineBelow, outdentLines } from './editing.js';
 import {createEditJournal} from './edit-journal.js';
+import {onRubyInferenceReady} from './languages/ruby.js';
 
 const pairs = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
 const closing = /[)\]}"']/;
@@ -921,6 +922,7 @@ export function createEditor(target, options = {}) {
     reviewLines.replaceChildren();
   }
   render();
+  if (options.tokenize) onRubyInferenceReady(() => { cachedTokenValue = null; render(); });
   const announceValueChange = () => {
     try { window.dispatchEvent(new CustomEvent('codefield:editor-value', {detail: {input}})); } catch {}
   };
@@ -930,7 +932,6 @@ export function createEditor(target, options = {}) {
     getCaret: () => input.selectionStart,
     getSelectionRange: () => ({ start: input.selectionStart, end: input.selectionEnd }),
     getLanguage: () => language,
-    refreshHighlight() { cachedTokenValue = null; render(); },
     showErrorLine,
     clearErrorLine,
     showTraceLine,
