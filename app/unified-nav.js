@@ -7,6 +7,7 @@ import {mountWorkspaceRail} from './workspace-rail.js';
 // navigation.
 
 import './signature.js';
+import {whenIdleAfterPaint} from './first-intent.js';
 
 // Brain adds a button, a stylesheet and a nudge watcher. None of it is needed
 // to paint or navigate; load it after the page is interactive.
@@ -15,12 +16,9 @@ function loadBrain() {
   if (!brainPromise) brainPromise = import('./brain.js').catch(() => { brainPromise = null; });
   return brainPromise;
 }
-function scheduleBrain() {
-  if ('requestIdleCallback' in window) requestIdleCallback(loadBrain, {timeout: 2000});
-  else setTimeout(loadBrain, 800);
-}
-if (document.readyState === 'complete') scheduleBrain();
-else addEventListener('load', scheduleBrain, {once: true});
+// Brain adds a floating launcher and tooltips. Load it on the first gesture
+// or after the first paint has settled instead of competing with boot.
+whenIdleAfterPaint(() => { loadBrain(); });
 
 
 // The display dialog is not needed for first paint. Load it on intent. The
@@ -41,12 +39,7 @@ function loadEnhancements() {
 // strip. Its two enhancement sheets are large, so skip that whole layer here.
 // A page opts out with data-core="off" instead of matching its class name.
 if (document.body.dataset.core !== 'off') {
-  if ('requestIdleCallback' in window) {
-    requestIdleCallback(() => loadEnhancements(), {timeout: 2500});
-  } else {
-    // Browsers without an idle callback start the layer at once.
-    setTimeout(loadEnhancements, 0);
-  }
+  whenIdleAfterPaint(() => { loadEnhancements(); });
 }
 
 const path = location.pathname.split('/').pop() || 'index.html';
@@ -401,19 +394,21 @@ function mount() {
   // first paint anywhere. Load it on its own so the header stays light.
   let attributes = header.querySelector('.attr-toggle');
   if (!document.body.classList.contains('board-page')) {
-    import('./app-attributes.js').then(({mountAppAttributes}) => {
-      mountAppAttributes(header);
-      attributes = header.querySelector('.attr-toggle');
-      if (!attributes) return;
-      if (!actions) {
-        actions = document.createElement('div');
-        actions.className = 'unified-actions';
-        header.append(actions);
-      }
-      const motion = actions.querySelector('.motion-toggle');
-      if (motion) actions.insertBefore(attributes, motion.nextSibling);
-      else actions.prepend(attributes);
-    }).catch(() => {});
+    whenIdleAfterPaint(() => {
+      import('./app-attributes.js').then(({mountAppAttributes}) => {
+        mountAppAttributes(header);
+        attributes = header.querySelector('.attr-toggle');
+        if (!attributes) return;
+        if (!actions) {
+          actions = document.createElement('div');
+          actions.className = 'unified-actions';
+          header.append(actions);
+        }
+        const motion = actions.querySelector('.motion-toggle');
+        if (motion) actions.insertBefore(attributes, motion.nextSibling);
+        else actions.prepend(attributes);
+      }).catch(() => {});
+    });
   }
 
   // Motion is opt-in and lazy. Every route gets the same launcher, but the

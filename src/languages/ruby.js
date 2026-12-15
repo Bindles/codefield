@@ -1,6 +1,8 @@
 // Lightweight, best-effort highlighting; never evaluates the user's code.
 import {completionContext} from '../completion.js';
-import {inferContext} from '../inference.js';
+let rubyInferContext=null;
+// Registered by the workspace once the lazy analysis graph is available.
+export function setRubyInferContext(infer){rubyInferContext=infer;}
 const tokenPattern = /#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:class|module|def|end|do|if|else|elsif|unless|while|until|for|in|return|yield|require|begin|rescue|ensure|case|when|then|true|false|nil|self|and|or|not)\b|\b\d+(?:\.\d+)?\b|:[a-zA-Z_]\w*[!?]?|\.[a-zA-Z_]\w*[!?]?/g;
 function receiverContext(source, caret, receiver, patterns) {
   const name = receiver?.trim();
@@ -38,8 +40,8 @@ export function tokenizeRuby(source) {
         const contextText=receiverContext(source,match.index,context.receiver,receiverPatterns);
         const cached=methodKinds.get(key);
         if(!cached||cached.context!==contextText){
-          const inferred=inferContext(source,match.index,'ruby',context.receiver,context.chain);
-          kind=context.blockResult?'array':({String:'string',Array:'array',Hash:'hash',Integer:'integer',Float:'integer',Enumerator:'enumerator'})[inferred?.type]||'generic';
+          const inferred=rubyInferContext?rubyInferContext(source,match.index,'ruby',context.receiver,context.chain):null;
+          kind=inferred?(context.blockResult?'array':({String:'string',Array:'array',Hash:'hash',Integer:'integer',Float:'integer',Enumerator:'enumerator'})[inferred.type]||'generic'):'generic';
           methodKinds.set(key,{context:contextText,kind});
         }else kind=cached.kind;
       }

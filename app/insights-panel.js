@@ -1,8 +1,6 @@
 import {codeInsights} from './code-insights.js';
 import {analyzeOverview,overviewDashboard,signalsView} from './insights-overview.js';
 import {lineOverview} from './line-overview.js';
-import {traceCharts} from './value-charts.js';
-import {themeEditor} from './theme-editor.js';
 import {inferVariables} from '../src/inference.js';
 import {expressionPreview} from '../src/method-preview.js';
 import {createTraceView} from '../src/trace-view.js';
@@ -94,7 +92,15 @@ export function mountInsights(host,language,getEditor,getObservation){
   root.querySelector('.insights-heading').append(expand);
   const historyPreference={};
   const replay={};
-  const themes=themeEditor(host);
+  let themes=null,themePromise=null,charts=null,chartsPromise=null;
+  function loadThemes(){
+    themePromise ??= import('./theme-editor.js').then(module=>{themes=module.themeEditor(host);return themes;}).catch(error=>{themePromise=null;throw error;});
+    return themePromise;
+  }
+  function loadCharts(){
+    chartsPromise ??= import('./value-charts.js').then(module=>{charts=module;return charts;}).catch(error=>{chartsPromise=null;throw error;});
+    return chartsPromise;
+  }
   const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
   function button(text,action){const node=make('button',text);node.type='button';node.onclick=action;return node;}
   function syncTabScroll(){
@@ -170,7 +176,8 @@ export function mountInsights(host,language,getEditor,getObservation){
       if(step.story)body.append(make('p',step.story,'insights-trace-story'));
       const controls=make('div',undefined,'insights-controls');controls.append(button('← Previous',()=>onStep?.(Math.max(0,index-1))),button('Next →',()=>onStep?.(Math.min(steps.length-1,index+1))));const input=make('input');input.type='number';input.min='1';input.placeholder='Line';input.value=marker || '';input.setAttribute('aria-label','Replay marker line');input.onchange=()=>{marker=Math.max(0,Number(input.value)||0);};controls.append(input,button('Next marker',()=>{const next=steps.findIndex((entry,i)=>i>index&&entry.line===marker);if(next>=0)onStep?.(next);else{const note=root.querySelector('.insights-marker');if(note)note.textContent='No later recorded step at that line.';}}));body.append(controls,make('p','Markers navigate recorded steps; they do not pause execution.','insights-note insights-marker'));
       const chartSteps=steps.map(item=>({line:item.line,variables:(item.snapshot?.vars || item.variables || []).map(value=>({name:value.name,value:value.display ?? value.value}))}));
-      body.append(traceCharts(chartSteps,index,next=>onStep?.(next),historyPreference));
+      if(charts)body.append(charts.traceCharts(chartSteps,index,next=>onStep?.(next),historyPreference));
+      else{body.append(make('p','Loading trace charts…','insights-note'));loadCharts().then(()=>{if(active==='Trace')render();}).catch(()=>{});}
       if(step.changes?.length){const changes=make('div',undefined,'insights-items');for(const change of step.changes.slice(0,6))changes.append(make('span',change.path+' '+((change.before?.display)??'—')+' → '+((change.after?.display)??'—')));body.append(changes);}
       const values=make('div',undefined,'insights-items');for(const value of step.snapshot?.vars || step.variables || [])values.append(make('span',value.name+' = '+(value.display ?? value.value)));body.append(values);
     } else if(active==='Skills') {
@@ -182,7 +189,8 @@ export function mountInsights(host,language,getEditor,getObservation){
       find.type='search';find.placeholder='Find';find.setAttribute('aria-label','Find code');replacement.type='text';replacement.placeholder='Replace with';replacement.setAttribute('aria-label','Replacement text');line.type='number';line.min='1';line.placeholder='Line';line.setAttribute('aria-label','Go to line');
       controls.append(find,button('Previous',()=>{status.textContent=find.value && editor.find(find.value,true)?'Match selected.':'No match found.';}),button('Next',()=>{status.textContent=find.value && editor.find(find.value)?'Match selected.':'No match found.';}),replacement,button('Replace',()=>{if(!find.value || editor.getSelection().toLocaleLowerCase()!==find.value.toLocaleLowerCase()){status.textContent='Find and select the match first.';return;}editor.insert(replacement.value);status.textContent='Replaced selection. Undo can restore it.';}),line,button('Go',()=>{const lines=editor.getValue().split('\n'),n=Number(line.value);if(!Number.isInteger(n)||n<1||n>lines.length){status.textContent='Enter a valid line number.';return;}const position=lines.slice(0,n-1).reduce((sum,item)=>sum+item.length+1,0);editor.selectRange(position,position);status.textContent='Moved to line '+n+'.';}));body.append(controls,status);
     } else {
-      themes.render(body);
+      if(themes)themes.render(body);
+      else{body.append(make('p','Loading appearance controls…','insights-note'));loadThemes().then(()=>{if(active==='Appearance')render();}).catch(()=>{});}
 
     }
   }

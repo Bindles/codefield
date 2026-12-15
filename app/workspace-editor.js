@@ -1,6 +1,7 @@
 import {mobilePad} from './mobile-pad.js';
+import {whenIdleAfterPaint} from './first-intent.js';
 import {createEditor as mountInput} from '../src/editor.js';
-import {inferVariables,inferContext} from '../src/inference.js';
+import {inferVariables,inferContext,previewText,expressionPreview,visibleBindings,previewKnownValue,transformText,buildMethodPreview,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';
 import {completeWithRuntimeLazy} from './shared-completion-loader.js';
 import {content} from './content.js';
 import {methodGuide} from './method-guides.js';
@@ -8,15 +9,14 @@ import {loadMethodInfo, loadedMethodInfo} from './method-info-loader.js';
 
 const genericMethodCopy = /^(?:Performs the .* operation on this .* value|Tests the .* value:|Returns the .* form of this .* value|Reads .* from this .* value|Updates this .* by |Removes .* from this .* value)/i;
 const usefulMethodCopy = value => typeof value === 'string' && value.length > 4 && !genericMethodCopy.test(value) ? value : '';
-import {tokenizers} from './languages.js';
+import {tokenizers} from './tokenizers.js';
+import {setRubyInferContext} from '../src/languages/ruby.js';
 import {officialGuide} from './official-guide.js';
 import {documentationUrl} from './documentation.js';
 import {pythonDocs} from './python-catalog.js';
 import {openDocReader} from './doc-reader-loader.js';
 import {pythonGuide} from './python-methods.js';
 import {completionContext,selectionContext} from '../src/completion.js';
-import {previewText,expressionPreview,visibleBindings,previewKnownValue,transformText} from '../src/method-preview.js';
-import {buildMethodPreview} from '../src/method-preview-state.js';
 import {visibleMethodName,showOperatorsNow} from './method-filter.js';
 import {createValueHistoryPanel} from './value-history-panel.js';
 let focusForStepPromise=null;
@@ -127,6 +127,10 @@ export function createEditor(target,options) {
   }
   function refreshBinding(force=false,linePreview){
     if(!has('values'))return;
+    if(!isAnalysisLoaded()){
+      if(userEngaged) void loadAnalysis().then(()=>{if(!editorDestroyed){refreshBinding(true);updateExpression(false);}}).catch(()=>{});
+      return;
+    }
     syncObservedLabel();
     const source=editor.getValue(), caret=editor.getCaret();
     const current=completionContext(source,caret);
@@ -212,6 +216,7 @@ export function createEditor(target,options) {
   let detailRevision=0;
   async function inspect(name,completionItem,explicitContext) {
     if(typeof name!=='string' || /\s/.test(name) || name.length>80)return;
+    await loadAnalysis();
     const doc=docs.find(d=>d.name===name || d.name.split(/[.#]/).at(-1)===name);
     const method=doc?.name.split(/[.#]/).at(-1) || name;
     if(!method)return;
@@ -277,6 +282,8 @@ export function createEditor(target,options) {
   let selectionRevision=0;
   async function listMethods(name,parent) {
     const revision=++selectionRevision;
+    await loadAnalysis();
+    if(revision!==selectionRevision || editorDestroyed)return;
     const code=editor.getValue(),caret=editor.getCaret();
     const context=parent || selectionContext(name) || {receiver:name,chain:[]};
     const receiver=context.receiver;
@@ -300,6 +307,7 @@ export function createEditor(target,options) {
   let model,typeActions,displayBridge=null,activateDisplay=null,displayOptions=null,displayPromise=null,displayModule=null;
   const editor=mountInput(host,{...options,autoIndent:initialAutoIndent,formatOnEnter:initialFormatOnEnter,tokenize:tokenizers[language] || options.tokenize,
     complete:options.complete || (async ctx=>{
+      await loadAnalysis();
       const items=await completeWithRuntimeLazy(language,editor.getValue(),editor.getCaret(),ctx,options.getBindings?.() || {});
       if(options.completionOverlay === false)return items;
       let methodInfo=null;
@@ -386,8 +394,8 @@ export function createEditor(target,options) {
       previewLayout.classList.add('with-value-history');
       previewLayout.insertBefore(history.panel, codeArea);
       const syncFocus = () => {
-        if(session.stale){history.setFocus(null);return;}
-        void loadFocusForStep().then(focusForStep=>{if(!editorDestroyed && !session.stale)history.setFocus(focusForStep(session.source,session.steps,session.stepIndex))}).catch(()=>{});
+        if(session.stale || !session.steps.length){history.setFocus(null);return;}
+        void loadFocusForStep().then(focusForStep=>{if(!editorDestroyed && !session.stale && session.steps.length)history.setFocus(focusForStep(session.source,session.steps,session.stepIndex))}).catch(()=>{});
       };
       session.subscribe(reason => {
         if (reason === 'source' || reason === 'language' || reason === 'trace' || reason === 'steps' || reason === 'step') syncFocus();
@@ -398,6 +406,10 @@ export function createEditor(target,options) {
     }
   }
   function renderMap() {
+    if(!isAnalysisLoaded()){
+      void loadAnalysis().then(()=>{if(!editorDestroyed)renderMap();}).catch(()=>{});
+      return;
+    }
     const symbols=tools.querySelector('.editor-symbols');
     symbols.replaceChildren();
     for(const [name,type] of inferVariables(editor.getValue(),editor.getValue().length,language)){
@@ -406,7 +418,11 @@ export function createEditor(target,options) {
     }
   }
   let expressionCard;
-  function updateExpression(){
+  function updateExpression(allowLoad=true){
+    if(!isAnalysisLoaded()){
+      if(allowLoad) void loadAnalysis().then(()=>{if(!editorDestroyed){updateExpression(false);refreshBinding(true);}}).catch(()=>{});
+      return;
+    }
     const result=expressionPreview(editor.getValue(),editor.getCaret(),language,observation());
     refreshBinding(false,result);
     if(!expressionCard)return;
@@ -426,9 +442,42 @@ export function createEditor(target,options) {
     expressionCard=document.createElement('div');expressionCard.className='expression-preview';expressionCard.setAttribute('aria-live','off');expressionCard.hidden=true;host.append(expressionCard);
     }
     host.addEventListener('input',wakeExpression);host.addEventListener('keyup',wakeExpression);host.addEventListener('click',wakeExpression);
-    queueMicrotask(updateExpression);
+    queueMicrotask(()=>updateExpression(false));
   }
-  let insights=null;
+  let insights=null, insightsShell=null, insightsPending=null, insightsIdle=null, pendingTrace=null;
+  function showInsightsShell(){
+    if(!has('insights') || insights || insightsShell) return;
+    const pad=host.querySelector('.editor-preview-layout') || host.querySelector('.code-editor');
+    const root=document.createElement('section');
+    root.className='insights-panel';
+    root.setAttribute('aria-label','Code insights');
+    root.innerHTML='<div class="insights-heading"><strong>Code insights</strong><span class="insights-health" data-tone="good">—</span><span class="insights-summary"></span><span class="insights-position"></span><button type="button" class="insights-expand" aria-expanded="false" aria-label="Expand Code insights">Expand</button></div><div class="insights-tabbar"><div class="insights-tabs" role="tablist" aria-label="Insight views"></div></div><div class="insights-body" role="tabpanel" id="insights-view"></div>';
+    if(pad) pad.after(root); else host.append(root);
+    insightsShell=root;
+    root.querySelector('.insights-expand')?.addEventListener('click',()=>{ void mountInsightsLazy(); });
+    // The full panel builds charts and code analysis. Keep the compact shell
+    // on first paint and hydrate it on the first gesture or short fallback.
+    insightsIdle=whenIdleAfterPaint(()=>{ void mountInsightsLazy(); },{delay:2400});
+  }
+  function mountInsightsLazy(){
+    if(editorDestroyed || !has('insights') || insights) return Promise.resolve(insights);
+    if(insightsPending) return insightsPending;
+    insightsIdle?.cancel?.(); insightsIdle=null;
+    insightsPending=import('./insights-panel.js').then(module=>{
+      insightsPending=null;
+      if(editorDestroyed) return null;
+      if(!host.isConnected){optionalMounted=false;armOptionalIntent();return null;}
+      const shell=insightsShell;
+      insights=module.mountInsights(host,language,()=>editor,observation);
+      if(shell?.isConnected) shell.replaceWith(insights.element);
+      insightsShell=null;
+      if(pendingTrace){insights.setTrace?.(...pendingTrace);pendingTrace=null;}
+      options.onOptionalMount?.();
+      mountViewControls();
+      return insights;
+    }).catch(()=>{insightsPending=null;});
+    return insightsPending;
+  }
   let removeFiles=()=>{};
   if(has('workspace') && !options.playground) host.before(tools);
   let explorerDock;
@@ -446,13 +495,17 @@ export function createEditor(target,options) {
     if(optionalMounted||editorDestroyed)return;
     if(!host.isConnected){armOptionalIntent();return;}
     optionalMounted=true;
-    Promise.resolve(window.__cfLoadDeferredWorkspaceCss?.()).then(()=>Promise.all([
-      has('values')?import('./type-actions.js'):null,
-      has('insights')?import('./insights-panel.js'):null,
+    // The Playground hides its legacy explorer strips (the method rail and
+    // insights panel replaced them), so do not download those modules or
+    // their completion catalogues just to render hidden DOM.
+    const playground = Boolean(options.playground);
+    Promise.all([
+      !playground && has('values')?import('./type-actions.js'):null,
+      has('insights')&&!playground?import('./insights-panel.js'):null,
       has('workspace')&&options.fileManager!==false?import('./file-manager.js'):null,
-      has('values')?import('./value-explorer.js'):null,
-      has('insights')?import('./model-panel.js'):null
-    ])).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{
+      !playground && has('values')?import('./value-explorer.js'):null,
+      !playground && has('insights')?import('./model-panel.js'):null
+    ]).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{ 
       if(editorDestroyed)return;
       if(!host.isConnected){optionalMounted=false;armOptionalIntent();return;}
       if(typeModule){
@@ -464,6 +517,7 @@ export function createEditor(target,options) {
       }
       if(filesModule)removeFiles=filesModule.mountFileManager(host,language,()=>editor);
       if(insightsModule)insights=insightsModule.mountInsights(host,language,()=>editor,observation);
+      if(playground && has('insights'))showInsightsShell();
       if(valueModule&&explorerDock){removeValueExplorer=valueModule.mountValueExplorer(host,language,()=>editor);const valuePanel=host.previousElementSibling;if(valuePanel?.classList.contains('value-explorer'))explorerDock.append(valuePanel);}
       if(modelModule&&explorerDock){model=modelModule.modelPanel(host,language,()=>editor,name=>{inspect(name);if(!options.playground&&!options.onReferenceUpdate&&options.surface!=='documentation')tools.open=true;},!!options.modelOpen,!!options.compactModel);const codePanel=host.previousElementSibling;if(codePanel?.classList.contains('semantic-panel'))explorerDock.prepend(codePanel);}
       if(options.playground&&previewLayout){
@@ -519,7 +573,7 @@ export function createEditor(target,options) {
   async function ensureAtlas(open=false){
     if(editorDestroyed)return null;
     if(!atlas){
-      if(!atlasPromise)atlasPromise=import('./trace-atlas.js').then(({mountTraceAtlas})=>{
+      if(!atlasPromise)atlasPromise=Promise.resolve(window.__cfLoadDeferredWorkspaceCss?.()).then(()=>import('./trace-atlas.js')).then(({mountTraceAtlas})=>{
         if(editorDestroyed)return null;
         atlas=mountTraceAtlas({
           language,
@@ -697,8 +751,16 @@ export function createEditor(target,options) {
     snapshot=null;
     updateExpression();
   };
+  const stopAnalysisReady=onAnalysisReady(()=>{
+    if(editorDestroyed)return;
+    setRubyInferContext(inferContext);
+    editor.refreshHighlight?.();
+    updateExpression(false);
+    refreshBinding(true);
+    if(tools.open)renderMap();
+  });
   if(has('execution')){
-    editor.setTraceSteps=(steps,index,onStep)=>{session.setSteps(steps,index,onStep);insights?.setTrace(steps,index,onStep);};
+    editor.setTraceSteps=(steps,index,onStep)=>{session.setSteps(steps,index,onStep);if(insights)insights.setTrace(steps,index,onStep);else pendingTrace=[steps,index,onStep];};
     editor.selectTraceStep=index=>{const step=session.selectStep(index);insights?.selectTraceStep?.(session.stepIndex);return step;};
     editor.setTrace=trace=>session.recordTrace(trace);
   }
@@ -707,6 +769,6 @@ export function createEditor(target,options) {
   editor.openAtlas=()=>ensureAtlas(true);
   editor.openScene=()=>ensureScene(true);
   editor.mountViewControls=mountViewControls;
-  editor.destroy=()=>{editorDestroyed=true;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.destroy=()=>{editorDestroyed=true;stopAnalysisReady?.();insightsIdle?.cancel?.();insightsIdle=null;pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

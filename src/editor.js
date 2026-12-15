@@ -930,6 +930,7 @@ export function createEditor(target, options = {}) {
     getCaret: () => input.selectionStart,
     getSelectionRange: () => ({ start: input.selectionStart, end: input.selectionEnd }),
     getLanguage: () => language,
+    refreshHighlight() { cachedTokenValue = null; render(); },
     showErrorLine,
     clearErrorLine,
     showTraceLine,

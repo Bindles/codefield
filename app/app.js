@@ -1,4 +1,5 @@
 import {mountPaneWidths} from './pane-widths.js';
+import {whenIdleAfterPaint} from './first-intent.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
 import {decodeSnapshot,encodeSnapshot} from './share-snapshot.js';
 import {mountResultLinks} from './result-links.js';
@@ -8,22 +9,23 @@ import {activeEditor as findActiveEditor} from '../src/editor.js';
 import {debugSource,probePreview} from '../src/debug-print.js';
 import {estimateProgram} from '../src/fast-estimate.js';
 import {previewVerdict} from '../src/preview-verdict.js';
-import {previewText,visibleBindings} from '../src/method-preview.js';
-import {buildMethodPreview,previewKey,receiverForMethod} from '../src/method-preview-state.js';
-import {loopCallAtCaret} from '../src/loop-preview.js';
+import {previewText,visibleBindings,buildMethodPreview,previewKey,receiverForMethod,loopCallAtCaret,inferContext,inferCurrent,inferVariables,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';
 import {createLoopPreview,syncCompactLoop,syncRailLoop} from './loop-preview-view.js';
-import {mountValueFlow} from './value-flow.js';
 import {loadCompletion} from './shared-completion-loader.js';
 import {loadLanguageOperations} from './language-operations-loader.js';
 import {observeCIntegers,splitCObservations} from './c-observations.js';
-import {runProgram,tokenizers} from './languages.js';
+import {tokenizers} from './tokenizers.js';
+let programRunnerPromise=null;
+async function runProgram(...args){
+ programRunnerPromise ??= import('./languages.js').then(module=>module.runProgram).catch(error=>{programRunnerPromise=null;throw error});
+ return (await programRunnerPromise)(...args);
+}
 import {officialGuide} from './official-guide.js';
 import {pythonDocs} from './python-catalog.js';
 import { createEditor } from './workspace-editor.js';
-import { tokenizeRuby } from '../src/languages/ruby.js';
+import { tokenizeRuby, setRubyInferContext } from '../src/languages/ruby.js';
 import { tokenizeJavaScript } from '../src/languages/javascript.js';
 import { selectionContext } from '../src/completion.js';
-import { inferContext, inferCurrent, inferVariables } from '../src/inference.js';
 import { mountMethodDock } from './method-dock.js';
 import { tokenizeRust } from '../src/languages/rust.js';
 import { tokenizePython } from '../src/languages/python.js';
@@ -132,6 +134,7 @@ if(entryParams.get('from')==='book'){
  history.replaceState({},'',clean.pathname+clean.search+clean.hash);
 }
 let editor, worker, timer, ready=false, pending=false, booting=false, currentMethods=[], submittedCode="", completionId=0, playgroundStage=null, playgroundTraceVersion=0, methodDock=null, methodModal=null;
+let workspaceInitialized=false;
 let applyingAccountSync=false, accountSyncReady=false;
 const runButton = $('#run');
 const runGuard = createRunGuard();
@@ -312,7 +315,14 @@ function liveTypeName(value){
  if(typeof value==='object')return state.language==='ruby'?'Hash':'Object';
  return'Unknown';
 }
-const renderValueFlow=mountValueFlow(methodRail,previewPanel.querySelector('.live-visualizer'),inspectSelection);
+let renderValueFlow=()=>{};
+let valueFlowPromise=null;
+function ensureValueFlow(){
+ return valueFlowPromise ??= import('./value-flow.js').then(({mountValueFlow})=>{
+  renderValueFlow=mountValueFlow(methodRail,previewPanel.querySelector('.live-visualizer'),inspectSelection);
+  if(editor)updateCodeMap();
+ }).catch(()=>{valueFlowPromise=null;});
+}
 let flowBindings;
 $('#editor').addEventListener('selectionchange',()=>{
   if(editor && flowBindings)renderValueFlow(editor,state.language,flowBindings);
@@ -324,7 +334,13 @@ function updateCodeMap(){
  // The map describes the program, not the caret position: reading bindings only
  // up to the caret left a freshly loaded starter showing "Variables appear as
  // you write" while the file already declared a variable.
- if(!editor)return;const source=editor.getValue(),vars=inferVariables(source,source.length,state.language),live=visibleBindings(source,state.language,editor.getObservedValues?.()),mount=$('#code-map-vars');mount.replaceChildren();
+ if(!editor)return;
+ if(!isAnalysisLoaded()){
+  if(workspaceInitialized)void Promise.all([loadAnalysis(),ensureValueFlow()]).then(()=>{if(editor)updateCodeMap();}).catch(()=>{});
+  return;
+ }
+ void ensureValueFlow();
+ const source=editor.getValue(),vars=inferVariables(source,source.length,state.language),live=visibleBindings(source,state.language,editor.getObservedValues?.()),mount=$('#code-map-vars');mount.replaceChildren();
  flowBindings=live;
  renderValueFlow(editor,state.language,live);
  const entries=new Map(vars);
@@ -566,6 +582,7 @@ function documentationFor(label,type){
  return undefined;
 }
 async function complete(context){
+ await loadAnalysis();
  const c=await loadCompletion();
  if(['go','elixir','c'].includes(state.language)){
   const items=c.sharedCompletion(state.language,editor.getValue(),editor.getCaret(),context);
@@ -812,6 +829,8 @@ function queueInference(value,caret,localOnly=false){
  clearTimeout(inferTimer);const language=state.language;
  inferTimer=setTimeout(async()=>{
   if(language!==state.language || (localOnly && (selectionId!==initialSelection || editor.getValue()!==value)))return;
+  await loadAnalysis();
+  if(language!==state.language || (localOnly && (selectionId!==initialSelection || editor.getValue()!==value)))return;
   // An explicit selection owns the explorer; do not let a pending edit update
   // cancel the inspection that selection just started.
   const range=editor?.getSelectionRange();
@@ -897,6 +916,8 @@ async function inspectSelection(value,parent=null,overrideType=null,{reveal=true
   // selection/inference pass must not close the card the learner is reading.
   if (completionOwnsPreview())return;
   clearTimeout(inferTimer);
+  await loadAnalysis();
+  if (completionOwnsPreview())return;
   if (reveal) revealRailPane('methods');
  const context=parent || selectionContext(value), id=++selectionId;
  selectedIsInferred=false;selectedMethodName='';setMethodReaderOpen(false);selectedReceiver=parent ? parent.receiver + parent.chain.map(step=>step.startsWith('[')?step:'.'+step).join('') : value.trim();selectedItems=[];selectedType='';
@@ -1055,6 +1076,7 @@ async function openMethodExplorerModal(trigger=null){
   methodModal.close();
   return;
  }
+ await loadAnalysis();
  let methodInfo=null;
  try{methodInfo=await loadMethodInfo()}catch{}
  let items=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
@@ -1354,6 +1376,8 @@ document.documentElement.addEventListener('pointerleave',()=>{
  if(methodCard.pointer)setMethodReaderOpen(false);
 });
 async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
+ await loadAnalysis();
+ try{await mountMethodReaderOnce()}catch{}
  const revision=++methodDetailRevision;
  const skipScroll=suppressMethodScroll;
  const language=state.language;
@@ -2132,8 +2156,14 @@ function selectLanguage(language){delete document.querySelector('#editor').explo
  status('IDLE');
  $('#execution-note').textContent='Runtime starts on your first Run or edit.';
  // Populate the starter at every width from the built-in catalogue without booting a worker.
+ // The first pass waits for a gesture or a quiet fallback so the 85 KiB
+ // completion graph does not compete with the first paint.
  if(editor.getValue()===data.starter && ['ruby','javascript','python'].includes(language)){
-  queueInference(data.starter,data.starter.length,true);
+  if(!workspaceInitialized){
+   whenIdleAfterPaint(()=>{
+    if(editor && state.language===language && editor.getValue()===data.starter)queueInference(data.starter,data.starter.length,true);
+   },{delay:2600});
+  }else queueInference(data.starter,data.starter.length,true);
  }
 }
 $('#language').onchange=e=>selectLanguage(e.target.value);$('#search').oninput=showReference;$('#method-search').oninput=renderMethods;
@@ -2407,7 +2437,16 @@ if(requestedRuntime && Object.hasOwn(content,requestedRuntime) && !entryParams.h
 }
 let deferredCssPromise = null;
 window.__cfLoadDeferredWorkspaceCss=loadDeferredWorkspaceCss;
+onAnalysisReady(()=>{
+ try{
+  setRubyInferContext(inferContext);
+  editor?.refreshHighlight?.();
+  if(editor)updateCodeMap();
+  if(selectedMethodName)refreshMethodPreview();
+ }catch{}
+});
 selectLanguage(state.language);
+workspaceInitialized=true;
 try{
  const handoff=sessionStorage.getItem('codefield.snapshot.handoff');
  if(handoff){
@@ -2652,6 +2691,7 @@ if(new URLSearchParams(location.search).has('problem'))ensureProblemControl();
 // cold load does not parse their modules until the learner acts.
 let referenceDrawer = null;
 let methodReaderMounted = false;
+let methodReaderPromise = null;
 let studioPromise;
 let referenceMounted = false;
 let referencePromise = null;
@@ -2675,9 +2715,10 @@ function loadDeferredWorkspaceCss(){
  return deferredCssPromise;
 }
 function mountMethodReaderOnce(){
- if(methodReaderMounted)return;
+ if(methodReaderMounted)return methodReaderPromise || Promise.resolve();
  methodReaderMounted=true;
- loadDeferredWorkspaceCss().then(mountMethodReader);
+ methodReaderPromise=loadDeferredWorkspaceCss().then(mountMethodReader).catch(error=>{methodReaderMounted=false;methodReaderPromise=null;throw error});
+ return methodReaderPromise;
 }
 function mountStudioOnce(){
  return studioPromise ??= loadDeferredWorkspaceCss().then(()=>import('./studio.js')).then(({initStudio})=>initStudio({language:()=>state.language,code:()=>editor.getValue(),selection:()=>editor.getSelection(),insert:code=>editor.insert(code),open:(language,code)=>{if(language!==state.language)selectLanguage(language);editor.setValue(code);state.code[state.language]=code;save();editor.focus();}})).catch(()=>{});
@@ -2704,27 +2745,48 @@ function mountSecondaryWorkspace(){
  return mountReferenceOnce();
 }
 function scheduleSecondaryWorkspace(){
- const run=()=>{cleanup();mountSecondaryWorkspace();};
- const hover=event=>{
+ // The method reader is lazy: hover, focus or activate a method row first.
+ let readerPending=true;
+ const cleanupReader=()=>{
+  document.removeEventListener('pointerover',readerIntent,true);
+  document.removeEventListener('click',readerIntent,true);
+  document.removeEventListener('focusin',readerIntent,true);
+  document.removeEventListener('keydown',readerIntent,true);
+ };
+ const readerIntent=event=>{
+  if(!readerPending)return;
   const target=event.target instanceof Element?event.target:null;
-  if(target?.closest('.selected-method')){
-   document.removeEventListener('pointerover',hover,true);
-   mountMethodReaderOnce();
-  }
+  if(!target?.closest('.selected-method'))return;
+  readerPending=false;
+  cleanupReader();
+  mountMethodReaderOnce();
  };
- const cleanup=()=>{
-  document.removeEventListener('pointerover',hover,true);
-  document.removeEventListener('click',run,true);
-  document.removeEventListener('keydown',run,true);
-  document.removeEventListener('focusin',run,true);
+ document.addEventListener('pointerover',readerIntent,true);
+ document.addEventListener('click',readerIntent,true);
+ document.addEventListener('focusin',readerIntent,true);
+ document.addEventListener('keydown',readerIntent,true);
+ // The studio shelf and practice lab sit below the first viewport. Mount the
+ // studio only when the learner interacts with them. In particular, a setup
+ // tab click or a method click must not pull in the tutor/offline graph.
+ let studioQueued=false;
+ const cleanupStudio=()=>{
+  document.removeEventListener('pointerdown',studioIntent,true);
+  document.removeEventListener('click',studioIntent,true);
+  document.removeEventListener('keydown',studioIntent,true);
+  document.removeEventListener('focusin',studioIntent,true);
  };
- // A hover only needs the reading pane. Studio and the reference drawer load
- // on the click, key or focus that actually uses them. Mount at click capture
- // so a layout change cannot swallow the method's own click.
- document.addEventListener('pointerover',hover,true);
- document.addEventListener('click',run,true);
- document.addEventListener('keydown',run,true);
- document.addEventListener('focusin',run,true);
+ const studioIntent=event=>{
+  if(studioQueued)return;
+  const target=event.target instanceof Element?event.target:null;
+  if(!target?.closest('.toolkit, #ai-studio, .studio-page, .rail a[href^="#"]'))return;
+  studioQueued=true;
+  cleanupStudio();
+  void mountStudioOnce();
+ };
+ document.addEventListener('pointerdown',studioIntent,true);
+ document.addEventListener('click',studioIntent,true);
+ document.addEventListener('keydown',studioIntent,true);
+ document.addEventListener('focusin',studioIntent,true);
 }
 scheduleSecondaryWorkspace();
 
