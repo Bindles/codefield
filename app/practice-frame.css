@@ -14,7 +14,6 @@ html body.practice-page:not(.practice-problem-open) #cf-term-launch {display:non
 /* Collapsing the search rail on the study briefing must leave a way back:
    show the bottom strip with the rail's Search tab while the rail is closed. */
 html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip {display:flex!important}
-html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip > :not(#problem-rail-tab) {display:none!important}
 .practice-page #cf-term-launch {bottom:calc(3px + env(safe-area-inset-bottom))!important;left:8px!important;height:30px!important}
 .practice-page #practice-status-problem {min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 @media(max-width:560px){
@@ -36,6 +35,12 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
 .practice-status-strip button[aria-expanded=false]::after {content:"+"!important}
 .practice-status-strip button[aria-expanded=true]::after {content:"−"!important}
 .practice-status-strip button[aria-expanded=true] {background:#9a8af136!important}
+/* The strip tab is the return cue; let the existing rail pulse play on it. */
+@media (prefers-reduced-motion: no-preference) {
+  html body.practice-page.problem-rail-calling .practice-status-strip #problem-rail-tab {
+    animation: problem-rail-call 1.1s ease-in-out 3 !important;
+  }
+}
 .practice-status-strip #practice-status-run {margin-left:auto!important;flex:none!important;font-size:12px!important}
 .practice-page #brain-launch {display:none!important}
 .practice-page .practice-shell {gap:7px!important;padding:6px 8px calc(41px + env(safe-area-inset-bottom))!important;box-sizing:border-box!important}

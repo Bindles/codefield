@@ -556,4 +556,10 @@
       margin-inline: auto !important;
     }
   }
+  /* In the collapsed study-briefing rail only the Search tab is a live control. */
+  @media (min-width: 1200px) {
+    html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip > :not(#problem-rail-tab) {
+      display: none !important;
+    }
+  }
 }
