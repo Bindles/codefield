@@ -105,7 +105,10 @@ try {
       text: toggle?.textContent || '',
       steps: [...(card?.querySelectorAll('.ai-run-step') || [])].map(row => row.textContent.replace(/\\s+/g, ' ').trim()),
       mapDisplay: card?.querySelector('.ai-run-map') ? getComputedStyle(card.querySelector('.ai-run-map')).display : 'missing',
-      liveRegions: card?.querySelectorAll('[aria-live]').length || 0
+      liveRegions: card?.querySelectorAll('[aria-live]').length || 0,
+      cardStyle: card ? {borderTopStyle: getComputedStyle(card).borderTopStyle, borderTopWidth: getComputedStyle(card).borderTopWidth, backgroundColor: getComputedStyle(card).backgroundColor, color: getComputedStyle(card).color} : null,
+      toggleStyle: toggle ? {borderTopStyle: getComputedStyle(toggle).borderTopStyle, backgroundColor: getComputedStyle(toggle).backgroundColor, color: getComputedStyle(toggle).color, height: Math.round(toggle.getBoundingClientRect().height * 100) / 100} : null,
+      visibleResultButtons: [...(card?.querySelectorAll('.ai-run-btn-result') || [])].filter(button => button.getClientRects().length > 0).length
     };
     toggle?.click();
     await new Promise(resolve => requestAnimationFrame(() => resolve()));
@@ -144,6 +147,9 @@ try {
   if (on.opened.steps.some(text => /First delta/.test(text))) problems.push('offline non-stream answer claimed a first delta');
   if (on.opened.mapDisplay !== 'none') problems.push('chat card showed the work map: ' + on.opened.mapDisplay);
   if (on.opened.liveRegions !== 1) problems.push('card view live regions: ' + on.opened.liveRegions);
+  if (on.opened.cardStyle?.borderTopStyle !== 'solid' || on.opened.cardStyle?.borderTopWidth === '0px') problems.push('card border tokens/styles missing: ' + JSON.stringify(on.opened.cardStyle));
+  if (on.opened.toggleStyle?.borderTopStyle !== 'solid' || on.opened.toggleStyle?.backgroundColor === 'rgba(0, 0, 0, 0)' || on.opened.toggleStyle?.height < 44) problems.push('card toggle styles missing: ' + JSON.stringify(on.opened.toggleStyle));
+  if (on.opened.visibleResultButtons !== 0) problems.push('expanded card shows dead result buttons: ' + on.opened.visibleResultButtons);
   if (!on.reCollapsed.hidden || on.reCollapsed.expanded !== 'false') problems.push('Hide work did not collapse the card');
   if (on.style.count !== 1 || !on.style.href.startsWith(baseOrigin) || !on.style.href.endsWith('/ai-run.css')) problems.push('card style link: ' + JSON.stringify(on.style));
   const flagOnCss = on.resources.filter(name => /ai-run\.css/.test(name));
@@ -231,6 +237,20 @@ try {
     const fallbackSteps = [...fallbackCard.querySelectorAll('.ai-run-step')].map(row => row.textContent.replace(/\\s+/g, ' ').trim());
     check(fallbackSteps.length === 4 && /Fallback/.test(fallbackSteps[1] || '') && /Answer/.test(fallbackSteps[2] || '') && /Finish/.test(fallbackSteps[3] || ''), 'fallback steps: ' + JSON.stringify(fallbackSteps));
     fallbackCard.remove();
+
+    const fallbackFail = createChatWorkCard({log: host, title: 'Fallback fail probe'});
+    fallbackFail.begin('Free public AI · test-model');
+    fallbackFail.markRoute();
+    fallbackFail.fallback('The model request did not complete.');
+    fallbackFail.failed('The offline coach did not reply.');
+    await frame();
+    const fallbackFailCard = fallbackFail.element;
+    check(fallbackFailCard.dataset.state === 'failed' && fallbackFailCard.querySelector('[data-card-line]').textContent.startsWith('Failed · The offline coach did not reply.'), 'fallback failure header');
+    fallbackFailCard.querySelector('.ai-run-card-toggle').click();
+    await frame();
+    const fallbackFailSteps = [...fallbackFailCard.querySelectorAll('.ai-run-step')].map(row => row.textContent.replace(/\\s+/g, ' ').trim());
+    check(fallbackFailSteps.length === 3 && /Fallback/.test(fallbackFailSteps[2] || '') && /Failed/.test(fallbackFailSteps[2] || '') && !fallbackFailSteps.some(text => /Finish/.test(text)), 'fallback failure steps: ' + JSON.stringify(fallbackFailSteps));
+    fallbackFailCard.remove();
     host.remove();
 
     return {
@@ -238,7 +258,8 @@ try {
       demo: {lineRequest, lineRoute, lineDelta, streamDone, streamSteps},
       failSteps,
       stopSteps,
-      fallbackSteps
+      fallbackSteps,
+      fallbackFailSteps
     };
   })()`);
   if (probes.__error) throw new Error(probes.__error);
@@ -298,7 +319,7 @@ try {
       answerMatchesOff: on.raw === off.raw, collapsed: on.collapsed, openedSteps: on.opened.steps,
       styleCount: on.style.count, css: flagOnCss, newJsChunks: newJsResources.length, newJsChunksSample: newJsResources.slice(0, 3)
     },
-    probes: {demo: probes.demo, failSteps: probes.failSteps, stopSteps: probes.stopSteps, fallbackSteps: probes.fallbackSteps},
+    probes: {demo: probes.demo, failSteps: probes.failSteps, stopSteps: probes.stopSteps, fallbackSteps: probes.fallbackSteps, fallbackFailSteps: probes.fallbackFailSteps},
     narrow,
     problems
   }, null, 2));

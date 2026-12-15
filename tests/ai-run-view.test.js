@@ -575,6 +575,11 @@ test('work map handles empty runs, failures, sensitive paths and sorting', () =>
   assert.equal(map.files[2].countsLabel, 'Write 1');
   assert.ok(map.hiddenList.some(line => line.includes('.env: 1 read; sensitive path; current file.')));
   assert.ok(map.hiddenList.some(line => line.includes('tests/fail.test.js: tests: 2 passed, 1 failed.')));
+  const unknownFail = describeWorkMap({
+    snapshot: {fileMap: {files: [{path: 'tests/unknown.test.js', tests: {status: 'fail', passed: 0, failed: 0, skipped: 0}}], edges: []}}
+  });
+  assert.equal(unknownFail.files[0].testLabel, '✗ failed');
+  assert.ok(unknownFail.hiddenList[0].includes('tests/unknown.test.js: tests: 0 passed, 0 failed.'));
 });
 
 test('work map caps visible nodes while the list keeps every file', () => {

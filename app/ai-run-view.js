@@ -337,7 +337,8 @@ function countOf(value) {
 }
 
 function workMapTestLabel(passed, failed, total, status) {
-  if (failed > 0 || status === 'fail') return `✗ ${failed || 1} failed`;
+  if (failed > 0) return `✗ ${failed} failed`;
+  if (status === 'fail') return '✗ failed';
   if (total > 0 || passed > 0 || status === 'pass') {
     const shown = passed || total;
     return `✓ ${shown} ${shown === 1 ? 'test' : 'tests'} passed`;
@@ -662,6 +663,7 @@ export function mountRunView(container, options = {}) {
   }
   if (!doc) throw new TypeError('mountRunView needs a document.');
   const onAction = typeof options.onAction === 'function' ? options.onAction : null;
+  const resultActions = options.resultActions !== false;
 
   const viewId = `ai-run-view-${++viewCounter}`;
   const root = makeElement(doc, 'section', 'ai-run');
@@ -1456,8 +1458,8 @@ export function mountRunView(container, options = {}) {
       button.disabled = !info.playback;
     }
 
-    reviewBtn.hidden = !info.showReview;
-    retryBtn.hidden = !info.showRetry;
+    reviewBtn.hidden = !resultActions || !info.showReview;
+    retryBtn.hidden = !resultActions || !info.showRetry;
     gapEl.hidden = !info.gapLabel;
     gapEl.textContent = info.gapLabel;
 

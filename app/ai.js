@@ -867,8 +867,18 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         const local=document.createElement('button');local.type='button';local.className='md-code-action';local.textContent='Use free offline coach';
         local.onclick=async()=>{
           if(!switchToOffline('Switched to the free offline coach. No key or model server needed.', {remember:true}))return;
-          try { await answerOfflineInPlace(pending,question,label,focusContext); }
-          catch(error){pending.body.innerHTML=`<div class="coach-error">${escapeHtml(error.message)}</div>`;}
+          let nextWork = null;
+          try {
+            if (aiWorkEnabled()) {
+              nextWork = await beginChatWork(pending, connection());
+              if (nextWork) work?.element?.remove();
+            }
+            await answerOfflineInPlace(pending,question,label,focusContext,'',null,nextWork);
+          }
+          catch(error){
+            nextWork?.failed(error.message);
+            pending.body.innerHTML=`<div class="coach-error">${escapeHtml(error.message)}</div>`;
+          }
         };
         actions.append(retry,local);pending.body.append(actions);
       }

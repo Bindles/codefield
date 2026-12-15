@@ -416,7 +416,7 @@ In AI Chat the work view appears as a **work card** inside the coach thread, bef
 - While running: a compact card with the current step, progress and a **Show work** toggle.
 - When done: one summary line, for example "2 files changed · 1 test passed", and **Show work**.
 - The assistant answer stays below the card. The card does not replace the answer.
-- If the provider reports no steps, the card says "This provider does not report steps. Showing the answer only." It does not invent steps.
+- If a workflow reports no steps, the card says "This provider does not report steps. Showing the answer only." It does not invent steps. Chat card rows are stages the client observes around its request (request, route, answer and finish); they are not claimed as provider steps.
 - The card is collapsed after the run finishes, so the conversation stays readable.
 
 ### 8.8 Project surface
@@ -632,11 +632,15 @@ answer. It shows the current step and progress with **Show work** /
 **Hide work**. It emits only observed stages: **Request**, **Route**, **First
 delta** (only for a streamed reply) or **Answer** (non-stream and offline),
 and **Finish**. A failure shows **Failed** with only the steps that ran; a stop
-shows **Stopped**; a transient fallback shows **Request** (failed), **Fallback**,
-**Answer**, **Finish**. After a terminal event the card collapses to one line
-(for example `Done · 4 steps · answer ready`). **Show work** mounts the AW04–
-AW06 run view with the same snapshot, without the work map. The answer text is
-touched only by the existing chat code.
+shows **Stopped**; a transient fallback shows **Request** (failed), **Fallback**
+(active until an answer arrives, or failed if it does not), **Answer**, **Finish**.
+If the model request fails and the human clicks **Use free offline coach**, the
+failed card is replaced by the new offline answer card. After a terminal event
+the card collapses to one line (for example `Done · 4 steps · answer ready`).
+**Show work** mounts the AW04–AW06 run view with the same snapshot, without the
+work map and without dead **Review changes** / **Retry** controls. The card owns
+the shared `--air-*` tokens so its border and button styles resolve. The answer
+text is touched only by the existing chat code.
 
 **Verification.** `tests/ai-run-adapter.test.js` adds 6 tests (61 across the AI
 workflow suites) for validation, whitelisting, caps, failures, cancellation

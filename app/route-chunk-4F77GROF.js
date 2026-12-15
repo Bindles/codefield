@@ -1,1 +1,0 @@
-import{e}from"./route-chunk-DH43J6PI.js";e({context:()=>({mode:"playground",language:document.querySelector("#language")?.value||(location.pathname.endsWith("ruby-trail.html")?"ruby":""),code:document.querySelector("#editor textarea")?.value||"",output:document.querySelector("#output")?.textContent||"",details:document.querySelector("main h1")?.textContent||document.title})});

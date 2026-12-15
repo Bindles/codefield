@@ -137,7 +137,6 @@ export function createRun(options = {}) {
     const base = resolveStepKind(kind);
     if (!base) throw new TypeError(`Unknown step kind: ${kind}`);
     if (stepsStarted >= maxSteps || events.length >= maxEvents) return null;
-    if (!STEP_KINDS.includes(base)) throw new TypeError(`Unknown step kind: ${kind}`);
     const stepId = `s${stepsStarted + 1}`;
     const data = {kind: base};
     const title = cleanText(fields.title, 160) || (base === 'run' && kind === 'request' ? 'Request' : '');
@@ -344,8 +343,7 @@ export function createRun(options = {}) {
     emit,
     finish,
     fail,
-    cancel,
-    _test: () => ({seq, stepsStarted, active: [...active]})
+    cancel
   };
 }
 

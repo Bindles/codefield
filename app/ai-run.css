@@ -1,7 +1,8 @@
 /* AI workflow view shell (AW04). Scoped to .ai-run so the demo route stays
    isolated from existing product surfaces until the flag is enabled. */
 
-.ai-run {
+.ai-run,
+.ai-run-card {
   --air-bg: #0f171d;
   --air-panel: #15222b;
   --air-panel-raised: #1b2d37;
@@ -16,6 +17,9 @@
   --air-wait: #ffd18c;
   --air-danger: #ffb3a3;
   --air-focus: #b8ffdf;
+}
+
+.ai-run {
   box-sizing: border-box;
   width: 100%;
   max-width: 72rem;
@@ -767,6 +771,7 @@
 .ai-run-card {
   min-width: 0;
   margin: 0.55rem 0;
+  color-scheme: dark;
   border: 1px solid var(--air-line);
   border-radius: 0.75rem;
   background: #0d171e;

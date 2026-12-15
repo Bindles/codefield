@@ -73,6 +73,7 @@ export function createChatWorkCard(options = {}) {
   let routeAdded = false;
   let routeText = '';
   let requestStep = null;
+  let fallbackStep = null;
   let answerStep = null;
   let finished = false;
   let phaseHint = '';
@@ -125,7 +126,7 @@ export function createChatWorkCard(options = {}) {
       if (!view) {
         const mount = doc.createElement('div');
         body.append(mount);
-        view = mountRunView(mount, {onAction: () => {}});
+        view = mountRunView(mount, {onAction: () => {}, resultActions: false});
       }
       view.update({snapshot: currentSnapshot(), title: `${title} work`, label: ''});
     }
@@ -146,6 +147,22 @@ export function createChatWorkCard(options = {}) {
 
   toggle.addEventListener('click', () => setExpanded(!expanded));
   refresh();
+
+  function closeActive(status, summary = '') {
+    const note = clean(summary, 240);
+    if (requestStep) {
+      run.finishStep(requestStep, {status, summary: note});
+      requestStep = null;
+    }
+    if (fallbackStep) {
+      run.finishStep(fallbackStep, {status, summary: note});
+      fallbackStep = null;
+    }
+    if (answerStep) {
+      run.finishStep(answerStep, {status, summary: note});
+      answerStep = null;
+    }
+  }
 
   const handle = {
     element: card,
@@ -174,6 +191,10 @@ export function createChatWorkCard(options = {}) {
     },
     answerStarted(label = 'First delta', summary = 'The model started to answer.') {
       if (finished || run.isTerminal() || answerStep) return;
+      if (fallbackStep) {
+        run.finishStep(fallbackStep, {status: 'done', summary: 'Offline coach ready.'});
+        fallbackStep = null;
+      }
       if (!routeAdded) handle.markRoute(routeText || 'AI coach');
       phaseHint = '';
       answerStep = run.beginStep('summarize', {title: clean(label, 80) || 'First delta', summary: clean(summary, 200)});
@@ -181,6 +202,10 @@ export function createChatWorkCard(options = {}) {
     answered() {
       if (finished || run.isTerminal()) return;
       phaseHint = '';
+      if (fallbackStep) {
+        run.finishStep(fallbackStep, {status: 'done', summary: 'Offline coach ready.'});
+        fallbackStep = null;
+      }
       if (answerStep) {
         run.finishStep(answerStep, {status: 'done', summary: 'Answer complete.'});
         answerStep = null;
@@ -193,16 +218,8 @@ export function createChatWorkCard(options = {}) {
     fallback(message = 'The model request did not complete.') {
       if (finished || run.isTerminal()) return;
       const note = clean(message, 140);
-      if (requestStep) {
-        run.finishStep(requestStep, {status: 'failed', summary: note});
-        requestStep = null;
-      }
-      if (answerStep) {
-        run.finishStep(answerStep, {status: 'failed', summary: note});
-        answerStep = null;
-      }
-      const id = run.beginStep('run', {title: 'Fallback', summary: `Offline coach · ${note}`});
-      if (id) run.finishStep(id, {status: 'done', summary: 'Offline coach fallback.'});
+      closeActive('failed', note);
+      fallbackStep = run.beginStep('run', {title: 'Fallback', summary: `Offline coach · ${note}`});
       routeAdded = true;
       phaseHint = 'Waiting for the offline answer';
       refresh();
@@ -210,27 +227,13 @@ export function createChatWorkCard(options = {}) {
     failed(message = 'The request failed.', lastGoodStep = '') {
       if (finished || run.isTerminal()) return;
       const note = clean(message, 200) || 'The request failed.';
-      if (requestStep) {
-        run.finishStep(requestStep, {status: 'failed', summary: note});
-        requestStep = null;
-      }
-      if (answerStep) {
-        run.finishStep(answerStep, {status: 'failed', summary: note});
-        answerStep = null;
-      }
+      closeActive('failed', note);
       finished = true;
       run.fail({message: note, lastGoodStep});
     },
     stopped() {
       if (finished || run.isTerminal()) return;
-      if (requestStep) {
-        run.finishStep(requestStep, {status: 'skipped', summary: 'Stopped.'});
-        requestStep = null;
-      }
-      if (answerStep) {
-        run.finishStep(answerStep, {status: 'skipped', summary: 'Stopped.'});
-        answerStep = null;
-      }
+      closeActive('skipped', 'Stopped.');
       finished = true;
       run.cancel({reason: 'Stopped.'});
     },
