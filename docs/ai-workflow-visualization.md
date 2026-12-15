@@ -1,6 +1,6 @@
 # AI workflow visualization — experimental spec and tasklist
 
-**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`), AW05 the detail drawer and advanced timeline, AW06 the work map, and AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`). The flag stays off by default and existing navigation is unchanged.
+**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`), AW05 the detail drawer and advanced timeline, AW06 the work map, AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`), and AW08 the chat work card (`app/ai-run-adapter.js`, `app/ai-run-card.js`, `app/ai.js`). The flag stays off by default and existing navigation is unchanged.
 **Owner:** Unassigned.
 **Scope:** AI Chat, AI Project, and any AI workflow inside Codefield.
 **Related:** [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md), [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md), [ai-ambient.md](ai-ambient.md), [free-ai-fallback.md](free-ai-fallback.md), [method-previews.md](method-previews.md), [execution-architecture.md](execution-architecture.md).
@@ -567,7 +567,7 @@ timeline listbox; a document-level Escape fallback closes it when focus is
 outside the root.
 
 The helper suite is now 12 tests in `tests/ai-run-view.test.js` (55 tests across
-the AI workflow suites). The focused browser check is
+the model, demo and view suites; 61 with AW08 adapter tests). The focused browser check is
 `node tools/ai-run-detail-check.mjs http://127.0.0.1:8765`. It covers the demo
 drawer facts, Show code gating (including hostile metadata input), Copy path,
 Escape and Close focus return, listbox keyboard navigation, filters, Follow,
@@ -607,6 +607,49 @@ current ring and label, hidden list, empty state, 15-file cap (12 nodes, full
 horizontal overflow, and 0 external requests, console messages or failed
 loads. Forty repeated updates took 0.87 ms on average and 1.3 ms at most on the
 check machine.
+
+### 8.15 Chat work card (AW08)
+
+`app/ai-run-adapter.js` exports `createRun({workflow, title, goal, ...})`.
+It assigns ids and `seq`, validates each event through `validateEvent`, caps
+events and steps, redacts text and paths, and calls `onEvent` with a copy. It
+never runs commands, edits files or makes a request. `run.step(kind, fields)`
+emits a complete step: `read` and `write` add `file.read` / `file.write` with
+whitelisted metadata only (bytes, lines, language, revision, added, removed;
+content, code and diff are dropped), `test` adds `test.finished`, `run` with a
+command adds `command.finished`, and `request` maps to the `run` step kind.
+`beginStep` / `finishStep` support live steps; `finish`, `fail` and `cancel`
+are terminal. Unknown kinds and missing paths throw without using a `seq`.
+
+**Flag.** AI Chat reads `?aiwork=1` or `localStorage['codefield.aiwork.v1'] =
+'1'`. The flag helper lives in `app/ai.js` and imports nothing. When off, the
+chat path does not import the adapter, card or view, adds no CSS or DOM and
+registers no listener. When on, the first question lazy-loads `ai-run-card.js`
+(a separate build chunk) and its stylesheet.
+
+**Card.** A compact card sits inside the coach thread before the assistant
+answer. It shows the current step and progress with **Show work** /
+**Hide work**. It emits only observed stages: **Request**, **Route**, **First
+delta** (only for a streamed reply) or **Answer** (non-stream and offline),
+and **Finish**. A failure shows **Failed** with only the steps that ran; a stop
+shows **Stopped**; a transient fallback shows **Request** (failed), **Fallback**,
+**Answer**, **Finish**. After a terminal event the card collapses to one line
+(for example `Done · 4 steps · answer ready`). **Show work** mounts the AW04–
+AW06 run view with the same snapshot, without the work map. The answer text is
+touched only by the existing chat code.
+
+**Verification.** `tests/ai-run-adapter.test.js` adds 6 tests (61 across the AI
+workflow suites) for validation, whitelisting, caps, failures, cancellation
+and model projection. The browser check `node tools/ai-run-chat-check.mjs
+http://127.0.0.1:8765` confirms: flag off shows 0 cards, 0 style links, 0
+`ai-run` resources and the same offline answer; flag on loads `ai-run.css` and
+one new lazy chunk, puts the card before the answer, shows Request, Route,
+Answer and Finish (no First delta for a non-stream reply), collapses after
+finish, opens the run view with **Show work**, and keeps the exact answer
+bytes identical to flag off. Probes cover Request → Route → First delta →
+Finish, failure (1 step), stop (2 steps), fallback (4 steps), and 320 px layout
+with a 44 px toggle and no overflow. The check reports 0 external requests, 0
+console errors, 0 exceptions and 0 failed requests.
 
 ## 9. The demo
 
@@ -767,15 +810,18 @@ from existing HTML, navigation and the shared route catalog.
 | `app/ai-run-fixture.js` | The scripted demo events. | 1 |
 | `app/ai-run-demo.js` | Player: play, pause, step, restart, speed. | 1 |
 | `app/ai-run-adapter.js` | Generic `createRun` API for real workflows. | 2 |
+| `app/ai-run-card.js` | Compact chat work card; lazy-loaded behind the flag. | 2 |
 | `app/ai-workflow.html` | Demo route, lazy behind `?aiwork=1`. | 1 |
 | `app/ai-workflow.js` | Demo controller wiring the player to the view. | 1 |
 | `tests/ai-run-model.test.js` | Reducer and validation tests. | 1 |
 | `tests/ai-run-demo.test.js` | Fixture and player tests (11 tests). | 1 |
 | `tests/ai-run-view.test.js` | View helper tests (12 tests), including detail, diff gating and work map layout. | 1 |
+| `tests/ai-run-adapter.test.js` | Adapter validation, whitelist, cap and terminal tests (6 tests). | 2 |
 | `tools/ai-run-demo-check.mjs` | Browser check for the fixture and player modules. | 1 |
 | `tools/ai-run-view-check.mjs` | Browser check for the view shell. | 1 |
 | `tools/ai-run-detail-check.mjs` | Browser check for the detail drawer, advanced timeline and virtualization. | 1 |
 | `tools/ai-run-work-map-check.mjs` | Browser check for the work map SVG and phone list fallback. | 1 |
+| `tools/ai-run-chat-check.mjs` | Browser check for the flag-off chat and flag-on work card. | 2 |
 | `tools/ai-workflow-check.mjs` | Browser check for the demo route. | 1 |
 
 ### 10.2 Data flow

@@ -100,6 +100,17 @@ function readSummary() {
 
 const escapeHtml = text => String(text).replace(/[&<>"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]));
 
+// Experimental work view flag for AI Chat. Off by default and checked without
+// importing the adapter or view, so current chat behaviour is unchanged.
+function aiWorkEnabled() {
+  try {
+    if (new URLSearchParams(location.search).get('aiwork') === '1') return true;
+    return localStorage.getItem('codefield.aiwork.v1') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function initCoach({ context = () => ({}), insert = null } = {}) {
   if (document.querySelector('#coach')) return null;
   const pageMode = location.pathname.endsWith('learn.html') ? 'lesson' : location.pathname.endsWith('problems-v2.html') ? 'practice' : 'playground';
@@ -549,7 +560,35 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     return true;
   }
 
-  async function answerOfflineInPlace(pending, question, label, focusContext, notice = '', retryConnection = null) {
+  let workCardModule = null;
+  function workRouteLabel(connectionInfo) {
+    const provider = connectionInfo?.provider || '';
+    const providerName = provider === OFFLINE_PROVIDER.id
+      ? 'Offline coach'
+      : (providers.find(item => item.id === provider)?.label
+        || providerSelect.selectedOptions?.[0]?.textContent?.trim()
+        || provider
+        || 'AI coach');
+    const model = provider === 'ambient'
+      ? (ambient.model || ambient.label || connectionInfo?.model || '')
+      : (connectionInfo?.model || '');
+    return model && model !== providerName ? `${providerName} · ${model}` : providerName;
+  }
+  async function beginChatWork(pending, connectionInfo) {
+    if (!aiWorkEnabled()) return null;
+    try {
+      workCardModule ||= import('./ai-run-card.js');
+      const module = await workCardModule;
+      const card = module.createChatWorkCard({log, before: pending?.article, title: 'AI Chat'});
+      card.begin(workRouteLabel(connectionInfo));
+      return card;
+    } catch {
+      workCardModule = null;
+      return null;
+    }
+  }
+
+  async function answerOfflineInPlace(pending, question, label, focusContext, notice = '', retryConnection = null, work = null) {
     const evidenceContext = contextFor(focusContext);
     // Keep the conversation available to the fallback so a follow-up such as
     // "what about in Rust?" still knows what was being discussed. If code
@@ -581,6 +620,11 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     pending.body.dataset.raw = shown;
     pending.body.innerHTML = renderMarkdown(shown);
     decorateCodeBlocks(pending.body);
+    if (work) {
+      work.markRoute(notice ? 'Offline coach · free fallback' : 'Offline coach');
+      work.answerStarted('Answer', 'The offline coach answered.');
+      work.answered();
+    }
     if (!pending.article.querySelector('.coach-message-actions')) {
       const actions = document.createElement('div');
       actions.className = 'coach-message-actions';
@@ -677,7 +721,9 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     controller = new AbortController();
     const requestedConnection=connection();
     const connectionIsCurrent=()=>{const now=connection();return now.provider===requestedConnection.provider && now.model===requestedConnection.model && now.baseUrl===requestedConnection.baseUrl && now.apiKey===requestedConnection.apiKey;};
+    const work = await beginChatWork(pending, requestedConnection);
     let answer = '';
+    let firstDelta = false;
     const paint = () => {
       pending.body.dataset.raw = answer;
       pending.body.innerHTML = renderMarkdown(answer);
@@ -713,10 +759,12 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         const detail = await response.json().catch(() => ({}));
         throw new Error(detail.error || `The model server returned HTTP ${response.status}.`);
       }
+      work?.markRoute(workRouteLabel(requestedConnection));
       if (!response.body || !(response.headers.get('content-type') || '').includes('text/event-stream')) {
         const data = await response.json();
         answer = data.text || '';
         paint();
+        if (answer.trim()) work?.answerStarted('Answer', 'The reply arrived.');
       } else {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -739,6 +787,10 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
             }
             if (event.error) throw new Error(event.error);
             if (event.delta) {
+              if (!firstDelta) {
+                firstDelta = true;
+                work?.answerStarted('First delta', 'The model started to answer.');
+              }
               answer += event.delta;
               if (!renderTimer) {
                 renderTimer = setTimeout(() => {
@@ -764,6 +816,11 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       const finished = addMessage('assistant', answer);
       pending.article.remove();
       finished.article.dataset.final = '1';
+      if (work) {
+        work.markRoute(workRouteLabel(requestedConnection));
+        work.answerStarted('Answer', 'The reply arrived.');
+        work.answered();
+      }
     } catch (error) {
       const aborted = error.name === 'AbortError';
       const recovery=brainRecovery(error.message);
@@ -779,7 +836,8 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       });
       if (transient) {
         try {
-          await answerOfflineInPlace(pending, question, label, focusContext, 'The model request did not complete, so this answer comes from the free offline coach.', requestedConnection);
+          work?.fallback('The model request did not complete.');
+          await answerOfflineInPlace(pending, question, label, focusContext, 'The model request did not complete, so this answer comes from the free offline coach.', requestedConnection, work);
           if (connectionIsCurrent()) {
             // Keep the chosen provider and the answer visible. The next
             // question tries the selected model again; "Retry with model"
@@ -799,6 +857,8 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         : /HTTP 40[13]/.test(error.message)
           ? 'The model server rejected the API key. Paste it in the API key field above, then send again.'
           : error.message;
+      if (aborted) work?.stopped();
+      else work?.failed(message);
       pending.body.innerHTML = `<div class="coach-error">${escapeHtml(message)}</div>`;
       if(!aborted){
         const actions=document.createElement('div');actions.className='coach-message-actions';

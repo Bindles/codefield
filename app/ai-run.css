@@ -764,6 +764,110 @@
   background: #3b201c;
 }
 
+.ai-run-card {
+  min-width: 0;
+  margin: 0.55rem 0;
+  border: 1px solid var(--air-line);
+  border-radius: 0.75rem;
+  background: #0d171e;
+  color: var(--air-ink);
+  overflow: hidden;
+}
+
+.ai-run-card[data-state="done"] {
+  border-color: #2f6a56;
+}
+
+.ai-run-card[data-state="failed"] {
+  border-color: var(--air-danger);
+}
+
+.ai-run-card[data-state="stopped"] {
+  border-color: var(--air-wait);
+}
+
+.ai-run-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  min-width: 0;
+}
+
+.ai-run-card-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.ai-run-card-kicker {
+  margin: 0 0 0.1rem;
+  color: var(--air-mint);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ai-run-card-line {
+  margin: 0;
+  color: var(--air-ink);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ai-run-card-toggle {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--air-line-strong);
+  border-radius: 0.55rem;
+  background: var(--air-panel);
+  color: var(--air-ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ai-run-card-toggle:hover {
+  border-color: var(--air-mint);
+}
+
+.ai-run-card-toggle:focus-visible {
+  outline: 2px solid var(--air-mint);
+  outline-offset: 2px;
+}
+
+.ai-run-card-body {
+  padding: 0 0.65rem 0.65rem;
+  border-top: 1px solid var(--air-line);
+}
+
+.ai-run-card-body[hidden] {
+  display: none;
+}
+
+.ai-run-card .ai-run {
+  margin: 0;
+  padding: 0.65rem 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ai-run-card .ai-run-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ai-run-card .ai-run-map {
+  display: none;
+}
+
 .ai-run-drawer {
   margin-top: 0.9rem;
   padding: 1rem;
@@ -1026,5 +1130,14 @@
   .ai-run-map-current-label,
   .ai-run-map-sensitive {
     fill: CanvasText;
+  }
+
+  .ai-run-card,
+  .ai-run-card-toggle {
+    border-color: CanvasText;
+  }
+
+  .ai-run-card-toggle:focus-visible {
+    outline-color: Highlight;
   }
 }
