@@ -538,6 +538,9 @@ export function createEditor(target, options = {}) {
   };
   const onScroll = () => { gutter.scrollTop = input.scrollTop; if (display) { display.scrollTop = input.scrollTop; display.scrollLeft = input.scrollLeft; } positionOverlays(); positionCompletion(); };
   const notifySelection = (value, start) => {
+    // The learner may have replaced or moved the selection before the short
+    // selection delay elapsed. Never inspect stale text after the caret moved.
+    if(input.selectionStart !== start || input.selectionEnd !== start + value.length) return;
     const before = input.value.slice(0, start);
     const parent = before.endsWith('.') ? completionContext(before) : null;
     options.onSelection(value, parent);

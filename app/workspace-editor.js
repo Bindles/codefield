@@ -15,8 +15,8 @@ import {pythonDocs} from './python-catalog.js';
 import {openDocReader} from './doc-reader-loader.js';
 import {pythonGuide} from './python-methods.js';
 import {completionContext,selectionContext} from '../src/completion.js';
-import {methodPreview,previewText,expressionPreview,visibleBindings,previewKnownValue,transformText} from '../src/method-preview.js';
-import {methodLoopPreview,loopBadge} from '../src/loop-preview.js';
+import {previewText,expressionPreview,visibleBindings,previewKnownValue,transformText} from '../src/method-preview.js';
+import {buildMethodPreview} from '../src/method-preview-state.js';
 import {visibleMethodName,showOperatorsNow} from './method-filter.js';
 import {createValueHistoryPanel} from './value-history-panel.js';
 let focusForStepPromise=null;
@@ -219,10 +219,12 @@ export function createEditor(target,options) {
     const currentDetail=++detailRevision;
     const context=explicitContext || completionContext(editor.getValue(),editor.getCaret()) || previewContext;
     const previewMethod=completionItem?.replaceReceiver && language==='python' && method==='len'?'__len__':method;
-    let result=methodPreview({source:editor.getValue(),caret:editor.getCaret(),language,receiver:context?.receiver,chain:context?.chain || [],method:previewMethod,observed:observation()});
+    let {result,loop,badge}=buildMethodPreview({source:editor.getValue(),caret:editor.getCaret(),language,receiver:context?.receiver,chain:context?.chain || [],method:previewMethod,observed:observation()});
     const binding=latestBindings.get(context?.receiver);
-    if(!result.available && binding?.known && !context?.chain?.length){const simulated=previewKnownValue(binding.value,method,language);if(simulated.available)result={...simulated,label:binding.origin+" value · preview"};}
-    const loop=result.available?{available:false}:methodLoopPreview({source:editor.getValue(),caret:editor.getCaret(),language,receiver:context?.receiver,chain:context?.chain || [],method:previewMethod,observed:observation()});
+    if(!result.available && binding?.known && !context?.chain?.length){
+      const simulated=previewKnownValue(binding.value,method,language);
+      if(simulated.available){result={...simulated,label:binding.origin+" value · preview"};loop={available:false};badge=transformText(result);}
+    }
     preview.textContent=previewText(result);
     if(doc)picker.value=doc.name;
     const infoType=completionItem?.receiverType || (language === 'c' ? 'String' : referenceType || '');
@@ -242,7 +244,6 @@ export function createEditor(target,options) {
       peekTitle.textContent=signature;
       peekDescription.textContent=description || 'Select the language reference for more details.';
       peekValues.replaceChildren();
-      const badge=transformText(result)||loopBadge(loop);
       const selected=host.querySelector('.code-completion.selected');
       if(selected && (!selected.dataset.method || selected.dataset.method===(completionItem?.label || method))){
         if(badge)selected.dataset.transform=badge;else selected.removeAttribute('data-transform');
@@ -254,7 +255,7 @@ export function createEditor(target,options) {
           caption.textContent=label;text.textContent=JSON.stringify(value);cell.append(caption,text);peekValues.append(cell);
         }
       }
-      peekPreview.textContent=result.available?result.label:loop.available?loop.badge+' · '+loop.resultNote:result.reason;
+      peekPreview.textContent=result.available?result.label:loop.available?loop.badge+' · '+loop.resultNote:(loop.reason||result.reason);
       peekDocs.hidden=false;
       peekDocs.onclick=()=>openDocReader({
         title: doc?.name || method,

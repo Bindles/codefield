@@ -69,7 +69,7 @@ export function previewKnownValue(value,method,language){
   const after=transform(value,method,language);
   return after===missing?{available:false}:{available:true,before:value,after,label:'Value preview'};
 }
-export function receiverValue({source,caret=source.length,language,receiver,chain=[],observed}){
+export function receiverValue({source,caret=source.length,language,receiver,chain=[],observed,allowCall=false}){
   if(!receiver||source.length>100000||chain.length>20)return null;
   const prefix=source.slice(0,caret),lineStart=prefix.lastIndexOf('\n')+1;
   // Do not infer through control flow, aliases, calls, or possible mutations.
@@ -84,7 +84,11 @@ export function receiverValue({source,caret=source.length,language,receiver,chai
     // them instead of suppressing a useful preview.
     if(!m){
       if(/^\s*(?:if|else|elsif|while|for|until|unless|case|when|match|loop|begin|rescue|ensure|try|catch|switch|guard|with)\b/.test(line)) return null;
-      if(new RegExp('^\\s*'+receiver.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\.').test(line)) return null;
+      if(new RegExp('^\\s*'+receiver.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\.').test(line)){
+        // A multiline loop call opens on the line before its arguments; that
+        // line is the call being previewed, not a mutation to refuse.
+        if(!(allowCall && /\(\s*$/.test(line)))return null;
+      }
       continue;
     }
     const value=literal(m[2]);if(value===missing)return null;vars.set(m[1],value);
@@ -92,7 +96,7 @@ export function receiverValue({source,caret=source.length,language,receiver,chai
   const lineEnd=source.indexOf('\n',lineStart), current=source.slice(lineStart,lineEnd<0?source.length:lineEnd);
   const currentMatch=current.match(/^\s*(?:(?:let|const|var|auto|string|String)\s+(?:mut\s+)?)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*;?\s*$/);
   const receiverCall='^\\s*'+receiver.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\.\\s*[A-Za-z_]\\w*[!?]?\\s*\\(';
-  if(!currentMatch && new RegExp(receiverCall).test(current)) return null;
+  if(!allowCall && !currentMatch && new RegExp(receiverCall).test(current)) return null;
   if(!hasObservation && !vars.has(receiver) && currentMatch && currentMatch[1]===receiver){
     const value=literal(currentMatch[2]);if(value!==missing)vars.set(receiver,value)
   }

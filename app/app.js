@@ -8,8 +8,10 @@ import {activeEditor as findActiveEditor} from '../src/editor.js';
 import {debugSource,probePreview} from '../src/debug-print.js';
 import {estimateProgram} from '../src/fast-estimate.js';
 import {previewVerdict} from '../src/preview-verdict.js';
-import {methodPreview,previewText,visibleBindings,transformText} from '../src/method-preview.js';
-import {methodLoopPreview,loopBadge} from '../src/loop-preview.js';
+import {previewText,visibleBindings} from '../src/method-preview.js';
+import {buildMethodPreview,previewKey,receiverForMethod} from '../src/method-preview-state.js';
+import {loopCallAtCaret} from '../src/loop-preview.js';
+import {createLoopPreview,syncCompactLoop,syncRailLoop} from './loop-preview-view.js';
 import {mountValueFlow} from './value-flow.js';
 import {loadCompletion} from './shared-completion-loader.js';
 import {loadLanguageOperations} from './language-operations-loader.js';
@@ -162,7 +164,7 @@ function clearMethodPreview(){
 function completionOwnsPreview(){
  return methodCard.completion && document.querySelector('.code-completions')?.hidden===false;
 }
-let inferTimer, rustAbort;
+let inferTimer, methodPreviewRefreshTimer=0, rustAbort;
 let activeProblem=null, editingProblemId=null, problemControl;
 let previewTimer, previewWorker, previewTimeout, explorationKey='', liveTraceToken=0;
 const learningPanel=document.createElement('section');
@@ -685,65 +687,50 @@ function syncCompletionRowTransform(name,text){
  for(const other of document.querySelectorAll('.code-completion[data-transform]'))if(other!==row)other.removeAttribute('data-transform');
  if(text)row.dataset.transform=text;else row.removeAttribute('data-transform');
 }
-function methodPreviewFor(name,receiverExpression,language=state.language){
+function previewFor(name,receiverExpression,language=state.language){
  const parts=(receiverExpression||'').split('.').filter(Boolean);
  if(!parts.length)return {result:{available:false,reason:''},loop:{available:false},badge:''};
- const args={source:editor.getValue(),caret:editor.getCaret(),language,receiver:parts[0],chain:parts.slice(1),method:name,observed:editor.getObservedValues?.()};
- const result=methodPreview(args);
- const loop=result.available?{available:false}:methodLoopPreview(args);
- return {result,loop,badge:transformText(result)||loopBadge(loop)};
+ return buildMethodPreview({source:editor.getValue(),caret:editor.getCaret(),language,receiver:parts[0],chain:parts.slice(1),method:name,observed:editor.getObservedValues?.()});
 }
-function createLoopPreview(loop,name){
- const wrap=document.createElement('div');
- wrap.className='method-loop-preview';
- wrap.dataset.loopMethod=name;
- wrap.dataset.loopIndex='0';
- wrap.setAttribute('role','img');
- wrap.setAttribute('aria-label',loop.label||((name||'Method')+' loop preview'));
- const head=document.createElement('div');head.className='method-loop-head';
- const title=document.createElement('span');title.className='method-loop-label';title.textContent='LOOP PREVIEW';
- const meta=document.createElement('span');meta.className='method-loop-meta';meta.textContent=loop.meta||'';
- head.append(title,meta);
- const track=document.createElement('div');track.className='method-loop-track';track.setAttribute('aria-hidden','true');
- const tokens=loop.tokens.map(token=>{
-  const el=document.createElement('span');el.className='method-loop-token';el.textContent=token.display;track.append(el);return el;
- });
- if(loop.more>0){const more=document.createElement('span');more.className='method-loop-more';more.textContent='+'+loop.more+' more';track.append(more);}
- const readout=document.createElement('div');readout.className='method-loop-readout';readout.setAttribute('aria-hidden','true');
- const varLabel=document.createElement('span');varLabel.className='method-loop-var';varLabel.textContent=(loop.variable||'item')+' = ';
- const current=document.createElement('code');current.className='method-loop-current';
- const extra=document.createElement('span');extra.className='method-loop-extra';
- const step=document.createElement('span');step.className='method-loop-step';
- readout.append(varLabel,current,extra,step);
- const result=document.createElement('div');result.className='method-loop-result';result.textContent=loop.resultNote||'';
- wrap.append(head,track,readout,result);
- if(!tokens.length){
-  current.textContent='—';step.textContent='0 / 0';
-  return wrap;
+function activeLoopCall(value=editor?.getValue?.()||'',caret=editor?.getCaret?.()||0){
+ const call=loopCallAtCaret(value,caret,state.language);
+ return call&&call.receiver?call:null;
+}
+function createMethodPreviewNode(previewResult,previewLoop,name){
+ if(previewResult.available){
+  const transform=document.createElement('div');transform.className='method-transform-preview';transform.dataset.methodPreview='true';
+  const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
+  const value=document.createElement('code');value.className='method-value-preview';value.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);value.title=previewText(previewResult);
+  transform.append(label,value);return transform;
  }
- const order=loop.reverse?tokens.map((_,index)=>tokens.length-1-index):tokens.map((_,index)=>index);
- const total=loop.total??tokens.length;
- let stepIndex=0;
- const paint=()=>{
-  const arrayIndex=order[stepIndex];
-  const token=loop.tokens[arrayIndex];
-  const tokenIndex=token.index??arrayIndex;
-  tokens.forEach((element,index)=>element.classList.toggle('is-current',index===arrayIndex));
-  current.textContent=token.display;
-  extra.textContent=token.extra||'';
-  extra.hidden=!token.extra;
-  step.textContent=(tokenIndex+1)+' / '+total;
-  wrap.dataset.loopIndex=String(tokenIndex);
- };
- paint();
- if(tokens.length<2)return wrap;
- const motionOn=()=>document.documentElement.dataset.motion!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
- const timer=setInterval(()=>{
-  if(!wrap.isConnected){clearInterval(timer);return;}
-  if(document.hidden||!motionOn()||wrap.closest('[hidden]')||!wrap.offsetParent)return;
-  stepIndex=(stepIndex+1)%order.length;paint();
- },780);
- return wrap;
+ if(previewLoop.available){const loop=createLoopPreview(previewLoop,name);loop.dataset.methodPreview='true';return loop;}
+ const note=document.createElement('p');note.className='method-transform-note';note.dataset.methodPreview='true';
+ note.textContent=previewLoop.reason||'No value preview for this call. Run the completed call to see its result.';return note;
+}
+// Typing arguments after a method is chosen can change the preview (for
+// example each_cons(2) or upto(8)). Refresh the preview block without
+// rebuilding the whole card, so the learner sees the loop update live.
+function scheduleMethodPreviewRefresh(){
+ clearTimeout(methodPreviewRefreshTimer);
+ methodPreviewRefreshTimer=window.setTimeout(refreshMethodPreview,220);
+}
+function refreshMethodPreview(){
+ methodPreviewRefreshTimer=0;
+ if(!selectedMethodName||!editor)return;
+ const detail=$('#selected-detail');
+ if(!detail||detail.hidden)return;
+ const receiver=selectedReceiver;
+ const methodReceiver=receiverForMethod(receiver,selectedMethodName);
+ const {result,loop,badge}=previewFor(selectedMethodName,methodReceiver,state.language);
+ syncCompletionRowTransform(selectedMethodName,badge);
+ const key=previewKey(result,loop);
+ if(detail.dataset.previewKey===key)return;
+ detail.dataset.previewKey=key;
+ const current=detail.querySelector('[data-method-preview]');
+ if(current){current.stopLoop?.();current.replaceWith(createMethodPreviewNode(result,loop,selectedMethodName));}
+ const selectedRow=document.querySelector('.code-completions:not([hidden]) .code-completion.selected');
+ if(selectedRow&&(!selectedRow.dataset.method||selectedRow.dataset.method===selectedMethodName))syncCompactLoop(selectedRow,loop,selectedMethodName,loop.reason||'');
+ else if(!selectedRow)syncRailLoop(loop,selectedMethodName);
 }
 function previewCompletion(item, options = {}){
  if(!item?.explore||item.explore.language!==state.language)return;
@@ -786,9 +773,15 @@ function previewCompletion(item, options = {}){
  // The document pointer tracker closes a mouse preview when the pointer
  // leaves the popup or the explorer. Keyboard previews have no pointer owner.
  methodCard.pointer=options.hover === true;
- const {badge}=methodPreviewFor(item.label,receiverExpression,item.explore.language);
+ const {badge,loop}=previewFor(item.label,receiverExpression,item.explore.language);
  syncCompletionRowTransform(item.label,badge);
  showMethodDetail(item.label,documentationFor(item.label,ownerType),true,ownerType);
+ // On a phone the completion popup covers the method card. Add a compact
+ // moving strip (or the reason it cannot run yet) inside the selected row so
+ // the loop is still on screen.
+ const selectedRow=document.querySelector('.code-completions:not([hidden]) .code-completion.selected');
+ const rowMatches=selectedRow && (!selectedRow.dataset.method || selectedRow.dataset.method===item.label);
+ syncCompactLoop(rowMatches?selectedRow:null,loop,item.label,loop.reason||'');
  // Put the highlighted method in the middle of the list, not at its bottom
  // edge, so the learner can see it and the methods around it while typing.
  setTimeout(()=>keepMethodRowVisible($('#selected-methods .selected-method.is-active'),true),0);
@@ -827,7 +820,19 @@ function queueInference(value,caret,localOnly=false){
   // previewCompletion; passive inference must not replace its method path
   // with the bare receiver a moment later.
   if(document.querySelector('.code-completions')?.hidden===false)return;
-  const inferred=inferCurrent(value,caret,language);
+  // Typing the arguments of a loop call keeps the method card on that receiver
+  // and method. Without this, inference swaps to the call's result type and
+  // hides the loop preview while the learner is still typing `each_cons(2)`.
+  const forcedCall=activeLoopCall(value,caret);
+  const reader=document.querySelector('.method-reader');
+  if(forcedCall && selectedMethodName===forcedCall.method && selectedReceiver===forcedCall.receiver && $('#selected-detail')?.hidden===false && reader && !reader.hidden)return;
+  let inferred=inferCurrent(value,caret,language);
+  if(forcedCall){
+   const parts=forcedCall.receiver.split('.').filter(Boolean);
+   const base=parts.length?inferContext(value,caret,language,parts[0],parts.slice(1)):null;
+   if(base && !base.unknown)inferred={...base,label:forcedCall.receiver};
+  }
+  const loopCall=forcedCall && inferred?.label===forcedCall.receiver ? forcedCall : null;
   const receiver=inferred?.label?String(inferred.label).split('=')[0].trim():'';
   const heldAccept=acceptedHold && performance.now()<acceptedHold.until;
   const acceptedExpression=acceptedCompletion?.previewExpression || (heldAccept?acceptedHold.expression:'');
@@ -835,11 +840,11 @@ function queueInference(value,caret,localOnly=false){
   // JavaScript and Python insert `method()` while Ruby inserts `method`.
   // Both forms should keep the accepted method open. The short hold also
   // covers a pending inference from the keystroke that opened the list.
-  const keepAccepted=!!acceptedExpression && (acceptedText.endsWith(acceptedExpression)||acceptedText.endsWith(acceptedExpression+'()')||acceptedText.endsWith(acceptedExpression+'('));
-  const acceptedName=keepAccepted?(acceptedCompletion?.label || (heldAccept?acceptedHold.label:'')):'';
+  const keepAccepted=!!loopCall || (!!acceptedExpression && (acceptedText.endsWith(acceptedExpression)||acceptedText.endsWith(acceptedExpression+'()')||acceptedText.endsWith(acceptedExpression+'(')));
+  const acceptedName=loopCall?loopCall.method:(keepAccepted?(acceptedCompletion?.label || (heldAccept?acceptedHold.label:'')):'');
   // `chars` belongs to String even though the accepted expression returns Array.
   // The explorer lists Array next, but the reader must keep the method's owner.
-  const acceptedOwner=keepAccepted?(acceptedCompletion?.explore?.result?.receiverType || (heldAccept?acceptedHold.ownerType:'')):'';
+  const acceptedOwner=loopCall?(inferred?.type||''):(keepAccepted?(acceptedCompletion?.explore?.result?.receiverType || (heldAccept?acceptedHold.ownerType:'')):'');
   if(acceptedHold && !heldAccept)acceptedHold=null;
   acceptedCompletion=null;
   if(!inferred || inferred.unknown){
@@ -882,7 +887,7 @@ function queueInference(value,caret,localOnly=false){
   // An accepted call-style insertion (`word.charAt()`) moves the caret inside
   // the parentheses. Re-open the accepted method after the inference pass so
   // JavaScript and Python behave exactly like Ruby's `word.chars`.
-  if(acceptedName && (!selectedMethodName || selectedMethodName===acceptedName)){
+  if(loopCall || (acceptedName && (!selectedMethodName || selectedMethodName===acceptedName))){
    showMethodDetail(acceptedName,documentationFor(acceptedName,acceptedOwner||selectedType),true,acceptedOwner||selectedType);
   }
  },220);
@@ -1098,17 +1103,8 @@ async function openMethodExplorerModal(trigger=null){
   const meta=document.createElement('p');meta.className='method-modal-meta';meta.textContent=[selectedType,info.returns?`returns ${info.returns}`:''].filter(Boolean).join(' · ');
   const signature=document.createElement('code');signature.className='method-signature';signature.textContent=info.signature||'';signature.hidden=!signature.textContent;
   const description=document.createElement('p');description.className='method-modal-description';description.textContent=info.description||'';
-  const {result:previewResult,loop:previewLoop}=methodPreviewFor(name,selectedReceiver,state.language);
-  if(previewResult.available){
-   const transform=document.createElement('div');transform.className='method-transform-preview';
-   const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
-   const value=document.createElement('code');value.className='method-value-preview';value.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);
-   transform.append(label,value);detail.append(heading,transform);
-  }else if(previewLoop.available){
-   detail.append(heading,createLoopPreview(previewLoop,name));
-  }else{
-   const note=document.createElement('p');note.className='method-transform-note';note.textContent='No value preview for this call. Run the completed call to see its result.';detail.append(heading,note);
-  }
+  const {result:previewResult,loop:previewLoop}=previewFor(name,receiverForMethod(selectedReceiver,name),state.language);
+  detail.append(heading,createMethodPreviewNode(previewResult,previewLoop,name));
   detail.append(meta,signature,description);
   const exampleText=methodExample(state.language,selectedType,name,info,methodGuide(state.language,name,doc));
   if(exampleText){const example=document.createElement('pre');example.className='method-example';example.textContent=exampleText;detail.append(example);}
@@ -1311,6 +1307,7 @@ function setMethodReaderOpen(open){
  if(!open){
   clearMethodPreview();
   methodHoverPoint=null;
+  for(const old of document.querySelectorAll('#selected-methods .completion-loop')){old.stopLoop?.();old.remove();}
  }
  const reader=methodReaderBody?.closest('.method-reader');
  if(reader){
@@ -1388,7 +1385,7 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
   const completionOpen=document.querySelector('.code-completions')?.hidden===false;
   setTimeout(()=>keepMethodRowVisible(activeButton,completionOpen),0);
  }
- const methodReceiver=receiver.endsWith('.'+name)?receiver.slice(0,-(name.length+1)):receiver;
+ const methodReceiver=receiverForMethod(receiver,name);
  const info=methodInfo?.(language,methodType,name,doc,owner) || localMethodInfo(language,methodType,name,doc,owner);
  const methods=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
  const index=methods.indexOf(name);
@@ -1421,25 +1418,15 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  if(methodReaderEmpty)methodReaderEmpty.hidden=true;
  const signature=document.createElement('code');signature.className='method-signature';signature.textContent=info.signature||'';signature.hidden=!signature.textContent;
  const kicker=document.createElement('span');kicker.className='method-kicker';kicker.textContent='METHOD';
- const {result:previewResult,loop:previewLoop,badge:previewBadge}=methodPreviewFor(name,methodReceiver,language);
- const previewValue=previewText(previewResult);
+ const {result:previewResult,loop:previewLoop,badge:previewBadge}=previewFor(name,methodReceiver,language);
+ detail.dataset.previewKey=previewKey(previewResult,previewLoop);
  syncCompletionRowTransform(name,previewBadge);
  // The transform is the point of the card. Put it directly under the method
  // kicker, before the signature and example, so it stays visible in the
  // compact 60/40 split while the learner compares methods.
  detail.append(kicker);
  if(!methodInfo){const note=document.createElement('p');note.className='method-transform-note';note.textContent='Detailed method notes could not load. Showing the local reference.';detail.append(note);}
- if(previewResult.available){
-  const transform=document.createElement('div');transform.className='method-transform-preview';
-  const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
-  const preview=document.createElement('code');preview.className='method-value-preview';preview.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);preview.title=previewValue;
-  transform.append(label,preview);detail.append(transform);
- }else if(previewLoop.available){
-  detail.append(createLoopPreview(previewLoop,name));
- }else{
-  const note=document.createElement('p');note.className='method-transform-note';note.textContent='No value preview for this call. Run the completed call to see its result.';
-  detail.append(note);
- }
+ detail.append(createMethodPreviewNode(previewResult,previewLoop,name));
  detail.append(signature);
  const text=document.createElement('p');text.className='method-description';text.textContent=info.description||'';text.hidden=!text.textContent;
  detail.append(text);
@@ -2132,7 +2119,7 @@ function timeoutRun(id){
  emitRunState('error',{language:run.language,source:'manual'});
  emitRunComplete(result,{language:run.language,source:'manual',startedAt:run.startedAt});
 }
-function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(()=>{if(latestCompilerFailure(language))revealCompilerOutput();},0);
+function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(()=>{if(latestCompilerFailure(language))revealCompilerOutput();},0);
  const previewHint=probePreview(editor.getValue());
  const previewOutput=$('#live-preview-output');
  if(previewOutput) {
