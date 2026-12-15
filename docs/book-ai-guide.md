@@ -118,7 +118,7 @@ import view offers the AI guide when it can run.
 - Existing checks still pass: `node tools/free-ai-check.mjs` (23/23),
   `node tools/free-ai-nudge-check.mjs` (23/23), and the focused unit run
   (`book-guide-ai`, `book-agent`, `book-import`, `free-ai`, `free-ai-nudge`,
-  `ai-fallback`) 38/38.
+  `ai-fallback`) 41/41.
 
 ## Limits
 
