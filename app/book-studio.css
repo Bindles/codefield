@@ -823,3 +823,39 @@ body.book-reading .book-masthead {
     .book-masthead .book-lead { max-width: none !important; }
   }
 }
+
+/* On desktop the empty shelf becomes a wide row: icon, message and actions
+   instead of a narrow centered tile. */
+@media (min-width: 1200px) {
+  .book-empty {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 24px;
+    max-width: 1000px;
+    margin-top: 44px;
+    padding: 30px 36px;
+    justify-items: start;
+    align-items: center;
+    text-align: left;
+  }
+  .book-empty-glyph {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 64px;
+    height: 64px;
+    font-size: 1.8rem;
+  }
+  .book-empty h3 { grid-column: 2; grid-row: 1; margin: 0 0 4px; font-size: 1.35rem; }
+  .book-empty p { grid-column: 2; grid-row: 2; max-width: 52ch; margin: 0; font-size: .9rem; }
+  .book-empty-actions {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    justify-self: end;
+  }
+  .book-empty > .book-button { grid-column: 3; grid-row: 1 / span 2; justify-self: end; }
+}
+@media (min-width: 1800px) {
+  .book-empty { max-width: 1080px; }
+  .book-empty p { max-width: 58ch; }
+}

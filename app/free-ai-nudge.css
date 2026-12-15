@@ -66,3 +66,16 @@
   .free-ai-nudge { font-size: 10px; padding-left: 6px; }
   .free-ai-nudge .free-ai-nudge-open { padding-inline: 4px; }
 }
+
+/* On phones the tip itself opens the coach, so hide the duplicate Brain
+   button until the tip is dismissed. */
+@media (max-width: 430px) {
+  body > header:has(.free-ai-nudge) #coach-toggle { display: none !important; }
+}
+
+/* On the narrowest phones the tip would crowd the header, so keep the Brain
+   button there and hide the tip. */
+@media (max-width: 350px) {
+  html body > header:has(.free-ai-nudge) #coach-toggle { display: inline-flex !important; }
+  html body > header .free-ai-nudge { display: none !important; }
+}

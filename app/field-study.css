@@ -562,4 +562,12 @@
       display: none !important;
     }
   }
+  /* On ultrawide screens keep the Practice column near its 1920 width so
+     problem prose does not run across the whole display. */
+  @media (min-width: 2000px) {
+    html body.practice-page .practice-shell {
+      max-width: 1840px !important;
+      margin-inline: auto !important;
+    }
+  }
 }

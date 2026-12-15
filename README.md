@@ -72,9 +72,14 @@ Open <http://127.0.0.1:8765/>. The per-page bundles under `app/` ship with the a
 3. The method explorer resolves the receiver's methods from local catalogues. Preview and autocomplete never execute arbitrary source to make a suggestion.
 4. Learn, Practice, Books, and the LeetCode panel reuse the editor and run stage, so a concept can move from reading to running without a new tool.
 
+### What changed in the 15 December pass
+
+- **Wide screens keep the work in view.** Learn caps its reading surface at 1540 px, Book Studio lets the guide lead and art share the masthead and turns the empty shelf into a wide row, and Practice caps its workspace at 1840 px on screens 2000 px and wider. A collapsed Practice search rail leaves a pulsing Search tab in the bottom strip. Checked at 1024, 1440, 1920, 2560 and 3440 px with no sideways scroll, and the header also fits at 320 px; see [docs/WORKSPACE-KANBAN.md](docs/WORKSPACE-KANBAN.md) (UI11).
+- **AI workflow visualization has a spec.** [docs/ai-workflow-visualization.md](docs/ai-workflow-visualization.md) defines the event model, view, safety, rollout and 13 tasks for an experimental work view. It adds no feature code yet; see the board (AW01–AW13).
+
 ### What changed in the 14 December pass
 
-- **The plan and the work share one board.** `docs/WORKSPACE-KANBAN.md` holds 156 cards. The owner's live visual hot-reload sub-spec is woven into [docs/live-visual-plan.md](docs/live-visual-plan.md) and 17 new HV, PA and EC cards, with the gap to today's build stated in the open.
+- **The plan and the work share one board.** `docs/WORKSPACE-KANBAN.md` holds 170 cards. The owner's live visual hot-reload sub-spec is woven into [docs/live-visual-plan.md](docs/live-visual-plan.md) and 17 new HV, PA and EC cards, with the gap to today's build stated in the open.
 - **Parallel work cannot overwrite itself.** `tools/agent-work.mjs` claims the exact paths an agent will edit. A second agent gets a named conflict instead of a lost write. The rules are in [docs/AGENT-WORKFLOW.md](docs/AGENT-WORKFLOW.md); claims live in the git-ignored `.agents/` folder.
 - **Runs have one owner.** `app/run-owner.js` cancels pending auto work when a manual run starts and rejects an older result. The journal proves it over 100 reordered completions; see [docs/run-ownership.md](docs/run-ownership.md).
 - **A run can be shared.** The Playground has a **Share** action that copies a read-only link. The viewer shows the code and the trace step but has no editor, and the payload never leaves the URL hash; see [docs/share-snapshot.md](docs/share-snapshot.md).

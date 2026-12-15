@@ -72,6 +72,7 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 | UI08 | P1 | UI | UI01 | Unify empty and error states | Every empty panel explains one next action, back preserves previous filters and input |
 | UI09 | P0 | UI | UI02 | Make dialogs predictable | Escape closes only topmost dialog, focus returns, background controls are inert and reopen is clean |
 | UI10 | P1 | Design | UI01 | Polish ultrawide layouts | Inspect 1920, 2560 and 3440 at three scales, keep prose readable and editor width user-controlled |
+| UI11 | P1 | UI | - | Close wide desktop gaps on the four learning surfaces | Playground, Learn, Practice and Book Studio hold their shape from 1024 to 3440 px with no sideways scroll, readable prose and one clear way back from a collapsed Practice rail | Done | buffy-ui11 | Wide pass at 1024, 1440, 1920, 2560 and 3440: no sideways overflow; Learn shell 1540px; Book lead fills its column and the empty shelf is a wide row; Practice shell 1840px on ultrawide and the collapsed rail returns with a pulsing Search tab; practice-rail 28/28, playground-rail 19/19, book-ai 45/45, free-ai-nudge 23/23, check-workspace-layout all sections pass; the header also fits at 320px |
 
 ## M2 / Jan–Feb / Practice and LeetCode / app/practice.js, app/field-problems.js, app/problem-trails.html
 | ID | Priority | Role | Needs | Outcome | Acceptance | State | Owner | Evidence |
@@ -254,6 +255,23 @@ For each release candidate stop for data loss, unsafe execution, broken save/run
 |---|---|---|---|---|---|---|---|---|
 | EC01 | P1 | Learning | PA04 | Add the next two tracks | Two new tracks ship the same module shape and pass the track check on a clean profile |
 | EC02 | P1 | Growth | HV03 | Give authors an embed kit | A copy-paste snippet with a theme option loads in a blog page and reports its height to the host |
+
+## M2 / Jan–Feb / AI workflow visualization (experimental) / app/ai-run-model.js, app/ai-run-view.js, app/ai-run.css, app/ai-workflow.html, docs/ai-workflow-visualization.md
+| ID | Priority | Role | Needs | Outcome | Acceptance | State | Owner | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| AW01 | P1 | Design | - | Write the experimental spec and tasklist | The spec names the event model, surfaces, demo, safety, performance, accessibility, rollout and 13 tasks; no app code changes | Done | buffy-aw01 | docs/ai-workflow-visualization.md |
+| AW02 | P1 | Data | AW01 | Build the run event model | Validates v1 events, rejects unknown kinds, tolerates duplicates, out-of-order and gaps, caps 500 events and 200 steps, redacts paths and secrets; tests pass | | | |
+| AW03 | P1 | UI | AW02 | Build the fixture and demo player | 8 deterministic steps; play, pause, step, restart and speed; 0 external requests; 0 console errors; reduced motion works | | | |
+| AW04 | P1 | UI | AW02 | Build the view shell, Now card and simple step list | All states render; Now card updates in place; simple step list; 320 and 1440 px; no layout shift; screen-reader label | | | |
+| AW05 | P1 | UI | AW04 | Build the detail drawer and advanced timeline | Keyboard and screen-reader support; 500 events; virtualized above 100; focus returns after close | | | |
+| AW06 | P1 | UI | AW04 | Build the work map | Files as nodes; read and write edges; test badges; list fallback below 760 px; deterministic layout | | | |
+| AW07 | P1 | UI | AW02 AW03 AW04 | Add the demo route and flag | `?aiwork=1` loads the thin demo (Now card + simple step list); default off; no navigation change; lazy load; 0 external requests; existing routes unchanged | | | |
+| AW08 | P1 | UI | AW07 | Add the chat work card | Flag off is unchanged; flag on shows request, route, first delta and finish; no fake steps; answer unchanged | | | |
+| AW09 | P1 | UI | AW08 | Add the project workbench | Run list; multiple runs; clear; empty state; 320 px; no data leaves the tab | | | |
+| AW10 | P1 | Data | AW08 | Add the generic adapter and one real workflow | One workflow emits read, request, write and finish; no file contents; adapter tests pass | | | |
+| AW13 | P1 | Data | AW02 | Instrument file operations | A read and a write in the Files workspace emit `file.read` and `file.write` with path, action, bytes, lines, language, sensitive and revision; no content; flag off emits nothing; tests pass | | | |
+| AW11 | P1 | QA | AW09 AW10 AW13 | Accessibility and performance pass | Keyboard, screen reader, reduced motion, 320 px and 200% zoom pass; budgets met; no long task over 50 ms | | | |
+| AW12 | P1 | Design | AW11 | Review and decide | Five viewers understand the demo; existing checks pass; decision is keep, change or remove | | | |
 
 ## Files walkthrough
 

@@ -68,7 +68,10 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
   console.log('Split view, toolbar and landscape Run passed');
 
   await resize(1440,900);
-  await goto(base+'/app/problems-v2.html');
+  await goto(base+'/app/problems-v2.html?p=two-sum');
+  await until("!!document.querySelector('#quick-code')");
+  await click('#quick-code');
+  await until("document.body.classList.contains('practice-problem-open')");
   await click('#test-run');
   await until("!!document.querySelector('.case-picker button')");
   await click('.case-picker button:nth-child(2)');
