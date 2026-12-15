@@ -1,6 +1,6 @@
 # AI workflow visualization — experimental spec and tasklist
 
-**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`) and AW03 delivered the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`); no UI route yet.
+**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`) and AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`); no UI route yet.
 **Owner:** Unassigned.
 **Scope:** AI Chat, AI Project, and any AI workflow inside Codefield.
 **Related:** [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md), [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md), [ai-ambient.md](ai-ambient.md), [free-ai-fallback.md](free-ai-fallback.md), [method-previews.md](method-previews.md), [execution-architecture.md](execution-architecture.md).
@@ -463,6 +463,59 @@ Examples:
 - **Failure:** the last good step, the error, and **Retry**.
 - **Blocked:** "Waiting for you" with the question and the options.
 
+### 8.12 View shell (AW04)
+
+`app/ai-run-view.js` exports the pure helpers `describeRunState(input)`,
+`describeStep(step, currentId)` and `formatElapsed(startedAt, endedAt)`, plus
+`mountRunView(container, {onAction, state, document})`. The helpers have no DOM
+dependency and run in Node. `createRunModel().snapshot()` and
+`createDemoPlayer().getState()` both fit the `input` shape; a plain snapshot
+works without playback controls.
+
+**States.** `describeRunState` maps the model and playback fields to one of
+`idle`, `planning`, `reading`, `writing`, `running`, `testing`, `waiting`,
+`paused`, `summarizing`, `finishing`, `done`, `failed` or `stopped`. The visible
+status words are Idle, Planning, Reading, Writing, Running, Testing, Waiting for
+you, Paused, Summarizing, Finishing, Done, Failed and Stopped. A terminal run
+with no steps says "The workflow did not report steps. Showing the answer
+only.". `gaps` shows a "Steps missing" note. A step with an unknown kind shows
+"Step" with its raw kind kept on the row.
+
+**Rendering.** `mountRunView` builds one `.ai-run` region and updates it in
+place. It never replaces the Now card or its controls. The Now card has fixed
+slots: status word, step title, two-line summary, current file, elapsed time,
+playback controls, speed buttons, a reserved result slot and the polite status
+node. The simple step list is an ordered list; each row has a shape mark, a
+visible kind label (Plan, Read, Write, Run, Test, etc.), a visible status label
+(Pending, Active, Done, Failed, Skipped or Waiting), the step title and its
+target. The current row has `aria-current="step"`. The root is a named region
+(`role="region"`, `aria-label="AI work: <title>"`); the Now card contains the
+single `role="status" aria-live="polite" aria-atomic="true"` node, updated
+only when its one-sentence announcement changes, not on every delta. The step
+list has `aria-label="Run steps"` and is not a live region.
+
+**Actions.** The view emits `onAction(action, detail)` from its controls:
+`toggle`, `back`, `forward`, `restart`, `speed` (with `detail.speed`), `review`
+and `retry`. A host such as the AW07 demo wires these to `createDemoPlayer`.
+The view itself holds no player and performs no workflow action.
+
+**Layout and CSS.** `app/ai-run.css` is scoped to `.ai-run` with dark tokens
+and fallback colors. It removes horizontal overflow at 320 px, sets 44 px
+minimum control height, reserves the Now card slots to avoid layout shift,
+and removes row and button transitions when `data-motion="none"` or
+`prefers-reduced-motion: reduce` applies. Forced-colors borders and focus
+outlines are included.
+
+The focused helper suite is `node --test tests/ai-run-view.test.js` (6 tests).
+The headless browser check is
+`node tools/ai-run-view-check.mjs http://127.0.0.1:8765`. It renders 13
+scenarios including every state, no-steps and gap at 1440 and 320 px, checks
+that the Now card keeps the same node, size and position across updates, checks
+44 px controls and no horizontal overflow, drives play/pause/step/back/restart/
+speed to the done state, presses Review changes and Retry, verifies the polite
+status and region names, checks reduced motion, and requires 0 external
+requests, 0 console errors, 0 exceptions and 0 failed requests.
+
 ## 9. The demo
 
 ### 9.1 Scenario
@@ -584,6 +637,9 @@ errors, 0 exceptions and 0 failed requests.
 | `app/ai-workflow.html` | Demo route. | 1 |
 | `tests/ai-run-model.test.js` | Reducer and validation tests. | 1 |
 | `tests/ai-run-demo.test.js` | Fixture and player tests (11 tests). | 1 |
+| `tests/ai-run-view.test.js` | View helper tests (6 tests). | 1 |
+| `tools/ai-run-demo-check.mjs` | Browser check for the fixture and player modules. | 1 |
+| `tools/ai-run-view-check.mjs` | Browser check for the view shell. | 1 |
 | `tools/ai-workflow-check.mjs` | Browser check for the demo route. | 1 |
 
 ### 10.2 Data flow
