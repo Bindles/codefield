@@ -3,13 +3,8 @@
 // value details; this module only turns one selected step into readable DOM.
 
 import {buildSceneModel, eventLabel} from './execution-scene-model.js';
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+import {buildTokenLens, parseArrayTokens} from '../src/value-lens.js';
+import {node as element, lensStrip, lensGauge} from './value-lens-view.js';
 
 function clear(host) {
   if (!host) return;
@@ -40,6 +35,36 @@ function caption(text) {
   return element('span', 'live-caption', text);
 }
 
+function valueLens(value) {
+  if (!value || value.missing) return null;
+  if (value.kind === 'array' || value.kind === 'string') {
+    const parsed = value.kind === 'array' ? parseArrayTokens(value.display) : null;
+    const tokens = value.kind === 'array' ? (parsed || value.cells) : value.characters;
+    if (!Array.isArray(tokens) || !tokens.length) return null;
+    const size = Number(value.size);
+    const total = Number.isFinite(size) ? Math.max(tokens.length, size) : tokens.length;
+    const lens = buildTokenLens(tokens, {kind: value.kind, total, maxCells: 10});
+    const stats = lens.stats.join(' · ');
+    const wrap = element('div', 'live-value-lens');
+    wrap.dataset.kind = value.kind;
+    const note = element('small', 'live-value-stats', stats);
+    note.title = stats;
+    wrap.append(lensStrip(lens), note);
+    return wrap;
+  }
+  if (value.kind === 'number' && Number.isFinite(value.number)) {
+    const wrap = element('div', 'live-value-lens');
+    wrap.dataset.kind = 'number';
+    wrap.dataset.sign = value.number < 0 ? 'negative' : value.number === 0 ? 'zero' : 'positive';
+    const magnitude = Math.max(0, Math.min(1, Number(value.magnitude) || 0));
+    const gauge = lensGauge(magnitude * 100);
+    gauge.classList.add('live-value-gauge');
+    wrap.append(gauge);
+    return wrap;
+  }
+  return null;
+}
+
 function addValues(host, model) {
   const hiddenNames = model.iteration ? new Set([model.iteration.parent.name, model.iteration.item.name]) : new Set();
   const values = model.variables
@@ -49,10 +74,14 @@ function addValues(host, model) {
   const card = element('section', 'live-values');
   card.append(caption('VALUES'));
   for (const value of values) {
-    const row = element('div', `live-value${value.changed ? ' is-changed' : ''}`);
-    row.append(element('code', 'live-value-name', value.name));
-    row.append(element('span', 'live-value-text', value.changed && value.previous ? value.previous + ' → ' : '= '));
-    row.append(element('code', 'live-value-display', value.display));
+    const visual = valueLens(value);
+    const row = element('div', `live-value${value.changed ? ' is-changed' : ''}${visual ? ' has-lens' : ''}`);
+    const line = element('div', 'live-value-row');
+    line.append(element('code', 'live-value-name', value.name));
+    line.append(element('span', 'live-value-text', value.changed && value.previous ? value.previous + ' → ' : '= '));
+    line.append(element('code', 'live-value-display', value.display));
+    row.append(line);
+    if (visual) row.append(visual);
     card.append(row);
   }
   host.append(card);

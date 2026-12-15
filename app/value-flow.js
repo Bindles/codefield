@@ -1,11 +1,7 @@
 import {expressionPreview} from '../src/method-preview.js';
+import {buildValueLens} from '../src/value-lens.js';
+import {node,lensStats,lensStrip,lensGauge} from './value-lens-view.js';
 
-function node(tag, cls, text) {
-  const el=document.createElement(tag);
-  el.className=cls;
-  if(text!==undefined) el.textContent=text;
-  return el;
-}
 const format=value=>JSON.stringify(value) ?? String(value);
 
 // Evaluate only bounded previews from the shared editor, never the user's source.
@@ -37,28 +33,42 @@ function stages(source,caret,language,observed,bindings){
 }
 
 function chart(label,value){
+  const lens=buildValueLens(value);
   const box=node('section','flow-sample');
-  box.append(node('strong','flow-caption','Preview · '+label));
-  const items=typeof value==='string' ? [...value.slice(0,200)] : value;
-  const list=Array.isArray(items);
-  if(!items || typeof items!=='object'){
-    box.append(node('code','flow-number',format(value)));return box;
+  box.dataset.kind=lens.kind;
+  const head=node('div','flow-lens-head');
+  head.append(node('strong','flow-caption','Preview · '+label),node('span','flow-kind',lens.kindLabel));
+  box.append(head);
+  if(lens.kind==='number'){
+    const card=node('div','flow-number-card');
+    card.dataset.sign=lens.sign;
+    card.append(node('code','flow-number',lens.display));
+    card.append(lensGauge(lens.magnitudePercent));
+    const scale=node('div','flow-gauge-scale');
+    scale.setAttribute('aria-hidden','true');
+    for(const tick of ['0','10','100','1k','10k+'])scale.append(node('span','',tick));
+    card.append(scale);
+    box.append(card);
+    if(lens.stats.length)box.append(lensStats(lens.stats));
+    if(lens.note)box.append(node('small','flow-note',lens.note));
+    return box;
   }
-  const values=list ? items.slice(0,200) : Object.values(items);
-  const counts=new Map();
-  if(list)for(const item of values){
-    const key=format(item);counts.set(key,(counts.get(key)||0)+1);
+  if(lens.scalar){
+    box.append(node('code','flow-number',lens.display));
+    if(lens.stats.length)box.append(lensStats(lens.stats));
+    return box;
   }
-  const rows=list?[...counts]:Object.entries(items);
-  const scale=Math.max(1,...rows.slice(0,80).map(([,n])=>typeof n==='number'?Math.abs(n):0));
-  box.append(node('small','flow-note',list?'Frequency · '+values.length+' items'+(items.length>200||typeof value==='string'&&value.length>200?' (sample)':''):'Entries · '+rows.length));
-  for(const [key,n] of rows.slice(0,80)){
-    const row=node('div','flow-bar');
-    row.append(node('code','',key),node('i',''),node('code','',format(n)));
-    row.children[1].style.width=(typeof n==='number'?100*Math.abs(n)/scale:0)+'%';
+  if(lens.cells?.length)box.append(lensStrip(lens));
+  if(lens.stats.length)box.append(lensStats(lens.stats));
+  if(lens.barNote)box.append(node('small','flow-note',lens.barNote));
+  for(const bar of lens.bars){
+    const row=node('div','flow-bar'+(bar.numeric?'':' is-text'));
+    if(bar.title){row.title=bar.title;row.setAttribute('aria-label',bar.title);}
+    row.append(node('code','',bar.key),node('i',''),node('code','',bar.display));
+    row.children[1].style.width=bar.width+'%';
     box.append(row);
   }
-  if(rows.length>80)box.append(node('small','flow-note','First 80 entries'));
+  if(lens.truncatedNote)box.append(node('small','flow-note',lens.truncatedNote));
   return box;
 }
 
