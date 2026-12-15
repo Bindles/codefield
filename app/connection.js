@@ -2,6 +2,7 @@ import {askModel, listModels, providerBases} from './ai-client.js';
 import {ambientChat, ambientStatus} from './ai-ambient.js';
 import {OFFLINE_PROVIDER, offlineReplyAsync, offlineTaskForLabel} from './offline-coach.js';
 import {FREE_ONLINE_PROVIDER} from './free-ai.js';
+import {askFree} from './free-ai-rotate.js';
 
 export const browserProviders = [
   OFFLINE_PROVIDER,
@@ -58,6 +59,15 @@ export async function chatResponse(options) {
     return Response.json({text:await offlineReplyAsync({question, task, context:options.ambientContext, messages, includeCode:options.includeCode !== false})});
   }
   if (options.provider === 'ambient') return Response.json({text:await ambientChat(options)});
+  if (options.provider === FREE_ONLINE_PROVIDER.id) {
+    const result = await askFree(options.messages || [], {
+      signal: options.signal,
+      timeoutMs: 25000,
+      totalMs: 50000,
+      maxOutputTokens: options.maxOutputTokens
+    });
+    return Response.json({text: result.text, model: result.model, route: result.route?.id});
+  }
   if (direct(options)) return Response.json({text:await askModel(directOptions(options))});
   return post('chat', options, options.signal);
 }

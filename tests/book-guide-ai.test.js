@@ -28,7 +28,7 @@ test('an explicit choice never switches to another recipient', () => {
 
 test('the provider notes state the cost and the limits', () => {
   assert.match(guideBuilderNote('free'), /rate-limited/i);
-  assert.match(guideBuilderNote('free'), /45 seconds/i);
+  assert.match(guideBuilderNote('free'), /rotate/i);
   assert.match(guideBuilderNote('free'), /excerpts/i);
   assert.match(guideBuilderNote('free'), new RegExp(FREE_ONLINE_LIMIT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(guideBuilderNote('local'), /No excerpts are sent/i);
@@ -42,7 +42,7 @@ test('the review cost line names each builder and the free limit', () => {
   }
   assert.match(guideBuilderCost('free'), /Free public AI/);
   assert.match(guideBuilderCost('free'), /rate-limited/);
-  assert.match(guideBuilderCost('free'), /45 seconds/);
+  assert.match(guideBuilderCost('free'), /rotate/i);
   assert.match(guideBuilderCost('ambient', {serverModel: 'local-7b'}), /Server AI \(local-7b\)/);
   assert.match(guideBuilderCost('gemini'), /Google/);
   assert.equal(guideBuilderCost('local'), '');

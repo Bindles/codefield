@@ -97,11 +97,11 @@ import view offers the AI guide when it can run.
   a ready server model named in the nudge, and a standard import where the
   server goes away before Build: the review shows the free public cost, no
   request is sent until Build, and Build then uses free public AI. Result on
-  14 December 2026: **44/44 checks, 0 console errors**.
+  15 December 2026: **44/44 checks, 0 console errors**.
 - Existing checks still pass: `node tools/free-ai-check.mjs` (23/23),
   `node tools/free-ai-nudge-check.mjs` (23/23), and the focused unit run
   (`book-guide-ai`, `book-agent`, `book-import`, `free-ai`, `free-ai-nudge`,
-  `ai-fallback`) 33/33.
+  `ai-fallback`) 35/35.
 
 ## Limits
 
@@ -111,9 +111,11 @@ import view offers the AI guide when it can run.
 - The free public service can be slow, return malformed text, or rate-limit. A
   malformed guide reply fails parsing and falls back to the local guide; a
   reader question falls back to the saved plan.
-- The 45-second and 100-a-day figures are the limits recorded in
-  `FREE_ONLINE_PROVIDER.note` (`app/free-ai.js`). The public service can change
-  them, so re-run the live probe if you need current behavior.
+- The free routes are public and can be slow, rate-limited or unavailable.
+  The guide request and reader questions rotate through the keyless routes in
+  `app/free-ai.js` (Free.ai first, then backup services) and keep the saved
+  plan or local guide as the fallback. Limits can change, so re-run the live
+  probe if you need current behavior.
 - No learner study was run, so this page does not claim a learning gain.
 - The browser check stubs the public endpoint and the local server status. No
   real server model or Gemini call is part of that check.

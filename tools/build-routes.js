@@ -17,7 +17,7 @@ const purgeSafelist = {
     // Runtime state and theme attributes/classes. These never appear in the
     // static HTML, so PurgeCSS would otherwise remove Focus view and the
     // semantic editor-colour map from every route.
-    /data-focus/, /focus-toggle/, /data-editor-theme/, /tok-/, /code-color/, /p-(?:keyword|string|number|symbol|comment|type|function|property|constant|identifier|operator|punctuation|method)/
+    /data-focus/, /focus-toggle/, /data-editor-theme/, /data-transform/, /tok-/, /code-color/, /p-(?:keyword|string|number|symbol|comment|type|function|property|constant|identifier|operator|punctuation|method)/
   ]
 };
 async function routeSources(modules) {

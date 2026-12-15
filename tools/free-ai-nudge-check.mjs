@@ -24,7 +24,7 @@ function check(ok, label, detail = '') {
 
 const session = await openBrowser({url: BASE + '/app/', width: 1280, height: 900});
 try {
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*']});
+  await session.page('Network.setBlockedURLs', {urls: ['*api.free.ai*', '*/api/ai/status*']});
   await session.evaluate(`(() => {
     localStorage.removeItem('codefield.ai.settings.v1');
     localStorage.removeItem('codefield.ai.connection');
@@ -133,7 +133,7 @@ try {
 
   // A ready server hides the chip, and the coach still opens on that server.
   await session.page('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*']});
+  await session.page('Network.setBlockedURLs', {urls: ['*api.free.ai*']});
   await session.page('Fetch.enable', {patterns: [{urlPattern: '*/api/ai/status*', requestStage: 'Request'}]});
   const readyStatus = {ok: true, ready: true, provider: 'ollama', label: 'Llama 3.2', model: 'llama3.2', tasks: [], cache: {entries: 0, ttlSeconds: 0}, hint: 'Server AI is ready.'};
   const handled = new Set();
@@ -183,7 +183,7 @@ try {
   }
 
   // The coach toggle also removes the chip and remembers the dismissal.
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*']});
+  await session.page('Network.setBlockedURLs', {urls: ['*api.free.ai*', '*/api/ai/status*']});
   await session.evaluate(`localStorage.removeItem('codefield.ai.settings.v1'); localStorage.removeItem('codefield.ai.nudge.free.v1'); true`);
   await session.goto(BASE + '/app/');
   await session.waitFor(`Boolean(document.querySelector('.free-ai-nudge'))`, {attempts: 250});

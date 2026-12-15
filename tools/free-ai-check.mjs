@@ -15,9 +15,11 @@
 
 import {mkdir, writeFile} from 'node:fs/promises';
 import {openBrowser} from './lib/browser-session.mjs';
+import {FREE_ONLINE_MODEL, FREE_ONLINE_ROUTES} from '../app/free-ai.js';
 
 const BASE = (process.argv[2] || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
 const results = [];
+const FREE_BLOCKS = FREE_ONLINE_ROUTES.map(route => `*${new URL(route.baseUrl).hostname}*`);
 
 function check(ok, label, detail = '') {
   results.push({ok, label, detail});
@@ -56,7 +58,7 @@ try {
   })`);
 
   check(state.provider === 'free', 'a fresh coach selects the free provider', state.provider);
-  check(state.model === 'openai-fast', 'the free model is openai-fast', state.model);
+  check(state.model === FREE_ONLINE_MODEL, `the free model is ${FREE_ONLINE_MODEL}`, state.model);
   check(/Free public AI/.test(state.status), 'the status names the free public model', state.status);
   check(/rate-limited/.test(state.status), 'the status names the public rate limit', state.status);
   check(state.includeCode === false, 'source code sharing starts off');
@@ -64,7 +66,7 @@ try {
 
   // Block the public endpoint, then ask. The answer must come from the offline
   // coach and the selected provider must stay free for the next question.
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*']});
+  await session.page('Network.setBlockedURLs', {urls: FREE_BLOCKS});
   await session.evaluate(`(() => {
     const input = document.querySelector('#coach-input');
     input.value = 'What is a variable?';
@@ -84,7 +86,7 @@ try {
   // A learner who saved the server model keeps that choice only while the
   // server answers. When it is gone, the free public model must take over;
   // no local server setup form may appear in its place.
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*']});
+  await session.page('Network.setBlockedURLs', {urls: [...FREE_BLOCKS, '*/api/ai/status*']});
   await seedSettings(savedServerSettings);
   await session.goto(BASE + '/app/');
   const statusBlocked = await session.evaluate(`fetch('/api/ai/status').then(() => false).catch(() => true)`);
@@ -99,13 +101,13 @@ try {
     chatVisible: document.querySelector('#coach-conversation')?.hidden === false
   })`);
   check(saved.provider === 'free', 'a saved server choice falls to the free provider', saved.provider);
-  check(saved.model === 'openai-fast', 'the fallback uses the free model', saved.model);
+  check(saved.model === FREE_ONLINE_MODEL, 'the fallback uses the free model', saved.model);
   check(/Free public AI/.test(saved.status), 'the status names the free public model', saved.status);
   check(saved.setupHidden && saved.chatVisible, 'the local setup form is not shown');
 
   // The provider list can fail as well as the status endpoint. That path must
   // also land on free, not on the first local provider.
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*', '*/api/ai/status*', '*/api/ai/providers*']});
+  await session.page('Network.setBlockedURLs', {urls: [...FREE_BLOCKS, '*/api/ai/status*', '*/api/ai/providers*']});
   await seedSettings(savedServerSettings);
   await session.goto(BASE + '/app/');
   const providersBlocked = await session.evaluate(`fetch('/api/ai/providers').then(() => false).catch(() => true)`);
@@ -119,12 +121,12 @@ try {
     chatVisible: document.querySelector('#coach-conversation')?.hidden === false
   })`);
   check(noList.provider === 'free', 'free is still selected when the provider list fails', noList.provider);
-  check(noList.model === 'openai-fast', 'the free model is still openai-fast', noList.model);
+  check(noList.model === FREE_ONLINE_MODEL, `the free model is still ${FREE_ONLINE_MODEL}`, noList.model);
   check(noList.setupHidden && noList.chatVisible, 'the setup form stays hidden without a provider list');
 
   // A live server still wins. Stub a ready status so the free fallback cannot
   // hijack a saved server choice.
-  await session.page('Network.setBlockedURLs', {urls: ['*text.pollinations.ai*']});
+  await session.page('Network.setBlockedURLs', {urls: FREE_BLOCKS});
   await session.page('Fetch.enable', {patterns: [{urlPattern: '*/api/ai/status*', requestStage: 'Request'}]});
   const handled = new Set();
   statusPump = setInterval(() => {

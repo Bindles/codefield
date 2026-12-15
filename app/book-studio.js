@@ -9,7 +9,7 @@ import {
 } from '../sdk/book-pack/index.js';
 import { ambientAssist, ambientStatus } from './ai-ambient.js';
 import { GUIDE_CHAT_PROMPT, GUIDE_SYSTEM_PROMPT, guideBuilderCost, guideBuilderNote, guideReaderStatus, resolveGuideBuilder } from './book-guide-ai.js';
-import { FREE_ONLINE_MODEL, FREE_ONLINE_PROVIDER } from './free-ai.js';
+import { isFreeOnlineModel } from './free-ai.js';
 import { buildBookDraft } from './book-document.js';
 import {
   buildGuideEvidence,
@@ -472,17 +472,10 @@ function setImportMode(mode, { autoBuild = false } = {}) {
   }
 }
 
-/** One keyless request to the free public model. No browser key, no cookies. */
+/** One keyless request to the free public services. No browser key, no cookies. */
 async function askFreeModel(messages) {
-  const { askModel } = await import('./ai-client.js');
-  return askModel({
-    provider: 'remote',
-    base: FREE_ONLINE_PROVIDER.baseUrl,
-    key: '',
-    model: FREE_ONLINE_MODEL,
-    signal: AbortSignal.timeout(60000),
-    messages
-  });
+  const { askFree } = await import('./free-ai-rotate.js');
+  return askFree(messages, { timeoutMs: 45000, totalMs: 95000 });
 }
 
 /** Shared by the import review and the reader. One request, one strict guide. */
@@ -521,13 +514,13 @@ async function requestGuide(book, resolved = null) {
   }
   if (builder === 'free') {
     try {
-      const answer = await askFreeModel([
+      const result = await askFreeModel([
         { role: 'system', content: GUIDE_SYSTEM_PROMPT },
         { role: 'user', content: buildGuideEvidence(book) }
       ]);
       return {
-        guide: parseAgentGuide(book, answer, { model: FREE_ONLINE_MODEL }),
-        message: `Free public guide ready from ${FREE_ONLINE_MODEL}.`,
+        guide: parseAgentGuide(book, result.text, { model: result.model }),
+        message: `Free public guide ready from ${result.model}.`,
         agent: true
       };
     } catch (error) {
@@ -1153,7 +1146,7 @@ function renderGuideDialog({ resetResponse = false } = {}) {
   const entry = guideEntryForCurrentChapter(guide);
   $('#book-guide-title').textContent = `${state.book.title} · guide`;
   $('#book-guide-source').textContent = guide.source === 'agent'
-    ? `Built by the import agent${guide.model ? ` · ${guide.model}${guide.model === FREE_ONLINE_MODEL ? ' (free public AI)' : ''}` : ''}. Review it as a proposal, not as a replacement for the book.`
+    ? `Built by the import agent${guide.model ? ` · ${guide.model}${isFreeOnlineModel(guide.model) ? ' (free public AI)' : ''}` : ''}. Review it as a proposal, not as a replacement for the book.`
     : 'Built locally from the extracted chapter map. No model was needed.';
   $('#book-guide-level').textContent = guide.level || 'guided';
   $('#book-guide-overview').textContent = guide.overview || '';
@@ -1291,11 +1284,12 @@ async function runGuideAction(action) {
           text = result.text;
           note = `Answer from ${result.model || result.label || 'the configured model'}.`;
         } else {
-          text = await askFreeModel([
+          const result = await askFreeModel([
             { role: 'system', content: GUIDE_CHAT_PROMPT },
             { role: 'user', content: `${saved}\n\nQUESTION: ${question}` }
           ]);
-          note = `Answer from ${FREE_ONLINE_MODEL} (free public AI).`;
+          text = result.text;
+          note = `Answer from ${result.model} (free public AI).`;
         }
       } catch (error) {
         note = builder === 'free'

@@ -721,7 +721,8 @@ function previewCompletion(item, options = {}){
  showMethodDetail(item.label,documentationFor(item.label,ownerType),true,ownerType);
  const transform=$('#selected-detail .method-value-preview')?.textContent;
  const row=document.querySelector('.code-completions:not([hidden]) .code-completion.selected');
- if(row && transform)row.dataset.transform=transform;
+ for(const other of document.querySelectorAll('.code-completion[data-transform]'))if(other!==row)other.removeAttribute('data-transform');
+ if(row){if(transform)row.setAttribute('data-transform',transform);else row.removeAttribute('data-transform');}
  // Put the highlighted method in the middle of the list, not at its bottom
  // edge, so the learner can see it and the methods around it while typing.
  setTimeout(()=>keepMethodRowVisible($('#selected-methods .selected-method.is-active'),true),0);

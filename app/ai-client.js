@@ -41,13 +41,14 @@ function auth(provider, key) {
   return ['openai','remote'].includes(provider) && key?.trim() ? {Authorization: 'Bearer ' + key.trim()} : {};
 }
 
-async function request(url, init) {
+async function request(url, init, timeoutMs = 60000) {
   let response;
-  const timeout = AbortSignal.timeout(60000);
+  const timeout = AbortSignal.timeout(timeoutMs > 0 ? timeoutMs : 60000);
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
     response = await fetch(url, {...init, signal, redirect:'error', credentials:'omit', cache:'no-store'});
   } catch (error) {
+    if (init.signal?.aborted) throw error;
     if (signal.aborted) throw Error('Request timed out or was cancelled.');
     if (url.startsWith(geminiBase + '/')) throw Error('Could not reach Gemini from this browser. Check your internet connection, browser extensions, and network access to generativelanguage.googleapis.com.');
     throw Error('Connection failed. Check that the server is running on this computer, allow local network access in the browser, or use the local bridge below.');
@@ -60,7 +61,7 @@ async function request(url, init) {
       const secret = init.headers?.[name];
       if (secret) reason = reason.split(secret).join('[redacted]');
     }
-    const hint = response.status === 429 ? 'Usage limit reached. Check the provider quota or retry later.'
+    const hint = [402, 429].includes(response.status) ? 'Usage limit reached. Check the provider quota or retry later.'
       : response.status === 404 ? 'This model is unavailable. Choose another available model.'
       : [401,403].includes(response.status) ? 'Access denied. Check the API key and allowed browser origin.'
       : 'The model service could not complete the request.';
@@ -101,9 +102,9 @@ export async function askModel(options) {
       body.generationConfig.thinkingConfig = {thinkingLevel:options.think ? 'high' : 'minimal'};
     }
   }
-  const data = await request(aiEndpoint(base,provider,model), {
+  const data = await request(options.chatUrl || aiEndpoint(base,provider,model), {
     method:'POST', signal, headers:{...auth(provider,key), 'Content-Type':'application/json'}, body:JSON.stringify(body)
-  });
+  }, options.timeoutMs);
   const answer = provider === 'gemini' ? data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('') :
     provider === 'ollama' ? data.message?.content : data.choices?.[0]?.message?.content;
   if (typeof answer !== 'string' || !answer.trim()) {

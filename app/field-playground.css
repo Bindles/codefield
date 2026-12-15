@@ -3,6 +3,11 @@
     --gap: clamp(10px, .85vw, 18px);
     --rail-width: 80px;
   }
+  /* The Playground keeps its violet and mint palette: no orange surfaces. */
+  body.playground-page { --field-accent: #b9a3f7; --field-tint: #2a2140; }
+  body.playground-page #run { background: #b9a3f7 !important; border-color: #d6c5ff !important; color: #1b1230 !important; box-shadow: 0 1px 3px #0003 !important; }
+  body.playground-page #run:not(:disabled):hover { background: #cbb9ff !important; color: #1b1230 !important; box-shadow: 0 2px 14px #b9a3f729 !important; }
+  body.playground-page .code-editor:focus-within { box-shadow: inset 0 0 0 1px #c9b6ff55 !important; }
   .editor-panel > .panel-bar, .editor-tools, .editor-foot, .code-map,
   .method-dock, .method-dock-bar, .method-explorer-head, .selected-filter,
   .playground-visualizer, .live-preview-tabs, .live-preview > .panel-bar,
@@ -364,7 +369,7 @@
       align-items: center !important; gap: 10px !important; min-height: clamp(24px,3.8vh,46px) !important;
     }
     .flow-bar::before { content: ""; grid-area: 1/2; background: #22272e; border-radius: 4px; height: 13px; }
-    .flow-bar i { grid-area: 1/2; height: 13px !important; background: linear-gradient(90deg,#f8874c,#ffb477) !important; border-radius: 4px !important; }
+    .flow-bar i { grid-area: 1/2; height: 13px !important; background: linear-gradient(90deg,#9c88f1,#edb7da) !important; border-radius: 4px !important; }
     .flow-bar code { font: 15px/1.4 var(--field-mono) !important; color: var(--field-text) !important; }
     .flow-bar code:last-child { text-align: right; }
     .live-output-label {
@@ -507,7 +512,7 @@
   }
   @media (max-width: 759px) {
     .sig-rail-tabs, .live-preview-body, .execution-rail, .live-preview { background: var(--field-panel) !important; }
-    .sig-rail-tab[aria-selected=true] { background: var(--field-accent) !important; color: #221408 !important; }
+    .sig-rail-tab[aria-selected=true] { background: var(--field-accent) !important; color: #1b1230 !important; }
     .editor-tools { overflow-x: auto !important; scrollbar-width: thin; }
     .editor-tools > button { flex: none !important; }
   }
@@ -774,12 +779,13 @@
 @layer field {
   /* Each pane uses a single subject color, including the lower tools. */
   body.playground-page #playground-editor-area :is(.editor-panel,.code-map,.insights-panel,.value-flow,.live-preview-tabs,.method-rail .method-explorer-head) {
-    border-top:2px solid var(--edge,#ffab79)!important;
+    border-top:2px solid var(--edge,#c9b6ff)!important;
   }
+  #playground-editor-area .editor-panel {--edge:#c9b6ff}
   #playground-editor-area .code-map {--edge:#9ccfff}
   #playground-editor-area .insights-panel {--edge:#f5accd}
   #playground-editor-area .value-flow {--edge:#99e9cd}
-  #playground-editor-area .live-preview-tabs {--edge:#ffce94}
+  #playground-editor-area .live-preview-tabs {--edge:#cdb3fa}
   #playground-editor-area .method-explorer-head {--edge:#cdb3fa}
   body.playground-page #playground-editor-area :is(.method-explorer-head,.method-dock-bar,.statement-tabs,.method-dock-tabs) {background:#171a20!important}
   #playground-editor-area .method-rail .method-dock-tab[aria-selected=true]{color:#d6bfff!important;border-color:#d6bfff!important}
@@ -872,7 +878,7 @@
     }
     #playground-editor-area .sig-rail-tabs .sig-rail-tab{display:flex!important;align-items:center!important;justify-content:center!important;flex:1!important;
       color:#c6d4e4!important;background:transparent!important;border:0!important;font:600 13px/1.3 var(--field-sans)!important;border-radius:6px!important}
-    #playground-editor-area .sig-rail-tabs .sig-rail-tab[aria-selected=true]{background:#34261f!important;color:#ffc59d!important}
+    #playground-editor-area .sig-rail-tabs .sig-rail-tab[aria-selected=true]{background:#2a2140!important;color:#e4d7ff!important}
     #playground-editor-area .execution-rail .sig-rail-tab[data-sig-target=run]{display:none!important}
     #playground-editor-area .execution-rail:has(.sig-rail-tabs) > :is(.method-rail,.playground-visualizer){
       flex:1 1 0!important;min-height:0!important;height:auto!important;min-width:0!important;max-height:none!important;

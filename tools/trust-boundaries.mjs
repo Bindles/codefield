@@ -35,7 +35,11 @@ export const EGRESS_HOSTS = new Map([
   ['play.rust-lang.org', 'Sends the program to the public Rust Playground.'],
   ['godbolt.org', 'Sends the program to Compiler Explorer.'],
   ['generativelanguage.googleapis.com', 'Sends the conversation to Gemini with the user key.'],
-  ['text.pollinations.ai', 'Sends the conversation to the free public AI service.'],
+  ['api.free.ai', 'Sends the conversation to the free public AI rotation (primary service).'],
+  ['api.apiaifree.com', 'Sends the conversation to the free public AI rotation (backup service).'],
+  ['api.apillmfree.com', 'Sends the conversation to the free public AI rotation (backup service).'],
+  ['text.pollinations.ai', 'Sends the conversation to the free public AI rotation (fallback service).'],
+  ['api.kilo.ai', 'Sends the conversation to the free public AI rotation (fallback service).'],
   ['leetcode.com', 'The extension reads the problem page it is already on.']
 ]);
 

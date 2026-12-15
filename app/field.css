@@ -561,7 +561,7 @@
     align-items:start !important;min-height:44px !important;height:auto !important;max-height:none !important;
     padding:7px 9px !important;border-left:3px solid transparent !important;
   }
-  .code-completions .code-completion.selected {background:#252c35 !important;border-left-color:#ff995c !important}
+  .code-completions .code-completion.selected {background:#252c35 !important;border-left-color:#b997f4 !important}
   .code-completion > span {display:flex !important;gap:6px;overflow:hidden;color:#afebd9 !important;font:600 13px/1.4 var(--field-mono) !important;white-space:nowrap}
   .code-completion > span em {margin-left:auto;overflow:hidden;text-overflow:ellipsis;color:#d3c1ff;font:500 11px/1.45 var(--field-sans)}
   .code-completions .code-completion > small,.method-rail .selected-method .selected-method-description {
@@ -570,6 +570,12 @@
     color:#c7cfdb !important;font:400 12.5px/1.35 var(--field-sans) !important;height:auto !important;max-height:none !important;
   }
   .code-completions .code-completion.selected > small {-webkit-line-clamp:4;}
+  /* The highlighted completion shows the method's transformed value to the right of its name. app.js writes data-transform from the live preview. */
+  .code-completions .code-completion.selected[data-transform] {display:flex !important;flex-wrap:nowrap !important;align-items:baseline !important;gap:8px !important;}
+  .code-completions .code-completion.selected[data-transform] > span {flex:1 1 auto !important;min-width:0 !important;}
+  .code-completions .code-completion.selected[data-transform] > span em {display:none !important;}
+  .code-completions .code-completion.selected[data-transform] > small {display:none !important;}
+  .code-completions .code-completion.selected[data-transform]::after {content:attr(data-transform);flex:0 1 auto !important;min-width:0;max-width:64%;color:#bdebd9;font:500 12px/1.45 var(--field-mono);text-align:right;white-space:normal;overflow-wrap:anywhere;}
   .method-rail .selected-method {min-width:0 !important;height:auto !important;max-height:none !important;}
   .method-rail .selected-method-name {min-width:0;overflow:hidden;text-overflow:ellipsis}
   .method-rail .method-reader-actions {flex-wrap:wrap !important;}

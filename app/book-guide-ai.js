@@ -25,7 +25,7 @@ export function resolveGuideBuilder({choice = 'auto', serverReady = false, onlin
 /** Provider note under the Study guide provider details. */
 export function guideBuilderNote(choice = 'auto') {
   if (choice === 'free') {
-    return `Free public AI sends chapter titles and excerpts to a public, rate-limited service. ${FREE_ONLINE_LIMIT} No key; the book text is never changed.`;
+    return `Free public AI sends chapter titles and excerpts to public services. ${FREE_ONLINE_LIMIT} No key; the book text is never changed.`;
   }
   if (choice === 'ambient') {
     return 'Server AI uses the model configured on this server. No browser key is needed.';
@@ -42,7 +42,7 @@ export function guideBuilderNote(choice = 'auto') {
 /** Cost line shown before a guide build, in the review card and the reader. */
 export function guideBuilderCost(builder = 'local', {serverModel = ''} = {}) {
   if (builder === 'free') {
-    return `Free public AI: chapter titles and excerpts go to a public, rate-limited service. ${FREE_ONLINE_LIMIT}`;
+    return `Free public AI: chapter titles and excerpts go to public services. ${FREE_ONLINE_LIMIT}`;
   }
   if (builder === 'ambient') {
     return `Server AI${serverModel ? ` (${serverModel})` : ''}: the guide is built on the configured Codefield server.`;

@@ -224,12 +224,6 @@
 .compact-runner-output #output .error-line {white-space:pre!important}
 .compact-runner-output #execution-note {display:none!important}
 
-/* The selected completion is the place where the learner checks the method's
-   actual result. Wrap the row and give the transform its own full-width line,
-   instead of squeezing it beside the description or hiding it below a scroll. */
-.code-completion.selected[data-transform] {flex-wrap:wrap!important;align-items:flex-start!important;row-gap:1px!important}
-.code-completion.selected[data-transform] small {display:none!important}
-.code-completion.selected[data-transform]::after {content:attr(data-transform);display:block;flex:1 1 100%;min-width:0;color:#ffe2ae;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;overflow-wrap:anywhere}
 
 /* The method explorer is core. Its old 180 px grid row made the Methods list a
    two-row peephole on tablets. Give that row a real card height, then put the

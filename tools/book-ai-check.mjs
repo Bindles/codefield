@@ -17,10 +17,14 @@
 
 import {mkdir, writeFile} from 'node:fs/promises';
 import {openBrowser} from './lib/browser-session.mjs';
+import {FREE_ONLINE_MODEL, FREE_ONLINE_ROUTES} from '../app/free-ai.js';
 
 const BASE = (process.argv[2] || process.env.CODEFIELD_URL || 'http://127.0.0.1:8765').replace(/\/$/, '');
 const results = [];
 let pump = null;
+const FREE_HOSTS = FREE_ONLINE_ROUTES.map(route => new URL(route.baseUrl).hostname);
+const FREE_ATTEMPTS = FREE_ONLINE_ROUTES.length;
+const isFreeUrl = url => { try { return FREE_HOSTS.includes(new URL(url).hostname); } catch { return false; } };
 
 function check(ok, label, detail = '') {
   results.push({ok, label, detail});
@@ -56,9 +60,9 @@ try {
   await session.evaluate(`localStorage.clear(); sessionStorage.clear(); true`);
   await session.goto(BASE + '/app/book-studio.html');
 
-  // Stub only the free public endpoint and the local server status endpoint.
+  // Stub only the free public routes and the local server status endpoint.
   await session.page('Fetch.enable', {patterns: [
-    {urlPattern: 'https://text.pollinations.ai/*', requestStage: 'Request'},
+    ...FREE_HOSTS.map(host => ({urlPattern: `https://${host}/*`, requestStage: 'Request'})),
     {urlPattern: '*/api/ai/status*', requestStage: 'Request'}
   ]});
   let freeMode = 'ok';
@@ -85,7 +89,7 @@ try {
         }).catch(() => {});
         continue;
       }
-      if (!request.url.startsWith('https://text.pollinations.ai/')) {
+      if (!isFreeUrl(request.url)) {
         session.page('Fetch.continueRequest', {requestId}).catch(() => {});
         continue;
       }
@@ -99,7 +103,7 @@ try {
       }
       let body = null;
       try { body = JSON.parse(request.postData || '{}'); } catch {}
-      freeRequests.push({body, headers: request.headers || {}});
+      freeRequests.push({url: request.url, body, headers: request.headers || {}, ok: freeMode !== 'error'});
       if (freeMode === 'error') {
         session.page('Fetch.fulfillRequest', {
           requestId, responseCode: 429,
@@ -191,7 +195,7 @@ try {
   })`);
   check(/Free public AI/.test(review.cost) && /rate-limited/.test(review.cost), 'the guided review shows the free public cost', review.cost);
   check(review.badge === 'Agent guide', 'the free model builds an agent guide', review.badge);
-  check(/Free public guide ready from openai-fast/.test(review.status), 'the status names the free model', review.status);
+  check(new RegExp(`Free public guide ready from ${FREE_ONLINE_MODEL}`).test(review.status), 'the status names the free model', review.status);
   check(review.plan.includes(guideOverview), 'the plan shows the free guide overview');
   check(review.planChapters === 2, 'the plan has one entry per chapter', String(review.planChapters));
   check(/A program is a list of instructions/.test(review.prose), 'the extracted book text stays unchanged');
@@ -228,7 +232,7 @@ try {
     overview: document.querySelector('#book-guide-overview')?.textContent || '',
     status: document.querySelector('#book-guide-ai-status')?.textContent || ''
   })`);
-  check(/openai-fast/.test(dialog.source), 'the saved guide names the free model', dialog.source);
+  check(dialog.source.includes(FREE_ONLINE_MODEL), 'the saved guide names the free model', dialog.source);
   check(dialog.overview.includes(guideOverview), 'the saved guide opens beside the book');
   check(/public and rate-limited/.test(dialog.status), 'the reader names the free public cost', dialog.status);
 
@@ -238,7 +242,7 @@ try {
     text: document.querySelector('#book-guide-response')?.textContent || '',
     status: document.querySelector('#book-guide-ai-status')?.textContent || ''
   })`);
-  check(/Answer from openai-fast \(free public AI\)/.test(explained.status), 'the guide answers with free public AI', explained.status);
+  check(new RegExp(`Answer from ${FREE_ONLINE_MODEL} \\(free public AI\\)`).test(explained.status), 'the guide answers with free public AI', explained.status);
   check(/A variable is a name for a value/.test(explained.text), 'the guide shows the free answer', explained.text.slice(0, 80));
 
   freeMode = 'error';
@@ -250,7 +254,7 @@ try {
   })`);
   check(/Check yourself/.test(fallback.text), 'a failed free request falls back to the saved plan');
   check(/Rate limit reached|429/i.test(fallback.status), 'the fallback status names the failure', fallback.status);
-  check(freeRequests.length === 3, 'the free model handled the guide and two reader questions', String(freeRequests.length));
+  check(freeRequests.filter(item => item.ok).length === 2 && freeRequests.filter(item => !item.ok).length === FREE_ATTEMPTS, 'the free model answered the guide and Explain, then a rate limit tried every free route', String(freeRequests.length));
 
   // A failed rebuild must not replace a saved agent guide with the local one.
   const beforeRebuild = await session.evaluate(`({
@@ -266,7 +270,7 @@ try {
   })`);
   check(/Free public AI could not finish/.test(kept.status) && /429|Rate limit/i.test(kept.status), 'a failed free rebuild reports the failure and keeps the saved guide', kept.status);
   check(kept.source === beforeRebuild.source && kept.overview === beforeRebuild.overview, 'the saved agent guide text is unchanged after a failed rebuild');
-  check(freeRequests.length === 4, 'the failed rebuild made one free attempt', String(freeRequests.length));
+  check(freeRequests.filter(item => !item.ok).length === 2 * FREE_ATTEMPTS, 'the failed rebuild rotated through every free route once', String(freeRequests.length));
 
   // Close the guide, return to the library, and check the provider notes.
   await session.evaluate(`(() => {
@@ -341,7 +345,7 @@ try {
   check(/Free public AI/.test(standardReview.cost) && /rate-limited/.test(standardReview.cost), 'after the server goes away the review names free AI and its cost', standardReview.cost);
   check(standardReview.nudgeHidden, 'the nudge leaves once a review is open');
   check(/A loop repeats work/.test(standardReview.prose), 'the standard import keeps the book text');
-  check(freeRequests.length === 4, 'no excerpt request is sent before Build is clicked', String(freeRequests.length));
+  check(freeRequests.length === 2 + 2 * FREE_ATTEMPTS, 'no excerpt request is sent before Build is clicked', String(freeRequests.length));
 
   await session.evaluate(`document.querySelector('#book-agent-build').click(); true`);
   await session.waitFor(`document.querySelector('#book-agent-badge')?.textContent === 'Agent guide'`, {attempts: 300});
@@ -351,10 +355,10 @@ try {
     costVisible: document.querySelector('#book-agent-cost')?.hidden === false,
     plan: document.querySelector('#book-agent-plan')?.textContent || ''
   })`);
-  check(/Free public guide ready from openai-fast/.test(standardBuilt.status), 'Build study guide uses free public AI without a key', standardBuilt.status);
+  check(new RegExp(`Free public guide ready from ${FREE_ONLINE_MODEL}`).test(standardBuilt.status), 'Build study guide uses free public AI without a key', standardBuilt.status);
   check(standardBuilt.costVisible && /Free public AI/.test(standardBuilt.cost), 'the rebuild cost stays visible beside the guide');
   check(standardBuilt.plan.includes(guideOverview), 'the standard review gets the free guide plan');
-  check(freeRequests.length === 5, 'the free model handled the guide, two questions, the rebuild and the standard build', String(freeRequests.length));
+  check(freeRequests.filter(item => item.ok).length === 3, 'the free model handled the guide, Explain and the standard build', String(freeRequests.length));
 
   const errors = session.consoleErrors();
   check(errors.length === 0, 'no console error', errors.join(' | '));

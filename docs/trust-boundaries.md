@@ -51,13 +51,13 @@ Named people are not assigned in this repository. The owner column uses the card
 
 ## 3. AI providers and keys
 
-**Data.** The question, selected code or workspace context, and the provider key. Providers: Gemini (`generativelanguage.googleapis.com`), the free public service (`text.pollinations.ai`, `app/free-ai.js:8`), an OpenAI-compatible local server (`app/ai-client.js:10-15`), or the server-side model (`/api/ai/*`).
+**Data.** The question, selected code or workspace context, and the provider key. Providers: Gemini (`generativelanguage.googleapis.com`), the free public rotation (`api.free.ai`, `api.apiaifree.com`, `api.apillmfree.com`, `text.pollinations.ai`, `api.kilo.ai`; `app/free-ai.js`), an OpenAI-compatible local server (`app/ai-client.js:10-15`), or the server-side model (`/api/ai/*`).
 
 **Threat.** A key leaks through storage, a screenshot, a log, an error message, or a prompt that carries private code. A hostile provider URL could exfiltrate data.
 
-**Mitigation.** A key moved from `localStorage` to `sessionStorage` on load and is deleted from the saved settings (`app/ai.js:58-63`). Keys are read per tab and per provider (`app/ai.js:255-264`). Model calls send no cookies and no redirect target (`app/ai-client.js:49`). Error text has the key and the `Authorization` value replaced by `[redacted]` (`app/ai-client.js:59-61`). The server only accepts loopback or private-network model addresses (`server/providers.js:6-18`, `:64-78`). The free public service is labelled and rate-limited (`app/free-ai.js:1-12`). Ambient server AI needs no browser key and selects only local providers (`server/ai-orchestrator.js:177-186`).
+**Mitigation.** A key moved from `localStorage` to `sessionStorage` on load and is deleted from the saved settings (`app/ai.js:58-63`). Keys are read per tab and per provider (`app/ai.js:255-264`). Model calls send no cookies and no redirect target (`app/ai-client.js:49`). Error text has the key and the `Authorization` value replaced by `[redacted]` (`app/ai-client.js:59-61`). The server only accepts loopback or private-network model addresses (`server/providers.js:6-18`, `:64-78`). The keyless free routes are labelled and rotate when one is slow, rate-limited or fails (`app/free-ai.js`, `app/free-ai-rotate.js`); every route sends no key, cookie or redirect target, and the free rotation still starts with **Include code** off. Ambient server AI needs no browser key and selects only local providers (`server/ai-orchestrator.js:177-186`).
 
-**Residual.** `sessionStorage` is readable by any script on the same origin, so one XSS defeats this boundary. The key reaches the provider directly from the browser; there is no proxy. The free public service sees the prompt. Owner: Security. Cards SEC04 and AI01 cover redaction and informed consent.
+**Residual.** `sessionStorage` is readable by any script on the same origin, so one XSS defeats this boundary. The key reaches the provider directly from the browser; there is no proxy. The free public services see the prompt; each route is a third party outside this repository. Owner: Security. Cards SEC04 and AI01 cover redaction and informed consent.
 
 ## 4. Book and problem import
 

@@ -758,7 +758,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       pending.body.dataset.raw = answer;
       pending.body.innerHTML = renderMarkdown(answer);
       decorateCodeBlocks(pending.body);
-      if(connectionIsCurrent()){verified=true;setStatus(providerSelect.value==='offline' ? '✓ Offline coach · no key' : providerSelect.value==='ambient' ? '✓ Server AI · '+(ambient.model||ambient.label) : '✓ Verified · '+model,'ok');}
+      if(connectionIsCurrent()){verified=true;setStatus(providerSelect.value==='offline' ? '✓ Offline coach · no key' : providerSelect.value==='ambient' ? '✓ Server AI · '+(ambient.model||ambient.label) : providerSelect.value==='free' ? '✓ Free public AI · no key' : '✓ Verified · '+model,'ok');}
       lastAssistant.content = answer;
       persist();
       const finished = addMessage('assistant', answer);
@@ -975,7 +975,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       settings.model = FREE_ONLINE_MODEL;
       settings.baseUrl = FREE_ONLINE_PROVIDER.baseUrl;
       baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
-      setStatus('Free public AI · no key · public and rate-limited', 'ok');
+      setStatus('Free public AI · no key · public, rate-limited, auto-rotates', 'ok');
       showView('chat');
       renderQuick();
       if (!settings.messages.length) renderHistory();
