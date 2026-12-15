@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI workflow demo · Codefield</title>
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Scripted AI workflow demo. No model, no external requests, no files changed.">
+<meta name="aiwork-style" content="./ai-workflow.7DAADF7327.css">
+<meta name="aiwork-script" content="./ai-workflow.094D718A56.js">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: dark; }
+html, body { margin: 0; background: #0b1116; color: #eef7f2; }
+body { font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.demo-shell { box-sizing: border-box; width: 100%; max-width: 72rem; margin: 0 auto; padding: 1rem; }
+.demo-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem 1rem; margin-bottom: 1rem; }
+.demo-kicker { margin: 0; color: #93e5c0; font-size: .75rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.demo-title { margin: .15rem 0 0; font-size: clamp(1.4rem, 4vw, 1.9rem); line-height: 1.2; }
+.demo-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; font-size: .88rem; }
+.demo-links a { display: inline-flex; align-items: center; min-height: 44px; color: #bde9da; text-underline-offset: .18em; }
+.demo-links a:focus-visible { outline: 2px solid #b8ffdf; outline-offset: 3px; border-radius: .25rem; }
+.demo-off, .demo-loading, .demo-error { box-sizing: border-box; margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid #375155; border-radius: .75rem; background: #15222b; color: #eef7f2; }
+.demo-off strong { display: block; margin-bottom: .25rem; }
+.demo-off p { margin: .2rem 0; color: #b8cbc5; }
+.demo-off code { color: #eef7f2; font: .95em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.demo-error { border-color: #ffb3a3; color: #ffd9d2; }
+.demo-foot { margin-top: 1rem; color: #b8cbc5; font-size: .82rem; }
+.demo-foot p { margin: 0 0 .35rem; }
+.demo-foot a { color: #bde9da; text-underline-offset: .18em; }
+.demo-foot a:focus-visible { outline: 2px solid #b8ffdf; outline-offset: 3px; border-radius: .25rem; }
+@media (prefers-reduced-motion: reduce) {
+  .demo-links a, .demo-foot a { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<main class="demo-shell">
+  <header class="demo-top">
+    <div>
+      <p class="demo-kicker">Codefield experiment</p>
+      <h1 class="demo-title">AI workflow demo</h1>
+    </div>
+    <nav class="demo-links" aria-label="Demo links">
+      <a href="./roadmap/index.html">Task board</a>
+    </nav>
+  </header>
+
+  <div id="aiwork-off" class="demo-off">
+    <p><strong>This demo is off.</strong></p>
+    <p>Add <code>?aiwork=1</code> to the URL to load the scripted work view.</p>
+    <p>The viewer loads only after the flag is on. No model, no key, no files changed.</p>
+  </div>
+  <p id="aiwork-loading" class="demo-loading" hidden>Loading the scripted demo…</p>
+  <p id="aiwork-error" class="demo-error" role="alert" hidden></p>
+  <div id="ai-run-demo"></div>
+
+  <footer class="demo-foot">
+    <p>Scripted demo. No model, no external requests, no files changed. The spec is in <code>docs/ai-workflow-visualization.md</code>.</p>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var params = new URLSearchParams(window.location.search);
+  if (params.get('aiwork') !== '1') return;
+  var styleMeta = document.querySelector('meta[name="aiwork-style"]');
+  var scriptMeta = document.querySelector('meta[name="aiwork-script"]');
+  var off = document.getElementById('aiwork-off');
+  var loading = document.getElementById('aiwork-loading');
+  var errorBox = document.getElementById('aiwork-error');
+  function fail(message) {
+    if (loading) loading.hidden = true;
+    if (errorBox) {
+      errorBox.hidden = false;
+      errorBox.textContent = 'The scripted demo could not load. ' + message;
+    }
+  }
+  if (!styleMeta || !scriptMeta || !styleMeta.content || !scriptMeta.content) {
+    fail('The demo assets are not built. Run node tools/build-routes.js.');
+    return;
+  }
+  if (off) off.hidden = true;
+  if (loading) loading.hidden = false;
+  var link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = styleMeta.content;
+  document.head.appendChild(link);
+  import(scriptMeta.content).then(function (mod) {
+    var mount = document.getElementById('ai-run-demo');
+    if (!mount || typeof mod.startAiWorkflowDemo !== 'function') {
+      throw new Error('The demo module did not start.');
+    }
+    window.__aiWorkflowDemo = mod.startAiWorkflowDemo(mount, {document: document, window: window});
+    if (loading) loading.hidden = true;
+  }).catch(function (error) {
+    fail(error && error.message ? error.message : 'Unknown error.');
+  });
+})();
+</script>
+</body>
+</html>

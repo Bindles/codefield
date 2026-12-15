@@ -1,6 +1,6 @@
 # AI workflow visualization — experimental spec and tasklist
 
-**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`) and AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`); no UI route yet.
+**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`) and AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`). The flag stays off by default and existing navigation is unchanged.
 **Owner:** Unassigned.
 **Scope:** AI Chat, AI Project, and any AI workflow inside Codefield.
 **Related:** [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md), [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md), [ai-ambient.md](ai-ambient.md), [free-ai-fallback.md](free-ai-fallback.md), [method-previews.md](method-previews.md), [execution-architecture.md](execution-architecture.md).
@@ -622,6 +622,44 @@ same-origin, walks all eight steps, exercises play/pause and reduced motion
 with the real browser clock, and requires 0 external requests, 0 console
 errors, 0 exceptions and 0 failed requests.
 
+### 9.8 Demo route and flag (AW07)
+
+`app/ai-workflow.html` is the isolated demo route. `app/ai-workflow.js` exports
+`startAiWorkflowDemo(container, {document, window, onAction})`, which wires the
+fixture and `createDemoPlayer` from AW03 to `mountRunView` from AW04.
+
+**Flag off.** Without `?aiwork=1`, the inline classic bootstrap returns without
+adding a stylesheet, loading a module, creating view DOM, registering a listener
+or fetching a demo asset. The static page shows: "This demo is off. Add
+`?aiwork=1` to the URL to load the scripted work view." The route has a link to
+the task board; it has no external URL, no navigation entry and no change to
+`app/index.html`, `app/unified-nav.js` or `tools/route-catalog.js`.
+
+**Flag on.** The bootstrap reads the hashed paths from
+`meta[name="aiwork-style"]` and `meta[name="aiwork-script"]`, appends the
+stylesheet and dynamically imports the module bundle. `tools/build-routes.js`
+builds these assets in an isolated `buildAiWorkflowDemo()` step (not in the
+shared `routes` graph), so existing route bundles stay as they were; only the
+generated UI history snapshot is refreshed by the build. The bundle contains
+the model, fixture, player and view; no coach, editor, model client or shared
+navigation code loads. The loading note is hidden after mount; a load error
+shows a polite alert instead of throwing. The bootstrap and controller register
+listeners only on the flag-on path.
+
+**Controls.** The view emits the AW04 actions. The controller maps `toggle`,
+`back`, `forward`, `restart`, `speed` and `retry` to the demo player and moves
+focus to the step list for `review`. Space plays or pauses, Left and Right step,
+and Home and End jump, except while a native control has focus. A
+`prefers-reduced-motion` listener updates `setReducedMotion`.
+
+The route check is `node tools/ai-workflow-check.mjs http://127.0.0.1:8765`. It
+checks the flag-off state (0 demo assets, 0 modules, 0 view DOM, 0 external
+requests), the flag-on state (2 hashed assets, 0 external requests, 0 console
+errors, 0 exceptions, 0 failed requests), the interactive controls and keyboard
+shortcuts, the focused Review changes handoff, both 1440 and 320 px layouts with
+44 px controls and 0 px Now-card height spread, and static absence of the demo
+from existing HTML, navigation and the shared route catalog.
+
 ## 10. Architecture
 
 ### 10.1 Modules
@@ -634,7 +672,8 @@ errors, 0 exceptions and 0 failed requests.
 | `app/ai-run-fixture.js` | The scripted demo events. | 1 |
 | `app/ai-run-demo.js` | Player: play, pause, step, restart, speed. | 1 |
 | `app/ai-run-adapter.js` | Generic `createRun` API for real workflows. | 2 |
-| `app/ai-workflow.html` | Demo route. | 1 |
+| `app/ai-workflow.html` | Demo route, lazy behind `?aiwork=1`. | 1 |
+| `app/ai-workflow.js` | Demo controller wiring the player to the view. | 1 |
 | `tests/ai-run-model.test.js` | Reducer and validation tests. | 1 |
 | `tests/ai-run-demo.test.js` | Fixture and player tests (11 tests). | 1 |
 | `tests/ai-run-view.test.js` | View helper tests (6 tests). | 1 |
@@ -725,7 +764,7 @@ The model re-checks the schema defensively. It does not trust the adapter.
 
 ### 10.7 File plan
 
-New files only in phase 1. No current route changes. The demo route is added to `tools/build-routes.js` only when the demo ships. Phase 1 entry is the URL only. The phase 2 demo link is injected at runtime behind the flag. The existing route bundles stay the same when the flag is off.
+New files only in phase 1. No current route changes or navigation changes. The demo route ships as an isolated `buildAiWorkflowDemo()` step in `tools/build-routes.js`, outside the shared route graph. `app/ai-workflow.html` loads its hashed CSS and JS only when `?aiwork=1` is present. Phase 1 entry is the URL only; the phase 2 demo link is injected at runtime behind the flag. Existing route HTML, navigation, CSS and bundles do not reference the demo; the build refreshes only the generated UI history snapshot because the source file list changed.
 
 ## 11. Safety and privacy
 

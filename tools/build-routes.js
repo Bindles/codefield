@@ -322,6 +322,59 @@ async function buildScenes() {
   }
   return {names,changedMarkup};
 }
+// Keep the experimental AI workflow demo out of the shared route graph. Its
+// classic bootstrap loads the hashed bundle and stylesheet only when
+// ?aiwork=1 is present, so existing routes stay unchanged and the default
+// page makes no module or stylesheet request.
+async function buildAiWorkflowDemo() {
+  const htmlPath = join(appDirectory, 'ai-workflow.html');
+  const entryPath = join(appDirectory, 'ai-workflow.js');
+  const stylesheetPath = join(appDirectory, 'ai-run.css');
+  const before = await readFile(htmlPath, 'utf8');
+
+  const built = await build({
+    absWorkingDir: root,
+    entryPoints: [entryPath],
+    outfile: join(appDirectory, 'ai-workflow.bundle.js'),
+    bundle: true,
+    splitting: false,
+    format: 'esm',
+    platform: 'browser',
+    target: ['es2022'],
+    minify: true,
+    sourcemap: false,
+    legalComments: 'none',
+    write: false,
+    logLevel: 'warning'
+  });
+  const script = built.outputFiles.find(output => /\.js$/.test(output.path))?.contents;
+  if (!script) throw new Error('AI workflow demo build produced no JavaScript.');
+  const scriptDigest = createHash('sha256').update(script).digest('hex').slice(0, 10).toUpperCase();
+  const scriptName = `ai-workflow.${scriptDigest}.js`;
+
+  const cssSource = await readFile(stylesheetPath, 'utf8');
+  const cssOutput = await transform(cssSource, {loader: 'css', minify: true});
+  const styleDigest = createHash('sha256').update(cssOutput.code).digest('hex').slice(0, 10).toUpperCase();
+  const styleName = `ai-workflow.${styleDigest}.css`;
+
+  await writeFile(join(appDirectory, scriptName), script);
+  await writeFile(join(appDirectory, styleName), cssOutput.code);
+
+  let markup = before;
+  for (const [name, value] of [['aiwork-script', `./${scriptName}`], ['aiwork-style', `./${styleName}`]]) {
+    const pattern = new RegExp('(<meta\\s+name="' + name + '"\\s+content=")[^"]*(")');
+    if (!pattern.test(markup)) throw new Error('ai-workflow.html needs a meta[name="' + name + '"] tag.');
+    markup = markup.replace(pattern, `$1${value}$2`);
+  }
+  if (markup !== before) await writeFile(htmlPath, markup);
+
+  const stale = (await readdir(appDirectory)).filter(file =>
+    /^ai-workflow\.[A-Z0-9]{10}\.(?:js|css)$/.test(file) && file !== scriptName && file !== styleName
+  );
+  await Promise.all(stale.map(file => rm(join(appDirectory, file), {force: true})));
+  return {names: [scriptName, styleName], changedMarkup: markup !== before};
+}
+
 async function buildRouteTree() {
   const timing = process.env.CODEFIELD_BUILD_TIMING === '1';
   const serial = process.env.CODEFIELD_BUILD_SERIAL === '1';
@@ -465,6 +518,9 @@ async function buildRouteTree() {
   const scenes = await buildScenes();
   for (const name of scenes.names) generated.add(name);
   for (const route of scenes.changedMarkup) changedMarkup.add(route);
+  const aiWorkflow = await buildAiWorkflowDemo();
+  for (const name of aiWorkflow.names) generated.add(name);
+  if (aiWorkflow.changedMarkup) changedMarkup.add('ai-workflow.html');
   for (const name of styleNames) generated.add(name);
   const scripts = outputs.filter(output => /\.js$/.test(output.path));
   const stylesheets = await Promise.all(styleNames.map(name => readFile(join(appDirectory, name), 'utf8').then(text => text.length, () => 0)));
