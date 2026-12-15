@@ -122,6 +122,7 @@ export function mountValueExplorer(host,language,getEditor){
       }
       detail.append(flow);
       const chart=transformationChart(result.before,result.after);if(chart)detail.append(chart);
+      if(result.argument!==undefined)detail.append(text('p','Example argument (index 0): '+JSON.stringify(result.argument),'vx-note'));
     }else detail.append(text('p','Choose arguments and run the method to inspect its result.','vx-note'));
     const link=text('a','Read official documentation');link.href=documentationUrl(language,typeOf(value),item.label);link.target='_blank';link.rel='noopener noreferrer';detail.append(link);
     const reference=language==='python'?(await pythonDocs(typeOf(value)).catch(()=>({})))[item.label]:await officialGuide(language,typeOf(value),item.label).catch(()=>null);

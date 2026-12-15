@@ -699,7 +699,7 @@ function activeLoopCall(value=editor?.getValue?.()||'',caret=editor?.getCaret?.(
 function createMethodPreviewNode(previewResult,previewLoop,name){
  if(previewResult.available){
   const transform=document.createElement('div');transform.className='method-transform-preview';transform.dataset.methodPreview='true';
-  const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
+  const label=document.createElement('span');label.className='method-transform-label';label.textContent=previewResult.argument===undefined?'TRANSFORM PREVIEW':'TRANSFORM PREVIEW · ARG '+JSON.stringify(previewResult.argument);label.title='A prediction from the literal values, not a run.'+(previewResult.argumentExample?' The example argument is the value at index 0.':'');
   const value=document.createElement('code');value.className='method-value-preview';value.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);value.title=previewText(previewResult);
   transform.append(label,value);return transform;
  }

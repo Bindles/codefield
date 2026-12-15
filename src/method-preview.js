@@ -1,5 +1,6 @@
 // Bounded, pure previews. Never evaluates learner code or calls its methods.
 import {liveBindings,evaluateLine,rubyBlockBindings} from './live-values.js';
+import {hasArgumentPreview,previewKnownArgumentValue,previewMethodArgument} from './argument-preview.js';
 const missing=Symbol('unknown');
 function literal(text){
   text=text.trim();
@@ -66,6 +67,10 @@ function transform(value,method,language){
   return missing;
 }
 export function previewKnownValue(value,method,language){
+  if(hasArgumentPreview(language,method)){
+    const result=previewKnownArgumentValue(value,method,language);
+    if(result.available)return result;
+  }
   const after=transform(value,method,language);
   return after===missing?{available:false}:{available:true,before:value,after,label:'Value preview'};
 }
@@ -108,14 +113,25 @@ export function receiverValue({source,caret=source.length,language,receiver,chai
 }
 export function methodPreview({source,caret=source.length,language,receiver,chain=[],method,observed}){
   const unavailable={available:false,reason:'Preview needs a known literal value and a supported call without arguments.'};
-  const state=receiverValue({source,caret,language,receiver,chain,observed});
+  const argumentCall=hasArgumentPreview(language,method);
+  const state=receiverValue({source,caret,language,receiver,chain,observed,allowCall:argumentCall});
   if(!state)return unavailable;
+  if(argumentCall){
+    const result=previewMethodArgument({source,caret,language,receiver,chain,method,value:state.value});
+    if(result.available)return {...result,label:state.label};
+    return {...unavailable,reason:result.reason||unavailable.reason};
+  }
   const after=transform(state.value,method,language);
   return after===missing?unavailable:{available:true,before:state.value,after,label:state.label};
 }
 export function transformText(result){return result?.available?JSON.stringify(result.before)+' → '+JSON.stringify(result.after):'';}
 
-export function previewText(result){return result.available?result.label+'\n'+JSON.stringify(result.before)+' → '+JSON.stringify(result.after):result.reason;}
+export function previewText(result){
+  if(!result.available)return result.reason;
+  const text=result.label+'\n'+JSON.stringify(result.before)+' → '+JSON.stringify(result.after);
+  if(result.argument===undefined)return text;
+  return text+'\n'+(result.argumentExample?'Example argument (index 0): ':'Argument: ')+JSON.stringify(result.argument);
+}
 
 // Preview a complete standalone expression or method chain with the same
 // bounded rules. The chain path keeps the richer before/after pair; everything

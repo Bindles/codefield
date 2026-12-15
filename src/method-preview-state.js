@@ -20,7 +20,7 @@ export function receiverForMethod(receiver,name){
 // A stable identity for the preview block: unrelated edits must not rebuild
 // and restart a running loop animation.
 export function previewKey(previewResult,previewLoop){
-  if(previewResult.available)return 'transform:'+JSON.stringify(previewResult.before)+'→'+JSON.stringify(previewResult.after);
+  if(previewResult.available)return 'transform:'+JSON.stringify(previewResult.before)+'→'+JSON.stringify(previewResult.after)+(previewResult.argument===undefined?'':':arg='+JSON.stringify(previewResult.argument)+':'+previewResult.argumentExample);
   if(previewLoop.available)return 'loop:'+previewLoop.method+':'+previewLoop.total+':'+previewLoop.tokens.map(token=>token.display+(token.extra||'')).join('|')+':'+previewLoop.resultNote;
   return 'note:'+(previewLoop.reason||'');
 }

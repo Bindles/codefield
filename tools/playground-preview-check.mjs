@@ -69,6 +69,7 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
         method:row?.dataset.method||'',
         readerOpen:!!reader&&!reader.hidden&&detail?.hidden===false,
         transform:row?.dataset.transform||'',
+        transformLabel:detail?.querySelector('.method-transform-label')?.textContent||'',
         description:small?{text:small.textContent||'',display:getComputedStyle(small).display,height:small.offsetHeight}:null,
         detailPreview:detail?.querySelector('.method-value-preview')?.textContent||'',
         note:detail?.querySelector('.method-transform-note')?.textContent||'',
@@ -308,13 +309,16 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
   assert.deepEqual(state.loop.tokens,['0','1','2','3','4'],'times tokens');
   assert.ok(state.loop.result.includes('returns self')&&state.loop.result.includes('5'),'times result');
 
-  // String#count is not a block loop; it must not get a false loop preview.
+  // String#count requires a selector. Its transform uses the receiver's
+  // index-0 character as the example argument instead of showing a false loop.
   await setCode('word = "hello"\nword.count');
   await selected('count');
   state=await read();
   assert.ok(!state.loop,'String count has no loop preview');
-  assert.ok(!state.transform,'String count has no transform');
-  assert.ok(state.note.includes('No value preview'),'String count keeps the honest note');
+  assert.equal(state.transform,'"hello" → 1','String count uses index 0 example');
+  assert.equal(state.detailPreview,state.transform,'String count preview matches the card');
+  assert.match(state.transformLabel,/ARG "h"/,'String count shows the index 0 argument');
+  assert.ok(!state.note,'String count shows a transform, not a fallback note');
 
   // JavaScript array callbacks use the same loop surface.
   await ev("(()=>{const select=document.querySelector('#language');select.value='javascript';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
