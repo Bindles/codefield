@@ -238,7 +238,7 @@ async function checkViewport(label, width, height, mark) {
     const reader = document.querySelector('.method-reader');
     const body = document.querySelector('#method-reader-body');
     const list = document.querySelector('#selected-methods');
-    const transform = document.querySelector('.method-reader .method-transform-preview, .method-reader .method-transform-note');
+    const transform = document.querySelector('.method-reader .method-transform-preview, .method-reader .method-transform-note, .method-reader .method-loop-preview');
     const rb = body?.getBoundingClientRect();
     const tr = transform?.getBoundingClientRect();
     return {
@@ -265,7 +265,7 @@ async function checkViewport(label, width, height, mark) {
   check(`${label}: opening a method writes no collapse key`, methodState.old === null, JSON.stringify(methodState));
   check(`${label}: six rows or fewer`, state.rows > 0 && state.rows <= 6, JSON.stringify({ rows: state.rows }));
   check(`${label}: list has no scrollbar`, state.listScroll <= state.listClient + 1, JSON.stringify({ scroll: state.listScroll, client: state.listClient }));
-  check(`${label}: transform is visible before scroll`, state.transform && state.bodyScroll === 0 && state.transformTop >= state.bodyTop - 1 && state.transformBottom <= state.bodyBottom + 1, JSON.stringify(state));
+  check(`${label}: preview is visible before scroll`, state.transform && state.bodyScroll === 0 && state.transformTop >= state.bodyTop - 1 && state.transformBottom <= state.bodyBottom + 1, JSON.stringify(state));
 
   // Choose a method whose reader actually scrolls, then prove the transform
   // stays pinned. `capitalize` usually fits in the short phone reader.
@@ -277,7 +277,7 @@ async function checkViewport(label, width, height, mark) {
   await sleep(80);
   const sticky = await evaluate(`(() => {
     const body = document.querySelector('#method-reader-body');
-    const transform = document.querySelector('.method-reader .method-transform-preview, .method-reader .method-transform-note');
+    const transform = document.querySelector('.method-reader .method-transform-preview, .method-reader .method-transform-note, .method-reader .method-loop-preview');
     const rb = body.getBoundingClientRect();
     const tr = transform.getBoundingClientRect();
     return { scroll: body.scrollTop, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight, top: tr.top, bodyTop: rb.top, bottom: tr.bottom, bodyBottom: rb.bottom };
@@ -338,7 +338,7 @@ async function checkViewport(label, width, height, mark) {
   check(`${label}: modal detail is a scroll container`, modal.detailOverflow === 'auto' && modal.detailScroll >= modal.detailClient, JSON.stringify({ overflow: modal.detailOverflow, scroll: modal.detailScroll, client: modal.detailClient }));
   const modalSticky = await evaluate(`(() => {
     const detail=document.querySelector('.method-explorer-dialog .method-modal-detail');
-    const transform=detail?.querySelector('.method-transform-preview, .method-transform-note');
+    const transform=detail?.querySelector('.method-transform-preview, .method-transform-note, .method-loop-preview');
     if(!detail||!transform)return {missing:true};
     detail.scrollTop=detail.scrollHeight;
     const d=detail.getBoundingClientRect(), t=transform.getBoundingClientRect();
@@ -347,7 +347,7 @@ async function checkViewport(label, width, height, mark) {
   const modalPinned = !modalSticky.missing && (modalSticky.scrollHeight <= modalSticky.clientHeight
     ? modalSticky.top >= modalSticky.detailTop - 1 && modalSticky.bottom <= modalSticky.detailBottom + 1
     : modalSticky.scroll > 0 && modalSticky.top <= modalSticky.detailTop + 24 && modalSticky.bottom <= modalSticky.detailBottom + 1);
-  check(`${label}: modal transform stays visible after scroll`, modalPinned, JSON.stringify(modalSticky));
+  check(`${label}: modal preview stays visible after scroll`, modalPinned, JSON.stringify(modalSticky));
   const focusBefore = await evaluate(`document.activeElement?.dataset.method || ''`);
   await key('ArrowDown', 'ArrowDown', 40);
   const focusAfter = await evaluate(`document.activeElement?.dataset.method || ''`);

@@ -335,8 +335,10 @@ body.playground-page .method-reader-nav { grid-column: 2; }
 /* Keep the prediction in view while the explanation scrolls under it. */
 body.playground-page .method-reader-body .method-transform-preview,
 body.playground-page .method-reader-body .method-transform-note,
+body.playground-page .method-reader-body .method-loop-preview,
 .method-explorer-dialog .method-modal-detail .method-transform-preview,
-.method-explorer-dialog .method-modal-detail .method-transform-note {
+.method-explorer-dialog .method-modal-detail .method-transform-note,
+.method-explorer-dialog .method-modal-detail .method-loop-preview {
   position: sticky;
   top: 0;
   z-index: 2;

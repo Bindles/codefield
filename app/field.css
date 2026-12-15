@@ -570,12 +570,50 @@
     color:#c7cfdb !important;font:400 12.5px/1.35 var(--field-sans) !important;height:auto !important;max-height:none !important;
   }
   .code-completions .code-completion.selected > small {-webkit-line-clamp:4;}
-  /* The highlighted completion shows the method's transformed value to the right of its name. app.js writes data-transform from the live preview. */
-  .code-completions .code-completion.selected[data-transform] {display:flex !important;flex-wrap:nowrap !important;align-items:baseline !important;gap:8px !important;}
-  .code-completions .code-completion.selected[data-transform] > span {flex:1 1 auto !important;min-width:0 !important;}
-  .code-completions .code-completion.selected[data-transform] > span em {display:none !important;}
-  .code-completions .code-completion.selected[data-transform] > small {display:none !important;}
-  .code-completions .code-completion.selected[data-transform]::after {content:attr(data-transform);flex:0 1 auto !important;min-width:0;max-width:64%;color:#bdebd9;font:500 12px/1.45 var(--field-mono);text-align:right;white-space:normal;overflow-wrap:anywhere;}
+  /* A highlighted completion keeps its full row: name and type, the live
+     transform, and the description. The transform is a chip in the first row. */
+  .code-completions .code-completion.selected[data-transform] {
+    grid-template-columns:minmax(0,1fr) minmax(5.5rem,58%) !important;
+    align-items:center !important;
+    column-gap:8px !important;
+    row-gap:4px !important;
+  }
+  .code-completions .code-completion.selected[data-transform] > span {grid-column:1;grid-row:1;min-width:0 !important;}
+  .code-completions .code-completion.selected[data-transform] > small {grid-column:1 / -1;grid-row:2;}
+  .code-completions .code-completion.selected[data-transform]::after {
+    content:attr(data-transform);grid-column:2;grid-row:1;justify-self:end;align-self:center;
+    min-width:0;max-width:100%;padding:2px 7px;border:1px solid rgba(168,240,212,.32);border-radius:999px;
+    background:rgba(168,240,212,.08);color:#bdebd9;font:600 11.5px/1.45 var(--field-mono);
+    text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  @media (max-width:760px) {
+    /* On a phone the transform gets its own wrapped lines instead of an
+       ellipsis, so the highlighted row still shows the whole value. */
+    .code-completions .code-completion.selected[data-transform]::after {
+      justify-self:stretch;text-align:left;white-space:normal;overflow-wrap:anywhere;text-overflow:clip;
+    }
+  }
+  /* Loop methods get a small, bounded visualization instead of a dead
+     "no value preview" note. app.js advances the current token. */
+  .method-loop-preview {display:grid;gap:6px;margin:6px 0 8px;padding:8px;border:1px solid rgba(168,240,212,.3);border-left:3px solid #a8f0d4;border-radius:7px;background:linear-gradient(135deg,rgba(168,240,212,.09),rgba(201,182,255,.055));box-shadow:inset 0 1px rgba(255,255,255,.04);}
+  .method-loop-head {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
+  .method-loop-label {color:#a8f0d4;font:750 8px/1.2 var(--field-mono);letter-spacing:.12em;white-space:nowrap;}
+  .method-loop-meta {overflow:hidden;color:rgba(232,255,247,.55);font:600 9px/1.2 var(--field-mono);letter-spacing:.04em;text-overflow:ellipsis;white-space:nowrap;}
+  .method-loop-track {display:flex;flex-wrap:wrap;gap:4px;min-width:0;}
+  .method-loop-token,.method-loop-more {display:inline-flex;align-items:center;min-height:22px;padding:2px 6px;border:1px solid rgba(168,240,212,.18);border-radius:5px;background:rgba(10,17,22,.45);color:#c9d6df;font:600 11px/1.35 var(--field-mono);white-space:nowrap;transition:color .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease;}
+  .method-loop-token.is-current {border-color:#a8f0d4;background:rgba(168,240,212,.18);color:#f2fffa;box-shadow:0 0 0 1px rgba(168,240,212,.35),0 0 12px rgba(168,240,212,.18);}
+  .method-loop-more {border-style:dashed;color:var(--field-muted);}
+  .method-loop-readout {display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;min-height:20px;padding:4px 6px;border-radius:5px;background:rgba(7,11,15,.4);color:#d9c9fb;font:500 11px/1.4 var(--field-mono);}
+  .method-loop-var {color:#b7aacb;}
+  .method-loop-current {padding:0;border:0;background:none;color:#a8f0d4;font:700 11.5px/1.4 var(--field-mono);overflow-wrap:anywhere;white-space:pre-wrap;}
+  .method-loop-extra {color:#d3c1ff;font:500 10.5px/1.4 var(--field-mono);}
+  .method-loop-step {margin-left:auto;color:rgba(232,255,247,.55);font:600 9px/1.3 var(--field-mono);}
+  .method-loop-result {color:#c7d8d2;font:500 10px/1.4 var(--field-sans);overflow-wrap:anywhere;}
+  @media (max-width:760px) {
+    .method-loop-track {flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin;}
+    .method-loop-token,.method-loop-more {flex:none;}
+  }
+  @media (prefers-reduced-motion:reduce) {.method-loop-token{transition:none;}}
   .method-rail .selected-method {min-width:0 !important;height:auto !important;max-height:none !important;}
   .method-rail .selected-method-name {min-width:0;overflow:hidden;text-overflow:ellipsis}
   .method-rail .method-reader-actions {flex-wrap:wrap !important;}

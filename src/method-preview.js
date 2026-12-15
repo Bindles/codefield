@@ -69,9 +69,8 @@ export function previewKnownValue(value,method,language){
   const after=transform(value,method,language);
   return after===missing?{available:false}:{available:true,before:value,after,label:'Value preview'};
 }
-export function methodPreview({source,caret=source.length,language,receiver,chain=[],method,observed}){
-  const unavailable={available:false,reason:'Preview needs a known literal value and a supported call without arguments.'};
-  if(!receiver||source.length>100000||chain.length>20)return unavailable;
+export function receiverValue({source,caret=source.length,language,receiver,chain=[],observed}){
+  if(!receiver||source.length>100000||chain.length>20)return null;
   const prefix=source.slice(0,caret),lineStart=prefix.lastIndexOf('\n')+1;
   // Do not infer through control flow, aliases, calls, or possible mutations.
   const vars=new Map();
@@ -84,26 +83,34 @@ export function methodPreview({source,caret=source.length,language,receiver,chai
     // lines before the selection do not change a literal receiver, so skip
     // them instead of suppressing a useful preview.
     if(!m){
-      if(/^\s*(?:if|else|elsif|while|for|until|unless|case|when|match|loop|begin|rescue|ensure|try|catch|switch|guard|with)\b/.test(line)) return unavailable;
-      if(new RegExp('^\\s*'+receiver.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\.').test(line)) return unavailable;
+      if(/^\s*(?:if|else|elsif|while|for|until|unless|case|when|match|loop|begin|rescue|ensure|try|catch|switch|guard|with)\b/.test(line)) return null;
+      if(new RegExp('^\\s*'+receiver.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\.').test(line)) return null;
       continue;
     }
-    const value=literal(m[2]);if(value===missing)return unavailable;vars.set(m[1],value);
+    const value=literal(m[2]);if(value===missing)return null;vars.set(m[1],value);
   }
   const lineEnd=source.indexOf('\n',lineStart), current=source.slice(lineStart,lineEnd<0?source.length:lineEnd);
   const currentMatch=current.match(/^\s*(?:(?:let|const|var|auto|string|String)\s+(?:mut\s+)?)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*;?\s*$/);
   const receiverCall='^\\s*'+receiver.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\.\\s*[A-Za-z_]\\w*[!?]?\\s*\\(';
-  if(!currentMatch && new RegExp(receiverCall).test(current)) return unavailable;
+  if(!currentMatch && new RegExp(receiverCall).test(current)) return null;
   if(!hasObservation && !vars.has(receiver) && currentMatch && currentMatch[1]===receiver){
     const value=literal(currentMatch[2]);if(value!==missing)vars.set(receiver,value)
   }
   let value=hasObservation?observed.values[receiver]:vars.has(receiver)?vars.get(receiver):literal(receiver);
-  if(value===missing)return unavailable;
-  for(const step of chain){value=transform(value,step,language);if(value===missing)return unavailable;}
-  const before=value,after=transform(value,method,language);
+  if(value===missing)return null;
+  for(const step of chain){value=transform(value,step,language);if(value===missing)return null;}
   const label=hasObservation?(observed.label?'Observed value · '+observed.label:'Observed value'):'Value preview';
-  return after===missing?unavailable:{available:true,before,after,label};
+  return {value,label};
 }
+export function methodPreview({source,caret=source.length,language,receiver,chain=[],method,observed}){
+  const unavailable={available:false,reason:'Preview needs a known literal value and a supported call without arguments.'};
+  const state=receiverValue({source,caret,language,receiver,chain,observed});
+  if(!state)return unavailable;
+  const after=transform(state.value,method,language);
+  return after===missing?unavailable:{available:true,before:state.value,after,label:state.label};
+}
+export function transformText(result){return result?.available?JSON.stringify(result.before)+' → '+JSON.stringify(result.after):'';}
+
 export function previewText(result){return result.available?result.label+'\n'+JSON.stringify(result.before)+' → '+JSON.stringify(result.after):result.reason;}
 
 // Preview a complete standalone expression or method chain with the same

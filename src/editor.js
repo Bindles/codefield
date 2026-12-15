@@ -245,6 +245,7 @@ export function createEditor(target, options = {}) {
       const row = document.createElement('div');
       row.className = 'code-completion' + (index === completionIndex ? ' selected' : '');
       row.id = `${completion.id}-${index}`;
+      row.dataset.method = item.label || '';
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(index === completionIndex));
       const name = document.createElement('span'); name.textContent = item.display || item.label;

@@ -8,7 +8,8 @@ import {activeEditor as findActiveEditor} from '../src/editor.js';
 import {debugSource,probePreview} from '../src/debug-print.js';
 import {estimateProgram} from '../src/fast-estimate.js';
 import {previewVerdict} from '../src/preview-verdict.js';
-import {methodPreview,previewText,visibleBindings} from '../src/method-preview.js';
+import {methodPreview,previewText,visibleBindings,transformText} from '../src/method-preview.js';
+import {methodLoopPreview,loopBadge} from '../src/loop-preview.js';
 import {mountValueFlow} from './value-flow.js';
 import {loadCompletion} from './shared-completion-loader.js';
 import {loadLanguageOperations} from './language-operations-loader.js';
@@ -677,6 +678,73 @@ function keepMethodRowVisible(button, center=false){
  if(row.top<box.top)pane.scrollTop-=box.top-row.top+8;
  else if(row.bottom>box.bottom)pane.scrollTop+=row.bottom-box.bottom+8;
 }
+function syncCompletionRowTransform(name,text){
+ const row=document.querySelector('.code-completions:not([hidden]) .code-completion.selected');
+ if(!row)return;
+ if(name && row.dataset.method && row.dataset.method!==name)return;
+ for(const other of document.querySelectorAll('.code-completion[data-transform]'))if(other!==row)other.removeAttribute('data-transform');
+ if(text)row.dataset.transform=text;else row.removeAttribute('data-transform');
+}
+function methodPreviewFor(name,receiverExpression,language=state.language){
+ const parts=(receiverExpression||'').split('.').filter(Boolean);
+ if(!parts.length)return {result:{available:false,reason:''},loop:{available:false},badge:''};
+ const args={source:editor.getValue(),caret:editor.getCaret(),language,receiver:parts[0],chain:parts.slice(1),method:name,observed:editor.getObservedValues?.()};
+ const result=methodPreview(args);
+ const loop=result.available?{available:false}:methodLoopPreview(args);
+ return {result,loop,badge:transformText(result)||loopBadge(loop)};
+}
+function createLoopPreview(loop,name){
+ const wrap=document.createElement('div');
+ wrap.className='method-loop-preview';
+ wrap.dataset.loopMethod=name;
+ wrap.dataset.loopIndex='0';
+ wrap.setAttribute('role','img');
+ wrap.setAttribute('aria-label',loop.label||((name||'Method')+' loop preview'));
+ const head=document.createElement('div');head.className='method-loop-head';
+ const title=document.createElement('span');title.className='method-loop-label';title.textContent='LOOP PREVIEW';
+ const meta=document.createElement('span');meta.className='method-loop-meta';meta.textContent=loop.meta||'';
+ head.append(title,meta);
+ const track=document.createElement('div');track.className='method-loop-track';track.setAttribute('aria-hidden','true');
+ const tokens=loop.tokens.map(token=>{
+  const el=document.createElement('span');el.className='method-loop-token';el.textContent=token.display;track.append(el);return el;
+ });
+ if(loop.more>0){const more=document.createElement('span');more.className='method-loop-more';more.textContent='+'+loop.more+' more';track.append(more);}
+ const readout=document.createElement('div');readout.className='method-loop-readout';readout.setAttribute('aria-hidden','true');
+ const varLabel=document.createElement('span');varLabel.className='method-loop-var';varLabel.textContent=(loop.variable||'item')+' = ';
+ const current=document.createElement('code');current.className='method-loop-current';
+ const extra=document.createElement('span');extra.className='method-loop-extra';
+ const step=document.createElement('span');step.className='method-loop-step';
+ readout.append(varLabel,current,extra,step);
+ const result=document.createElement('div');result.className='method-loop-result';result.textContent=loop.resultNote||'';
+ wrap.append(head,track,readout,result);
+ if(!tokens.length){
+  current.textContent='—';step.textContent='0 / 0';
+  return wrap;
+ }
+ const order=loop.reverse?tokens.map((_,index)=>tokens.length-1-index):tokens.map((_,index)=>index);
+ const total=loop.total??tokens.length;
+ let stepIndex=0;
+ const paint=()=>{
+  const arrayIndex=order[stepIndex];
+  const token=loop.tokens[arrayIndex];
+  const tokenIndex=token.index??arrayIndex;
+  tokens.forEach((element,index)=>element.classList.toggle('is-current',index===arrayIndex));
+  current.textContent=token.display;
+  extra.textContent=token.extra||'';
+  extra.hidden=!token.extra;
+  step.textContent=(tokenIndex+1)+' / '+total;
+  wrap.dataset.loopIndex=String(tokenIndex);
+ };
+ paint();
+ if(tokens.length<2)return wrap;
+ const motionOn=()=>document.documentElement.dataset.motion!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const timer=setInterval(()=>{
+  if(!wrap.isConnected){clearInterval(timer);return;}
+  if(document.hidden||!motionOn()||wrap.closest('[hidden]')||!wrap.offsetParent)return;
+  stepIndex=(stepIndex+1)%order.length;paint();
+ },780);
+ return wrap;
+}
 function previewCompletion(item, options = {}){
  if(!item?.explore||item.explore.language!==state.language)return;
  clearTimeout(inferTimer);
@@ -718,11 +786,9 @@ function previewCompletion(item, options = {}){
  // The document pointer tracker closes a mouse preview when the pointer
  // leaves the popup or the explorer. Keyboard previews have no pointer owner.
  methodCard.pointer=options.hover === true;
+ const {badge}=methodPreviewFor(item.label,receiverExpression,item.explore.language);
+ syncCompletionRowTransform(item.label,badge);
  showMethodDetail(item.label,documentationFor(item.label,ownerType),true,ownerType);
- const transform=$('#selected-detail .method-value-preview')?.textContent;
- const row=document.querySelector('.code-completions:not([hidden]) .code-completion.selected');
- for(const other of document.querySelectorAll('.code-completion[data-transform]'))if(other!==row)other.removeAttribute('data-transform');
- if(row){if(transform)row.setAttribute('data-transform',transform);else row.removeAttribute('data-transform');}
  // Put the highlighted method in the middle of the list, not at its bottom
  // edge, so the learner can see it and the methods around it while typing.
  setTimeout(()=>keepMethodRowVisible($('#selected-methods .selected-method.is-active'),true),0);
@@ -1032,13 +1098,14 @@ async function openMethodExplorerModal(trigger=null){
   const meta=document.createElement('p');meta.className='method-modal-meta';meta.textContent=[selectedType,info.returns?`returns ${info.returns}`:''].filter(Boolean).join(' · ');
   const signature=document.createElement('code');signature.className='method-signature';signature.textContent=info.signature||'';signature.hidden=!signature.textContent;
   const description=document.createElement('p');description.className='method-modal-description';description.textContent=info.description||'';
-  const previewParts=(selectedReceiver||'').split('.').filter(Boolean);
-  const previewResult=methodPreview({source:editor.getValue(),caret:editor.getCaret(),language:state.language,receiver:previewParts[0],chain:previewParts.slice(1),method:name,observed:editor.getObservedValues?.()});
+  const {result:previewResult,loop:previewLoop}=methodPreviewFor(name,selectedReceiver,state.language);
   if(previewResult.available){
    const transform=document.createElement('div');transform.className='method-transform-preview';
    const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
    const value=document.createElement('code');value.className='method-value-preview';value.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);
    transform.append(label,value);detail.append(heading,transform);
+  }else if(previewLoop.available){
+   detail.append(heading,createLoopPreview(previewLoop,name));
   }else{
    const note=document.createElement('p');note.className='method-transform-note';note.textContent='No value preview for this call. Run the completed call to see its result.';detail.append(heading,note);
   }
@@ -1354,9 +1421,9 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  if(methodReaderEmpty)methodReaderEmpty.hidden=true;
  const signature=document.createElement('code');signature.className='method-signature';signature.textContent=info.signature||'';signature.hidden=!signature.textContent;
  const kicker=document.createElement('span');kicker.className='method-kicker';kicker.textContent='METHOD';
- const previewParts=(methodReceiver || '').split('.');
- const previewResult=methodPreview({source:editor.getValue(),caret:editor.getCaret(),language:state.language,receiver:previewParts[0],chain:previewParts.slice(1),method:name,observed:editor.getObservedValues?.()});
+ const {result:previewResult,loop:previewLoop,badge:previewBadge}=methodPreviewFor(name,methodReceiver,language);
  const previewValue=previewText(previewResult);
+ syncCompletionRowTransform(name,previewBadge);
  // The transform is the point of the card. Put it directly under the method
  // kicker, before the signature and example, so it stays visible in the
  // compact 60/40 split while the learner compares methods.
@@ -1367,6 +1434,8 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
   const label=document.createElement('span');label.className='method-transform-label';label.textContent='TRANSFORM PREVIEW';label.title='A prediction from the literal values, not a run.';
   const preview=document.createElement('code');preview.className='method-value-preview';preview.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);preview.title=previewValue;
   transform.append(label,preview);detail.append(transform);
+ }else if(previewLoop.available){
+  detail.append(createLoopPreview(previewLoop,name));
  }else{
   const note=document.createElement('p');note.className='method-transform-note';note.textContent='No value preview for this call. Run the completed call to see its result.';
   detail.append(note);
