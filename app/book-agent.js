@@ -143,20 +143,27 @@ export function normalizeBookGuide(book, raw, { source = 'agent', model = '', cr
   const chapters = chapterEntries(book).map((chapter, index) => {
     const fallback = local.chapters[index] || localChapterEntry(chapter);
     const entry = supplied.get(chapter.id);
-    if (!entry) return fallback;
+    if (!entry) return { ...fallback, fromModel: false };
     const focus = limited(entry.focus, 700);
     const objectives = list(entry.objectives, 6);
+    const question = limited(entry.question, 500);
+    const answer = limited(entry.answer, 1200);
+    const useFocus = focus.length >= 20;
+    const useObjectives = objectives.length >= 2;
     return {
       chapterId: chapter.id,
-      focus: focus.length >= 20 ? focus : fallback.focus,
-      objectives: objectives.length >= 2 ? objectives : fallback.objectives,
-      question: limited(entry.question, 500) || fallback.question,
-      answer: limited(entry.answer, 1200) || fallback.answer
+      focus: useFocus ? focus : fallback.focus,
+      objectives: useObjectives ? objectives : fallback.objectives,
+      question: question || fallback.question,
+      answer: answer || fallback.answer,
+      fromModel: useFocus || useObjectives || Boolean(question) || Boolean(answer)
     };
   });
+  const agentChapters = chapters.filter(entry => entry.fromModel).length;
   return {
     version: BOOK_GUIDE_VERSION,
-    source: source === 'agent' || raw.source === 'agent' ? 'agent' : 'local',
+    source: (source === 'agent' || raw.source === 'agent') && agentChapters > 0 ? 'agent' : 'local',
+    agentChapters,
     ...(limited(model, 160) ? { model: limited(model, 160) } : {}),
     overview: limited(raw.overview, 1600) || local.overview,
     promise: limited(raw.promise, 700) || local.promise,
@@ -278,18 +285,24 @@ export function mergeBookGuides(book, guides, { model = '' } = {}) {
       if (entry?.chapterId) byId.set(entry.chapterId, entry);
     }
   }
-  const first = list.find(guide => clean(guide.overview)) || list[0] || {};
+  const first = list.find(guide => clean(guide.overview) && Number(guide.agentChapters) > 0)
+    || list.find(guide => clean(guide.overview))
+    || list[0]
+    || {};
   const goals = [...new Set(list.flatMap(guide => guide.goals || []).filter(Boolean))].slice(0, 8);
   const nextSteps = [...new Set(list.flatMap(guide => guide.nextSteps || []).filter(Boolean))].slice(0, 8);
+  const chapters = local.chapters.map(entry => byId.get(entry.chapterId) || { ...entry, fromModel: false });
+  const agentChapters = chapters.filter(entry => entry.fromModel).length;
   return {
     version: BOOK_GUIDE_VERSION,
-    source: 'agent',
+    source: agentChapters > 0 ? 'agent' : 'local',
+    agentChapters,
     ...(limited(model, 160) ? { model: limited(model, 160) } : {}),
     overview: limited(first.overview, 1600) || local.overview,
     promise: limited(first.promise, 700) || local.promise,
     level: ['beginner', 'intermediate', 'advanced', 'guided'].includes(clean(first.level)) ? clean(first.level) : local.level,
     goals: goals.length ? goals : local.goals,
-    chapters: local.chapters.map(entry => byId.get(entry.chapterId) || entry),
+    chapters,
     nextSteps: nextSteps.length ? nextSteps : local.nextSteps,
     createdAt: new Date().toISOString()
   };
@@ -303,6 +316,7 @@ export async function buildAgentGuide(book, ask, { batchSize = 3, model = '', on
   if (typeof ask !== 'function') throw new Error('A guide model callback is required.');
   const batches = guideBatches(book, batchSize);
   const guides = [];
+  const failures = [];
   let usedModel = model;
   for (const [index, chapters] of batches.entries()) {
     onProgress?.(index + 1, batches.length);
@@ -311,13 +325,24 @@ export async function buildAgentGuide(book, ask, { batchSize = 3, model = '', on
       { role: 'system', content: GUIDE_SYSTEM_PROMPT },
       { role: 'user', content: buildGuideEvidence(subBook) }
     ];
-    const result = await ask(messages, subBook);
-    const answer = typeof result === 'string' ? result : result?.text;
-    if (!answer || !String(answer).trim()) throw new Error('The guide model returned no text.');
-    usedModel = usedModel || (typeof result === 'string' ? '' : result?.model || '');
-    guides.push(parseAgentGuide(subBook, answer, { model: usedModel }));
+    try {
+      const result = await ask(messages, subBook);
+      const answer = typeof result === 'string' ? result : result?.text;
+      if (!answer || !String(answer).trim()) throw new Error('The guide model returned no text.');
+      usedModel = usedModel || (typeof result === 'string' ? '' : result?.model || '');
+      guides.push(parseAgentGuide(subBook, answer, { model: usedModel }));
+    } catch (error) {
+      failures.push({ batch: index + 1, error });
+      guides.push(localGuideForBook(subBook));
+    }
   }
-  return mergeBookGuides(book, guides, { model: usedModel });
+  if (failures.length === batches.length) throw failures[0].error;
+  const guide = mergeBookGuides(book, guides, { model: usedModel });
+  if (failures.length) {
+    guide.partial = true;
+    guide.failedBatches = failures.length;
+  }
+  return guide;
 }
 
 function previewSection(section) {

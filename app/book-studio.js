@@ -408,16 +408,16 @@ function updateImportModeUI() {
 
 function updateProviderNote() {
   const note = $('#book-provider-note');
-  if (note) note.textContent = guideBuilderNote($('#book-provider')?.value || 'auto');
+  if (note) note.textContent = guideBuilderNote($('#book-provider')?.value || 'free');
   const keyLabel = $('#book-key-label');
-  if (keyLabel) keyLabel.hidden = ($('#book-provider')?.value || 'auto') !== 'gemini';
+  if (keyLabel) keyLabel.hidden = ($('#book-provider')?.value || 'free') !== 'gemini';
 }
 
 let guideUiSeq = 0;
 
 /** Resolve the current provider choice with a fresh server status. */
 async function resolveGuideChoice() {
-  const choice = $('#book-provider')?.value || 'auto';
+  const choice = $('#book-provider')?.value || 'free';
   const key = $('#book-provider-key')?.value.trim() || '';
   const server = choice === 'auto' || choice === 'ambient' ? await refreshGuideAgentInfo() : null;
   return {
@@ -510,7 +510,14 @@ async function requestGuide(book, resolved = null, onProgress = null) {
         });
         return { text: answer, model: 'Gemini' };
       }, { model: 'Gemini', onProgress });
-      return { guide, message: 'Gemini guide ready.', agent: true };
+      const total = book.chapters?.length || guide.chapters.length;
+      const agentChapters = Number(guide.agentChapters) || 0;
+      if (!agentChapters) return local('Gemini returned no chapter guide. A local guide is ready.', true);
+      const partial = guide.partial || agentChapters < total;
+      const message = partial
+        ? `Gemini guide ready for ${agentChapters} of ${total} chapters; the rest are local.`
+        : 'Gemini guide ready.';
+      return { guide, message, agent: true, ...(partial ? { partial: true } : {}) };
     } catch {
       return local('Gemini was unavailable or returned an incomplete guide. A local guide is ready.', true);
     }
@@ -521,11 +528,14 @@ async function requestGuide(book, resolved = null, onProgress = null) {
         const result = await askFreeModel(messages);
         return { text: result.text, model: result.model };
       }, { onProgress });
-      return {
-        guide,
-        message: `Free public guide ready from ${guide.model || 'free public AI'}.`,
-        agent: true
-      };
+      const total = book.chapters?.length || guide.chapters.length;
+      const agentChapters = Number(guide.agentChapters) || 0;
+      if (!agentChapters) return local('Free public AI returned no chapter guide. A local guide is ready.', true);
+      const partial = guide.partial || agentChapters < total;
+      const message = partial
+        ? `Free public guide ready from ${guide.model || 'free public AI'} for ${agentChapters} of ${total} chapters; the rest are local.`
+        : `Free public guide ready from ${guide.model || 'free public AI'}.`;
+      return { guide, message, agent: true, ...(partial ? { partial: true } : {}) };
     } catch (error) {
       return local(`Free public AI could not finish (${error?.message || 'unknown error'}). A local guide is ready; try again later or use a server model.`, true);
     }
@@ -545,10 +555,17 @@ async function requestGuide(book, resolved = null, onProgress = null) {
       }
       return { text: result.text, model: result.model };
     }, { onProgress });
+    const total = book.chapters?.length || guide.chapters.length;
+    const agentChapters = Number(guide.agentChapters) || 0;
+    if (!agentChapters) return local('The agent returned no chapter guide. A local guide is ready.', true);
+    const partial = guide.partial || agentChapters < total;
     return {
       guide,
-      message: `Agent guide ready${guide.model ? ` from ${guide.model}` : ''}.`,
-      agent: true
+      message: partial
+        ? `Agent guide ready${guide.model ? ` from ${guide.model}` : ''} for ${agentChapters} of ${total} chapters; the rest are local.`
+        : `Agent guide ready${guide.model ? ` from ${guide.model}` : ''}.`,
+      agent: true,
+      ...(partial ? { partial: true } : {})
     };
   } catch (error) {
     return local(`The agent could not finish (${error?.message || 'unknown error'}). A local guide is ready; you can rebuild it later.`, true);
@@ -1331,7 +1348,9 @@ async function rebuildReaderGuide() {
   try {
     const resolved = await resolveGuideChoice();
     renderGuideReaderStatus(resolved);
-    const result = await requestGuide(state.book, resolved);
+    const result = await requestGuide(state.book, resolved, (done, total) => {
+      if (status) status.textContent = total > 1 ? `Rebuilding guide ${done} of ${total}…` : 'Rebuilding the guide from the current book…';
+    });
     if (result.failedModel && currentGuide()?.source === 'agent') {
       if (status) status.textContent = `${result.message} The saved agent guide was kept.`;
       showToast('Kept the saved agent guide.', true);

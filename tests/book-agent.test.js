@@ -136,6 +136,51 @@ test('a long book is built in batches and merged into one complete guide', async
   assert.ok(guide.nextSteps.length >= 2);
 });
 
+test('a failed batch keeps the successful batch and fills only that batch locally', async () => {
+  const longBook = {
+    ...book,
+    chapters: Array.from({ length: 6 }, (_, index) => ({
+      ...book.chapters[0],
+      id: `chapter-${index + 1}`,
+      number: index + 1,
+      title: `Chapter ${index + 1}`
+    }))
+  };
+  let calls = 0;
+  const guide = await buildAgentGuide(longBook, async (messages, subBook) => {
+    calls += 1;
+    if (calls === 2) throw new Error('batch 2 failed');
+    const local = localGuideForBook(subBook);
+    return {
+      text: JSON.stringify({
+        overview: 'The first half of the path.',
+        promise: 'You can finish this path.',
+        goals: ['Read the code.', 'Change one value.', 'Test the result.'],
+        chapters: local.chapters,
+        nextSteps: ['Start with chapter 1.', 'Then try chapter 2.']
+      }),
+      model: 'batch-model'
+    };
+  }, { batchSize: 3 });
+  assert.equal(guide.source, 'agent');
+  assert.equal(guide.partial, true);
+  assert.equal(guide.failedBatches, 1);
+  assert.equal(guide.agentChapters, 3);
+  assert.equal(guide.chapters.length, 6);
+  assert.equal(guide.chapters.filter(chapter => chapter.fromModel).length, 3);
+});
+
+test('an overview-only answer is labeled local, not an agent guide', () => {
+  const guide = parseAgentGuide(book, JSON.stringify({
+    overview: 'A guide for the book.',
+    promise: 'You can finish it.',
+    goals: ['Read the code.', 'Change one value.', 'Test the result.']
+  }));
+  assert.equal(guide.source, 'local');
+  assert.equal(guide.agentChapters, 0);
+  assert.equal(guide.chapters.every(chapter => chapter.fromModel === false), true);
+});
+
 test('a cut agent answer keeps its complete chapters and fills the rest locally', () => {
   const threeChapterBook = {
     ...book,

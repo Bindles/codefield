@@ -26,7 +26,9 @@ import view offers the AI guide when it can run.
 - **Long books are built in batches.** The guide request splits chapters into
   groups of three. Each answer stays small enough to finish, and the parts
   merge into one guide. If an answer still stops early, its complete chapters
-  are kept and the rest come from the local guide.
+  are kept and the rest come from the local guide. If a batch fails, the other
+  batches stay; only the failed batch's chapters use the local guide, and the
+  status says how many chapters came from the model.
 - **The builder is resolved fresh before it is named and again before a send.**
   Auto and Codefield server AI check `/api/ai/status?refresh=1` each time the
   nudge, the guided note, the review cost line or the reader status is
@@ -51,10 +53,10 @@ import view offers the AI guide when it can run.
 - **A failed rebuild keeps a saved agent guide.** When a reader rebuild's model
   call fails or is rate-limited, the saved agent guide stays in place and the
   status says it was kept. An explicit Local rebuild still replaces it.
-- **Reader questions use the server or free public AI.** With Free public AI
-  or Auto, **Explain this chapter**, **Quiz me** and **What next?** use a ready
-  server model, or free public AI when no server is ready and the browser is
-  online. Gemini
+- **Reader questions use the server or free public AI.** With Auto, **Explain
+  this chapter**, **Quiz me** and **What next?** use a ready server model, or
+  free public AI when no server is ready and the browser is online. With Free
+  public AI, they use the free rotation. Gemini
   builds the saved guide only; live questions need a server model or Free
   public AI, and the status says so. The status line names the source. If the
   free request is rate-limited or fails, the answer comes from the saved plan
@@ -104,13 +106,15 @@ import view offers the AI guide when it can run.
   server goes away before Build: the review shows the free public cost, no
   request is sent until Build, and Build then uses free public AI. Result on
   15 December 2026: **45/45 checks, 0 console errors**.
-- `node tools/book-guide-score.mjs` scores a six-chapter book on all three
-  paths. Result on 15 December 2026: no agent **100/100**, fallback Codefield
-  agent (free rotation, live) **100/100**, Gemini key (stubbed reply; no key
-  set) **100/100**. The tool fails below 95 and writes
-  `.cache/qa/book-guide-score.json`. A live Gemini call needs
-  `GEMINI_API_KEY` or `GOOGLE_API_KEY`; without a key the Gemini path measures
-  the parser and merge only.
+- `node tools/book-guide-score.mjs` scores guide completeness on a
+  six-chapter book. Result on 15 December 2026: no agent **100/100**,
+  fallback Codefield agent (free rotation, live) **100/100**, with all six
+  chapters from the model. The Gemini path is **not measured** without
+  `GEMINI_API_KEY` or `GOOGLE_API_KEY`; the tool prints N/A and the evidence
+  names it. With a key it makes a live call. The tool fails below 95 and
+  writes `.cache/qa/book-guide-score.json`. This is a structure and coverage
+  gate, not a prose quality review; `agentChapters` in the evidence shows how
+  many chapters came from the model.
 - Existing checks still pass: `node tools/free-ai-check.mjs` (23/23),
   `node tools/free-ai-nudge-check.mjs` (23/23), and the focused unit run
   (`book-guide-ai`, `book-agent`, `book-import`, `free-ai`, `free-ai-nudge`,
@@ -123,9 +127,10 @@ import view offers the AI guide when it can run.
   guide. Dense batches may get shorter later-chapter evidence; a missing guide
   entry falls back to the local entry.
 - The free public service can be slow, return malformed text, or rate-limit. A
-  malformed guide reply keeps its complete chapters and fills the rest from the
-  local guide; if no chapter survives, the whole guide falls back to the local
-  guide. A reader question falls back to the saved plan.
+  cut reply keeps its complete chapters; a failed batch affects only its own
+  chapters. The rest come from the local guide. If no chapter survives, the
+  whole guide falls back to the local guide. A reader question falls back to
+  the saved plan.
 - The free routes are public and can be slow, rate-limited or unavailable.
   The guide request and reader questions rotate through the keyless routes in
   `app/free-ai.js` (Free.ai first, then backup services) and keep the saved

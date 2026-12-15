@@ -7,7 +7,10 @@
 //
 // The score is 100 points: overview 10, promise 10, goals 10, chapter coverage
 // 20, focus 10, objectives 10, question 10, answer 10, next steps 10.
-// The tool fails below 95 on any path.
+// It is a completeness gate (structure and coverage), not a prose quality
+// review. The evidence records `agentChapters`: how many chapters the model
+// supplied rather than the local fallback.
+// The tool fails below 95 on any measured path.
 //
 // Run: node tools/book-guide-score.mjs
 // Optional: GEMINI_API_KEY=... GEMINI_MODEL=... node tools/book-guide-score.mjs
@@ -70,12 +73,19 @@ function scoreGuide(guide) {
 
 const results = [];
 
+function record(path, guide, detail) {
+  const scored = scoreGuide(guide);
+  results.push({
+    path,
+    score: scored.total,
+    parts: scored.parts,
+    agentChapters: Number(guide?.agentChapters) || 0,
+    detail
+  });
+}
+
 // 1. No agent: the deterministic local guide.
-results.push({
-  path: 'no agent (local)',
-  score: scoreGuide(localGuideForBook(book)).total,
-  detail: 'deterministic local guide'
-});
+record('no agent (local)', localGuideForBook(book), 'deterministic local guide');
 
 // 2. Fallback Codefield agent: the keyless free rotation, live.
 resetFreeRoutes();
@@ -85,11 +95,11 @@ try {
     const result = await askFree(messages, {timeoutMs: 25000, totalMs: 90000});
     return {text: result.text, model: result.model};
   }, {batchSize: 3});
-  results.push({
-    path: 'fallback Codefield agent (free rotation)',
-    score: scoreGuide(guide).total,
-    detail: `${guide.model || 'free'} · ${Math.ceil(book.chapters.length / 3)} batches · ${Date.now() - started} ms`
-  });
+  record(
+    'fallback Codefield agent (free rotation)',
+    guide,
+    `${guide.model || 'free'} · ${Math.ceil(book.chapters.length / 3)} batches · ${Number(guide.agentChapters) || 0}/${book.chapters.length} model chapters · ${Date.now() - started} ms`
+  );
 } catch (error) {
   results.push({
     path: 'fallback Codefield agent (free rotation)',
@@ -116,11 +126,11 @@ if (geminiKey) {
       });
       return {text: answer, model: 'Gemini'};
     }, {batchSize: 3, model: 'Gemini'});
-    results.push({
-      path: 'Gemini key (live)',
-      score: scoreGuide(guide).total,
-      detail: `Gemini · ${Math.ceil(book.chapters.length / 3)} batches · ${Date.now() - started} ms`
-    });
+    record(
+      'Gemini key (live)',
+      guide,
+      `Gemini · ${Math.ceil(book.chapters.length / 3)} batches · ${Number(guide.agentChapters) || 0}/${book.chapters.length} model chapters · ${Date.now() - started} ms`
+    );
   } catch (error) {
     results.push({
       path: 'Gemini key (live)',
@@ -129,41 +139,38 @@ if (geminiKey) {
     });
   }
 } else {
-  const guide = await buildAgentGuide(book, async (messages, subBook) => {
-    const local = localGuideForBook(subBook);
-    return {
-      text: JSON.stringify({
-        overview: local.overview,
-        promise: local.promise,
-        level: local.level,
-        goals: local.goals,
-        chapters: local.chapters,
-        nextSteps: local.nextSteps
-      }),
-      model: 'Gemini'
-    };
-  }, {batchSize: 3, model: 'Gemini'});
   results.push({
-    path: 'Gemini key (stubbed reply; no key set)',
-    score: scoreGuide(guide).total,
-    detail: 'parser and merge path only; set GEMINI_API_KEY for a live call'
+    path: 'Gemini key',
+    score: null,
+    agentChapters: 0,
+    detail: 'not measured: set GEMINI_API_KEY or GOOGLE_API_KEY for a live call'
   });
 }
 
-const failed = results.filter(result => result.score < 95);
+const failed = results.filter(result => typeof result.score === 'number' && result.score < 95);
+const unmeasured = results.filter(result => result.score === null);
 const evidence = {
   checkedAt: new Date().toISOString(),
   book: {title: book.title, chapters: book.chapters.length},
   threshold: 95,
   results,
-  failed: failed.length
+  failed: failed.length,
+  unmeasured: unmeasured.length
 };
 await mkdir('.cache/qa', {recursive: true});
 await writeFile('.cache/qa/book-guide-score.json', JSON.stringify(evidence, null, 2) + '\n');
 
+console.log('Score: guide completeness (structure and coverage), not prose quality.');
 for (const result of results) {
-  console.log(`${String(result.score).padStart(3)}/100  ${result.path}  · ${result.detail}`);
+  const score = typeof result.score === 'number' ? `${String(result.score).padStart(3)}/100` : '  N/A  ';
+  console.log(`${score}  ${result.path}  · ${result.detail}`);
 }
-console.log(`Threshold: 95/100. ${failed.length ? `${failed.length} path(s) below the threshold.` : 'All paths pass.'}`);
+const summary = failed.length
+  ? `${failed.length} path(s) below the threshold.`
+  : 'Measured paths pass.';
+const missing = unmeasured.length
+  ? ` Not measured: ${unmeasured.map(result => result.path).join(', ')} (no key).`
+  : '';
+console.log(`Threshold: 95/100. ${summary}${missing}`);
 console.log('Evidence: .cache/qa/book-guide-score.json');
 if (failed.length) process.exitCode = 1;

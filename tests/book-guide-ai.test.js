@@ -16,6 +16,11 @@ test('auto prefers a ready server, then free public AI, then local', () => {
   assert.equal(resolveGuideBuilder({choice: 'auto', serverReady: false, online: false}), 'local');
 });
 
+test('the default guide builder is free public AI', () => {
+  assert.equal(resolveGuideBuilder(), 'free');
+  assert.equal(guideBuilderNote(), guideBuilderNote('free'));
+});
+
 test('an explicit choice never switches to another recipient', () => {
   assert.equal(resolveGuideBuilder({choice: 'ambient', serverReady: false, online: true}), 'local');
   assert.equal(resolveGuideBuilder({choice: 'free', online: false}), 'local');
