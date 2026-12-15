@@ -9,7 +9,7 @@
 // Evidence: .cache/qa/book-ai-live.json
 
 import {mkdir, writeFile} from 'node:fs/promises';
-import {buildGuideEvidence, parseAgentGuide} from '../app/book-agent.js';
+import {buildAgentGuide, buildGuideEvidence} from '../app/book-agent.js';
 import {GUIDE_SYSTEM_PROMPT} from '../app/book-guide-ai.js';
 import {FREE_ONLINE_MODEL} from '../app/free-ai.js';
 import {askFree, resetFreeRoutes} from '../app/free-ai-rotate.js';
@@ -44,17 +44,18 @@ const startedAt = Date.now();
 let answer = '';
 let usedModel = FREE_ONLINE_MODEL;
 let usedRoute = '';
+let batches = 0;
 try {
   resetFreeRoutes();
-  const reply = await askFree([
-    {role: 'system', content: GUIDE_SYSTEM_PROMPT},
-    {role: 'user', content: buildGuideEvidence(book)}
-  ], {timeoutMs: 45000, totalMs: 95000});
-  answer = reply.text;
-  usedModel = reply.model;
-  usedRoute = `${reply.route?.label || ''} · ${reply.route?.id || ''}`.trim();
+  const guide = await buildAgentGuide(book, async messages => {
+    const reply = await askFree(messages, {timeoutMs: 45000, totalMs: 95000});
+    answer += (answer ? '\n\n' : '') + reply.text;
+    batches += 1;
+    usedModel = reply.model;
+    usedRoute = `${reply.route?.label || ''} · ${reply.route?.id || ''}`.trim();
+    return {text: reply.text, model: reply.model};
+  }, {batchSize: 3});
   const ms = Date.now() - startedAt;
-  const guide = parseAgentGuide(book, answer, {model: usedModel});
   const evidence = buildGuideEvidence(book);
   const result = {
     checkedAt: new Date().toISOString(),
@@ -62,6 +63,7 @@ try {
     route: usedRoute,
     ms,
     chars: answer.length,
+    batches,
     evidenceChars: evidence.length,
     overview: guide.overview,
     promise: guide.promise,

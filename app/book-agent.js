@@ -7,6 +7,8 @@
  * imported text.
  */
 
+import { GUIDE_SYSTEM_PROMPT } from './book-guide-ai.js';
+
 export const BOOK_GUIDE_VERSION = 1;
 export const MAX_GUIDE_EVIDENCE = 18000;
 
@@ -142,10 +144,12 @@ export function normalizeBookGuide(book, raw, { source = 'agent', model = '', cr
     const fallback = local.chapters[index] || localChapterEntry(chapter);
     const entry = supplied.get(chapter.id);
     if (!entry) return fallback;
+    const focus = limited(entry.focus, 700);
+    const objectives = list(entry.objectives, 6);
     return {
       chapterId: chapter.id,
-      focus: limited(entry.focus, 700) || fallback.focus,
-      objectives: list(entry.objectives, 6).length ? list(entry.objectives, 6) : fallback.objectives,
+      focus: focus.length >= 20 ? focus : fallback.focus,
+      objectives: objectives.length >= 2 ? objectives : fallback.objectives,
       question: limited(entry.question, 500) || fallback.question,
       answer: limited(entry.answer, 1200) || fallback.answer
     };
@@ -162,6 +166,38 @@ export function normalizeBookGuide(book, raw, { source = 'agent', model = '', cr
     nextSteps: list(raw.nextSteps, 8).length ? list(raw.nextSteps, 8) : local.nextSteps,
     createdAt: limited(createdAt || raw.createdAt, 80) || new Date().toISOString()
   };
+}
+
+function salvageGuideJson(source) {
+  const key = source.indexOf('"chapters"');
+  if (key < 0) return null;
+  const start = source.indexOf('[', key);
+  if (start < 0) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let lastEnd = -1;
+  for (let index = start; index < source.length; index++) {
+    const char = source[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') { inString = true; continue; }
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) lastEnd = index;
+    } else if (char === ']' && depth === 0) break;
+  }
+  if (lastEnd < 0) return null;
+  try {
+    return JSON.parse(source.slice(0, lastEnd + 1) + ']}');
+  } catch {
+    return null;
+  }
 }
 
 function jsonObjectFromText(value) {
@@ -199,6 +235,13 @@ function jsonObjectFromText(value) {
       lastError = error;
     }
   }
+  // A long answer can stop in the middle of the last chapter. Keep every
+  // complete chapter object and close the array, so one cut answer still
+  // produces a useful guide instead of a total failure.
+  for (const attempt of attempts) {
+    const salvaged = salvageGuideJson(attempt);
+    if (salvaged) return salvaged;
+  }
   if (lastError) throw lastError;
   throw new Error('The agent did not return JSON.');
 }
@@ -212,6 +255,69 @@ export function parseAgentGuide(book, value, { model = '' } = {}) {
   const hasChapters = Array.isArray(raw.chapters) && raw.chapters.length > 0;
   if (!hasOverview && !hasChapters) throw new Error('The agent returned no guide content.');
   return normalizeBookGuide(book, raw, { source: 'agent', model });
+}
+
+/** Split chapters into small batches so one answer cannot truncate a long book. */
+export function guideBatches(book, size = 3) {
+  const chapters = chapterEntries(book);
+  const width = Math.max(1, Math.min(6, Number(size) || 3));
+  const batches = [];
+  for (let index = 0; index < chapters.length; index += width) {
+    batches.push(chapters.slice(index, index + width));
+  }
+  return batches.length ? batches : [[]];
+}
+
+/** Merge normalized batch guides into one complete guide. */
+export function mergeBookGuides(book, guides, { model = '' } = {}) {
+  const local = localGuideForBook(book);
+  const list = Array.isArray(guides) ? guides.filter(Boolean) : [];
+  const byId = new Map();
+  for (const guide of list) {
+    for (const entry of guide.chapters || []) {
+      if (entry?.chapterId) byId.set(entry.chapterId, entry);
+    }
+  }
+  const first = list.find(guide => clean(guide.overview)) || list[0] || {};
+  const goals = [...new Set(list.flatMap(guide => guide.goals || []).filter(Boolean))].slice(0, 8);
+  const nextSteps = [...new Set(list.flatMap(guide => guide.nextSteps || []).filter(Boolean))].slice(0, 8);
+  return {
+    version: BOOK_GUIDE_VERSION,
+    source: 'agent',
+    ...(limited(model, 160) ? { model: limited(model, 160) } : {}),
+    overview: limited(first.overview, 1600) || local.overview,
+    promise: limited(first.promise, 700) || local.promise,
+    level: ['beginner', 'intermediate', 'advanced', 'guided'].includes(clean(first.level)) ? clean(first.level) : local.level,
+    goals: goals.length ? goals : local.goals,
+    chapters: local.chapters.map(entry => byId.get(entry.chapterId) || entry),
+    nextSteps: nextSteps.length ? nextSteps : local.nextSteps,
+    createdAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Build one guide from a model callback. The callback receives the messages and
+ * the sub-book for one batch. Small batches keep each answer complete.
+ */
+export async function buildAgentGuide(book, ask, { batchSize = 3, model = '', onProgress = null } = {}) {
+  if (typeof ask !== 'function') throw new Error('A guide model callback is required.');
+  const batches = guideBatches(book, batchSize);
+  const guides = [];
+  let usedModel = model;
+  for (const [index, chapters] of batches.entries()) {
+    onProgress?.(index + 1, batches.length);
+    const subBook = { ...book, chapters };
+    const messages = [
+      { role: 'system', content: GUIDE_SYSTEM_PROMPT },
+      { role: 'user', content: buildGuideEvidence(subBook) }
+    ];
+    const result = await ask(messages, subBook);
+    const answer = typeof result === 'string' ? result : result?.text;
+    if (!answer || !String(answer).trim()) throw new Error('The guide model returned no text.');
+    usedModel = usedModel || (typeof result === 'string' ? '' : result?.model || '');
+    guides.push(parseAgentGuide(subBook, answer, { model: usedModel }));
+  }
+  return mergeBookGuides(book, guides, { model: usedModel });
 }
 
 function previewSection(section) {

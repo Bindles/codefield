@@ -37,9 +37,9 @@ provider does not change.
 - A keyed provider keeps an authentication error visible, so the learner can
   fix the key. The error card still offers **Use free offline coach**.
 
-Book Studio uses the same free rotation for its optional study guide when
-no server model is ready; the guide builder defaults to Auto and shows its cost
-before sending chapter excerpts. See [book-ai-guide.md](book-ai-guide.md).
+Book Studio uses the same free rotation for its optional study guide. The
+guide builder defaults to Free public AI and shows its cost before sending
+chapter excerpts; Auto uses a ready server model first. See [book-ai-guide.md](book-ai-guide.md).
 
 ## First visit
 

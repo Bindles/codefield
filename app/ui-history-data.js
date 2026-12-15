@@ -7,8 +7,8 @@ export const uiHistory = Object.freeze({
     "routes": 30,
     "surfaces": 11,
     "sourceFiles": 398,
-    "bytes": 6370739,
-    "fingerprint": "67787793fac4363b853ce8dc26d72470aa13dd97fd8ac9ccf539341f3ce5cb50",
+    "bytes": 6375273,
+    "fingerprint": "683e4feb6cf58153e8a2295b120d408d398ad70f6397c9dc82bec034784cfc33",
     "capturedAt": "2026-12-15"
   },
   "surfaces": [
@@ -324,7 +324,7 @@ export const uiHistory = Object.freeze({
           "file": "book-studio.html",
           "href": "./book-studio.html",
           "title": "Book Studio · Codefield",
-          "bytes": 33316,
+          "bytes": 33353,
           "modules": 2,
           "styles": 9,
           "label": "Book Studio",
@@ -637,7 +637,7 @@ export const uiHistory = Object.freeze({
       "file": "book-studio.html",
       "href": "./book-studio.html",
       "title": "Book Studio · Codefield",
-      "bytes": 33316,
+      "bytes": 33353,
       "modules": 2,
       "styles": 9,
       "label": "Book Studio",
@@ -1015,13 +1015,13 @@ export const uiHistory = Object.freeze({
       "images": []
     },
     {
-      "id": "67787793fac4",
+      "id": "683e4feb6cf5",
       "capturedAt": "2026-12-15",
       "routes": 30,
       "surfaces": 11,
       "sourceFiles": 398,
-      "bytes": 6370739,
-      "fingerprint": "67787793fac4363b853ce8dc26d72470aa13dd97fd8ac9ccf539341f3ce5cb50"
+      "bytes": 6375273,
+      "fingerprint": "683e4feb6cf58153e8a2295b120d408d398ad70f6397c9dc82bec034784cfc33"
     }
   ]
 });

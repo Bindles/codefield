@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAgentGuide,
   buildGuideEvidence,
+  guideBatches,
   guideForChapter,
   localGuideForBook,
   localGuideReply,
@@ -96,6 +98,69 @@ test('agent JSON may contain a fenced code block inside an answer', () => {
 test('invalid agent output is rejected instead of becoming an empty guide', () => {
   assert.throws(() => parseAgentGuide(book, 'I cannot help with that.'), /did not return JSON/);
   assert.throws(() => parseAgentGuide(book, '{"chapters": []}'), /no guide content|overview/);
+});
+
+test('a long book is built in batches and merged into one complete guide', async () => {
+  const longBook = {
+    ...book,
+    chapters: Array.from({ length: 6 }, (_, index) => ({
+      ...book.chapters[0],
+      id: `chapter-${index + 1}`,
+      number: index + 1,
+      title: `Chapter ${index + 1}`
+    }))
+  };
+  const batches = guideBatches(longBook, 3);
+  assert.equal(batches.length, 2);
+  assert.equal(batches[0].length, 3);
+  const calls = [];
+  const guide = await buildAgentGuide(longBook, async (messages, subBook) => {
+    calls.push(subBook.chapters.map(chapter => chapter.id));
+    const local = localGuideForBook(subBook);
+    return {
+      text: JSON.stringify({
+        overview: `Overview ${calls.length}`,
+        promise: 'You can finish this path.',
+        goals: ['Read the code.', 'Change one value.', 'Test the result.'],
+        chapters: local.chapters,
+        nextSteps: ['Start with chapter 1.', 'Then try chapter 2.']
+      }),
+      model: 'batch-model'
+    };
+  }, { batchSize: 3 });
+  assert.equal(calls.length, 2);
+  assert.equal(guide.chapters.length, 6);
+  assert.equal(guide.model, 'batch-model');
+  assert.equal(guide.source, 'agent');
+  assert.ok(guide.goals.length >= 3);
+  assert.ok(guide.nextSteps.length >= 2);
+});
+
+test('a cut agent answer keeps its complete chapters and fills the rest locally', () => {
+  const threeChapterBook = {
+    ...book,
+    chapters: [
+      ...book.chapters,
+      { id: 'chapter-3', number: 3, title: 'Loops', sections: [{ type: 'prose', title: 'note', text: 'A loop repeats work.' }] }
+    ]
+  };
+  const full = JSON.stringify({
+    overview: 'A cut guide still helps.',
+    promise: 'You can finish the path.',
+    goals: ['Read the code.', 'Change one value.', 'Test the result.'],
+    chapters: [
+      { chapterId: 'chapter-1', focus: 'Read the first output.', objectives: ['Predict 4.', 'Change 2 to 3.'], question: 'What does it print?', answer: '4' },
+      { chapterId: 'chapter-2', focus: 'Print a name.', objectives: ['Use puts.', 'Change the name.'], question: 'What prints?', answer: 'Ada' },
+      { chapterId: 'chapter-3', focus: 'Repeat work with a loop.', objectives: ['Run three times.', 'Change the count.'], question: 'How many lines print?', answer: 'Three lines print because the loop runs three times.' }
+    ],
+    nextSteps: ['Start with chapter 1.']
+  });
+  const cut = full.slice(0, full.indexOf('"chapterId":"chapter-3"') + 40);
+  const guide = parseAgentGuide(threeChapterBook, cut, { model: 'cut-model' });
+  assert.equal(guide.source, 'agent');
+  assert.equal(guide.chapters.length, 3);
+  assert.equal(guide.chapters[2].chapterId, 'chapter-3');
+  assert.ok(guide.chapters[2].focus);
 });
 
 test('guide evidence keeps chapter ids and stays within the ambient context budget', () => {

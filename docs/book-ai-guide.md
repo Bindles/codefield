@@ -14,14 +14,19 @@ import view offers the AI guide when it can run.
 - **Standard import stays the starting mode.** It extracts the book on this
   device and never calls a model.
 - **A nudge appears when the guide can run.** When the import view opens in
-  standard mode with no review, and Auto resolves to free public AI, the view
-  shows **Free AI is ready · no key.** with a **Use AI guide** button. When a
+  standard mode with no review, and the builder resolves to free public AI, the
+  view shows **Free AI is ready · no key.** with a **Use AI guide** button. When a
   server model is ready, the same strip names it (**Server AI is ready ·
   model**). The button switches to **Agent-guided import**. The nudge is not a
   one-time dismissal; it appears whenever those conditions hold.
-- **The guide builder defaults to Auto.** Auto uses a ready server model, then
-  the free public model, then the local guide. No key is needed for any of
-  them.
+- **The guide builder defaults to Free public AI.** It needs no key and
+  rotates across public services. **Auto** is available when a ready server
+  model should win first; it uses the server, then free public AI, then the
+  local guide.
+- **Long books are built in batches.** The guide request splits chapters into
+  groups of three. Each answer stays small enough to finish, and the parts
+  merge into one guide. If an answer still stops early, its complete chapters
+  are kept and the rest come from the local guide.
 - **The builder is resolved fresh before it is named and again before a send.**
   Auto and Codefield server AI check `/api/ai/status?refresh=1` each time the
   nudge, the guided note, the review cost line or the reader status is
@@ -30,8 +35,8 @@ import view offers the AI guide when it can run.
   send the guide request to exactly that builder. If the server went away, the
   review line updates to the free public cost before the request leaves.
 - **The cost is shown before the request.** The provider note names the
-  recipient for each choice. The nudge and the Auto note say that free public
-  AI is a public, rate-limited service. The review card's builder line and the
+  recipient for each choice. The nudge and the provider note say that free
+  public AI is a public, rate-limited service. The review card's builder line and the
   explicit Free provider note carry the limits: the keyless routes rotate
   automatically and each can be rate-limited. The reader status says that
   questions and a guide rebuild send chapter excerpts to them. Local says that
@@ -41,14 +46,15 @@ import view offers the AI guide when it can run.
   all use it.
 - **Explicit choices do not switch recipients.** If a chosen server model is
   missing or a model request fails, the local guide answers and the status
-  says why. The free public model is used by Auto, or when Free public AI is
-  chosen.
+  says why. The free public model is the default. Auto also uses it when no
+  server model is ready.
 - **A failed rebuild keeps a saved agent guide.** When a reader rebuild's model
   call fails or is rate-limited, the saved agent guide stays in place and the
   status says it was kept. An explicit Local rebuild still replaces it.
-- **Reader questions use the server or free public AI.** With Auto, **Explain
-  this chapter**, **Quiz me** and **What next?** use a ready server model, or
-  free public AI when no server is ready and the browser is online. Gemini
+- **Reader questions use the server or free public AI.** With Free public AI
+  or Auto, **Explain this chapter**, **Quiz me** and **What next?** use a ready
+  server model, or free public AI when no server is ready and the browser is
+  online. Gemini
   builds the saved guide only; live questions need a server model or Free
   public AI, and the status says so. The status line names the source. If the
   free request is rate-limited or fails, the answer comes from the saved plan
@@ -89,7 +95,7 @@ import view offers the AI guide when it can run.
   review cost line and the reader status.
 - `node tools/book-ai-check.mjs` runs the real Book Studio in headless Edge
   with a fresh profile. It stubs only the public endpoint and `/api/ai/status`
-  (no real model call). It checks the nudge and its cost, the Auto default,
+  (no real model call). It checks the nudge and its cost, the free default,
   the guided note, the free guide build, the review cost line, the two chapter
   entries, the practice exercises, the unchanged book text, the free request
   body and headers, the free reader answer, the local fallback on HTTP 429, a
@@ -97,20 +103,29 @@ import view offers the AI guide when it can run.
   a ready server model named in the nudge, and a standard import where the
   server goes away before Build: the review shows the free public cost, no
   request is sent until Build, and Build then uses free public AI. Result on
-  15 December 2026: **44/44 checks, 0 console errors**.
+  15 December 2026: **45/45 checks, 0 console errors**.
+- `node tools/book-guide-score.mjs` scores a six-chapter book on all three
+  paths. Result on 15 December 2026: no agent **100/100**, fallback Codefield
+  agent (free rotation, live) **100/100**, Gemini key (stubbed reply; no key
+  set) **100/100**. The tool fails below 95 and writes
+  `.cache/qa/book-guide-score.json`. A live Gemini call needs
+  `GEMINI_API_KEY` or `GOOGLE_API_KEY`; without a key the Gemini path measures
+  the parser and merge only.
 - Existing checks still pass: `node tools/free-ai-check.mjs` (23/23),
   `node tools/free-ai-nudge-check.mjs` (23/23), and the focused unit run
   (`book-guide-ai`, `book-agent`, `book-import`, `free-ai`, `free-ai-nudge`,
-  `ai-fallback`) 36/36.
+  `ai-fallback`) 38/38.
 
 ## Limits
 
-- The evidence window is 18,000 characters for any book. Dense books may get
-  shorter later-chapter evidence; a missing guide entry falls back to the local
-  entry.
+- Each batch's evidence window is 18,000 characters. A long book is split
+  into batches of three chapters, so one cut answer cannot lose the whole
+  guide. Dense batches may get shorter later-chapter evidence; a missing guide
+  entry falls back to the local entry.
 - The free public service can be slow, return malformed text, or rate-limit. A
-  malformed guide reply fails parsing and falls back to the local guide; a
-  reader question falls back to the saved plan.
+  malformed guide reply keeps its complete chapters and fills the rest from the
+  local guide; if no chapter survives, the whole guide falls back to the local
+  guide. A reader question falls back to the saved plan.
 - The free routes are public and can be slow, rate-limited or unavailable.
   The guide request and reader questions rotate through the keyless routes in
   `app/free-ai.js` (Free.ai first, then backup services) and keep the saved
@@ -125,5 +140,6 @@ import view offers the AI guide when it can run.
 ```bash
 node --test tests/book-guide-ai.test.js tests/book-agent.test.js
 node tools/book-ai-check.mjs
+node tools/book-guide-score.mjs  # local, live free, Gemini stub/key
 node tools/book-ai-probe.mjs   # one real free request, optional
 ```

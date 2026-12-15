@@ -1,8 +1,9 @@
 // Provider choice for Book Studio's optional study guide and reader questions.
 //
 // The guide is metadata: it adds a learning path beside the book and never
-// rewrites the imported text. "auto" prefers a ready server model, then the
-// keyless free public model, then the local guide. An explicit choice never
+// rewrites the imported text. The default choice is "free"; "auto" prefers a
+// ready server model, then the keyless free public model, then the local guide.
+// An explicit choice never
 // switches to another recipient on its own; when it cannot run, the local
 // guide answers and the status says why.
 import { FREE_ONLINE_LIMIT } from './free-ai.js';
@@ -59,7 +60,7 @@ export function guideReaderStatus(builder = 'local', {serverModel = '', online =
     return `Server AI ready${serverModel ? ` · ${serverModel}` : ''}. Questions and a guide rebuild use it.`;
   }
   if (builder === 'free') {
-    return 'Free public AI ready · no key · public and rate-limited. Questions and a guide rebuild send chapter excerpts to it.';
+    return 'Free public AI ready · no key · public services rotate automatically. Questions and a guide rebuild send chapter excerpts to them.';
   }
   if (builder === 'gemini') {
     return 'Gemini with your key is set for guide builds. The saved plan answers live questions; choose Free public AI or a server model for those.';

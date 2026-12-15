@@ -50,8 +50,8 @@ test('the review cost line names each builder and the free limit', () => {
 
 test('the reader status names the builder and what a rebuild sends', () => {
   assert.match(guideReaderStatus('free'), /Free public AI ready/);
-  assert.match(guideReaderStatus('free'), /rate-limited/);
-  assert.match(guideReaderStatus('free'), /guide rebuild send chapter excerpts/);
+  assert.match(guideReaderStatus('free'), /public services rotate automatically/);
+  assert.match(guideReaderStatus('free'), /guide rebuild send chapter excerpts to them/);
   assert.match(guideReaderStatus('ambient', {serverModel: 'local-7b'}), /Server AI ready · local-7b/);
   assert.match(guideReaderStatus('gemini'), /set for guide builds/);
   assert.match(guideReaderStatus('local', {online: false}), /offline/);

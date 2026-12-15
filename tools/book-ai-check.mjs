@@ -157,8 +157,8 @@ try {
   })`);
   check(/Free AI is ready/.test(nudge.title), 'the book import shows the free AI nudge', nudge.title);
   check(/public, rate-limited/i.test(nudge.text), 'the nudge names the public rate limit', nudge.text);
-  check(nudge.provider === 'auto', 'the guide builder defaults to auto', nudge.provider);
-  check(/free public AI/i.test(nudge.note) && /No key needed/.test(nudge.note), 'the provider note names the free fallback', nudge.note);
+  check(nudge.provider === 'free', 'the guide builder defaults to free public AI', nudge.provider);
+  check(/free public AI/i.test(nudge.note) && /No key/.test(nudge.note), 'the provider note names the free default', nudge.note);
   check(nudge.standard, 'standard import stays the starting mode');
 
   await session.evaluate(`document.querySelector('#book-ai-nudge-use').click(); true`);
@@ -209,7 +209,7 @@ try {
   check(/chapter-1/.test(evidence) && /chapter-2/.test(evidence) && /Listing|puts 2 \+ 2/.test(evidence), 'the free request carries the bounded chapter evidence');
   check(freeRequests.every(item => !Object.keys(item.headers || {}).some(name => /^(authorization|cookie)$/i.test(name))), 'free requests carry no key or cookie header', Object.keys(guideItem?.headers || {}).join(', '));
   check(freeRequests.every(item => Object.keys(item.body || {}).sort().join(',') === 'messages,model,stream'), 'free requests carry only the model, messages and stream fields');
-  check(statusRequests.length > 0, 'the server status is checked fresh before resolving the builder', String(statusRequests.length));
+  check(statusRequests.length === 0, 'the free default needs no server status request', String(statusRequests.length));
 
   // Save and open the guide in the reader.
   await session.evaluate(`(() => {
@@ -234,7 +234,7 @@ try {
   })`);
   check(dialog.source.includes(FREE_ONLINE_MODEL), 'the saved guide names the free model', dialog.source);
   check(dialog.overview.includes(guideOverview), 'the saved guide opens beside the book');
-  check(/public and rate-limited/.test(dialog.status), 'the reader names the free public cost', dialog.status);
+  check(/public services rotate automatically/.test(dialog.status), 'the reader names the free public rotation', dialog.status);
 
   await session.evaluate(`document.querySelector('[data-guide-action="explain"]').click(); true`);
   await session.waitFor(`/Answer from .*free public AI|did not answer/.test(document.querySelector('#book-guide-ai-status')?.textContent || '')`, {attempts: 200});
@@ -313,6 +313,7 @@ try {
     return true;
   })()`);
   await session.waitFor(`document.querySelector('#book-ai-nudge')?.hidden === false && /Server AI is ready/.test(document.querySelector('#book-ai-nudge-title')?.textContent || '')`, {attempts: 200});
+  check(statusRequests.length > 0, 'Auto checks the server status fresh', String(statusRequests.length));
   const readyTitle = await session.evaluate(`document.querySelector('#book-ai-nudge-title')?.textContent || ''`);
   check(/Server AI is ready · probe-server-model/.test(readyTitle), 'a ready server model is named in the nudge', readyTitle);
 

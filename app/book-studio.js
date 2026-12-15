@@ -8,16 +8,16 @@ import {
   validateBookPack
 } from '../sdk/book-pack/index.js';
 import { ambientAssist, ambientStatus } from './ai-ambient.js';
-import { GUIDE_CHAT_PROMPT, GUIDE_SYSTEM_PROMPT, guideBuilderCost, guideBuilderNote, guideReaderStatus, resolveGuideBuilder } from './book-guide-ai.js';
+import { GUIDE_CHAT_PROMPT, guideBuilderCost, guideBuilderNote, guideReaderStatus, resolveGuideBuilder } from './book-guide-ai.js';
 import { isFreeOnlineModel } from './free-ai.js';
 import { buildBookDraft } from './book-document.js';
 import {
+  buildAgentGuide,
   buildGuideEvidence,
   guideExercises,
   guideForChapter,
   localGuideForBook,
-  localGuideReply,
-  parseAgentGuide
+  localGuideReply
 } from './book-agent.js';
 import {
   createChapter,
@@ -482,7 +482,7 @@ async function askFreeModel(messages, signal = null) {
 let guideRequest = null;
 
 /** Shared by the import review and the reader. One request, one strict guide. */
-async function requestGuide(book, resolved = null) {
+async function requestGuide(book, resolved = null, onProgress = null) {
   const { choice, key, builder } = resolved || await resolveGuideChoice();
   const local = (message, failedModel = false) => ({
     guide: localGuideForBook(book),
@@ -503,27 +503,27 @@ async function requestGuide(book, resolved = null) {
   if (builder === 'gemini') {
     try {
       const { askModel } = await import('./ai-client.js');
-      const answer = await askModel({
-        provider: 'gemini', key, signal: AbortSignal.timeout(60000), maxOutputTokens: 8192,
-        messages: [
-          { role: 'system', content: GUIDE_SYSTEM_PROMPT },
-          { role: 'user', content: buildGuideEvidence(book) }
-        ]
-      });
-      return { guide: parseAgentGuide(book, answer, { model: 'Gemini' }), message: 'Gemini guide ready.', agent: true };
+      const guide = await buildAgentGuide(book, async messages => {
+        const answer = await askModel({
+          provider: 'gemini', key, signal: AbortSignal.timeout(60000), maxOutputTokens: 8192,
+          messages
+        });
+        return { text: answer, model: 'Gemini' };
+      }, { model: 'Gemini', onProgress });
+      return { guide, message: 'Gemini guide ready.', agent: true };
     } catch {
       return local('Gemini was unavailable or returned an incomplete guide. A local guide is ready.', true);
     }
   }
   if (builder === 'free') {
     try {
-      const result = await askFreeModel([
-        { role: 'system', content: GUIDE_SYSTEM_PROMPT },
-        { role: 'user', content: buildGuideEvidence(book) }
-      ]);
+      const guide = await buildAgentGuide(book, async messages => {
+        const result = await askFreeModel(messages);
+        return { text: result.text, model: result.model };
+      }, { onProgress });
       return {
-        guide: parseAgentGuide(book, result.text, { model: result.model }),
-        message: `Free public guide ready from ${result.model}.`,
+        guide,
+        message: `Free public guide ready from ${guide.model || 'free public AI'}.`,
         agent: true
       };
     } catch (error) {
@@ -532,19 +532,22 @@ async function requestGuide(book, resolved = null) {
   }
   try {
     const question = 'Build a study guide for this imported book. Use only the supplied chapter ids. Return only a JSON object with overview, promise, level, goals, chapters, and nextSteps.';
-    const context = buildGuideEvidence(book);
-    let result;
-    try {
-      result = await ambientAssist('book-plan', { question, context, level: 'guided' });
-    } catch (error) {
-      // A browser tab can be newer than the running local server. The generic
-      // chat task keeps guided import usable until the server is restarted.
-      if (!/Unknown ambient task/i.test(error?.message || '')) throw error;
-      result = await ambientAssist('chat', { question, context, level: 'guided' });
-    }
+    const guide = await buildAgentGuide(book, async (messages, subBook) => {
+      const context = buildGuideEvidence(subBook);
+      let result;
+      try {
+        result = await ambientAssist('book-plan', { question, context, level: 'guided' });
+      } catch (error) {
+        // A browser tab can be newer than the running local server. The generic
+        // chat task keeps guided import usable until the server is restarted.
+        if (!/Unknown ambient task/i.test(error?.message || '')) throw error;
+        result = await ambientAssist('chat', { question, context, level: 'guided' });
+      }
+      return { text: result.text, model: result.model };
+    }, { onProgress });
     return {
-      guide: parseAgentGuide(book, result.text, { model: result.model }),
-      message: `Agent guide ready${result.model ? ` from ${result.model}` : ''}.`,
+      guide,
+      message: `Agent guide ready${guide.model ? ` from ${guide.model}` : ''}.`,
       agent: true
     };
   } catch (error) {
@@ -565,7 +568,9 @@ async function buildReviewGuide() {
     const resolved = await resolveGuideChoice();
     if (state.reviewDraft !== draft) return;
     await refreshGuideUi(resolved);
-    const result = await requestGuide(draft, resolved);
+    const result = await requestGuide(draft, resolved, (done, total) => {
+      if (status) status.textContent = total > 1 ? `Building guide ${done} of ${total}…` : 'Building a study guide…';
+    });
     if (state.reviewDraft !== draft) return;
     draft.metadata = { ...(draft.metadata || {}), guide: result.guide };
     refreshReviewStats();

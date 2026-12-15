@@ -25,8 +25,8 @@
   
   
   
-  <link rel="modulepreload" href="./route-book-studio.E8231AC4EF.bundle.js">
-  <script type="module" src="./route-book-studio.E8231AC4EF.bundle.js" data-modules="unified-nav.js,book-studio.js"></script>
+  <link rel="modulepreload" href="./route-book-studio.94DD58CF31.bundle.js">
+  <script type="module" src="./route-book-studio.94DD58CF31.bundle.js" data-modules="unified-nav.js,book-studio.js"></script>
   
 </head>
 <body class="book-studio-page">
@@ -136,9 +136,9 @@
         <p class="book-form-error book-import-error-top" id="book-import-error-top" role="alert"></p>
         <details class="book-model-settings">
           <summary>Study guide provider</summary>
-          <label>Guide builder <select id="book-provider"><option value="auto">Auto · server, then free, then local</option><option value="free">Free public AI · no key</option><option value="ambient">Codefield server AI</option><option value="gemini">Gemini with your key</option><option value="local">Local guide · no key</option></select></label>
+          <label>Guide builder <select id="book-provider"><option value="free" selected>Free public AI · no key · auto-rotates</option><option value="auto">Auto · server, then free, then local</option><option value="ambient">Codefield server AI</option><option value="gemini">Gemini with your key</option><option value="local">Local guide · no key</option></select></label>
           <label id="book-key-label" hidden>Gemini key <input type="password" id="book-provider-key" autocomplete="off" placeholder="Optional · this page only"></label>
-          <p class="book-provider-note" id="book-provider-note">Auto uses a ready server model, then free public AI, then the local guide. No key needed.</p>
+          <p class="book-provider-note" id="book-provider-note">Free public AI needs no key and rotates across public services. Auto uses a ready server model first.</p>
           <p>Standard extraction runs on this device. Guided import sends chapter titles and excerpts to the selected provider, once per guide.</p>
         </details>
         <div class="book-dropzone" id="book-dropzone" tabindex="0" role="button" aria-controls="book-file">
