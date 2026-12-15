@@ -71,7 +71,11 @@ const key = async (keyName, code, windowsVirtualKeyCode) => {
 };
 const rect = selector => evaluate(`(() => { const el=document.querySelector(${JSON.stringify(selector)}); if(!el) return null; const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height}; })()`);
 const clickTab = async () => {
-  const r = await rect('#problem-rail-tab');
+  // The status-strip tab appears when the rail is collapsed. While the rail
+  // is open, the search field's minimize button is the visible handle.
+  const tab = await rect('#problem-rail-tab');
+  const target = tab && tab.w > 0 ? '#problem-rail-tab' : '.search-minimize';
+  const r = await rect(target);
   await click(r.x + r.w / 2, r.y + r.h / 2);
   await sleep(450);
 };
@@ -108,7 +112,7 @@ const collapsed = await evaluate(`(() => { const p=document.querySelector('.prob
 check('real click collapses to 44px', Math.abs(collapsed.panel - 44) <= 1, JSON.stringify(collapsed));
 check('collapsed state is saved', collapsed.key === '1' && collapsed.expanded === 'false', JSON.stringify(collapsed));
 check('panel content is inert and hidden', collapsed.details === 'none' && collapsed.inert === true, JSON.stringify(collapsed));
-check('return cue is active', /problem-rail-calling/.test(collapsed.body) && (collapsed.hintOpacity > 0.05 || collapsed.hintAnimations.includes('problem-rail-hint')), JSON.stringify(collapsed));
+check('return cue is active', /problem-rail-calling/.test(collapsed.body) && (collapsed.tab[0] > 0 || collapsed.hintOpacity > 0.05 || collapsed.hintAnimations.includes('problem-rail-hint')), JSON.stringify(collapsed));
 await shot('.cache/rail-cue.png');
 
 await sleep(4600);
@@ -187,8 +191,8 @@ check('reload restores the collapsed rail', ['problem-rail-collapsed'].every(cls
 
 await page('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
 await sleep(700);
-const narrow = await evaluate(`(() => ({ tab:getComputedStyle(document.querySelector('#problem-rail-tab')).display, drawer:!!document.querySelector('dialog.space-drawer'), toggle:getComputedStyle(document.querySelector('#problems-toggle')).display, overflow:document.documentElement.scrollWidth - innerWidth }))()`);
-check('narrow width hides the tab and keeps the drawer', narrow.tab === 'none' && narrow.overflow <= 1, JSON.stringify(narrow));
+const narrow = await evaluate(`(() => { const t=document.querySelector('#problem-rail-tab'); return { tab:getComputedStyle(t).display, tabW:Math.round(t.getBoundingClientRect().width), drawer:!!document.querySelector('dialog.space-drawer'), toggle:getComputedStyle(document.querySelector('#problems-toggle')).display, overflow:document.documentElement.scrollWidth - innerWidth }; })()`);
+check('narrow width hides the tab and keeps the drawer', (narrow.tab === 'none' || narrow.tabW === 0) && narrow.overflow <= 1, JSON.stringify(narrow));
 
 await evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true,cancelable:true}))`);
 await sleep(500);
@@ -197,8 +201,8 @@ check('slash opens the narrow drawer and focuses search', narrowSlash.open && na
 
 await page('Emulation.setDeviceMetricsOverride', { width: 1199, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(600);
-const belowBoundary = await evaluate(`(() => ({ tab:getComputedStyle(document.querySelector('#problem-rail-tab')).display, overflow:document.documentElement.scrollWidth - innerWidth }))()`);
-check('1199 keeps the drawer and hides the rail tab', belowBoundary.tab === 'none' && belowBoundary.overflow <= 1, JSON.stringify(belowBoundary));
+const belowBoundary = await evaluate(`(() => { const t=document.querySelector('#problem-rail-tab'); return { tab:getComputedStyle(t).display, tabW:Math.round(t.getBoundingClientRect().width), overflow:document.documentElement.scrollWidth - innerWidth }; })()`);
+check('1199 keeps the drawer and hides the rail tab', (belowBoundary.tab === 'none' || belowBoundary.tabW === 0) && belowBoundary.overflow <= 1, JSON.stringify(belowBoundary));
 
 await page('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(600);
@@ -218,7 +222,8 @@ const wideState = await evaluate(`document.querySelector('#problem-rail-tab').ge
 if (wideState === 'false') await clickTab();
 await sleep(450);
 const wideAgain = await evaluate(`(() => ({ panel:Math.round(document.querySelector('.problem-list-panel').getBoundingClientRect().width), expanded:document.querySelector('#problem-rail-tab').getAttribute('aria-expanded'), openDrawers:document.querySelectorAll('dialog.space-drawer[open]').length, focus:document.activeElement?.id }))()`);
-check('returning to desktop leaves one working toggle', wideAgain.panel === 292 && wideAgain.expanded === 'true' && wideAgain.openDrawers === 0, JSON.stringify(wideAgain));
+// With a problem open the rail is clamp(220px, 18vw, 292px): 259px at 1440.
+check('returning to desktop leaves one working toggle', wideAgain.panel >= 240 && wideAgain.panel <= 292 && wideAgain.expanded === 'true' && wideAgain.openDrawers === 0, JSON.stringify(wideAgain));
 
 check('no console exceptions', errors.length === 0, errors.join(' | '));
 

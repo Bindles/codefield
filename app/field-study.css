@@ -548,4 +548,12 @@
   @media(min-width:1200px){
     .learn-page .learn-shell .lesson-main :is(p,li) {line-height:1.65!important}
   }
+  /* Wide desktop: cap the reading surface so the lesson text does not drift
+     away from the workbench on very large screens. */
+  @media (min-width: 1600px) {
+    .learn-shell {
+      max-width: 1540px !important;
+      margin-inline: auto !important;
+    }
+  }
 }

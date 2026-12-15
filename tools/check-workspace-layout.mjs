@@ -18,7 +18,8 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
     await mouse('mousePressed',p);
     await mouse('mouseReleased',p);
   };
-  for(const [route,selector] of [['index','.editor-panel'],['projects','.files-explorer'],['learn','.lesson-pane'],['problems-v2','.practice-pad-column'],['language-reference','.lr-reader']]){
+  // Practice has its own collapsible rail, covered by practice-rail-check.
+  for(const [route,selector] of [['index','.editor-panel'],['projects','.files-explorer'],['learn','.lesson-pane'],['language-reference','.lr-reader']]){
     const url=base+'/app/'+route+'.html';
     await goto(url);
     await until("!!document.querySelector('.pane-grip:not([hidden])')");

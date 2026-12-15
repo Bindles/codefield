@@ -593,7 +593,7 @@ minimizeSearch.className='search-minimize';
 minimizeSearch.title='Move Search to the bottom bar';
 minimizeSearch.setAttribute('aria-label',minimizeSearch.title);
 minimizeSearch.textContent='−';
-minimizeSearch.onclick=()=>{setProblemRail(true);problemRailTab.focus({preventScroll:true});};
+minimizeSearch.onclick=()=>{setProblemRail(true, { pulse: true });problemRailTab.focus({preventScroll:true});};
 browserPanel.querySelector('.problem-search-field').append(minimizeSearch);
 const moreMenu=document.querySelector('.practice-more-menu');
 const more=moreMenu.parentElement;

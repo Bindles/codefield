@@ -809,3 +809,13 @@ body.book-reading .book-masthead {
   .book-section-field, .book-section-field:first-child, .book-section-field:has(textarea) { grid-column: 1; }
   .book-section-editor-foot { align-items: flex-start; flex-direction: column; }
 }
+
+/* Wide desktop: give the book art more of the masthead so the copy and the
+   figure do not drift apart on very large screens. */
+@media (min-width: 1200px) {
+  .book-masthead {
+    grid-template-columns: minmax(0, 1fr) minmax(420px, .92fr);
+    gap: clamp(48px, 4vw, 76px);
+  }
+  .book-lead { max-width: 64ch; }
+}

@@ -11,6 +11,10 @@
    study briefing it covers the page and offers controls with no target. */
 html body.practice-page:not(.practice-problem-open) .practice-status-strip,
 html body.practice-page:not(.practice-problem-open) #cf-term-launch {display:none!important}
+/* Collapsing the search rail on the study briefing must leave a way back:
+   show the bottom strip with the rail's Search tab while the rail is closed. */
+html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip {display:flex!important}
+html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip > :not(#problem-rail-tab) {display:none!important}
 .practice-page #cf-term-launch {bottom:calc(3px + env(safe-area-inset-bottom))!important;left:8px!important;height:30px!important}
 .practice-page #practice-status-problem {min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 @media(max-width:560px){
