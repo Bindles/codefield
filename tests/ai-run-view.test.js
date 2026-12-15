@@ -7,10 +7,12 @@ import {
   describeRunState,
   describeStep,
   describeStepDetail,
+  describeWorkMap,
   formatElapsed,
   TIMELINE_ROW_HEIGHT,
   TIMELINE_VIRTUALIZE_ABOVE,
-  TIMELINE_WINDOW
+  TIMELINE_WINDOW,
+  WORK_MAP_MAX_NODES
 } from '../app/ai-run-view.js';
 
 const stamp = seq => `2026-12-15T10:00:${String(seq % 60).padStart(2, '0')}.${String(seq).padStart(3, '0')}Z`;
@@ -495,6 +497,105 @@ test('step detail covers commands, tests, approvals, errors and raw kinds', () =
   assert.equal(unknown.rawKind, 'mystery');
   assert.equal(unknown.unknownKind, true);
   assert.equal(unknown.why, 'Raw event summary.');
+});
+
+test('work map groups files, edges, tests and the current file deterministically', () => {
+  const snapshot = snapshotOf(createDemoFixture().events);
+  const map = describeWorkMap(snapshot);
+  assert.equal(map.empty, false);
+  assert.deepEqual(map.files.map(file => file.path), [
+    'app/appearance.js', 'app/field.css', 'app/index.html', 'tests/appearance.test.js'
+  ]);
+  assert.deepEqual(map.groups.read, ['app/appearance.js', 'app/index.html']);
+  assert.deepEqual(map.groups.written, ['app/appearance.js', 'app/field.css']);
+  assert.deepEqual(map.groups.tested, ['tests/appearance.test.js']);
+  assert.equal(map.currentFile, 'app/field.css');
+  assert.equal(map.files[0].reads, 1);
+  assert.equal(map.files[0].writes, 1);
+  assert.equal(map.files[0].added, 12);
+  assert.equal(map.files[0].removed, 3);
+  assert.equal(map.files[0].countsLabel, 'Read 1 · Write 1');
+  assert.equal(map.files[0].current, false);
+  assert.equal(map.files[1].current, true);
+  assert.equal(map.files[1].countsLabel, 'Write 1');
+  const testFile = map.files.find(file => file.path === 'tests/appearance.test.js');
+  assert.equal(testFile.hasTest, true);
+  assert.equal(testFile.testLabel, '✓ 6 tests passed');
+  assert.equal(testFile.testSummary, '6 passed, 0 failed');
+  assert.ok(testFile.testBadgeWidth > 0);
+  assert.equal(map.nodes.length, 4);
+  assert.equal(map.nodes[0].x, 10);
+  assert.equal(map.nodes[0].y, 96);
+  assert.equal(map.nodes[1].x, 222);
+  assert.equal(map.nodes[1].y, 96);
+  assert.equal(map.nodes[2].x, 10);
+  assert.equal(map.nodes[2].y, 196);
+  assert.equal(map.edges.length, 4);
+  assert.equal(map.edges.filter(edge => edge.kind === 'read').length, 2);
+  assert.equal(map.edges.filter(edge => edge.kind === 'write').length, 2);
+  assert.ok(map.edges.every(edge => edge.path && Number.isFinite(edge.x1) && Number.isFinite(edge.y2)));
+  assert.equal(map.hub.label.startsWith('Now:'), true);
+  assert.equal(map.moreCount, 0);
+  assert.ok(map.hiddenList.some(line => line.includes('app/appearance.js: 1 read; 1 write; +12 -3.')));
+  assert.ok(map.hiddenList.some(line => line.includes('app/field.css: 1 write; +8 -0; current file.')));
+  assert.ok(map.hiddenList.some(line => line.includes('tests/appearance.test.js: tests: 6 passed, 0 failed.')));
+  assert.deepEqual(describeWorkMap(snapshot), map);
+});
+
+test('work map handles empty runs, failures, sensitive paths and sorting', () => {
+  const empty = describeWorkMap({});
+  assert.equal(empty.empty, true);
+  assert.deepEqual(empty.files, []);
+  assert.deepEqual(empty.nodes, []);
+  assert.deepEqual(empty.edges, []);
+  assert.deepEqual(empty.groups, {read: [], written: [], tested: []});
+  assert.deepEqual(empty.hiddenList, []);
+
+  const map = describeWorkMap({
+    snapshot: {
+      currentStep: {id: 's2', title: 'Finish the run'},
+      summary: {currentFile: '.env'},
+      fileMap: {
+        files: [
+          {path: 'z/app.js', reads: 0, writes: 1, added: 4, removed: 1, actions: ['write']},
+          {path: '.env', reads: 1, writes: 0, sensitive: true, actions: ['read']},
+          {path: 'tests/fail.test.js', reads: 0, writes: 0, tests: {count: 3, passed: 2, failed: 1, skipped: 0, status: 'fail'}}
+        ],
+        edges: []
+      }
+    }
+  });
+  assert.deepEqual(map.files.map(file => file.path), ['.env', 'tests/fail.test.js', 'z/app.js']);
+  assert.equal(map.files[0].sensitive, true);
+  assert.equal(map.files[0].current, true);
+  assert.deepEqual(map.groups.read, ['.env']);
+  assert.deepEqual(map.groups.written, ['z/app.js']);
+  assert.deepEqual(map.groups.tested, ['tests/fail.test.js']);
+  assert.equal(map.files[1].testLabel, '✗ 1 failed');
+  assert.equal(map.files[2].countsLabel, 'Write 1');
+  assert.ok(map.hiddenList.some(line => line.includes('.env: 1 read; sensitive path; current file.')));
+  assert.ok(map.hiddenList.some(line => line.includes('tests/fail.test.js: tests: 2 passed, 1 failed.')));
+});
+
+test('work map caps visible nodes while the list keeps every file', () => {
+  const files = Array.from({length: 15}, (_, index) => ({
+    path: `app/file-${String(index).padStart(2, '0')}.js`,
+    reads: 1,
+    writes: index % 2,
+    actions: ['read']
+  }));
+  const input = {fileMap: {files, edges: []}};
+  const first = describeWorkMap(input);
+  const second = describeWorkMap(input);
+  assert.equal(WORK_MAP_MAX_NODES, 12);
+  assert.equal(first.files.length, 15);
+  assert.equal(first.nodes.length, 12);
+  assert.equal(first.moreCount, 3);
+  assert.equal(first.hiddenList.length, 15);
+  assert.equal(first.edges.length, 18);
+  assert.ok(first.height > 0);
+  assert.deepEqual(first, second);
+  assert.deepEqual(first.nodes.map(node => node.path), files.slice(0, 12).map(file => file.path));
 });
 
 test('timeline virtualization constants keep a bounded window above 100 rows', () => {

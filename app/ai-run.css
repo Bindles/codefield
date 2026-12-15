@@ -307,8 +307,17 @@
   width: 100%;
 }
 
-.ai-run-timeline {
+.ai-run-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
   margin-top: 0.9rem;
+}
+
+.ai-run-timeline {
+  margin-top: 0;
+  min-width: 0;
 }
 
 .ai-run-timeline-head {
@@ -551,6 +560,210 @@
   font-size: 0.88rem;
 }
 
+.ai-run-map {
+  min-width: 0;
+}
+
+.ai-run-map-head {
+  margin-bottom: 0.45rem;
+}
+
+.ai-run-map-head .ai-run-subtitle {
+  margin-bottom: 0.2rem;
+}
+
+.ai-run-map-legend {
+  margin: 0;
+  color: var(--air-muted);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.ai-run-map-figure {
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--air-line);
+  border-radius: 0.7rem;
+  background: #0b141a;
+}
+
+.ai-run-map-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+.ai-run-map-hub rect {
+  fill: #1b2d37;
+  stroke: var(--air-line-strong);
+  stroke-width: 1;
+}
+
+.ai-run-map-hub-label {
+  fill: var(--air-ink);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.ai-run-map-node-box {
+  fill: var(--air-panel);
+  stroke: var(--air-line);
+  stroke-width: 1;
+}
+
+.ai-run-map-current-ring {
+  fill: none;
+  stroke: var(--air-mint);
+  stroke-width: 2;
+}
+
+.ai-run-map-node-path {
+  fill: var(--air-ink);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.ai-run-map-node-counts {
+  fill: var(--air-muted);
+  font-size: 10px;
+}
+
+.ai-run-map-edge {
+  fill: none;
+  stroke-width: 2;
+}
+
+.ai-run-map-edge--read {
+  stroke: var(--air-read);
+}
+
+.ai-run-map-edge--write {
+  stroke: var(--air-write);
+}
+
+.ai-run-map-arrow--read {
+  fill: var(--air-read);
+}
+
+.ai-run-map-arrow--write {
+  fill: var(--air-write);
+}
+
+.ai-run-map-badge rect {
+  fill: #17352c;
+  stroke: var(--air-test);
+  stroke-width: 1;
+}
+
+.ai-run-map-badge text {
+  fill: var(--air-ink);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.ai-run-map-badge--failed rect {
+  fill: #3b201c;
+  stroke: var(--air-danger);
+}
+
+.ai-run-map-sensitive {
+  fill: var(--air-wait);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ai-run-map-current-label {
+  fill: var(--air-mint);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.ai-run-map-empty,
+.ai-run-map-more {
+  margin: 0;
+  padding: 0.7rem;
+  border: 1px dashed var(--air-line);
+  border-radius: 0.65rem;
+  color: var(--air-muted);
+  font-size: 0.84rem;
+}
+
+.ai-run-map-more {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.ai-run-map-list {
+  display: none;
+}
+
+.ai-run-map-group {
+  padding: 0.6rem 0.65rem;
+  border: 1px solid var(--air-line);
+  border-radius: 0.65rem;
+  background: var(--air-panel);
+}
+
+.ai-run-map-group-title {
+  margin: 0 0 0.35rem;
+  color: var(--air-mint);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ai-run-map-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-run-map-group-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.ai-run-map-group-path {
+  color: var(--air-ink);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.ai-run-map-group-detail {
+  color: var(--air-muted);
+  font-size: 0.78rem;
+}
+
+.ai-run-map-group-current {
+  color: var(--air-mint);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.ai-run-map-badge-text {
+  padding: 0.08rem 0.35rem;
+  border: 1px solid var(--air-test);
+  border-radius: 999px;
+  background: #17352c;
+  color: var(--air-ink);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.ai-run-map-badge-text--failed {
+  border-color: var(--air-danger);
+  background: #3b201c;
+}
+
 .ai-run-drawer {
   margin-top: 0.9rem;
   padding: 1rem;
@@ -688,6 +901,25 @@
   transition: none;
 }
 
+@media (min-width: 960px) {
+  .ai-run-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 759.98px) {
+  .ai-run-map-figure {
+    display: none;
+  }
+
+  .ai-run-map-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+}
+
 @media (max-width: 760px) {
   .ai-run {
     padding: 0.75rem;
@@ -768,5 +1000,31 @@
   .ai-run-steps:focus-visible,
   .ai-run-diff:focus-visible {
     outline-color: Highlight;
+  }
+
+  .ai-run-map-node-box,
+  .ai-run-map-hub rect,
+  .ai-run-map-figure,
+  .ai-run-map-group,
+  .ai-run-map-badge rect {
+    border-color: CanvasText;
+  }
+
+  .ai-run-map-edge,
+  .ai-run-map-current-ring {
+    stroke: CanvasText;
+  }
+
+  .ai-run-map-edge--read {
+    stroke-dasharray: 6 4;
+  }
+
+  .ai-run-map-node-path,
+  .ai-run-map-hub-label,
+  .ai-run-map-node-counts,
+  .ai-run-map-badge text,
+  .ai-run-map-current-label,
+  .ai-run-map-sensitive {
+    fill: CanvasText;
   }
 }

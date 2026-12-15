@@ -1,6 +1,6 @@
 # AI workflow visualization — experimental spec and tasklist
 
-**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`), AW05 the detail drawer and advanced timeline, and AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`). The flag stays off by default and existing navigation is unchanged.
+**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`), AW05 the detail drawer and advanced timeline, AW06 the work map, and AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`). The flag stays off by default and existing navigation is unchanged.
 **Owner:** Unassigned.
 **Scope:** AI Chat, AI Project, and any AI workflow inside Codefield.
 **Related:** [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md), [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md), [ai-ambient.md](ai-ambient.md), [free-ai-fallback.md](free-ai-fallback.md), [method-previews.md](method-previews.md), [execution-architecture.md](execution-architecture.md).
@@ -506,7 +506,7 @@ and removes row and button transitions when `data-motion="none"` or
 `prefers-reduced-motion: reduce` applies. Forced-colors borders and focus
 outlines are included.
 
-The focused helper suite is `node --test tests/ai-run-view.test.js` (9 tests).
+The focused helper suite is `node --test tests/ai-run-view.test.js` (12 tests).
 The headless browser check is
 `node tools/ai-run-view-check.mjs http://127.0.0.1:8765`. It renders 13
 scenarios including every state, no-steps and gap at 1440 and 320 px, checks
@@ -566,7 +566,7 @@ drawer. Escape or Close details closes the drawer and returns focus to the
 timeline listbox; a document-level Escape fallback closes it when focus is
 outside the root.
 
-The helper suite is now 9 tests in `tests/ai-run-view.test.js` (52 tests across
+The helper suite is now 12 tests in `tests/ai-run-view.test.js` (55 tests across
 the AI workflow suites). The focused browser check is
 `node tools/ai-run-detail-check.mjs http://127.0.0.1:8765`. It covers the demo
 drawer facts, Show code gating (including hostile metadata input), Copy path,
@@ -574,6 +574,39 @@ Escape and Close focus return, listbox keyboard navigation, filters, Follow,
 500 events with 124 steps virtualized to a 16-row DOM window, status text, and
 1440/320 px layouts with 44 px controls and 0 horizontal overflow. The AW04
 view check and the AW07 route check still pass.
+
+### 8.14 Work map (AW06)
+
+`app/ai-run-view.js` exports `describeWorkMap(input)` and
+`WORK_MAP_MAX_NODES` (12). The map reads the model's `fileMap` plus the current
+file: files are sorted by path, so the same run always produces the same map.
+Nodes use fixed coordinates in a 440-wide SVG viewBox: two columns of rounded
+file boxes under a central "Now" hub. Each node shows its path, read/write
+counts, a test badge with text (for example `✓ 6 tests passed` or
+`✗ 1 failed`) and `Sensitive path` when marked. The current file gets a mint
+ring and the visible text `Current file`. Reads are dashed blue lines with an
+arrow into the hub; writes are solid violet lines with an arrow out of the hub.
+The map has no physics, no random layout, no animation and no layout reads.
+`WORK_MAP_MAX_NODES` caps the SVG at 12 nodes with a note when more files
+exist; the complete file list stays in the phone list and the visually hidden
+list.
+
+**Lists.** On desktop, a visually hidden `ul` gives every file with its read,
+write, added/removed and test facts; it makes no second live region. Below
+760 px the SVG is hidden and a grouped list replaces it: **Read**, **Written**
+and **Tested**, with the same counts, test badges and current-file label. On
+wide desktop (960 px and up) the timeline and map sit side by side; below that
+they stack, and the drawer follows.
+
+**Verification.** The helper tests cover deterministic coordinates, groups,
+edges, hidden text, empty runs, sensitive paths, failures and the 12-node cap.
+The focused browser check is `node tools/ai-run-work-map-check.mjs
+http://127.0.0.1:8765`: 4 demo nodes, 2 read edges, 2 write edges, test badge,
+current ring and label, hidden list, empty state, 15-file cap (12 nodes, full
+23-item grouped list, 15 hidden entries), widths 1440/760/759/320 with no
+horizontal overflow, and 0 external requests, console messages or failed
+loads. Forty repeated updates took 0.87 ms on average and 1.3 ms at most on the
+check machine.
 
 ## 9. The demo
 
@@ -738,10 +771,11 @@ from existing HTML, navigation and the shared route catalog.
 | `app/ai-workflow.js` | Demo controller wiring the player to the view. | 1 |
 | `tests/ai-run-model.test.js` | Reducer and validation tests. | 1 |
 | `tests/ai-run-demo.test.js` | Fixture and player tests (11 tests). | 1 |
-| `tests/ai-run-view.test.js` | View helper tests (9 tests), including detail and diff gating. | 1 |
+| `tests/ai-run-view.test.js` | View helper tests (12 tests), including detail, diff gating and work map layout. | 1 |
 | `tools/ai-run-demo-check.mjs` | Browser check for the fixture and player modules. | 1 |
 | `tools/ai-run-view-check.mjs` | Browser check for the view shell. | 1 |
 | `tools/ai-run-detail-check.mjs` | Browser check for the detail drawer, advanced timeline and virtualization. | 1 |
+| `tools/ai-run-work-map-check.mjs` | Browser check for the work map SVG and phone list fallback. | 1 |
 | `tools/ai-workflow-check.mjs` | Browser check for the demo route. | 1 |
 
 ### 10.2 Data flow

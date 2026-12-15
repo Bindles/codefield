@@ -322,6 +322,164 @@ export function describeStepDetail(step, options = {}) {
   };
 }
 
+export const WORK_MAP_MAX_NODES = 12;
+const WORK_MAP_WIDTH = 440;
+const WORK_MAP_ROW_TOP = 96;
+const WORK_MAP_ROW_PITCH = 100;
+const WORK_MAP_NODE_WIDTH = 208;
+const WORK_MAP_NODE_HEIGHT = 92;
+const WORK_MAP_COLUMNS = Object.freeze([10, 222]);
+const WORK_MAP_HUB = Object.freeze({x: 110, y: 14, width: 220, height: 38, centerX: 220, bottomY: 52});
+
+function countOf(value) {
+  const parsed = intOrNull(value);
+  return parsed === null ? 0 : parsed;
+}
+
+function workMapTestLabel(passed, failed, total, status) {
+  if (failed > 0 || status === 'fail') return `✗ ${failed || 1} failed`;
+  if (total > 0 || passed > 0 || status === 'pass') {
+    const shown = passed || total;
+    return `✓ ${shown} ${shown === 1 ? 'test' : 'tests'} passed`;
+  }
+  return '';
+}
+
+export function describeWorkMap(input = {}) {
+  const state = input && typeof input === 'object' ? input : {};
+  const snapshot = state.snapshot && typeof state.snapshot === 'object' ? state.snapshot : state;
+  const rawMap = snapshot.fileMap && typeof snapshot.fileMap === 'object' ? snapshot.fileMap : {};
+  const rawFiles = list(rawMap.files).filter(file => file && typeof file === 'object' && typeof file.path === 'string' && file.path);
+  const rawEdges = list(rawMap.edges).filter(edge => edge && typeof edge === 'object');
+  const rawSteps = list(snapshot.steps);
+  const summary = snapshot.summary && typeof snapshot.summary === 'object'
+    ? snapshot.summary
+    : (state.summary && typeof state.summary === 'object' ? state.summary : {});
+  let currentStep = snapshot.currentStep && typeof snapshot.currentStep === 'object'
+    ? snapshot.currentStep
+    : (typeof state.currentStepId === 'string' ? rawSteps.find(step => step && step.id === state.currentStepId) : null);
+  if (!currentStep && rawSteps.length) currentStep = rawSteps[rawSteps.length - 1] || null;
+
+  let currentFile = typeof summary.currentFile === 'string' ? cleanText(summary.currentFile, 160) : '';
+  if (!currentFile && currentStep?.target && typeof currentStep.target.path === 'string') {
+    currentFile = cleanText(currentStep.target.path, 160);
+  }
+  if (!currentFile && currentStep?.id) {
+    const stepEdges = rawEdges
+      .filter(edge => edge.stepId === currentStep.id)
+      .sort((left, right) => (Number(left.seq) || 0) - (Number(right.seq) || 0));
+    const last = stepEdges[stepEdges.length - 1];
+    if (last && typeof last.path === 'string') currentFile = cleanText(last.path, 160);
+  }
+
+  const byPath = new Map();
+  for (const raw of rawFiles) {
+    const path = cleanText(raw.path, 160);
+    if (!path) continue;
+    const tests = raw.tests && typeof raw.tests === 'object' ? raw.tests : {};
+    const total = countOf(tests.count);
+    const passed = countOf(tests.passed);
+    const failed = countOf(tests.failed);
+    const skipped = countOf(tests.skipped);
+    const status = typeof tests.status === 'string' ? tests.status : '';
+    const reads = countOf(raw.reads);
+    const writes = countOf(raw.writes);
+    const added = countOf(raw.added);
+    const removed = countOf(raw.removed);
+    const hasTest = total > 0 || passed > 0 || failed > 0 || status === 'pass' || status === 'fail';
+    const testLabel = workMapTestLabel(passed, failed, total, status);
+    const sensitive = raw.sensitive === true || isSensitivePath(path);
+    const actions = list(raw.actions).filter(action => typeof action === 'string' && action);
+    const parts = [];
+    if (reads > 0) parts.push(`${reads} ${reads === 1 ? 'read' : 'reads'}`);
+    if (writes > 0) parts.push(`${writes} ${writes === 1 ? 'write' : 'writes'}`);
+    if (added > 0 || removed > 0) parts.push(`+${added} -${removed}`);
+    if (hasTest) parts.push(`tests: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
+    if (sensitive) parts.push('sensitive path');
+    if (path === currentFile) parts.push('current file');
+    if (!parts.length) parts.push('touched file');
+    const countParts = [];
+    if (reads > 0) countParts.push(`Read ${reads}`);
+    if (writes > 0) countParts.push(`Write ${writes}`);
+    const countsLabel = countParts.length ? countParts.join(' · ') : (hasTest ? 'Tested only' : 'No file touches');
+    byPath.set(path, {
+      path,
+      label: cleanText(path, 30),
+      actions,
+      reads,
+      writes,
+      added,
+      removed,
+      bytes: intOrNull(raw.bytes),
+      lines: intOrNull(raw.lines),
+      language: cleanText(raw.language || '', 40),
+      revision: cleanText(raw.revision || '', 120),
+      sensitive,
+      hasTest,
+      testLabel,
+      testSummary: hasTest ? `${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}` : '',
+      countsLabel,
+      testBadgeWidth: hasTest ? Math.min(188, 12 + testLabel.length * 5.7) : 0,
+      current: path === currentFile,
+      summary: parts.join('; ')
+    });
+  }
+  const files = [...byPath.values()].sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  const shown = files.slice(0, WORK_MAP_MAX_NODES);
+  const nodes = shown.map((file, index) => {
+    const column = index % 2;
+    const row = Math.floor(index / 2);
+    const x = WORK_MAP_COLUMNS[column];
+    const y = WORK_MAP_ROW_TOP + row * WORK_MAP_ROW_PITCH;
+    return {
+      ...file,
+      x,
+      y,
+      width: WORK_MAP_NODE_WIDTH,
+      height: WORK_MAP_NODE_HEIGHT,
+      centerX: x + WORK_MAP_NODE_WIDTH / 2,
+      centerY: y + WORK_MAP_NODE_HEIGHT / 2
+    };
+  });
+  const edges = [];
+  for (const node of nodes) {
+    if (node.reads > 0) {
+      edges.push({
+        kind: 'read', path: node.path, x1: node.centerX - 5, y1: node.y, x2: WORK_MAP_HUB.centerX - 5, y2: WORK_MAP_HUB.bottomY
+      });
+    }
+    if (node.writes > 0) {
+      edges.push({
+        kind: 'write', path: node.path, x1: WORK_MAP_HUB.centerX + 5, y1: WORK_MAP_HUB.bottomY, x2: node.centerX + 5, y2: node.y
+      });
+    }
+  }
+  const rows = Math.ceil(nodes.length / 2);
+  const hub = {
+    ...WORK_MAP_HUB,
+    label: cleanText(currentStep?.title ? `Now: ${currentStep.title}` : 'Now', 34)
+  };
+  const height = nodes.length ? WORK_MAP_ROW_TOP + rows * WORK_MAP_ROW_PITCH + 6 : 64;
+  const groups = {
+    read: files.filter(file => file.reads > 0).map(file => file.path),
+    written: files.filter(file => file.writes > 0).map(file => file.path),
+    tested: files.filter(file => file.hasTest).map(file => file.path)
+  };
+  return {
+    empty: files.length === 0,
+    files,
+    nodes,
+    edges,
+    hub,
+    groups,
+    hiddenList: files.map(file => `${file.path}: ${file.summary}.`),
+    currentFile,
+    moreCount: Math.max(0, files.length - nodes.length),
+    width: WORK_MAP_WIDTH,
+    height
+  };
+}
+
 export function describeRunState(input = {}) {
   const state = input && typeof input === 'object' ? input : {};
   const snapshot = state.snapshot && typeof state.snapshot === 'object' ? state.snapshot : state;
@@ -485,6 +643,15 @@ function makeElement(doc, tag, className, text) {
   return element;
 }
 
+function makeSvg(doc, tag, attributes = {}, text) {
+  const element = doc.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value !== undefined && value !== null) element.setAttribute(name, String(value));
+  }
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
 let viewCounter = 0;
 
 export function mountRunView(container, options = {}) {
@@ -629,12 +796,36 @@ export function mountRunView(container, options = {}) {
   emptyEl.dataset.now = 'empty';
   timeline.append(timelineHead, filters, filterNote, gapEl, stepsList, emptyEl);
 
+  const mapSection = makeElement(doc, 'section', 'ai-run-map');
+  mapSection.setAttribute('aria-label', 'Work map');
+  const mapHead = makeElement(doc, 'div', 'ai-run-map-head');
+  mapHead.append(
+    makeElement(doc, 'h3', 'ai-run-subtitle', 'Work map'),
+    makeElement(doc, 'p', 'ai-run-map-legend', 'Read: dashed in · Write: solid out · Tests: badge')
+  );
+  const mapEmpty = makeElement(doc, 'p', 'ai-run-map-empty', 'No files touched yet.');
+  const mapFigure = makeElement(doc, 'figure', 'ai-run-map-figure');
+  const mapSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  mapSvg.setAttribute('class', 'ai-run-map-svg');
+  mapSvg.setAttribute('role', 'img');
+  mapSvg.setAttribute('aria-label', 'File map. Detailed file list follows.');
+  mapSvg.setAttribute('viewBox', '0 0 440 64');
+  mapFigure.append(mapSvg);
+  const mapList = makeElement(doc, 'div', 'ai-run-map-list');
+  const mapMore = makeElement(doc, 'p', 'ai-run-map-more');
+  mapMore.hidden = true;
+  const mapHidden = makeElement(doc, 'ul', 'ai-run-sr-only ai-run-map-hidden');
+  mapHidden.setAttribute('aria-label', 'Files in this run');
+  mapSection.append(mapHead, mapEmpty, mapFigure, mapList, mapMore, mapHidden);
+  const body = makeElement(doc, 'div', 'ai-run-body');
+  body.append(timeline, mapSection);
+
   const drawer = makeElement(doc, 'aside', 'ai-run-drawer');
   drawer.hidden = true;
   drawer.tabIndex = -1;
   drawer.setAttribute('aria-label', 'Step details');
 
-  root.append(head, now, timeline, drawer);
+  root.append(head, now, body, drawer);
   host.appendChild(root);
 
   let lastAnnouncement = null;
@@ -818,6 +1009,137 @@ export function mountRunView(container, options = {}) {
       : `${total} of ${info.steps.length} steps shown`;
     emptyEl.hidden = true;
     emptyEl.textContent = '';
+  }
+
+  function renderWorkMap(map) {
+    mapEmpty.hidden = !map.empty;
+    mapFigure.hidden = map.empty;
+    mapMore.hidden = map.moreCount === 0;
+    mapMore.textContent = map.moreCount
+      ? `Showing ${map.nodes.length} of ${map.files.length} files in the map; the list includes all files.`
+      : '';
+    mapSvg.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
+    mapSvg.replaceChildren();
+    mapList.replaceChildren();
+    mapHidden.replaceChildren();
+    if (map.empty) {
+      mapList.hidden = true;
+      mapHidden.hidden = true;
+      return;
+    }
+    mapList.hidden = false;
+    mapHidden.hidden = false;
+    const defs = makeSvg(doc, 'defs');
+    for (const kind of ['read', 'write']) {
+      const marker = makeSvg(doc, 'marker', {
+        id: `${viewId}-map-arrow-${kind}`,
+        markerWidth: 8,
+        markerHeight: 8,
+        refX: 7,
+        refY: 4,
+        orient: 'auto',
+        markerUnits: 'userSpaceOnUse'
+      });
+      marker.append(makeSvg(doc, 'path', {d: 'M0,0 L8,4 L0,8 z', class: `ai-run-map-arrow ai-run-map-arrow--${kind}`}));
+      defs.append(marker);
+    }
+    mapSvg.append(defs);
+    for (const edge of map.edges) {
+      mapSvg.append(makeSvg(doc, 'line', {
+        x1: edge.x1,
+        y1: edge.y1,
+        x2: edge.x2,
+        y2: edge.y2,
+        class: `ai-run-map-edge ai-run-map-edge--${edge.kind}`,
+        'stroke-dasharray': edge.kind === 'read' ? '6 4' : 'none',
+        'marker-end': `url(#${viewId}-map-arrow-${edge.kind})`,
+        'data-edge-kind': edge.kind,
+        'data-path': edge.path
+      }));
+    }
+    const hubGroup = makeSvg(doc, 'g', {class: 'ai-run-map-hub'});
+    hubGroup.append(makeSvg(doc, 'rect', {
+      x: map.hub.x, y: map.hub.y, width: map.hub.width, height: map.hub.height, rx: 19
+    }));
+    hubGroup.append(makeSvg(doc, 'text', {
+      x: map.hub.centerX, y: map.hub.y + 24, 'text-anchor': 'middle', class: 'ai-run-map-hub-label'
+    }, map.hub.label));
+    mapSvg.append(hubGroup);
+    for (const node of map.nodes) {
+      const group = makeSvg(doc, 'g', {
+        class: 'ai-run-map-node',
+        'data-path': node.path,
+        'data-current': node.current ? 'true' : 'false'
+      });
+      if (node.current) {
+        group.append(makeSvg(doc, 'rect', {
+          class: 'ai-run-map-current-ring',
+          x: node.x - 4, y: node.y - 4, width: node.width + 8, height: node.height + 8, rx: 13
+        }));
+      }
+      group.append(makeSvg(doc, 'rect', {
+        class: 'ai-run-map-node-box', x: node.x, y: node.y, width: node.width, height: node.height, rx: 9
+      }));
+      group.append(makeSvg(doc, 'text', {
+        class: 'ai-run-map-node-path', x: node.x + 10, y: node.y + 18
+      }, node.label));
+      group.append(makeSvg(doc, 'text', {
+        class: 'ai-run-map-node-counts', x: node.x + 10, y: node.y + 34
+      }, node.countsLabel));
+      if (node.hasTest) {
+        const badge = makeSvg(doc, 'g', {
+          class: `ai-run-map-badge${node.testLabel.startsWith('✗') ? ' ai-run-map-badge--failed' : ''}`
+        });
+        badge.append(makeSvg(doc, 'rect', {
+          x: node.x + 10, y: node.y + 42, width: node.testBadgeWidth, height: 19, rx: 5
+        }));
+        badge.append(makeSvg(doc, 'text', {
+          x: node.x + 17, y: node.y + 55
+        }, node.testLabel));
+        group.append(badge);
+      } else if (node.sensitive) {
+        group.append(makeSvg(doc, 'text', {
+          class: 'ai-run-map-sensitive', x: node.x + 10, y: node.y + 55
+        }, 'Sensitive path'));
+      }
+      if (node.current) {
+        group.append(makeSvg(doc, 'text', {
+          class: 'ai-run-map-current-label', x: node.x + 10, y: node.y + 80
+        }, 'Current file'));
+      }
+      mapSvg.append(group);
+    }
+    for (const [key, label] of [['read', 'Read'], ['written', 'Written'], ['tested', 'Tested']]) {
+      const paths = map.groups[key];
+      if (!paths.length) continue;
+      const group = makeElement(doc, 'div', 'ai-run-map-group');
+      group.dataset.group = key;
+      group.append(makeElement(doc, 'h4', 'ai-run-map-group-title', `${label} (${paths.length})`));
+      const ul = makeElement(doc, 'ul', 'ai-run-map-group-list');
+      for (const path of paths) {
+        const file = map.files.find(item => item.path === path);
+        if (!file) continue;
+        const li = makeElement(doc, 'li', 'ai-run-map-group-item');
+        li.append(makeElement(doc, 'span', 'ai-run-map-group-path', file.label));
+        let detail = '';
+        if (key === 'read') detail = `${file.reads} ${file.reads === 1 ? 'read' : 'reads'}`;
+        else if (key === 'written') detail = `${file.writes} ${file.writes === 1 ? 'write' : 'writes'}${file.added || file.removed ? ` · +${file.added} -${file.removed}` : ''}`;
+        else detail = file.testSummary;
+        li.append(makeElement(doc, 'span', 'ai-run-map-group-detail', detail));
+        if (file.current) li.append(makeElement(doc, 'span', 'ai-run-map-group-current', 'Current file'));
+        if (key === 'tested') {
+          li.append(makeElement(doc, 'span',
+            `ai-run-map-badge-text${file.testLabel.startsWith('✗') ? ' ai-run-map-badge-text--failed' : ''}`,
+            file.testLabel));
+        }
+        ul.append(li);
+      }
+      group.append(ul);
+      mapList.append(group);
+    }
+    for (const item of map.hiddenList) {
+      mapHidden.append(makeElement(doc, 'li', '', item));
+    }
   }
 
   function legacyCopy(text) {
@@ -1164,6 +1486,7 @@ export function mountRunView(container, options = {}) {
     lastActiveKey = activeKey;
     if (activeChanged && followActive && activeIndex >= 0) renderTimeline(info, {scrollToIndex: activeIndex});
     else renderTimeline(info);
+    renderWorkMap(describeWorkMap(input));
     if (drawerOpen) renderDrawer();
 
     if (info.announcement !== lastAnnouncement) {
