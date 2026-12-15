@@ -1,1 +1,0 @@
-import{e}from"./route-chunk-VO2CQKPC.js";e({context:()=>({mode:"playground",language:document.querySelector("#language")?.value||(location.pathname.endsWith("ruby-trail.html")?"ruby":""),code:document.querySelector("#editor textarea")?.value||"",output:document.querySelector("#output")?.textContent||"",details:document.querySelector("main h1")?.textContent||document.title})});

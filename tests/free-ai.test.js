@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {FREE_ONLINE_MODEL, FREE_ONLINE_MODELS, FREE_ONLINE_PROVIDER, FREE_ONLINE_ROUTES} from '../app/free-ai.js';
 import {DEFAULT_AI_SETTINGS, savedChoiceFallsToFree} from '../app/ai-defaults.js';
 import {askConnected, discover} from '../app/connection.js';
-import {resetFreeRoutes} from '../app/free-ai-rotate.js';
+import {askFree, resetFreeRoutes} from '../app/free-ai-rotate.js';
 
 test('the free provider is keyless and rotates across public services', () => {
   assert.equal(FREE_ONLINE_PROVIDER.id, 'free');
@@ -92,6 +92,30 @@ test('a failed free route rotates to the next service and stays there', async ()
     assert.equal(second, 'Second route answered.');
     assert.equal(urls.length, 3, 'the healthy route is tried first next time');
     assert.equal(urls.at(-1), 'https://api.apiaifree.com/v1/chat/completions');
+  } finally {
+    globalThis.fetch = original;
+    resetFreeRoutes();
+  }
+});
+
+test('a hanging free route times out and the next route answers', async () => {
+  resetFreeRoutes();
+  const original = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = (url, init) => {
+    urls.push(String(url));
+    if (String(url).startsWith('https://api.free.ai/')) {
+      return new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), {name: 'AbortError'})), {once: true});
+      });
+    }
+    return Promise.resolve(new Response(JSON.stringify({choices: [{message: {content: 'The next route answered.'}}]}), {status: 200, headers: {'Content-Type': 'application/json'}}));
+  };
+  try {
+    const result = await askFree([{role: 'user', content: 'Hello'}], {timeoutMs: 1600, totalMs: 6000});
+    assert.equal(result.text, 'The next route answered.');
+    assert.equal(result.route.id, 'apiaifree');
+    assert.deepEqual(urls, ['https://api.free.ai/v1/chat/completions', 'https://api.apiaifree.com/v1/chat/completions']);
   } finally {
     globalThis.fetch = original;
     resetFreeRoutes();

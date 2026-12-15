@@ -9,7 +9,7 @@ import {askModel} from './ai-client.js';
 import {FREE_ONLINE_ROUTES} from './free-ai.js';
 
 const FAILURE_COOLDOWN_MS = 60000;
-const DEFAULT_ATTEMPT_MS = 25000;
+const DEFAULT_ATTEMPT_MS = 12000;
 const DEFAULT_TOTAL_MS = 50000;
 
 const state = { preferredId: '', failedAt: new Map() };

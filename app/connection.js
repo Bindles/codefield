@@ -62,7 +62,7 @@ export async function chatResponse(options) {
   if (options.provider === FREE_ONLINE_PROVIDER.id) {
     const result = await askFree(options.messages || [], {
       signal: options.signal,
-      timeoutMs: 25000,
+      timeoutMs: 12000,
       totalMs: 50000,
       maxOutputTokens: options.maxOutputTokens
     });

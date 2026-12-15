@@ -32,13 +32,13 @@ import view offers the AI guide when it can run.
 - **The cost is shown before the request.** The provider note names the
   recipient for each choice. The nudge and the Auto note say that free public
   AI is a public, rate-limited service. The review card's builder line and the
-  explicit Free provider note carry the limits: about one request every 45
-  seconds and 100 replies a day per network. The reader status says that
-  questions and a guide rebuild send chapter excerpts to it. Local says that
+  explicit Free provider note carry the limits: the keyless routes rotate
+  automatically and each can be rate-limited. The reader status says that
+  questions and a guide rebuild send chapter excerpts to them. Local says that
   no excerpts are sent. Gemini names Google and shows its key field only for
-  Gemini. The 45-second and 100-a-day numbers live in one constant,
-  `FREE_ONLINE_LIMIT` in `app/free-ai.js`; the coach note, provider note, cost
-  line and reader status all use it.
+  Gemini. The rotation wording lives in one constant, `FREE_ONLINE_LIMIT` in
+  `app/free-ai.js`; the coach note, provider note, cost line and reader status
+  all use it.
 - **Explicit choices do not switch recipients.** If a chosen server model is
   missing or a model request fails, the local guide answers and the status
   says why. The free public model is used by Auto, or when Free public AI is
@@ -101,7 +101,7 @@ import view offers the AI guide when it can run.
 - Existing checks still pass: `node tools/free-ai-check.mjs` (23/23),
   `node tools/free-ai-nudge-check.mjs` (23/23), and the focused unit run
   (`book-guide-ai`, `book-agent`, `book-import`, `free-ai`, `free-ai-nudge`,
-  `ai-fallback`) 35/35.
+  `ai-fallback`) 36/36.
 
 ## Limits
 

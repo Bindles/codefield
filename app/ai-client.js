@@ -102,6 +102,9 @@ export async function askModel(options) {
       body.generationConfig.thinkingConfig = {thinkingLevel:options.think ? 'high' : 'minimal'};
     }
   }
+  if (provider !== 'gemini' && provider !== 'ollama' && Number.isInteger(options.maxOutputTokens)) {
+    body.max_tokens = Math.max(64, Math.min(8192, options.maxOutputTokens));
+  }
   const data = await request(options.chatUrl || aiEndpoint(base,provider,model), {
     method:'POST', signal, headers:{...auth(provider,key), 'Content-Type':'application/json'}, body:JSON.stringify(body)
   }, options.timeoutMs);

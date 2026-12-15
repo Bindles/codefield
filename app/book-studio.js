@@ -473,10 +473,13 @@ function setImportMode(mode, { autoBuild = false } = {}) {
 }
 
 /** One keyless request to the free public services. No browser key, no cookies. */
-async function askFreeModel(messages) {
+async function askFreeModel(messages, signal = null) {
   const { askFree } = await import('./free-ai-rotate.js');
-  return askFree(messages, { timeoutMs: 45000, totalMs: 95000 });
+  return askFree(messages, { timeoutMs: 25000, totalMs: 90000, signal });
 }
+
+/** The reader question in flight, so closing the guide dialog can stop it. */
+let guideRequest = null;
 
 /** Shared by the import review and the reader. One request, one strict guide. */
 async function requestGuide(book, resolved = null) {
@@ -1284,10 +1287,12 @@ async function runGuideAction(action) {
           text = result.text;
           note = `Answer from ${result.model || result.label || 'the configured model'}.`;
         } else {
+          const controller = new AbortController();
+          guideRequest = controller;
           const result = await askFreeModel([
             { role: 'system', content: GUIDE_CHAT_PROMPT },
             { role: 'user', content: `${saved}\n\nQUESTION: ${question}` }
-          ]);
+          ], controller.signal);
           text = result.text;
           note = `Answer from ${result.model} (free public AI).`;
         }
@@ -1304,6 +1309,7 @@ async function runGuideAction(action) {
     }
     if (status && $('#book-guide-dialog')?.open) status.textContent = note;
   } finally {
+    guideRequest = null;
     state.guideActionBusy = false;
     buttons.forEach(node => { node.disabled = false; });
   }
@@ -2227,6 +2233,7 @@ function bindEvents() {
       if (!$$('dialog.book-dialog[open]').length) document.body.classList.remove('book-dialog-open');
       if (dialog.id === 'book-settings-dialog') state.settingsDraft = null;
       if (dialog.id === 'book-chapter-dialog') state.chapterDraft = null;
+      if (dialog.id === 'book-guide-dialog') guideRequest?.abort();
     });
   });
   $$('[data-book-dialog-close]').forEach(node => node.addEventListener('click', () => closeDialog(node.closest('dialog'))));

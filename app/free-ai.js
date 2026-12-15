@@ -16,9 +16,10 @@ export const FREE_ONLINE_ROUTES = Object.freeze([
 ]);
 
 export const FREE_ONLINE_MODELS = Object.freeze(FREE_ONLINE_ROUTES.map(route => route.model));
+const FREE_ONLINE_MODEL_SET = new Set(FREE_ONLINE_MODELS);
 
 export function isFreeOnlineModel(model = '') {
-  return FREE_ONLINE_MODELS.includes(model);
+  return FREE_ONLINE_MODEL_SET.has(model);
 }
 
 export const FREE_ONLINE_PROVIDER = Object.freeze({
@@ -27,7 +28,6 @@ export const FREE_ONLINE_PROVIDER = Object.freeze({
   kind: 'openai',
   baseUrl: FREE_ONLINE_ROUTES[0].baseUrl,
   model: FREE_ONLINE_ROUTES[0].model,
-  routes: FREE_ONLINE_ROUTES,
   public: true,
   note: `Public services. Do not include secrets. ${FREE_ONLINE_LIMIT}`
 });

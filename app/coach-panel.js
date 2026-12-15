@@ -17,7 +17,7 @@ export const coachPanel = `
     <h2>Connect your tutor</h2>
     <label class="coach-field">Provider<select id="coach-provider"></select></label>
     <p class="coach-note" id="coach-offline-note" hidden>Free local analysis. No API key and no model call. Code stays in this browser.</p>
-    <p class="coach-note" id="coach-free-note" hidden><strong>Free public AI, no key.</strong> A public, best-effort service with about one request every 45 seconds and 100 replies a day per network. Source code stays out unless you tick “Include code” below.</p>
+    <p class="coach-note" id="coach-free-note" hidden><strong>Free public AI, no key.</strong> A public, best-effort service that rotates across several keyless providers; each can be rate-limited. Source code stays out unless you tick “Include code” below.</p>
     <div id="gemini-setup">
       <a href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">↗ Sign in or sign up</a>
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">⚿ Get an API key</a>
