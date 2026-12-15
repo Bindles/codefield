@@ -39,7 +39,39 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
     clean();
     console.log(route+' drag, reload and reset passed');
   }
+  // Practice has its own collapsible rail (covered by practice-rail-check);
+  // here check the editor/results split when the coding view is open.
+  const practiceUrl=base+'/app/problems-v2.html?p=two-sum';
+  const openPractice=async()=>{
+    await goto(practiceUrl);
+    if(!(await ev("document.body.classList.contains('practice-problem-open')"))){
+      await until("!!document.querySelector('#quick-code')");
+      await click('#quick-code');
+    }
+    await until("document.body.classList.contains('practice-problem-open')");
+  };
+  await openPractice();
+  {
+    const width=()=>ev("document.querySelector('.practice-pad-column').getBoundingClientRect().width");
+    const start=await width();
+    const p=await hit('.pane-grip'),moved={...p,x:p.x+25};
+    await mouse('mousePressed',p);await mouse('mouseMoved',moved);await mouse('mouseReleased',moved);
+    await sleep(350);
+    const changed=await width();
+    assert.ok(changed>start+18,'practice drag '+start+' to '+changed);
+    clean();
+    await openPractice();
+    assert.ok(Math.abs(await width()-changed)<3,'practice restore');
+    await ev("document.querySelector('.pane-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))");
+    await sleep(200);
+    assert.ok(Math.abs(await width()-start)<3,'practice reset');
+    clean();
+    console.log('practice drag, reload and reset passed');
+  }
 
+  await resize(1440,900);
+  await goto(base+'/app/language-reference.html');
+  await until("!!document.querySelector('#lr-page-search')");
   await ev("var s=document.querySelector('#lr-page-search');s.value='Ruby core language';s.dispatchEvent(new Event('input'));s.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))");
   await until("document.querySelector('#lr-language').value==='ruby'&&document.querySelector('#lr-jump').options.length>1");
   await ev("var j=document.querySelector('#lr-jump');j.selectedIndex=2;j.dispatchEvent(new Event('change'))");
