@@ -1,6 +1,6 @@
 # AI workflow visualization — experimental spec and tasklist
 
-**Status:** Experimental specification. 15 December 2026. No feature code.
+**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`) and AW03 delivered the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`); no UI route yet.
 **Owner:** Unassigned.
 **Scope:** AI Chat, AI Project, and any AI workflow inside Codefield.
 **Related:** [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md), [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md), [ai-ambient.md](ai-ambient.md), [free-ai-fallback.md](free-ai-fallback.md), [method-previews.md](method-previews.md), [execution-architecture.md](execution-architecture.md).
@@ -239,6 +239,91 @@ Step-scoped events carry `stepId`. The adapter rejects an event without one when
 - Keep workspace-relative paths by default. Full paths are opt-in.
 - No raw prompts, raw provider responses or model keys in events.
 
+### 7.11 Model implementation (AW02)
+
+`app/ai-run-model.js` is the pure, browser-safe reducer for this section. It has
+no DOM, network or Node imports. One model holds the current run; a stream with
+a new `runId` after a finished run starts a new current run, and AW09 can keep
+one model per run for a run list.
+
+```js
+import {createRunModel, validateEvent, reduceRunEvents} from './ai-run-model.js';
+
+const model = createRunModel(); // optional {runId, home, workspace, fullPaths, privacy}
+model.apply(rawEvent);         // {accepted, id, seq} or {accepted: false, reason}
+model.applyAll(rawEvents);     // one result per input
+
+model.currentStep(); // current step or null
+model.fileMap();     // {files, edges, tests}
+model.summary();     // change summary
+model.steps();       // retained ordered steps (newest 200)
+model.plan();        // plan titles
+model.run();         // run metadata or null
+model.events();      // retained events in seq order (newest 500)
+model.gaps();        // [{afterSeq, beforeSeq, missing}]
+model.collapsed();   // {events, steps} omitted by the caps
+model.snapshot();    // all of the above in one copy
+```
+
+**Validation.** An event must be a plain object with `v: 1`, a known kind from
+7.7, non-empty `id` and `runId`, a positive integer `seq`, an ISO `ts` when
+present, and an object `data` and `target` when present. Step-scoped kinds need
+`stepId`. File kinds need a path in `target.path` or `data.path`. Unknown kinds
+return `{accepted: false, reason: 'unknown_kind'}`. Malformed or hostile input
+returns a refusal and never throws.
+
+**Order, duplicates and gaps.** Duplicate ids and seqs are refused once with
+`reason: 'duplicate'`. Accepted events are sorted by `seq`, so ordered and
+out-of-order delivery produce the same projection. A missing seq is reported by
+`gaps()` and never filled with a guess. Events after the terminal event are
+refused with `reason: 'after_finish'`; an earlier seq that arrives after the
+terminal event is still kept. A new `runId` after the terminal event resets the
+model to that new run (`result.newRun === true`), unless the model was created
+with a fixed `runId`.
+
+**Caps.** The model keeps the newest 500 events and the newest 200 steps. Older
+items collapse into `collapsed()` counts. `data` is capped at 4 KB per event.
+Evidence is capped at 4 KB per step and 64 KB per run. `summary` is capped at
+240 characters. Step messages are capped at 4,096 characters.
+
+**Redaction.** Home directories become `~`, including `file:///Users/...` and
+`file:///home/...` URLs. Paths under `workspace` become workspace-relative.
+Other absolute paths shorten to their last two segments unless `fullPaths:
+true`. Sensitive paths (`.env*`, key files, `.ssh`, `.aws`, `secrets`,
+`private`, `keys` and similar) carry `event.sensitive: true` and are marked
+`sensitive` in the file map, file touches and test badges even when the stored
+path was shortened; their content and diffs are always dropped. Secret object
+keys, keys and tokens, cookies, authorization headers, emails, IPv4 and full or
+compressed IPv6 addresses, binary strings and cycles are removed or replaced
+before storage. Prompt, raw prompt, provider response, model response and
+completion keys are always replaced with `[redacted]`, even when privacy is
+`code`. With default `metadata` privacy, content-like keys (`content`, `code`,
+`text`, `source`, `body`, `diff`, `patch`, `output`, `stdout`, `stderr` and
+similar) become `[redacted content]` or `[redacted diff]`; `message.delta` keeps
+its text delta. `event.redacted` is true when anything was removed or
+shortened. File diffs are kept only when the run declared `privacy: 'code'` and
+the path is not sensitive; otherwise they become `[redacted diff]`. A diff
+that arrives before `run.started` stays redacted while the declaring event is
+pending, and becomes visible only after `run.started` declares `privacy:
+'code'`; ordered and out-of-order delivery produce the same projection and
+raw diff text is never exposed before code privacy is confirmed.
+
+**Selectors.** `currentStep()` prefers the latest active step, then a waiting
+step, then a failed step on a failed or cancelled run, then the last settled
+step. `fileMap()` returns `{files, edges, tests}`: files keep read/write counts,
+actions, line totals, sensitivity, revision and test badges; edges point from a
+step to a file with `read` or `write`. `summary()` returns `currentFile`,
+`currentAction`, `filesRead`, `filesWritten`, `added`, `removed`, `commands`,
+`tests`, `risk`, `blocker` and `nextHumanAction`. `currentAction` keeps the
+real action (`read`, `write`, `create`, `delete` or `rename`). `summary.updated`
+can override any of those fields; an `error` message becomes the default blocker
+until an explicit blocker replaces it. `run.failed` stores `run.message` and
+`run.lastGoodStep` and uses the message as the default blocker when no `error`
+message or explicit blocker exists. A `test.finished` event with zero passed,
+failed and skipped tests is a failed test and fails its step.
+
+The focused suite is `node --test tests/ai-run-model.test.js` (32 tests).
+
 ## 8. What the human sees
 
 ### 8.1 Layout
@@ -435,6 +520,55 @@ The demo carries a visible badge: **Scripted demo. No model, no external request
 - Reduced motion removes the step transition.
 - The demo works at 200% zoom and 320 px.
 
+### 9.7 Fixture and player (AW03)
+
+`app/ai-run-fixture.js` and `app/ai-run-demo.js` implement the scripted demo
+controls without a DOM or a network call.
+
+```js
+import {createDemoFixture, DEMO_LABEL, DEMO_SPEEDS} from './ai-run-fixture.js';
+import {createDemoPlayer} from './ai-run-demo.js';
+
+const fixture = createDemoFixture(); // fresh copy of 28 events and 8 steps
+const player = createDemoPlayer({reducedMotion: false, speed: 1});
+const stop = player.subscribe(state => render(state));
+player.play();        // advances one scripted step per interval
+player.pause();
+player.stepForward();
+player.stepBack();
+player.restart();
+player.jumpTo(0);     // clamps to 0..8; pauses playback
+player.setSpeed(2);   // 0.5, 1 or 2
+player.setReducedMotion(true);
+```
+
+The fixture has eight deterministic steps: plan, read `app/appearance.js`, read
+`app/index.html`, write `app/appearance.js`, write `app/field.css`, test
+`tests/appearance.test.js`, summarize and finish. It carries no clock, no
+randomness, no URL and no network API. Each call returns a fresh copy. The diff
+and test events carry `data.synthetic: true`, and the exported `DEMO_LABEL` is
+`Scripted demo. No model, no external requests, no files changed.`.
+
+The player feeds the fixture into the run model one step at a time. `getState()`
+and every subscriber receive a fresh state with `index` (0–8), `total`, `step`,
+`stepNumber`, `playing`, `speed`, `reducedMotion`, `motion` (`step` or `none`),
+`finished`, `atStart`, `atEnd`, `progressLabel`, the fixture title and label,
+and the current `snapshot` (run, steps, current step, file map, summary, gaps,
+collapsed and events). `stepForward()` and `stepBack()` pause playback; `play()`
+at the end replays from the start. Unknown speeds throw `RangeError`. The
+scheduler is injectable for deterministic tests. With `reducedMotion: true`,
+`motion` is `none` and `autoPlay` is ignored; an explicit `play()` still works.
+
+The focused fixture and player suite is
+`node --test tests/ai-run-demo.test.js`. It checks determinism, all eight
+steps, the model projection, play/pause/step/restart/speed, reduced motion,
+state isolation, no network APIs in the modules and no console warnings or
+errors during a full playthrough. The headless browser proof is
+`node tools/ai-run-demo-check.mjs http://127.0.0.1:8765`. It loads the modules
+same-origin, walks all eight steps, exercises play/pause and reduced motion
+with the real browser clock, and requires 0 external requests, 0 console
+errors, 0 exceptions and 0 failed requests.
+
 ## 10. Architecture
 
 ### 10.1 Modules
@@ -449,7 +583,7 @@ The demo carries a visible badge: **Scripted demo. No model, no external request
 | `app/ai-run-adapter.js` | Generic `createRun` API for real workflows. | 2 |
 | `app/ai-workflow.html` | Demo route. | 1 |
 | `tests/ai-run-model.test.js` | Reducer and validation tests. | 1 |
-| `tests/ai-run-demo.test.js` | Fixture and player tests. | 1 |
+| `tests/ai-run-demo.test.js` | Fixture and player tests (11 tests). | 1 |
 | `tools/ai-workflow-check.mjs` | Browser check for the demo route. | 1 |
 
 ### 10.2 Data flow
