@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import {createRunModel, RUN_MODEL_VERSION} from '../app/ai-run-model.js';
 import {createDemoFixture} from '../app/ai-run-fixture.js';
 import {createDemoPlayer} from '../app/ai-run-demo.js';
-import {describeRunState, describeStep, formatElapsed} from '../app/ai-run-view.js';
+import {
+  describeRunState,
+  describeStep,
+  describeStepDetail,
+  formatElapsed,
+  TIMELINE_ROW_HEIGHT,
+  TIMELINE_VIRTUALIZE_ABOVE,
+  TIMELINE_WINDOW
+} from '../app/ai-run-view.js';
 
 const stamp = seq => `2026-12-15T10:00:${String(seq % 60).padStart(2, '0')}.${String(seq).padStart(3, '0')}Z`;
 
@@ -307,6 +315,192 @@ test('the demo player state maps through idle, active, paused, summarizing and d
   assert.equal(done.steps[3].kindLabel, 'Write');
   assert.equal(done.steps[5].kindLabel, 'Test');
   assert.equal(done.steps[3].current, false);
+});
+
+test('step detail exposes metadata and gates diff code on privacy and Show code', () => {
+  const snapshot = snapshotOf(createDemoFixture().events);
+  assert.equal(describeRunState(snapshot).privacy, 'code');
+  const byId = id => snapshot.steps.find(step => step.id === id);
+
+  const read = describeStepDetail(byId('s2'), {privacy: 'code'});
+  assert.equal(read.kindLabel, 'Read');
+  assert.equal(read.path, 'app/appearance.js');
+  assert.equal(read.action, 'read');
+  assert.equal(read.actionLabel, 'Read');
+  assert.equal(read.added, null);
+  assert.equal(read.removed, null);
+  assert.equal(read.bytes, 1220);
+  assert.equal(read.lines, 38);
+  assert.equal(read.language, 'javascript');
+  assert.equal(read.revision, 'r1');
+  assert.equal(read.why, 'Find the current theme rules.');
+  assert.equal(read.hasDiff, false);
+  assert.equal(read.diffText, '');
+
+  const write = describeStepDetail(byId('s4'), {privacy: 'code', showCode: false});
+  assert.equal(write.kindLabel, 'Write');
+  assert.equal(write.path, 'app/appearance.js');
+  assert.equal(write.action, 'write');
+  assert.equal(write.added, 12);
+  assert.equal(write.removed, 3);
+  assert.equal(write.bytes, 1680);
+  assert.equal(write.lines, 47);
+  assert.equal(write.hasDiff, true);
+  assert.equal(write.diffAllowed, true);
+  assert.equal(write.diffRedacted, false);
+  assert.equal(write.showCode, false);
+  assert.equal(write.diffText, '');
+
+  const shown = describeStepDetail(byId('s4'), {privacy: 'code', showCode: true});
+  assert.equal(shown.showCode, true);
+  assert.match(shown.diffText, /\+const themeToggle/);
+  assert.equal(shown.diffTruncated, false);
+
+  // Metadata runs never show code, even if a caller passes showCode: true.
+  const hidden = describeStepDetail(byId('s4'), {privacy: 'metadata', showCode: true});
+  assert.equal(hidden.hasDiff, true);
+  assert.equal(hidden.diffAllowed, false);
+  assert.equal(hidden.diffRedacted, true);
+  assert.equal(hidden.diffText, '');
+  assert.equal(describeRunState(snapshotOf([started()])).privacy, 'metadata');
+
+  const testDetail = describeStepDetail(byId('s6'), {privacy: 'code'});
+  assert.equal(testDetail.test.suite, 'appearance');
+  assert.equal(testDetail.test.passed, 6);
+  assert.equal(testDetail.test.failed, 0);
+  assert.equal(testDetail.test.skipped, 0);
+  assert.equal(testDetail.test.durationMs, 840);
+  assert.equal(testDetail.test.status, 'pass');
+  assert.equal(testDetail.path, 'tests/appearance.test.js');
+
+  // Sensitive paths and flags never expose a diff, even with code privacy on.
+  const sensitiveEnv = describeStepDetail({
+    id: 'env',
+    kind: 'write',
+    status: 'done',
+    title: 'Write .env',
+    target: {kind: 'file', path: '.env'},
+    evidence: [{kind: 'file.diff', path: '.env', diff: 'SECRET=1', seq: 3}]
+  }, {privacy: 'code', showCode: true});
+  assert.equal(sensitiveEnv.sensitive, true);
+  assert.equal(sensitiveEnv.hasDiff, true);
+  assert.equal(sensitiveEnv.diffAllowed, false);
+  assert.equal(sensitiveEnv.diffRedacted, true);
+  assert.equal(sensitiveEnv.diffText, '');
+
+  const sensitiveFlag = describeStepDetail({
+    id: 'flag',
+    kind: 'write',
+    status: 'done',
+    title: 'Write app/private.js',
+    target: {kind: 'file', path: 'app/private.js'},
+    sensitive: true,
+    evidence: [{kind: 'file.diff', path: 'app/private.js', diff: 'SECRET=1', seq: 3}]
+  }, {privacy: 'code', showCode: true});
+  assert.equal(sensitiveFlag.diffAllowed, false);
+  assert.equal(sensitiveFlag.diffText, '');
+
+  const sensitiveTouch = describeStepDetail({
+    id: 'touch',
+    kind: 'write',
+    status: 'done',
+    title: 'Write app/notes.txt',
+    target: {kind: 'file', path: 'app/notes.txt'},
+    touches: [{path: 'app/notes.txt', action: 'write', sensitive: true}],
+    evidence: [{kind: 'file.diff', path: 'app/notes.txt', diff: 'SECRET=1', seq: 3}]
+  }, {privacy: 'code', showCode: true});
+  assert.equal(sensitiveTouch.diffAllowed, false);
+  assert.equal(sensitiveTouch.diffText, '');
+
+  const sensitiveEvidence = describeStepDetail({
+    id: 'evidence',
+    kind: 'write',
+    status: 'done',
+    title: 'Write app/notes.txt',
+    target: {kind: 'file', path: 'app/notes.txt'},
+    evidence: [{kind: 'file.diff', path: 'app/notes.txt', diff: 'SECRET=1', sensitive: true, seq: 3}]
+  }, {privacy: 'code', showCode: true});
+  assert.equal(sensitiveEvidence.diffAllowed, false);
+  assert.equal(sensitiveEvidence.diffText, '');
+
+  const bigDiff = 'line\n'.repeat(210);
+  const huge = describeStepDetail({
+    id: 'big',
+    kind: 'write',
+    status: 'done',
+    title: 'Big write',
+    target: {kind: 'file', path: 'app/big.js'},
+    evidence: [{kind: 'file.diff', path: 'app/big.js', diff: bigDiff, seq: 3}]
+  }, {privacy: 'code', showCode: true});
+  assert.equal(huge.diffTruncated, true);
+  assert.ok(huge.diffText.split('\n').length <= 120);
+  assert.ok(huge.diffText.length <= 8000);
+});
+
+test('step detail covers commands, tests, approvals, errors and raw kinds', () => {
+  const commandSnap = snapshotOf([
+    started(),
+    stepStarted(2, 's1', 'run', 'Run the tests'),
+    event(3, 'command.started', {stepId: 's1', data: {command: 'npm test', cwd: 'app'}}),
+    event(4, 'command.finished', {stepId: 's1', data: {command: 'npm test', exitCode: 0, durationMs: 1200}}),
+    event(5, 'step.finished', {stepId: 's1', summary: 'Tests ran.', data: {status: 'done'}})
+  ]);
+  const command = describeStepDetail(commandSnap.steps[0], {privacy: 'metadata'});
+  assert.equal(command.command.text, 'npm test');
+  assert.equal(command.command.cwd, 'app');
+  assert.equal(command.command.exitCode, 0);
+  assert.equal(command.command.durationMs, 1200);
+  assert.equal(command.why, 'Tests ran.');
+
+  const failedTest = snapshotOf([
+    started(),
+    stepStarted(2, 's1', 'test', 'Run tests', {target: {kind: 'test', path: 'tests/a.test.js'}}),
+    event(3, 'test.finished', {stepId: 's1', target: {kind: 'test', path: 'tests/a.test.js'}, data: {suite: 'a', passed: 2, failed: 1, skipped: 1, durationMs: 300}}),
+    event(4, 'step.finished', {stepId: 's1', summary: 'One test failed.', data: {status: 'failed'}})
+  ]);
+  const failed = describeStepDetail(failedTest.steps[0], {privacy: 'metadata'});
+  assert.equal(failed.statusLabel, 'Failed');
+  assert.equal(failed.test.passed, 2);
+  assert.equal(failed.test.failed, 1);
+  assert.equal(failed.test.skipped, 1);
+  assert.equal(failed.test.durationMs, 300);
+  assert.equal(failed.test.status, 'fail');
+
+  const approvalSnap = snapshotOf([
+    started(),
+    stepStarted(2, 's1', 'ask', 'Ask before writing'),
+    event(3, 'approval.requested', {stepId: 's1', data: {question: 'Apply the change?', options: ['Yes', 'No']}}),
+    event(4, 'approval.resolved', {stepId: 's1', data: {choice: 'Yes'}})
+  ]);
+  const approval = describeStepDetail(approvalSnap.steps[0], {privacy: 'metadata'});
+  assert.equal(approval.approval.question, 'Apply the change?');
+  assert.deepEqual(approval.approval.options, ['Yes', 'No']);
+  assert.equal(approval.approval.choice, 'Yes');
+
+  const errorSnap = snapshotOf([
+    started(),
+    stepStarted(2, 's1', 'error', 'Write file'),
+    event(3, 'error', {stepId: 's1', data: {message: 'Disk full'}})
+  ]);
+  assert.equal(describeStepDetail(errorSnap.steps[0], {privacy: 'metadata'}).error, 'Disk full');
+
+  const unknown = describeStepDetail({
+    id: 'x1',
+    kind: 'mystery',
+    status: 'waiting',
+    title: 'Unknown step',
+    summary: 'Raw event summary.'
+  }, {privacy: 'metadata'});
+  assert.equal(unknown.kindLabel, 'Step');
+  assert.equal(unknown.rawKind, 'mystery');
+  assert.equal(unknown.unknownKind, true);
+  assert.equal(unknown.why, 'Raw event summary.');
+});
+
+test('timeline virtualization constants keep a bounded window above 100 rows', () => {
+  assert.equal(TIMELINE_VIRTUALIZE_ABOVE, 100);
+  assert.equal(TIMELINE_ROW_HEIGHT, 96);
+  assert.ok(TIMELINE_WINDOW >= 8 && TIMELINE_WINDOW <= 32);
 });
 
 test('one short announcement is kept per step, not per message delta', () => {

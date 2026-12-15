@@ -189,6 +189,22 @@ try {
     const afterHome = api.getState().index;
     key('End');
     const afterEnd = {index: api.getState().index, word: word(), summary: root.querySelector('[data-now="summary"]').textContent, rows: root.querySelectorAll('.ai-run-step').length, kinds: [...root.querySelectorAll('.ai-run-step-kind')].map(el => el.textContent), reviewHidden: root.querySelector('[data-action="review"]').hidden};
+    const indexBeforeDrawer = api.getState().index;
+    root.querySelector('.ai-run-step[data-step-index="3"]').click();
+    const drawerOpened = !root.querySelector('.ai-run-drawer').hidden;
+    root.querySelector('[data-view="toggle-code"]').click();
+    const diffNode = root.querySelector('.ai-run-diff');
+    diffNode.focus();
+    const fireOnDiff = key => diffNode.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+    for (const key of [' ', 'Home', 'End', 'ArrowLeft', 'ArrowRight']) fireOnDiff(key);
+    const drawerKeys = {
+      drawerOpened,
+      indexUnchanged: api.getState().index === indexBeforeDrawer,
+      stillOpen: root.querySelector('.ai-run-drawer').hidden === false,
+      diffFocused: document.activeElement === root.querySelector('.ai-run-diff')
+    };
+    fireOnDiff('Escape');
+    const drawerClosed = root.querySelector('.ai-run-drawer').hidden && document.activeElement === root.querySelector('.ai-run-steps');
     click('[data-action="review"]');
     const focusAfterReview = document.activeElement?.className || '';
     key('Home');
@@ -198,7 +214,7 @@ try {
     const afterSpacePause = {playing: api.getState().playing};
     click('[data-action="restart"]');
     const afterRestart = {index: api.getState().index, word: word(), rows: root.querySelectorAll('.ai-run-step').length};
-    return {speedPressed, played, paused, afterForward, afterBack, afterKeyRight, afterKeyLeft, afterHome, afterEnd, focusAfterReview, afterSpacePlay, afterSpacePause, afterRestart};
+    return {speedPressed, played, paused, afterForward, afterBack, afterKeyRight, afterKeyLeft, afterHome, afterEnd, drawerKeys, drawerClosed, focusAfterReview, afterSpacePlay, afterSpacePause, afterRestart};
   })()`);
   if (interactive.speedPressed !== 'true') problems.push('speed button state');
   if (!interactive.played.playing || interactive.played.index < 1 || interactive.played.toggle !== 'Pause') problems.push('play did not advance');
@@ -209,6 +225,10 @@ try {
   if (interactive.afterEnd.index !== 8 || interactive.afterEnd.word !== 'Done' || interactive.afterEnd.summary !== '2 files changed' || interactive.afterEnd.rows !== 8) problems.push('End/done state mismatch');
   if (interactive.afterEnd.kinds.join(',') !== 'Plan,Read,Read,Write,Write,Test,Summarize,Finish') problems.push('done kind labels mismatch');
   if (interactive.afterEnd.reviewHidden) problems.push('Review changes hidden at done');
+  if (!interactive.drawerKeys.drawerOpened || !interactive.drawerKeys.indexUnchanged || !interactive.drawerKeys.stillOpen || !interactive.drawerKeys.diffFocused) {
+    problems.push('playback shortcuts intercepted drawer/diff keys: ' + JSON.stringify(interactive.drawerKeys));
+  }
+  if (!interactive.drawerClosed) problems.push('Escape did not close the drawer and return focus');
   if (!interactive.focusAfterReview.includes('ai-run-subtitle')) problems.push('Review changes did not focus the step list');
   if (!interactive.afterSpacePlay.playing) problems.push('Space did not play');
   if (interactive.afterSpacePause.playing) problems.push('Space did not pause');

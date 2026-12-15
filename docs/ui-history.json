@@ -302,13 +302,13 @@
       "images": []
     },
     {
-      "id": "f43deaf25d20",
+      "id": "60afb92c47da",
       "capturedAt": "2026-12-15",
       "routes": 30,
       "surfaces": 11,
       "sourceFiles": 408,
-      "bytes": 6583825,
-      "fingerprint": "f43deaf25d2074e429ee10cd23fd32b08bcad869635cc895aa2cf6d66d10628a"
+      "bytes": 6639282,
+      "fingerprint": "60afb92c47da0de77737fcbd4a797c97172605d2e24f476eae759896615ca403"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # AI workflow visualization — experimental spec and tasklist
 
-**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`) and AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`). The flag stays off by default and existing navigation is unchanged.
+**Status:** Experimental specification. 15 December 2026. AW02 delivered the pure run model (`app/ai-run-model.js`), AW03 the scripted fixture and player (`app/ai-run-fixture.js`, `app/ai-run-demo.js`), AW04 the view shell (`app/ai-run-view.js`, `app/ai-run.css`), AW05 the detail drawer and advanced timeline, and AW07 the lazy demo route behind `?aiwork=1` (`app/ai-workflow.html`, `app/ai-workflow.js`). The flag stays off by default and existing navigation is unchanged.
 **Owner:** Unassigned.
 **Scope:** AI Chat, AI Project, and any AI workflow inside Codefield.
 **Related:** [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md), [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md), [ai-ambient.md](ai-ambient.md), [free-ai-fallback.md](free-ai-fallback.md), [method-previews.md](method-previews.md), [execution-architecture.md](execution-architecture.md).
@@ -506,7 +506,7 @@ and removes row and button transitions when `data-motion="none"` or
 `prefers-reduced-motion: reduce` applies. Forced-colors borders and focus
 outlines are included.
 
-The focused helper suite is `node --test tests/ai-run-view.test.js` (6 tests).
+The focused helper suite is `node --test tests/ai-run-view.test.js` (9 tests).
 The headless browser check is
 `node tools/ai-run-view-check.mjs http://127.0.0.1:8765`. It renders 13
 scenarios including every state, no-steps and gap at 1440 and 320 px, checks
@@ -515,6 +515,65 @@ that the Now card keeps the same node, size and position across updates, checks
 speed to the done state, presses Review changes and Retry, verifies the polite
 status and region names, checks reduced motion, and requires 0 external
 requests, 0 console errors, 0 exceptions and 0 failed requests.
+
+### 8.13 Detail drawer and advanced timeline (AW05)
+
+`app/ai-run-view.js` now exports `describeStepDetail(step, {currentId,
+privacy, showCode})`, plus `TIMELINE_VIRTUALIZE_ABOVE` (100),
+`TIMELINE_ROW_HEIGHT` (96 px) and `TIMELINE_WINDOW` (16 rows). The detail helper
+is pure and reads only metadata already retained by the model: path, action,
+added/removed lines, size, file lines, language, revision, sensitivity, raw
+unknown kind, command/cwd/exit code/duration, test suite/counts/duration/result,
+approval question/options/choice, error, the event summary as "Why this step?"
+and whether a diff exists.
+
+**Timeline.** The step list is a `role="listbox"` region with
+`aria-activedescendant`, options with `role="option"`, `aria-selected`,
+`aria-posinset` and `aria-setsize`. It stays outside the live-region set. Each
+row keeps its visible kind, status text, title, target and shape mark. Click or
+Enter selects a step and opens the drawer. While the timeline has focus, Arrow
+keys move the selection, Home/End move to the first or last matching row, and
+Escape closes an open drawer. A filter group offers All, Read, Write, Test and
+Errors with `aria-pressed`; a count line shows how many steps match. A Follow
+toggle, on by default, scrolls the list (never the page) to keep the active
+step visible. The list is its own scroll container.
+
+**Virtualization.** Lists over 100 visible rows render only the 16-row window
+around the current scroll position, with top and bottom spacers preserving the
+full scroll height. Rows stay fixed at 96 px in this mode; long titles clamp to
+two lines and targets use an ellipsis so 320 px rows do not clip text
+vertically. Scrolling moves the window; keyboard selection, Home/End, Follow
+(including after a filter change) and Enter keep the selected or active row
+rendered. Selection follows the step id, not the old array index, so an
+inserted step does not change which step is open. The model still caps events at
+500 and steps at 200.
+
+**Drawer.** The drawer is hidden and empty while closed, so it adds no buttons
+or live regions to the page. Opening moves focus to the drawer heading
+(`tabindex="-1"`), so the step title is read first. The drawer has a heading, a
+visible status text, the "Why this step?" line, metadata facts, and a Copy path
+action when there is a path. Copy feedback is plain text tied to the button with
+`aria-describedby` and updates the button label, not a second live region; the
+fallback copy path restores the previous focus. A diff is shown only when the
+run privacy is `code`, the viewer turns on Show code (off by default), and no
+sensitive flag, touch or path is present. The diff is bounded to 120 lines and
+8000 characters with a visible note when shortened. A metadata-only run, a
+sensitive path or flag, or a hostile state that carries raw diff evidence
+without code privacy never shows code: the drawer explains that the diff is
+hidden. A redacted diff shows the privacy note. Focus on the diff, Show code or
+Copy path survives drawer updates; unrelated run changes do not rebuild the
+drawer. Escape or Close details closes the drawer and returns focus to the
+timeline listbox; a document-level Escape fallback closes it when focus is
+outside the root.
+
+The helper suite is now 9 tests in `tests/ai-run-view.test.js` (52 tests across
+the AI workflow suites). The focused browser check is
+`node tools/ai-run-detail-check.mjs http://127.0.0.1:8765`. It covers the demo
+drawer facts, Show code gating (including hostile metadata input), Copy path,
+Escape and Close focus return, listbox keyboard navigation, filters, Follow,
+500 events with 124 steps virtualized to a 16-row DOM window, status text, and
+1440/320 px layouts with 44 px controls and 0 horizontal overflow. The AW04
+view check and the AW07 route check still pass.
 
 ## 9. The demo
 
@@ -649,7 +708,10 @@ listeners only on the flag-on path.
 **Controls.** The view emits the AW04 actions. The controller maps `toggle`,
 `back`, `forward`, `restart`, `speed` and `retry` to the demo player and moves
 focus to the step list for `review`. Space plays or pauses, Left and Right step,
-and Home and End jump, except while a native control has focus. A
+and Home and End jump, except while a native control, the detail drawer, the
+diff block or the timeline listbox has focus (the listbox handles its own arrow
+and Home/End selection and Enter opens the AW05 detail drawer; the drawer and
+diff keep their keys so playback cannot jump steps or close it). A
 `prefers-reduced-motion` listener updates `setReducedMotion`.
 
 The route check is `node tools/ai-workflow-check.mjs http://127.0.0.1:8765`. It
@@ -676,9 +738,10 @@ from existing HTML, navigation and the shared route catalog.
 | `app/ai-workflow.js` | Demo controller wiring the player to the view. | 1 |
 | `tests/ai-run-model.test.js` | Reducer and validation tests. | 1 |
 | `tests/ai-run-demo.test.js` | Fixture and player tests (11 tests). | 1 |
-| `tests/ai-run-view.test.js` | View helper tests (6 tests). | 1 |
+| `tests/ai-run-view.test.js` | View helper tests (9 tests), including detail and diff gating. | 1 |
 | `tools/ai-run-demo-check.mjs` | Browser check for the fixture and player modules. | 1 |
 | `tools/ai-run-view-check.mjs` | Browser check for the view shell. | 1 |
+| `tools/ai-run-detail-check.mjs` | Browser check for the detail drawer, advanced timeline and virtualization. | 1 |
 | `tools/ai-workflow-check.mjs` | Browser check for the demo route. | 1 |
 
 ### 10.2 Data flow

@@ -59,7 +59,7 @@ export function startAiWorkflowDemo(container, options = {}) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target;
     if (target && typeof target.closest === 'function'
-      && target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return;
+      && target.closest('button, a, input, select, textarea, [contenteditable="true"], .ai-run-drawer, pre')) return;
     const key = event.key;
     if (key === ' ' || key === 'Spacebar') {
       event.preventDefault();
