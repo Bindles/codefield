@@ -1,5 +1,6 @@
 import {mountPaneWidths} from './pane-widths.js';
 import {groupStudyTools} from './core-foundation.js';
+import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
 import {concepts} from './universal-concepts.js';
 import {goVisual} from './go-visual.js';
 import {languages,tokenizers,runProgram} from './languages.js';
@@ -17,6 +18,7 @@ import { renderNextMoveCard } from './error-guidance.js';
 import {displayErrorText} from '../src/official-error.js';
 import {rustCompilerBaseline} from '../src/compiler-baseline.js';
 import {applyCompilerBaseline, clearCompilerBaseline, revealCompilerNode} from './compiler-baseline-view.js';
+import {errorLinesFor} from './error-lines.js';
 import { createMethodCard } from './method-card.js';
 import {initLibrary} from './library.js';
 import {mountStudyBoard} from './learning-board.js';
@@ -159,6 +161,16 @@ progress = { ...progress, ...savedProgress, completed: savedProgress.completed |
 let activeId = '';
 let activeLesson = null;
 let checkpointEditor = null;
+const checkpointLifecycle = createRunLifecycle({source:'manual'});
+function markErrorLines(editor, result, baseline) {
+  if (!editor) return;
+  const lines = errorLinesFor(result, baseline);
+  if (lines.length) {
+    if (editor.showErrorLines) editor.showErrorLines(lines);
+    else editor.showErrorLine?.(lines[0]);
+  } else if (baseline?.line) editor.showErrorLine?.(baseline.line);
+}
+const checkpointSelection = createSelectionEmitter({language:()=>checkpointEditor?.getLanguage?.()||''});
 let checkpointMountToken = 0;
 let checkpointReplay = null;
 let conceptConstellation = null;
@@ -1124,7 +1136,7 @@ function labNode(section, lesson, sectionIndex) {
     } else {
       const baseline = applyCompilerBaseline(output, result, language);
       if (!baseline) output.textContent = `${displayErrorText(result) || 'The lab failed.'}${result.output ? `\n${result.output}` : ''}`;
-      if (baseline?.line) editor.showErrorLine?.(baseline.line);
+      markErrorLines(editor, result, baseline);
       if (baseline) revealCompilerNode(output);
     }
     output.classList.add(result.ok ? 'is-pass' : 'is-fail');
@@ -1157,7 +1169,7 @@ function labNode(section, lesson, sectionIndex) {
       const logged = failed(result);
       const baseline = applyCompilerBaseline(output, result, language);
       if (!baseline) output.textContent = `${displayErrorText(result) || 'The lab failed.'}${result.output ? `\n${result.output}` : ''}`;
-      if (baseline?.line) editor.showErrorLine?.(baseline.line);
+      markErrorLines(editor, result, baseline);
       if (baseline) revealCompilerNode(output);
       output.classList.add('is-fail');
       appendFailureCard(output, result, editor.getValue(), language);
@@ -1992,6 +2004,7 @@ function checkpointNode(lesson) {
     languageNote.textContent = nativeCheckpoint ? '' : lessonLanguageNotes[lesson.id]?.[lessonLanguage] || '';
     if(!nativeCheckpoint && lessonLanguage!=='javascript')languageNote.textContent=[languageNote.textContent, selectedSolution() ? 'Use Show solution to inspect a complete reference in this language. Write your own version in the editor.' : 'Write a solution in this language. The JavaScript walkthrough provides the input data.'].filter(Boolean).join(' ');
     languageNote.hidden = !languageNote.textContent;
+    checkpointLifecycle.cancel();
     checkpointEditor?.destroy();
     methodCard.hide();
     solution.hidden = !selectedSolution();
@@ -2044,6 +2057,8 @@ function checkpointNode(lesson) {
       }
     });
     run.disabled = false;
+    checkpointSelection.reset();
+    bindSelectionEvents(editorHost, () => checkpointEditor, checkpointSelection);
     publishBrainState({kind:'start',code:checkpointEditor?.getValue() || '',title:lesson.title+' · checkpoint',output:{prompt:checkpoint.prompt,expected:checkpoint.expect},host:resultPanel});
   }
   // On phones the workbench is hidden until the Code tab opens. Wait for it to
@@ -2085,8 +2100,9 @@ function checkpointNode(lesson) {
     solution.textContent = solutionBox.hidden ? 'Show solution' : 'Hide solution';
   };
   run.onclick = async () => {
-    if (!checkpointEditor) return;
+    if (!checkpointEditor || run.disabled) return;
     run.disabled = true;
+    const lifecycleId = checkpointLifecycle.start({language: lessonLanguage});
     status.textContent = 'Running in a fresh worker…';
     clearCompilerBaseline(result);
     checkpointEditor?.clearErrorLine?.();
@@ -2094,13 +2110,21 @@ function checkpointNode(lesson) {
     result.textContent = '';
     checkpointReplay?.reset();
     resultPanel.classList.remove('has-replay');
-    const code = checkpointEditor.getValue();
+    const editorForRun = checkpointEditor;
+    const code = editorForRun.getValue();
     let recorded;
     try {
       const {recordExecution} = await import('./record-trace.js');
       recorded = await recordExecution(null, lessonLanguage, code);
     } catch (error) {
       recorded = {source: code, output: '', error: error?.message || String(error), trace: null};
+    }
+    // A run that settles after the code or lesson changed is stale. Keep it
+    // out of the lifecycle and leave the newer editor alone.
+    if (checkpointEditor !== editorForRun || checkpointEditor?.getValue() !== code) {
+      checkpointLifecycle.cancel(lifecycleId);
+      run.disabled = false;
+      return;
     }
     const output = String(recorded?.output || '');
     const traceError = recorded?.trace?.error;
@@ -2114,6 +2138,7 @@ function checkpointNode(lesson) {
           : '';
     lastCheck = errorText ? `${errorText}\n${output}`.trim() : output;
     if (errorText) {
+      checkpointLifecycle.settle({ok: false, output, value: null, error: errorText}, {id: lifecycleId, language: lessonLanguage});
       previousAttempt = {ok: false, code};
       status.textContent = '';
       result.className = 'checkpoint-result fail';
@@ -2137,6 +2162,9 @@ function checkpointNode(lesson) {
       return;
     }
     const passed = comparison(checkpoint.expect || { kind: 'self' }, output);
+    // A wrong answer is still a completed run: the verdict stays in the UI and
+    // output, while `ok` reports that the program ran without an execution error.
+    checkpointLifecycle.settle({ok: true, output, value: null, error: ''}, {id: lifecycleId, language: lessonLanguage});
     publishBrainState({kind:passed===true?'success':'mismatch',code,output:{actual:output,expected:checkpoint.expect},title:lesson.title+' checkpoint',host:resultPanel});
     const wasComplete = isLessonComplete(lesson.id);
     let milestone = '';

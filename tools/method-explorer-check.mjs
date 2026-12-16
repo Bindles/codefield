@@ -208,7 +208,8 @@ async function openInline() {
       try {
         await clickSelector('#selected-methods button[data-method="capitalize"]');
         await waitFor(`!!document.querySelector('.method-reader:not([hidden])')`);
-        await sleep(100);
+        // Confirm the click pinned the reader before the state check.
+        await waitFor(`!!document.querySelector('.method-reader:not([hidden])') && document.querySelector('#selected-methods button.is-active')?.dataset.method === 'capitalize'`, 1000);
         return;
       } catch {}
     }
@@ -272,16 +273,22 @@ async function checkViewport(label, width, height, mark) {
   await evaluate(`(() => { const q=document.querySelector('#selected-search'); q.value='split'; q.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
   await waitFor(`!!document.querySelector('#selected-methods button[data-method="split"]')`);
   await clickSelector('#selected-methods button[data-method="split"]');
-  await sleep(100);
-  await evaluate(`document.querySelector('#method-reader-body').scrollTop = 9999`);
-  await sleep(80);
-  const sticky = await evaluate(`(() => {
-    const body = document.querySelector('#method-reader-body');
-    const transform = document.querySelector('.method-reader .method-transform-preview, .method-reader .method-transform-note, .method-reader .method-loop-preview');
-    const rb = body.getBoundingClientRect();
-    const tr = transform.getBoundingClientRect();
-    return { scroll: body.scrollTop, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight, top: tr.top, bodyTop: rb.top, bottom: tr.bottom, bodyBottom: rb.bottom };
-  })()`);
+  // Wait for the async reader update to finish; it resets scrollTop to zero.
+  await waitFor(`document.querySelector('#selected-methods button.is-active')?.dataset.method === 'split' && !!document.querySelector('.method-reader .method-signature')`, 10000);
+  await sleep(120);
+  let sticky = null;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await evaluate(`document.querySelector('#method-reader-body').scrollTop = 9999`);
+    await sleep(120);
+    sticky = await evaluate(`(() => {
+      const body = document.querySelector('#method-reader-body');
+      const transform = document.querySelector('.method-reader .method-transform-preview, .method-reader .method-transform-note, .method-reader .method-loop-preview');
+      const rb = body.getBoundingClientRect();
+      const tr = transform.getBoundingClientRect();
+      return { scroll: body.scrollTop, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight, top: tr.top, bodyTop: rb.top, bottom: tr.bottom, bodyBottom: rb.bottom };
+    })()`);
+    if (sticky.scroll > 0 || sticky.scrollHeight <= sticky.clientHeight) break;
+  }
   const pinned = sticky.scrollHeight > sticky.clientHeight
     ? sticky.scroll > 0 && sticky.top <= sticky.bodyTop + 8 && sticky.bottom <= sticky.bodyBottom + 1
     : sticky.top >= sticky.bodyTop - 1 && sticky.bottom <= sticky.bodyBottom + 1;

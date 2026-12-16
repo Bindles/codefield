@@ -1,6 +1,6 @@
 /**
- * Focused browser check for the phase-2 collapse tabs: the practice statement
- * column and the playground method card.
+ * Focused browser check for the phase-2 collapse tab on the practice statement
+ * column and the playground Method explorer no-collapse contract.
  * Usage: node tools/collapse-tabs-check.mjs http://127.0.0.1:8765
  * Requires the dev server and Microsoft Edge or Chrome.
  */
@@ -128,7 +128,9 @@ const readStatement = () => evaluate(`(() => {
     tabsHidden: getComputedStyle(s.querySelector('.statement-tabs')).display,
     stored: localStorage.getItem('codefield.brief-collapsed'),
     hintOpacity: hint ? Number(getComputedStyle(hint).opacity) : null,
+    hintDisplay: hint ? getComputedStyle(hint).display : null,
     hintText: hint?.textContent.trim(),
+    tabAnimation: t ? getComputedStyle(t).animationName : null,
     overflow: document.documentElement.scrollWidth - innerWidth
   };
 })()`);
@@ -149,7 +151,7 @@ const closed = await readStatement();
 check('tab collapses the statement to a 44px rail', closed.collapsed === true && Math.abs(closed.width - 44) <= 1, JSON.stringify(closed));
 check('collapsed statement is inert and saved', closed.inert === true && closed.tabsHidden === 'none' && closed.stored === '1' && closed.expanded === 'false', JSON.stringify(closed));
 check('the code column takes the released width', closed.workbench > open.workbench + 200, JSON.stringify({ open: open.workbench, closed: closed.workbench }));
-check('return cue shows Open statement', /Open statement/.test(closed.hintText || '') && (closed.hintOpacity > 0.05 || /statement-rail-calling/.test(closed.body)), JSON.stringify(closed));
+check('return cue shows Open statement', closed.hintDisplay !== 'none' && closed.hintOpacity > 0.05 && /Open statement/.test(closed.hintText || '') && /statement-rail-call/.test(closed.tabAnimation || ''), JSON.stringify(closed));
 await shot('.cache/statement-collapsed.png');
 
 await sleep(4600);
@@ -180,8 +182,8 @@ check('reload restores the collapsed statement', restored.collapsed === true && 
 await setStatementOpen(true);
 await page('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await setStatementOpen(false);
-const reduced = await evaluate(`(() => { const h = document.querySelector('#statement-rail-tab .collapsible-tab-hint'); return { collapsed: document.querySelector('.statement').classList.contains('is-collapsed'), opacity: Number(getComputedStyle(h).opacity), animations: h.getAnimations().length, transition: getComputedStyle(document.querySelector('#problem-grid')).transitionDuration }; })()`);
-check('reduced motion keeps a static open label', reduced.collapsed === true && reduced.opacity >= 0.99 && reduced.animations === 0, JSON.stringify(reduced));
+const reduced = await evaluate(`(() => { const h = document.querySelector('#statement-rail-tab .collapsible-tab-hint'); const t = document.querySelector('#statement-rail-tab'); return { collapsed: document.querySelector('.statement').classList.contains('is-collapsed'), display: getComputedStyle(h).display, opacity: Number(getComputedStyle(h).opacity), animations: h.getAnimations().length, tabAnimations: t.getAnimations().length, transition: getComputedStyle(document.querySelector('#problem-grid')).transitionDuration }; })()`);
+check('reduced motion keeps a static open label', reduced.collapsed === true && reduced.display !== 'none' && reduced.opacity >= 0.99 && reduced.animations === 0 && reduced.tabAnimations === 0, JSON.stringify(reduced));
 await setStatementOpen(true);
 await page('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
@@ -200,36 +202,42 @@ check('phone hides the tab and shows the statement', phone.tabDisplay === 'none'
 await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(700);
 
-// ── Method card ───────────────────────────────────────────────────────────
-await page('Page.navigate', { url: `${base}/app/index.html` });
-await waitFor(`document.readyState === 'complete' && !!document.querySelector('#method-rail')`);
-await waitFor(`!!document.querySelector('#selected-methods .selected-method')`, 20000);
-await sleep(1200);
-await evaluate(`(() => { try { localStorage.removeItem('codefield.playground.method-card.v1'); } catch {} return true; })()`);
+// ── Method explorer: no collapse ──────────────────────────────────────────
+await page('Page.navigate', { url: `${base}/app/` });
+await waitFor(`document.readyState === 'complete' && !!document.querySelector('textarea[aria-label="ruby code editor"]')`, 20000);
+await sleep(700);
+// Seed the retired key: boot must remove it and opening a method must keep it gone.
+await evaluate(`(() => { try { localStorage.setItem('codefield.playground.method-card.v1','seeded'); } catch {} return true; })()`);
+await page('Page.reload');
+await waitFor(`document.readyState === 'complete' && !!document.querySelector('textarea[aria-label="ruby code editor"]')`, 20000);
+await sleep(500);
+const seeded = await evaluate(`({ old: localStorage.getItem('codefield.playground.method-card.v1') })`);
+check('boot removes the retired method collapse key', seeded.old === null, JSON.stringify(seeded));
+// Drive the real editor so the Method explorer lists Ruby String methods.
+await evaluate(`(() => { const ta=document.querySelector('textarea[aria-label="ruby code editor"]'); ta.focus(); ta.select(); return true; })()`);
+await page('Input.insertText', { text: 'word = "hello"\nword.ca' });
+await evaluate(`(() => { const ta=document.querySelector('textarea[aria-label="ruby code editor"]'); const end=ta.value.length; ta.focus(); ta.setSelectionRange(end,end); ta.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'})); return true; })()`);
+await waitFor(`!!document.querySelector('#selected-methods button[data-method="capitalize"]')`, 15000);
+await waitFor(`/Browse all · \\d+/.test(document.querySelector('.method-browse-all')?.textContent || '')`, 10000);
+await sleep(300);
 
 const readMethod = () => evaluate(`(() => {
   const reader = document.querySelector('.method-reader');
   const r = reader?.getBoundingClientRect();
   const body = document.querySelector('#method-reader-body');
-  const tab = document.querySelector('#method-card-tab');
   const dock = document.querySelector('#method-pane-methods .method-dock, .method-rail > .method-dock');
   return {
     hidden: reader?.hidden,
     height: Math.round(r?.height || 0),
     collapsed: reader?.classList.contains('is-collapsed'),
-    tab: !!tab,
-    tabDisplay: tab ? getComputedStyle(tab).display : null,
-    tabLabel: tab?.getAttribute('aria-label'),
-    tabExpanded: tab?.getAttribute('aria-expanded'),
+    tab: !!document.querySelector('#method-card-tab, .method-card-tab'),
+    collapsedClass: !!document.querySelector('.is-card-collapsed'),
     close: !!document.querySelector('.method-reader-back'),
     rows: document.querySelectorAll('#selected-methods .selected-method').length,
     dockHeight: Math.round(dock?.getBoundingClientRect().height || 0),
     bodyDisplay: body ? getComputedStyle(body).display : null,
-    bodyInert: body?.inert === true,
     stored: localStorage.getItem('codefield.playground.method-card.v1'),
-    focus: document.activeElement?.id,
     rail: reader?.closest('.method-rail')?.className || '',
-    computed: reader ? (() => { const cs = getComputedStyle(reader); const parent = reader.parentElement; const ps = getComputedStyle(parent); return { flex: cs.flex, basis: cs.flexBasis, height: cs.height, minHeight: cs.minHeight, maxHeight: cs.maxHeight, parentDisplay: ps.display, parentDirection: ps.flexDirection, parentHeight: Math.round(parent.getBoundingClientRect().height) }; })() : null,
     overflow: document.documentElement.scrollWidth - innerWidth
   };
 })()`);
@@ -238,44 +246,21 @@ const openMethod = async () => {
   await waitFor(`!document.querySelector('.method-reader')?.hidden`, 8000);
   await sleep(600);
 };
-const setMethodCardOpen = async open => {
-  const collapsed = await evaluate(`document.querySelector('.method-reader')?.classList.contains('is-collapsed')`);
-  if (collapsed !== !open) {
-    await clickEl('#method-card-tab');
-    await sleep(500);
-  }
-};
 
 await openMethod();
 const methodOpen = await readMethod();
-check('method card opens with a collapse tab', methodOpen.hidden === false && methodOpen.height > 120 && methodOpen.tab === true && methodOpen.close === false, JSON.stringify(methodOpen));
+check('method explorer opens with no collapse tab or Close control', methodOpen.hidden === false && methodOpen.height > 120 && methodOpen.tab === false && methodOpen.collapsed === false && methodOpen.collapsedClass === false && methodOpen.close === false, JSON.stringify(methodOpen));
 check('method list stays visible', methodOpen.rows > 0 && methodOpen.rows <= 6, JSON.stringify(methodOpen));
-check('method card starts expanded', methodOpen.collapsed === false && methodOpen.bodyDisplay !== 'none' && methodOpen.stored === null && methodOpen.tabExpanded === 'true', JSON.stringify(methodOpen));
-
-await clickEl('#method-card-tab');
-const methodCollapsed = await readMethod();
-check('method tab collapses only the card to a 38px bar', methodCollapsed.collapsed === true && Math.abs(methodCollapsed.height - 38) <= 2 && methodCollapsed.rows > 0 && methodCollapsed.bodyDisplay === 'none' && methodCollapsed.bodyInert === true && methodCollapsed.stored === '1', JSON.stringify(methodCollapsed));
-check('method collapse keeps focus on the tab', methodCollapsed.focus === 'method-card-tab' && /Open details/.test(methodCollapsed.tabLabel || '') && methodCollapsed.tabExpanded === 'false', JSON.stringify(methodCollapsed));
-await shot('.cache/method-card-collapsed.png');
-
-await clickEl('#method-card-tab');
-const methodReopened = await readMethod();
-check('method tab restores the card', methodReopened.collapsed === false && methodReopened.height > 120 && methodReopened.stored === '0' && methodReopened.bodyDisplay !== 'none', JSON.stringify(methodReopened));
-
-await clickEl('#method-card-tab');
-await page('Page.reload');
-await waitFor(`document.readyState === 'complete' && !!document.querySelector('#method-rail')`, 20000);
-await waitFor(`!!document.querySelector('#selected-methods .selected-method')`, 20000);
-await sleep(700);
-await openMethod();
-const methodRestored = await readMethod();
-check('method card remembers collapsed state', methodRestored.collapsed === true && Math.abs(methodRestored.height - 38) <= 2 && methodRestored.rows > 0 && methodRestored.stored === '1', JSON.stringify(methodRestored));
+check('method reader stays open and writes no collapse key', methodOpen.bodyDisplay !== 'none' && methodOpen.stored === null && /is-reading/.test(methodOpen.rail), JSON.stringify(methodOpen));
+await sleep(300);
+const methodStillOpen = await readMethod();
+check('selected method stays open after a pause', methodStillOpen.hidden === false && methodStillOpen.collapsed === false && methodStillOpen.bodyDisplay !== 'none', JSON.stringify(methodStillOpen));
 
 await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 await sleep(700);
-await setMethodCardOpen(true);
+if (await evaluate(`document.querySelector('.method-reader')?.hidden !== false`)) await openMethod();
 const phoneMethod = await readMethod();
-check('phone method card opens without sideways overflow', phoneMethod.hidden === false && phoneMethod.collapsed === false && phoneMethod.tab === true && phoneMethod.rows > 0 && phoneMethod.overflow <= 1, JSON.stringify(phoneMethod));
+check('phone method reader opens without sideways overflow', phoneMethod.hidden === false && phoneMethod.collapsed === false && phoneMethod.tab === false && phoneMethod.rows > 0 && phoneMethod.overflow <= 1, JSON.stringify(phoneMethod));
 await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(500);
 

@@ -436,13 +436,14 @@ for (const [width, height] of sizes) {
           main: rect('.problem-main')?.width, list: rect('.problem-list-panel')?.width };
       })()`);
       const initial = await inspect();
+      check(label + ': open statement keeps the 340px floor', initial.statement >= 339.5 && initial.statement <= Math.min(560, initial.grid * 0.4) + 1, JSON.stringify(initial));
       await toggle('.sig-brief-toggle');
       const folded = await inspect();
-      check(label + ': folded statement releases the full column', !folded.statement && folded.work >= folded.grid - 3 && folded.editor > initial.editor, JSON.stringify(folded));
+      check(label + ': folded statement becomes a 44px rail and releases the column', folded.statement >= 40 && folded.statement <= 46 && folded.work >= folded.grid - folded.statement - 12 && folded.editor > initial.editor, JSON.stringify(folded));
       if (width >= 1200) {
         await toggle('#problem-rail-tab');
         const wide = await inspect();
-        check(label + ': folded search releases its column', !wide.list && wide.main > initial.main && wide.work >= wide.grid - 3, JSON.stringify(wide));
+        check(label + ': folded search releases its column', !wide.list && wide.main > initial.main && wide.statement >= 40 && wide.statement <= 46 && wide.work >= wide.grid - wide.statement - 12, JSON.stringify(wide));
       }
       await toggle('.practice-insight-toggle');
       const docked = await inspect();

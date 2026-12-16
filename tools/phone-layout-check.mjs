@@ -189,7 +189,14 @@ async function phone02() {
 }
 
 async function selectFirstMethod() {
-  const found = await waitFor('!!document.querySelector(".method-dock .selected-method")', 20000);
+  let found = await waitFor('!!document.querySelector(".method-dock .selected-method")', 1500);
+  if (!found) {
+    // Method rows are lazy: type a short receiver so the explorer lists methods.
+    await evaluate(`(() => { const ta=document.querySelector('textarea[aria-label="ruby code editor"]'); if(!ta) return false; ta.focus(); ta.select(); return true; })()`);
+    await page('Input.insertText', { text: 'word = "hello"\nword.ca' });
+    await evaluate(`(() => { const ta=document.querySelector('textarea[aria-label="ruby code editor"]'); if(!ta) return false; const end=ta.value.length; ta.focus(); ta.setSelectionRange(end,end); ta.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'})); return true; })()`);
+    found = await waitFor('!!document.querySelector(".method-dock .selected-method")', 20000);
+  }
   if (!found) return false;
   await evaluate(`(() => { document.querySelector('.method-dock .selected-method')?.click(); return true; })()`);
   await waitFor('(() => { const el = document.querySelector(".method-reader"); return el && !el.hidden && getComputedStyle(el).display !== "none"; })()', 8000);

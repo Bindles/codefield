@@ -1,14 +1,22 @@
 import {compilerBaseline} from '../src/compiler-baseline.js';
+import {buildStatusNode} from './build-status.js';
+
+export {buildStatusText} from './build-status.js';
 
 const COMPANION = 'compiler-baseline-guide';
 const originalTitles = new WeakMap();
+
+function removeBuildStatus(node) {
+  const previous = node?.previousElementSibling;
+  if (previous?.dataset?.buildStatus === '1') previous.remove?.();
+}
 
 function removeCompanion(node) {
   const previous = node?.previousElementSibling;
   if (previous?.dataset?.compilerCompanion === '1') previous.remove?.();
 }
 
-function companionFor(baseline) {
+function companionFor(baseline, result) {
   const guide = document.createElement('div');
   guide.className = COMPANION;
   guide.dataset.compilerCompanion = '1';
@@ -27,6 +35,8 @@ function companionFor(baseline) {
   note.className = 'compiler-baseline-note';
   note.textContent = baseline.exact === false ? '· Structured compiler diagnostic' : '· Compiler output · boilerplate removed';
   identity.append(tool, label, note);
+  const status = buildStatusNode(result);
+  if (status) identity.append(status);
 
   const actions = document.createElement('div');
   actions.className = 'compiler-baseline-actions';
@@ -58,9 +68,9 @@ function companionFor(baseline) {
   return guide;
 }
 
-function insertCompanion(node, baseline) {
+function insertCompanion(node, baseline, result) {
   removeCompanion(node);
-  const guide = companionFor(baseline);
+  const guide = companionFor(baseline, result);
   if (node.parentNode?.insertBefore) node.parentNode.insertBefore(guide, node);
   else node.before?.(guide);
   return guide;
@@ -80,6 +90,7 @@ export function revealCompilerNode(node, {offset = 76} = {}) {
 export function clearCompilerBaseline(node) {
   if (!node) return;
   removeCompanion(node);
+  removeBuildStatus(node);
   node.classList.remove('compiler-baseline');
   if (node.dataset) {
     for (const key of ['compiler', 'compilerLabel', 'compilerCode', 'compilerLocation', 'compilerReference', 'compilerLine']) {
@@ -123,7 +134,8 @@ export function applyCompilerBaseline(node, result, language = '') {
     clearCompilerBaseline(node);
     return null;
   }
-  insertCompanion(node, baseline);
+  removeBuildStatus(node);
+  insertCompanion(node, baseline, result);
   paint(node, baseline);
   return baseline;
 }
@@ -139,7 +151,8 @@ export function showCompilerBaseline(host, result, language = '', {className = '
   const node = document.createElement('pre');
   node.className = ['compiler-baseline', className].filter(Boolean).join(' ');
   for (const old of host.querySelectorAll?.('[data-compiler-companion]') || []) old.remove();
-  const guide = companionFor(baseline);
+  for (const old of [...(host.children || [])]) if (old.dataset?.buildStatus === '1') old.remove?.();
+  const guide = companionFor(baseline, result);
   paint(node, baseline);
   host.append(guide, node);
   onShown?.(node, baseline);

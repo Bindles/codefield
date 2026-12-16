@@ -494,7 +494,7 @@
     #playground-editor-area:has(.insights-expanded) .method-dock, .method-rail.is-reading .method-dock {
       min-height: 320px !important;
     }
-    .method-rail.is-reading .method-reader:not(.is-collapsed) { min-height: 188px !important; }
+    .method-rail.is-reading .method-reader { min-height: 188px !important; }
     .method-rail.is-reading .value-flow, #playground-editor-area:has(.insights-expanded) .value-flow { max-height: 115px !important; }
     .method-rail.is-reading .flow-step, #playground-editor-area:has(.insights-expanded) .flow-step { min-height: 27px !important; }
     .method-rail.is-reading .flow-head, #playground-editor-area:has(.insights-expanded) .flow-head { height: 35px !important; }
@@ -797,8 +797,7 @@
     background:#242132!important;border-inline-start-color:#d6bfff!important;
   }
   #playground-editor-area .method-rail .selected-method .selected-method-name {font-weight:650!important;color:#a6d2ff!important}
-  #playground-editor-area .method-rail .selected-method .selected-method-description {color:#c4cfdf!important;line-height:1.42!important}
-  #playground-editor-area .method-rail .selected-method:is(:focus-visible,[aria-pressed=true]) .selected-method-description {-webkit-line-clamp:5}
+  #playground-editor-area .method-rail .selected-method .selected-method-description {color:#c4cfdf!important;line-height:1.42!important;-webkit-line-clamp:1!important}
   #playground-editor-area .method-rail .flow-step:hover {background:#1e2c2d!important}
   #playground-editor-area .value-flow .flow-head small {color:#adc2cf!important}
   #playground-editor-area .live-preview .flow-bar {border-radius:5px}

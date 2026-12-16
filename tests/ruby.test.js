@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { tokenizeRuby } from '../src/languages/ruby.js';
+import { tokenizeRuby, setRubyInferContext } from '../src/languages/ruby.js';
+import { inferContext } from '../src/inference.js';
 import { completionContext } from '../src/completion.js';
+
+// The tokenizer paints before the lazy analysis graph loads. Register the
+// inference graph here as the Playground does once its analysis is ready.
+setRubyInferContext(inferContext);
 
 test('preserves source and identifies basic Ruby tokens', () => {
   const code = 'if word == "hello" # note\n  :ok\nend';

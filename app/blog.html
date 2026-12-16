@@ -301,7 +301,7 @@
       <p class="kicker">Field notes / 01 · Launch story</p>
       <h1>See your code <span>think.</span></h1>
       <p class="dek">Most tools tell you what your program printed. Codefield shows how it got there: the values, the path, and the method you are about to use — while the code is still under your hands.</p>
-      <p class="byline"><span>December 13, 2026</span><span class="dot" aria-hidden="true"></span><span>10 min read</span><span class="dot" aria-hidden="true"></span><span>Alpha field notes</span></p>
+      <p class="byline"><span>December 15, 2026</span><span class="dot" aria-hidden="true"></span><span>10 min read</span><span class="dot" aria-hidden="true"></span><span>Alpha field notes</span></p>
     </header>
 
     <figure class="hero-shot shot">
@@ -314,9 +314,9 @@
 
       <p>Codefield started as a different kind of editor: one that keeps the program in view. It is a coding workspace for learning, experimenting, and practicing problems. It runs in the browser, keeps your work on your machine, and works best when you can see the shape of an idea before you name it.</p>
 
-      <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12–13 December pass.</p>
+      <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12–13 December pass and the 15 December pass.</p>
 
-      <div class="note"><strong>13 December update</strong>This story was first published on 11 December. It now covers the final account path — one email link, a local-first queue, one small Supabase table, and no account server — plus the Learn first-paint work, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide.</div>
+      <div class="note"><strong>15 December update</strong>This story was first published on 11 December. It now covers the final account path — one email link, a local-first queue, one small Supabase table, and no account server — plus the Learn first-paint work, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide. This update adds Explore value and method panels, compiler status and inline error lines, the shared run lifecycle in Voice, Learn and Practice, lighter lazy startup with a responsive CSS split, and the collapsible Practice statement column.</div>
 
       <h2>The problem with “it works”</h2>
       <p>When a run only returns output, a learner has very little to hold. A string becomes an array; an array becomes a tally; a loop visits one more element than expected. The final line can be right while the mental model is wrong.</p>
@@ -377,6 +377,27 @@
       <p>The guide was checked in Edge with an iPhone user agent at 390×844: the banner fitted without side-scroll, its controls were 44 px, Learn and Practice kept their content, and a dismissed banner stayed hidden after reload. A physical iPhone and the final Safari share-sheet tap are still open checks.</p>
 
       <p>The phone and editor-split layout cards passed in the same pass. Safe-area and soft-keyboard work remains queued. The layout probe records 1,261 checks across 20 surfaces and five widths, all passing. The release gate is 100/100. These are headless local-browser results, not a real-phone result.</p>
+
+      <h2>The 15 December pass</h2>
+      <p>This pass kept the useful surfaces in view, told the truth about the compiler, and loaded less before the first keypress.</p>
+
+      <h3>Values and methods stay in Explore</h3>
+      <p>On the Playground, Explore now keeps the value history and the method preview on screen when the editor is at least 900 px wide. Between 900 and 1279 px the code editor spans the top row and the two panels sit side by side below it. From 1280 px they become the left and right columns around the code. Write still hides both, a closed method preview stays closed, and phones below 900 px keep the simpler layout.</p>
+      <p>The Explore geometry now lives in the shared frame layer. The old hide rules scattered across the Playground stylesheets are gone, and one <code>[hidden]</code> rule serves both panels. The cleanup removed 6,333 bytes from the five measured stylesheets; the built index CSS is 5,153 bytes smaller (full sheet) and 3,604 bytes smaller (split sheet), and the Learn CSS is 4,160 bytes smaller.</p>
+
+      <h3>The compiler says what it did</h3>
+      <p>Run output and Playground history now show <code>Compiled · N ms</code> or <code>Cached build · N ms</code> beside compiler diagnostics. Every failing line in the editor is marked, not only the first. The error-line list lives in its own small module so Voice, Learn, and Practice do not pull the full diagnostic card into their startup graph, and only one built chunk carries the function now. The old status node is no longer removed twice on each run.</p>
+
+      <h3>One run lifecycle outside the Playground</h3>
+      <p>Voice, Learn checkpoints, and Practice runs now share one lifecycle helper. A run emits start and then settle, error, or cancel; a stale run cannot settle over newer code or a new run; a judge that throws settles as an error instead of hanging. Selection changes also use one emitter. The browser check drives all three surfaces.</p>
+
+      <h3>Less code before the first keypress</h3>
+      <p>The nav shell, Files dialog and workspace file shell, editor actions and find, and the method modal and snippets now load when first needed. The index CSS also splits into a desktop sheet and a full sheet behind one responsive loader; the desktop sheet is 68,241 bytes compressed and the full sheet is 82,830 bytes. On the measured local cold load, load time went from 437 ms to 355 ms, transfer from 400.7 KiB to 171.8 KiB, requests from 58 to 27, and heap from 2.9 MB to 1.2 MB against the previous recorded pass. The 5× target was not reached; these are local headless numbers, not a hosting or real-phone claim.</p>
+
+      <h3>The statement column folds away</h3>
+      <p>Practice now uses the same collapsible tab helper for its statement column. From 761 px up, the statement folds to a 44 px rail, the code pane takes the space, and the choice is remembered across reloads. Below 761 px the Study / Code switch still owns the pane. The layout audit records 1,315 checks, all passing.</p>
+
+      <p>The checks for this pass: build with 320 JS files and 31 CSS files; 1,415 unit tests with 1,411 passing, 0 failing and 4 skipped; 177 core workflow checks; 1,315 layout checks; the Voice/Learn/Practice browser check; 11 Explore geometry states; and two identical reproducible builds. These are local headless results.</p>
 
       <h2>Not just a playground</h2>
       <p>Codefield grew into one workspace with several kinds of attention. The same editor appears in lessons, practice, books, and the reference shelf, so a concept can move from reading to running without a new tool.</p>

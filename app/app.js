@@ -1,26 +1,43 @@
 import {mountPaneWidths} from './pane-widths.js';
+import {buildStatusNode} from './build-status.js';
+import {errorLinesFor} from './error-lines.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
-import {decodeSnapshot,encodeSnapshot} from './share-snapshot.js';
 import {mountResultLinks} from './result-links.js';
 import {readBookHandoff} from './book-handoff.js';
-import {publishBrainState} from './brain-model.js';
 import {activeEditor as findActiveEditor} from '../src/editor.js';
 import {debugSource,probePreview} from '../src/debug-print.js';
-import {estimateProgram} from '../src/fast-estimate.js';
 import {previewVerdict} from '../src/preview-verdict.js';
 import {previewText,visibleBindings,buildMethodPreview,previewKey,receiverForMethod,loopCallAtCaret,inferContext,inferCurrent,inferVariables,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';
-import {createLoopPreview,syncCompactLoop,syncRailLoop} from './loop-preview-view.js';
+let loopPreviewModule=null,loopPreviewPromise=null;
+function loadLoopPreviewModule(){
+ if(loopPreviewModule)return Promise.resolve(loopPreviewModule);
+ if(!loopPreviewPromise)loopPreviewPromise=import('./loop-preview-view.js').then(module=>{
+  loopPreviewModule=module;
+  try{const detail=document.querySelector('#selected-detail');if(detail)delete detail.dataset.previewKey;renderSelectedMethods();refreshMethodPreview()}catch{}
+  return module;
+ }).catch(error=>{loopPreviewPromise=null;throw error});
+ return loopPreviewPromise;
+}
+function createLoopPreview(loop,name){
+ if(loopPreviewModule)return loopPreviewModule.createLoopPreview(loop,name);
+ void loadLoopPreviewModule().catch(()=>{});
+ return null;
+}
+function syncCompactLoop(...args){
+ if(loopPreviewModule)return loopPreviewModule.syncCompactLoop(...args);
+ void loadLoopPreviewModule().catch(()=>{});
+}
+function syncRailLoop(...args){
+ if(loopPreviewModule)return loopPreviewModule.syncRailLoop(...args);
+}
 import {loadCompletion} from './shared-completion-loader.js';
 import {loadLanguageOperations} from './language-operations-loader.js';
-import {observeCIntegers,splitCObservations} from './c-observations.js';
 import {tokenizers} from './tokenizers.js';
 let programRunnerPromise=null;
 async function runProgram(...args){
  programRunnerPromise ??= import('./languages.js').then(module=>module.runProgram).catch(error=>{programRunnerPromise=null;throw error});
  return (await programRunnerPromise)(...args);
 }
-import {officialGuide} from './official-guide.js';
-import {pythonDocs} from './python-catalog.js';
 import { createEditor } from './workspace-editor.js';
 import { setRubyInferContext } from '../src/languages/ruby.js';
 import { selectionContext } from '../src/completion.js';
@@ -28,19 +45,12 @@ import { mountMethodDock } from './method-dock.js';
 import { content } from './content.js';
 import { documentationUrl } from './documentation.js';
 import { cppProgram } from './cpp-snippet.js';
-import { createCollapsibleTab } from './collapsible-tab.js';
 import { registerCoreCommand } from './core-commands.js';
 import { rustProgram } from './rust-snippet.js';
-import { mapResultWithOfficial } from '../src/official-error.js';
-import { compilerBaseline } from '../src/compiler-baseline.js';
 import { plainCompilerMessages, setPlainCompilerMessages } from './compiler-preferences.js';
-import { diagnostic, errorCard } from './compact-error.js';
 import { visibleMethodName } from './method-filter.js';
-import { mountPanelDrawer } from './panel-drawer.js';
 import { lazyCoach } from './lazy-coach.js';
-import { runLocalProgram } from './local-execution.js';
 import { mountPlaygroundStage } from './run-stage-adapters.js';
-import {createRunGuard, historyEntry, normalizeRunResult} from './run-pipeline.js';
 import {createRunOwner} from './run-owner.js';
 import {methodGuide} from './method-guides.js';
 import {loadMethodInfo} from './method-info-loader.js';
@@ -83,15 +93,31 @@ const recordExecution = async (...args) => {
   const module = await traceRecorderPromise;
   return module.recordExecution(...args);
 };
+let shareSnapshotPromise=null;
+const loadShareSnapshot=()=>shareSnapshotPromise ??= import('./share-snapshot.js').catch(error=>{shareSnapshotPromise=null;throw error;});
+let brainModelPromise=null;
+function publishBrainState(state){
+  (brainModelPromise ??= import('./brain-model.js').catch(error=>{brainModelPromise=null;throw error;})).then(module=>module.publishBrainState(state)).catch(()=>{});
+}
+let fastEstimate=null,fastEstimatePromise=null;
+const loadFastEstimate=()=>fastEstimate?Promise.resolve(fastEstimate):(fastEstimatePromise ??= import('../src/fast-estimate.js').then(module=>{fastEstimate=module;return module;}).catch(error=>{fastEstimatePromise=null;throw error;}));
+let runPipeline=null,runPipelinePromise=null;
+const loadRunPipeline=()=>runPipeline?Promise.resolve(runPipeline):(runPipelinePromise ??= import('./run-pipeline.js').then(module=>{runPipeline=module;return module;}).catch(error=>{runPipelinePromise=null;throw error;}));
+let compactErrorPromise=null;
+const loadCompactError=()=>compactErrorPromise ??= import('./compact-error.js').catch(error=>{compactErrorPromise=null;throw error;});
+let compilerBaselinePromise=null;
+const loadCompilerBaseline=()=>compilerBaselinePromise ??= import('../src/compiler-baseline.js').catch(error=>{compilerBaselinePromise=null;throw error;});
+const officialGuide=(...args)=>import('./official-guide.js').then(module=>module.officialGuide(...args));
+const pythonDocs=(...args)=>import('./python-catalog.js').then(module=>module.pythonDocs(...args));
 const $ = selector => document.querySelector(selector);
 const storageKey = 'codefield.workspace.v2';
 const draftKey = 'codefield.workspace.v2.draft';
-// Reset the saved method-card collapse state on boot. The card can still
-// collapse for this visit, but a stale saved value cannot hide the reader.
+// Clear the old method-card collapse state. The method explorer is not
+// collapsible; a stale saved value must not hide the reader.
 try { localStorage.removeItem('codefield.playground.method-card.v1'); } catch {}
 let state = {language:'ruby',code:{},history:[],notes:''};
 try { const saved=JSON.parse(localStorage.getItem(storageKey)); if(saved && content[saved.language] && saved.code && typeof saved.code==='object') state={...state,...saved}; } catch {}
-state.history=Array.isArray(state.history)?state.history.slice(-50).map(historyEntry):[];
+state.history=Array.isArray(state.history)?state.history.slice(-50):[];
 // Open where the learner left off. The small draft key keeps typing cheap;
 // the full state with history and versions saves at meaningful actions.
 state.versions=Array.isArray(state.versions)?state.versions:[];
@@ -132,7 +158,15 @@ let editor, worker, timer, ready=false, pending=false, booting=false, currentMet
 let workspaceInitialized=false;
 let applyingAccountSync=false, accountSyncReady=false;
 const runButton = $('#run');
-const runGuard = createRunGuard();
+let runGuardId=0,runGuardActive=false;
+const runGuard={
+ begin(){if(runGuardActive)return null;runGuardActive=true;runGuardId+=1;return runGuardId;},
+ is(id){return runGuardActive&&id===runGuardId;},
+ end(id){if(!runGuardActive||id!==runGuardId)return false;runGuardActive=false;runGuardId+=1;return true;},
+ cancel(){runGuardActive=false;runGuardId+=1;},
+ get running(){return runGuardActive;},
+ get id(){return runGuardActive?runGuardId:null;}
+};
 const runOwner=createRunOwner();
 const runJournal=createRunJournal();
 const journalIds={manual:null,auto:null};
@@ -145,7 +179,7 @@ let valueRunEpoch = 0;
 let runButtonLabel = '';
 let lastTraceStep = null;
 let selectionId=0, selectedItems=null, selectedReceiver='', selectedType='', selectedOwners={}, selectedIsInferred=false, selectedMethodName='', acceptedCompletion=null, lastPreview=null, acceptedHold=null;
-let methodReaderTitle=null, methodReaderMeta=null, methodReaderEmpty=null, methodReaderBody=null, methodReaderPrev=null, methodReaderNext=null, methodCardTab=null;
+let methodReaderTitle=null, methodReaderMeta=null, methodReaderEmpty=null, methodReaderBody=null, methodReaderPrev=null, methodReaderNext=null;
 let methodHoverPoint=null, suppressMethodPreview=false, suppressMethodScroll=false;
 // Two independent facts own the transient method card, so a popup close, a
 // pointer leave and a delayed selection pass cannot disagree about it.
@@ -483,88 +517,9 @@ async function requestMethodsSoon(args,inferred){
   new Promise(resolve=>setTimeout(()=>resolve({methods:fallback,receiverType:inferred.type,staticFallback:true}),180))
  ]);
 }
-const METHOD_SNIPPETS=Object.freeze({
- charAt:'"hello".charAt(1)\n// "e"',
- charCodeAt:'"hello".charCodeAt(1)\n// 101',
- codePointAt:'"hello".codePointAt(1)\n// 101',
- includes:'"hello".includes("ell")\n// true',
- indexOf:'"hello".indexOf("l")\n// 2',
- lastIndexOf:'"hello".lastIndexOf("l")\n// 3',
- startsWith:'"hello".startsWith("he")\n// true',
- endsWith:'"hello".endsWith("lo")\n// true',
- slice:'"hello".slice(1, 4)\n// "ell"',
- substring:'"hello".substring(1, 4)\n// "ell"',
- toUpperCase:'"hello".toUpperCase()\n// "HELLO"',
- toLowerCase:'"HELLO".toLowerCase()\n// "hello"',
- trim:'"  hello  ".trim()\n// "hello"',
- trimStart:'"  hello".trimStart()\n// "hello"',
- trimEnd:'"hello  ".trimEnd()\n// "hello"',
- repeat:'"ha".repeat(3)\n// "hahaha"',
- replace:'"hello".replace("l", "L")\n// "heLlo"',
- replaceAll:'"hello".replaceAll("l", "L")\n// "heLLo"',
- padStart:'"7".padStart(3, "0")\n// "007"',
- padEnd:'"7".padEnd(3, "0")\n// "700"',
- split:'"a,b,c".split(",")\n// ["a", "b", "c"]',
- concat:'"hello".concat("!")\n// "hello!"',
- at:'[1, 2, 3].at(-1)\n// 3',
- join:'["red", "blue"].join(" / ")\n// "red / blue"',
- find:'[1, 2, 3].find(n => n > 1)\n// 2',
- findIndex:'[1, 2, 3].findIndex(n => n > 1)\n// 1',
- some:'[1, 2, 3].some(n => n > 2)\n// true',
- every:'[1, 2, 3].every(n => n > 0)\n// true',
- forEach:'[1, 2].forEach(n => console.log(n))\n// 1, then 2',
- flat:'[1, [2, 3]].flat()\n// [1, 2, 3]',
- flatMap:'[1, 2].flatMap(n => [n, n])\n// [1, 1, 2, 2]',
- push:'const list = [1];\nlist.push(2);\n// [1, 2]',
- pop:'const list = [1, 2];\nlist.pop();\n// 2',
- shift:'const list = [1, 2];\nlist.shift();\n// 1',
- unshift:'const list = [2];\nlist.unshift(1);\n// [1, 2]',
- reverse:'[1, 2, 3].reverse()\n// [3, 2, 1]',
- sort:'[3, 1, 2].sort()\n// [1, 2, 3]',
- length:'"hello".length\n// 5'
-});
-const RUBY_BLOCK_METHODS=new Set(['all?','any?','none?','one?','each','each_with_index','each_with_object','map','collect','select','filter','reject','find','detect','count','sum','min_by','max_by','sort_by','group_by','partition','take_while','drop_while','flat_map','reduce','inject']);
 const BOOLEAN_METHODS=new Set(['all?','any?','none?','one?','include?','empty?','eql?','equal?','nil?','is_a?','kind_of?','instance_of?','match?','between?','start_with?','end_with?','casecmp?','valid_encoding?','ascii_only?','frozen?','respond_to?']);
-const RUBY_SNIPPETS=Object.freeze({
- take:'[1, 2, 3].take(2)\n# => [1, 2]',
- drop:'[1, 2, 3].drop(1)\n# => [2, 3]',
- first:'[1, 2, 3].first\n# => 1',
- last:'[1, 2, 3].last\n# => 3',
- 'include?':'[1, 2, 3].include?(2)\n# => true',
- index:'[1, 2, 3].index(2)\n# => 1',
- join:'["red", "blue"].join(" / ")\n# => "red / blue"',
- sort:'[3, 1, 2].sort\n# => [1, 2, 3]',
- reverse:'[1, 2, 3].reverse\n# => [3, 2, 1]',
- compact:'[1, nil, 2].compact\n# => [1, 2]',
- uniq:'[1, 2, 1].uniq\n# => [1, 2]',
- 'empty?':'[].empty?\n# => true',
- push:'list = [1]\nlist.push(2)\n# => [1, 2]',
- pop:'[1, 2].pop\n# => 2',
- shift:'[1, 2].shift\n# => 1',
- unshift:'[2].unshift(1)\n# => [1, 2]',
- append:'[1, 2].append(3)\n# => [1, 2, 3]',
- concat:'[1, 2].concat([3, 4])\n# => [1, 2, 3, 4]',
- delete:'[1, 2, 1].delete(1)\n# => 1',
- delete_at:'[1, 2, 3].delete_at(1)\n# => 2',
- prepend:'[2, 3].prepend(1)\n# => [1, 2, 3]',
- insert:'[1, 3].insert(1, 2)\n# => [1, 2, 3]',
- length:'"hello".length\n# => 5',
- size:'"hello".size\n# => 5'
-});
-function methodExample(language,type,name,info,guide){
-  if(info.example)return info.example;
-  if(guide?.example)return guide.example;
-  if(language==='ruby'){
-   if(RUBY_SNIPPETS[name])return RUBY_SNIPPETS[name];
-   if(!RUBY_BLOCK_METHODS.has(name))return '';
-   const literal=type==='Hash'?'{a: 1, b: 2}':type==='String'?'"hello"':'[1, 2, 3]';
-   if(name==='each_with_object')return `${literal}.each_with_object({}) { |item, memo| memo[item] = true }`;
-   if(name==='each_with_index')return `${literal}.each_with_index { |item, index| p [item, index] }`;
-   if(name==='reduce'||name==='inject')return `${literal}.reduce(0) { |sum, item| sum + item }`;
-   return `${literal}.${name} { |item| item }`;
-  }
-  return language==='javascript'?METHOD_SNIPPETS[name]||'':'';
-}
+let snippetsModule=null,snippetsPromise=null;
+function loadSnippets(){return snippetsModule?Promise.resolve(snippetsModule):(snippetsPromise??=import('./lazy-app-snippets.js').then(module=>{snippetsModule=module;return module;}).catch(error=>{snippetsPromise=null;throw error;}))}
 function documentationFor(label,type){
  const doc=content[state.language].docs.find(d=>{
   const parts=d.name.split(/[.#]/), owner=parts[0], method=parts.at(-1).replace(/\(\)$/,'');
@@ -633,19 +588,23 @@ function revealRailPane(name){
 }
 // Passive inference should not yank a learner away from a result they are
 // reading, but it should still announce that Methods changed while hidden.
-function latestCompilerFailure(language=state.language){
+async function latestCompilerFailure(language=state.language){
  const entry=state.history.filter(item=>item.language===language).at(-1);
  // Only reveal the saved diagnostic when it belongs to the code in the editor.
  // Cross-tab storage or an abandoned draft can leave a newer valid program
  // above a failure from a different program.
- return entry?.result && entry.code===editor?.getValue?.() && compilerBaseline(entry.result,language) ? entry : null;
+ if(!entry?.result || entry.code!==editor?.getValue?.())return null;
+ const {compilerBaseline}=await loadCompilerBaseline();
+ return compilerBaseline(entry.result,language) ? entry : null;
 }
 // One reveal contract for compiler failures: select the outer Run pane, open
 // the inner Run-output pane, then scroll the history only after it has layout.
 // Selecting before measuring is what previously left the diagnostic off-screen.
-function revealCompilerOutput(result=null,language=state.language){
- const target=result || latestCompilerFailure(language)?.result;
- if(!target || !compilerBaseline(target,language))return;
+async function revealCompilerOutput(result=null,language=state.language){
+ const target=result || (await latestCompilerFailure(language))?.result;
+ if(!target)return;
+ const {compilerBaseline}=await loadCompilerBaseline();
+ if(!compilerBaseline(target,language))return;
  revealRailPane('run');
  playgroundStage?.showOutput?.({reveal: false});
  const scroll=()=>{
@@ -717,7 +676,12 @@ function createMethodPreviewNode(previewResult,previewLoop,name){
   const value=document.createElement('code');value.className='method-value-preview';value.textContent=JSON.stringify(previewResult.before)+' → '+JSON.stringify(previewResult.after);value.title=previewText(previewResult);
   transform.append(label,value);return transform;
  }
- if(previewLoop.available){const loop=createLoopPreview(previewLoop,name);loop.dataset.methodPreview='true';return loop;}
+ if(previewLoop.available){
+  const loop=createLoopPreview(previewLoop,name);
+  if(loop){loop.dataset.methodPreview='true';return loop;}
+  const loading=document.createElement('p');loading.className='method-transform-note';loading.dataset.methodPreview='true';
+  loading.textContent=previewLoop.reason||'Loading loop preview…';return loading;
+ }
  const note=document.createElement('p');note.className='method-transform-note';note.dataset.methodPreview='true';
  note.textContent=previewLoop.reason||'No value preview for this call. Run the completed call to see its result.';return note;
 }
@@ -948,7 +912,7 @@ async function inspectSelection(value,parent=null,overrideType=null,{reveal=true
 }
 function methodReaderIsOpen(){
  const reader=methodReaderBody?.closest('.method-reader');
- return !!reader&&!reader.hidden&&!reader.classList.contains('is-collapsed');
+ return !!reader&&!reader.hidden;
 }
 async function previewMethodRow(button,hover=false){
  if(!button||suppressMethodPreview)return;
@@ -1066,177 +1030,25 @@ async function renderSelectedMethods({localOnly=false}={}){
   setTimeout(()=>keepMethodRowVisible(list.querySelector('.selected-method.is-active'),completionOpen),0);
  }
 }
-/* Browse all is a reading surface, not a second explorer. The inline rail keeps
-   a shortlist that fits its card; the dialog owns the full, untruncated list. */
+let methodModalPromise=null;
+function methodModalContext(){
+ return {
+  get methodModal(){return methodModal},set methodModal(value){methodModal=value},
+  get selectedItems(){return selectedItems},
+  get selectedType(){return selectedType},
+  get selectedReceiver(){return selectedReceiver},
+  get selectedOwners(){return selectedOwners},
+  get selectedMethodName(){return selectedMethodName},set selectedMethodName(value){selectedMethodName=value},
+  get state(){return state},
+  loadAnalysis,loadMethodInfo,visibleMethod,documentationFor,localMethodInfo,previewFor,receiverForMethod,createMethodPreviewNode,methodGuide,officialGuide,pythonDocs,pythonDescription,documentationUrl,openDocReader,renderSelectedMethods,shortMethodSummary
+ };
+}
 async function openMethodExplorerModal(trigger=null){
- if(methodModal?.dialog?.open){
-  methodModal.close();
-  return;
- }
- await loadAnalysis();
- let methodInfo=null;
- try{methodInfo=await loadMethodInfo()}catch{}
- let items=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
- if(!items.length)return;
- const dialog=document.createElement('dialog');
- dialog.className='method-explorer-dialog';
- dialog.setAttribute('aria-labelledby','method-explorer-title');
- const head=document.createElement('header');head.className='method-explorer-head';
- const heading=document.createElement('div');
- const kicker=document.createElement('span');kicker.className='section-label';kicker.textContent='METHOD EXPLORER';
- const title=document.createElement('h2');title.id='method-explorer-title';title.textContent='Methods';
- const count=document.createElement('p');count.className='method-explorer-count';count.textContent=`${items.length} methods for ${selectedType||selectedReceiver||'this value'}`;
- heading.append(kicker,title,count);
- const close=document.createElement('button');close.type='button';close.className='method-explorer-close';close.textContent='Close';close.setAttribute('aria-label','Close method explorer');
- head.append(heading,close);
- const body=document.createElement('div');body.className='method-explorer-dialog-body';
- const list=document.createElement('div');list.className='method-modal-list';list.setAttribute('role','listbox');list.setAttribute('aria-label','All methods');
- const detail=document.createElement('article');detail.className='method-modal-detail';
- body.append(list,detail);
- dialog.append(head,body);
- let current=items.includes(selectedMethodName)?selectedMethodName:items[0];
- let closed=false;
- const finishClose=()=>{
-  if(closed)return;
-  closed=true;
-  if(dialog.open)dialog.close();
-  dialog.remove();
-  document.documentElement.classList.remove('method-modal-open');
-  methodModal=null;
-  renderSelectedMethods();
-  trigger?.focus?.();
- };
- const renderDetail=name=>{
-  current=name;
-  selectedMethodName=name;
-  for(const button of list.querySelectorAll('.method-modal-row')){
-   const active=button.dataset.method===name;
-   button.classList.toggle('is-active',active);
-   button.setAttribute('aria-selected',String(active));
-   button.tabIndex=active?0:-1;
-  }
-  detail.replaceChildren();
-  const doc=documentationFor(name,selectedType);
-  const info=methodInfo?.(state.language,selectedType,name,doc,selectedOwners[name]) || localMethodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
-  const heading=document.createElement('h3');heading.textContent=name;
-  const meta=document.createElement('p');meta.className='method-modal-meta';meta.textContent=[selectedType,info.returns?`returns ${info.returns}`:''].filter(Boolean).join(' · ');
-  const signature=document.createElement('code');signature.className='method-signature';signature.textContent=info.signature||'';signature.hidden=!signature.textContent;
-  const description=document.createElement('p');description.className='method-modal-description';description.textContent=info.description||'';
-  const {result:previewResult,loop:previewLoop}=previewFor(name,receiverForMethod(selectedReceiver,name),state.language);
-  detail.append(heading,createMethodPreviewNode(previewResult,previewLoop,name));
-  detail.append(meta,signature,description);
-  const exampleText=methodExample(state.language,selectedType,name,info,methodGuide(state.language,name,doc));
-  if(exampleText){const example=document.createElement('pre');example.className='method-example';example.textContent=exampleText;detail.append(example);}
-  const docsUrl=documentationUrl(state.language,selectedType,name,selectedOwners[name]||doc?.name?.split('#')[0]);
-  if(docsUrl){const read=document.createElement('button');read.type='button';read.className='method-docs-link';read.textContent='Read here';read.onclick=()=>openDocReader({title:doc?.name||name,subtitle:[state.language,selectedType].filter(Boolean).join(' · '),url:docsUrl,signature:signature.textContent,summary:text.textContent,example:exampleText,source:info.source||'Official documentation'});detail.append(read);}
-  const language=state.language,type=selectedType,owner=selectedOwners[name];
-  officialGuide(language,type,name,owner).then(reference=>{
-   if(!reference||!dialog.open||current!==name||language!==state.language)return;
-   if(reference.signature){signature.textContent=reference.signature;signature.hidden=false;}
-   if(reference.description)description.textContent=reference.description;
-  }).catch(()=>{});
-  if(language==='python')pythonDocs(type).then(docs=>{
-   if(dialog.open&&current===name&&docs[name])description.textContent=pythonDescription(docs[name]);
-  }).catch(()=>{});
- };
- const renderList=()=>{
-  list.replaceChildren();
-  if(!items.includes(current))current=items[0];
-  for(const name of items){
-   const button=document.createElement('button');button.type='button';button.className='method-modal-row';button.dataset.method=name;button.setAttribute('role','option');
-   const label=document.createElement('span');label.className='method-modal-name';label.textContent=name;
-   const doc=documentationFor(name,selectedType);
-   const info=methodInfo?.(state.language,selectedType,name,doc,selectedOwners[name]) || localMethodInfo(state.language,selectedType,name,doc,selectedOwners[name]);
-   const summary=document.createElement('small');summary.textContent=shortMethodSummary(info.description||info.signature||'');
-   button.append(label,summary);button.onclick=()=>renderDetail(name);list.append(button);
-  }
-  renderDetail(current);
- };
- list.addEventListener('keydown',event=>{
-  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-  const rows=[...list.querySelectorAll('.method-modal-row')];
-  const active=event.target.closest('.method-modal-row');
-  if(!rows.length||!active)return;
-  event.preventDefault();
-  const index=rows.indexOf(active);
-  const next=event.key==='Home'?0:event.key==='End'?rows.length-1:(index+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length;
-  rows[next].focus();
- });
- renderList();
- close.onclick=finishClose;
- dialog.addEventListener('click',event=>{if(event.target===dialog)finishClose()});
- dialog.addEventListener('cancel',event=>{event.preventDefault();finishClose()});
- dialog.addEventListener('close',finishClose,{once:true});
- document.documentElement.classList.add('method-modal-open');
- document.body.append(dialog);
- methodModal={
-  dialog,
-  close:finishClose,
-  refresh:()=>{
-   if(!dialog.open)return;
-   const next=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
-   if(!next.length)return;
-   items=next;
-   count.textContent=`${items.length} methods for ${selectedType||selectedReceiver||'this value'}`;
-   renderList();
-  }
- };
- dialog.showModal();
- list.querySelector('.method-modal-row.is-active')?.focus();
-}
-/* Keep documentation in its own window instead of a modal that covers the
-   editor. The window carries a working method explorer, so the learner can
-   compare methods without repeatedly reopening the panel in the main page. */
-const docsWindowPrefix='codefield.docs.window.';
-let docsWindowEntryName='';
-async function docsWindowEntries(currentName, live = {}) {
-  let methodInfo=null;
-  try{methodInfo=await loadMethodInfo()}catch{}
-  const methods=(selectedItems||[]).filter(visibleMethod).sort((a,b)=>a.localeCompare(b));
-  return methods.map(method=>{
-    const doc=documentationFor(method,selectedType);
-    const info=methodInfo?.(state.language,selectedType,method,doc,selectedOwners[method]) || localMethodInfo(state.language,selectedType,method,doc,selectedOwners[method]);
-    const entry={name:method,url:documentationUrl(state.language,selectedType,method,selectedOwners[method]||doc?.name.split('#')[0]),signature:info.signature||'',summary:info.description||'',example:info.example||'',source:info.source||'Official documentation'};
-    if(method===currentName){if(live.signature)entry.signature=live.signature;if(live.summary)entry.summary=live.summary;if(live.url)entry.url=live.url;if(live.source)entry.source=live.source;}
-    return entry;
-  });
-}
-function fallbackDocsEntries() {
-  return (content[state.language]?.docs || []).map(reference=>{
-    const parts=String(reference.name||'').split(/[.#]/);
-    const method=parts.at(-1)?.replace(/\(\)$/,'')||'';
-    return {name:reference.name,url:method?documentationUrl(state.language,'',method,parts[0]):'',signature:'',summary:reference.description||'',example:reference.example||'',source:'Official documentation'};
-  }).filter(entry=>entry.name&&entry.url);
-}
-async function openDocsWindow({title='Official documentation',subtitle='',url='',signature='',summary='',example='',source='',name=''} = {}) {
-  if (!window.open) return null;
-  let entries=await docsWindowEntries(name,{signature,summary,url,source});
-  if (!entries.length) entries=fallbackDocsEntries();
-  if (!entries.length) return null;
-  const chosenName=name||entries[0].name;
-  const key=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-  docsWindowEntryName=chosenName;
-  const payload={title,subtitle,language:state.language,type:selectedType,selected:chosenName,methods:entries};
-  try {
-    localStorage.setItem(docsWindowPrefix+key,JSON.stringify(payload));
-    const keys=[];for(let index=0;index<localStorage.length;index+=1){const item=localStorage.key(index);if(item?.startsWith(docsWindowPrefix)&&item!==docsWindowPrefix+key)keys.push(item)}
-    for(const item of keys.sort().slice(0,-6))localStorage.removeItem(item);
-  } catch { return null; }
-  const target=new URL('./doc-window.html',location.href);
-  target.searchParams.set('key',key);
-  if (chosenName) target.searchParams.set('method',chosenName);
-  let win=null;
-  try{win=window.open(target.href,'codefield-docs','popup=yes,width=1180,height=780,resizable=yes,scrollbars=yes')}catch{}
-  if(!win){try{localStorage.removeItem(docsWindowPrefix+key)}catch{}return null}
-  try{win.focus()}catch{}
-  return {
-    element:null,
-    update(next={}) {
-      if(!win || win.closed)return;
-      try{win.postMessage({type:'codefield-doc-update',name:docsWindowEntryName,signature:next.signature,summary:next.summary,source:next.source},location.origin)}catch{}
-    },
-    close(){try{win.close()}catch{}}
-  };
+ try{
+  const module=methodModalPromise??=import('./lazy-app-method-modal.js').catch(error=>{methodModalPromise=null;throw error});
+  const {openMethodExplorerModal:open}=await module;
+  return await open(methodModalContext(),trigger);
+ }catch{}
 }
 async function openDocsForCurrent() {
   const name=selectedMethodName || (selectedItems||[])[0] || '';
@@ -1330,14 +1142,10 @@ function setMethodReaderOpen(open){
  }
  const reader=methodReaderBody?.closest('.method-reader');
  if(reader){
-  // Opening a method restores the learner's saved card state. A collapsed
-  // card still opens as a 38px bar, so the method list and the tab remain.
-  if(open)methodCardTab?.setCollapsed(false,{saveState:false});
   reader.hidden=!open;
   const rail=$('#method-rail');
   rail?.classList.toggle('is-reading',open);
-  if(!open)rail?.classList.remove('is-card-collapsed');
-  placeParentPath(open&&!reader.classList.contains('is-collapsed'));
+  placeParentPath(open);
  }
  // The list is longer while browsing and shorter while the reader shares the
  // card. Re-render so the open state gets the rows that fit without a scrollbar.
@@ -1399,6 +1207,14 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  const activeButton=methodButtons.find(button=>button.dataset.method===name);
  if(!methodButtons.some(button=>button.tabIndex===0)){const first=methodButtons[0];if(first)first.tabIndex=0}
  if(scroll)setMethodReaderOpen(true);
+ if(scroll && methodDock)methodDock.show('methods');
+ if(scroll && methodReaderBody){
+  // The method list stays put above; the reading window starts at the top of
+  // the selected method instead of scrolling the whole page. Reset before the
+  // example/snippets load so a late async completion cannot pull a reader who
+  // already scrolled back to the top.
+  methodReaderBody.scrollTop=0;
+ }
  // The reader changes the dock height. Wait for that layout before keeping
  // the clicked or highlighted row inside the pane; scrolling the pane avoids
  // moving the whole page away from the editor.
@@ -1466,7 +1282,8 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
    text.textContent=pythonDescription(docs[name]);text.hidden=false;
   }
  }).catch(()=>{});
- const exampleText=methodExample(language,methodType,name,info,methodGuide(language,name,doc));
+ let snippets=null;try{snippets=await loadSnippets()}catch{}
+ const exampleText=snippets?snippets.methodExample(language,methodType,name,info,methodGuide(language,name,doc)):'';
  if(exampleText){const example=document.createElement('pre');example.className='method-example';example.setAttribute('aria-label','Example for '+name);example.textContent=exampleText;detail.append(example)}
  const actions=document.createElement('div');actions.className='method-reader-actions';
  if(doc){const use=document.createElement('button');use.className='text-button method-use';use.type='button';use.textContent='Use example';use.onclick=()=>{editor.setValue(doc.insert);state.code[state.language]=doc.insert;save();editor.focus()};actions.append(use)}
@@ -1474,12 +1291,6 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  if(docsUrl){const docs=document.createElement('button');docs.type='button';docs.className='method-docs-link';docs.textContent='Read here';docs.onclick=()=>openDocReader({title:docsTitle,subtitle:[selectedLanguage,selectedReceiverType].filter(Boolean).join(' · '),url:docsUrl,signature:info.signature||'',summary:info.description||'',example:exampleText,source:info.source||'Official documentation'});actions.append(docs)}
  const guideLink=document.createElement('a');guideLink.href='./language-reference.html?language='+language+'&doc=codefield%3A%2F%2Fmethods&method='+encodeURIComponent(name);guideLink.target='_blank';guideLink.rel='noopener';guideLink.textContent='All methods ↗';actions.append(guideLink);
  detail.append(actions);
- if(scroll && methodDock)methodDock.show('methods');
- if(scroll && methodReaderBody){
-  // The method list stays put above; the reading window starts at the top of
-  // the selected method instead of scrolling the whole page.
-  methodReaderBody.scrollTop=0;
- }
 }
 function status(text){$('#output-status').textContent='/ '+text}
 function emitRunState(state, detail={}){
@@ -1558,8 +1369,12 @@ function clearLiveRubyError(){
   previewPanel.classList.remove('has-error');
   $('#live-preview-output').hidden=false;
 }
-function showLiveFailure(result,code,{reveal=true}={}){
+async function showLiveFailure(result,code,{reveal=true}={}){
   if(code!==editor?.getValue())return;
+  let compact;
+  try{compact=await loadCompactError();}catch{return;}
+  if(code!==editor?.getValue())return;
+  const {diagnostic,errorCard}=compact;
   const data=diagnostic(result,state.language,code);
   const host=$('#live-preview-diagnostic'),wrap=host.closest('.live-output-wrap');
   const output=$('#live-preview-output');
@@ -1573,23 +1388,40 @@ function showLiveFailure(result,code,{reveal=true}={}){
   wrap.classList.add('has-error');
   previewPanel.classList.add('has-error');
   $('#live-preview-status').textContent=data.line?'Error · Line '+data.line:'Error';
-  if(data.line)editor.showErrorLine?.(data.line);
+  const failedLines=errorLinesFor(result);
+  if(failedLines.length){
+    if(editor.showErrorLines)editor.showErrorLines(failedLines);
+    else editor.showErrorLine?.(failedLines[0]);
+  }else if(data.line)editor.showErrorLine?.(data.line);
   if(reveal)playgroundStage?.showAuto?.();
   wrap.scrollTop=0;
 }
 function markRunError(result,code){
   if(!editor || code!==editor.getValue())return;
-  if(result?.rubyError?.line)editor.showErrorLine?.(result.rubyError.line);
-  else if(result?.ok)editor.clearErrorLine?.();
-  else {
-    const baseline=compilerBaseline(result,result.language||state.language);
-    if(baseline?.line)editor.showErrorLine?.(baseline.line);
-    else {
-      const issue=(result.diagnostics||[]).find(item=>item?.severity==='error'&&Number.isInteger(item.line))
-        || (result.official?.issues||[]).find(item=>item?.severity==='error'&&Number.isInteger(item.line));
-      if(issue?.line)editor.showErrorLine?.(issue.line);
+  if(result?.rubyError?.line){editor.showErrorLine?.(result.rubyError.line);return;}
+  if(result?.ok){editor.clearErrorLine?.();return;}
+  const markIssue=()=>{
+    if(!editor || code!==editor.getValue())return;
+    const issue=(result.diagnostics||[]).find(item=>item?.severity==='error'&&Number.isInteger(item.line))
+      || (result.official?.issues||[]).find(item=>item?.severity==='error'&&Number.isInteger(item.line));
+    if(issue?.line)editor.showErrorLine?.(issue.line);
+  };
+  const mark=baseline=>{
+    if(!editor || code!==editor.getValue())return;
+    const lines=errorLinesFor(result,baseline);
+    if(lines.length){
+      if(editor.showErrorLines)editor.showErrorLines(lines);
+      else editor.showErrorLine?.(lines[0]);
+      return;
     }
-  }
+    if(baseline?.line){editor.showErrorLine?.(baseline.line);return;}
+    markIssue();
+  };
+  void loadCompilerBaseline().catch(()=>null).then(compiler=>{
+    if(!editor || code!==editor.getValue())return;
+    const baseline=compiler?.compilerBaseline?compiler.compilerBaseline(result,result.language||state.language):null;
+    mark(baseline);
+  });
 }
 // The Playground owns the page's bundled editor module. Exposing its factory
 // lets tooling and the Brain open editors in the same registry the page uses.
@@ -1618,17 +1450,26 @@ function appendEntry(code,result,announce=true){
   const submitted=document.createElement('details'),caption=document.createElement('summary');
   caption.textContent='View submitted code';submitted.append(caption,command);
   const shown=result.value && result.value!=='undefined'?result.value:'';
-  const compiler=compilerBaseline(result,result.language||state.language);
-  const failure=result.ok?null:diagnostic(result,result.language||state.language,code);
-  if(failure)div.append(errorCard(failure,goToSavedLine));
+  const resultLanguage=result.language||state.language;
+  const summary=shown?'⇒ '+shown:result.output||'';
+  if(!result.ok){
+    void loadCompactError().then(({diagnostic,errorCard})=>{
+      const failure=diagnostic(result,resultLanguage,code);
+      if(!failure)return;
+      div.prepend(errorCard(failure,goToSavedLine));
+      div.dataset.resultSummary=failure.message || summary;
+    }).catch(()=>{});
+  }
   const output=document.createElement('pre');
   output.className=result.ok?'history-result':'history-output';
   output.textContent=uniqueTextParts([result.output,result.ok&&result.stderr,result.ok&&shown?'⇒ '+shown:'']).join('\n');
   if(result.ok&&!output.textContent)output.textContent='Program finished without output.';
+  const buildStatus=buildStatusNode(result);
+  if(buildStatus)div.append(buildStatus);
   if(output.textContent)div.append(output);
   if(result.ok && shown && result.type && result.type!=='undefined'){const type=document.createElement('button');type.type='button';type.className='type-chip';type.textContent=result.type+' · inspect methods';type.onclick=()=>{inspect(result);revealRailPane('methods');methodDock?.show('inspect')};div.append(type)}
   div.append(submitted);
-  div.dataset.resultSummary=failure?.message || (shown?'⇒ '+shown:result.output||'');
+  div.dataset.resultSummary=summary;
   if(announce){
     markRunError(result,code);
     showLastRunInLive(code,result);
@@ -1641,13 +1482,17 @@ function appendEntry(code,result,announce=true){
     // A diagnostic card or a compiler message is taller than the compact output
     // pane. Land on its heading, not its stack trace, so the first error is
     // visible before the rest of the output.
-    const top = failure ? Math.max(0, div.offsetTop - outputView.offsetTop - 2) : outputView.scrollHeight;
+    const top = !result.ok ? Math.max(0, div.offsetTop - outputView.offsetTop - 2) : outputView.scrollHeight;
     outputView.scrollTop = top;
-    requestAnimationFrame(() => { if (followOutput) outputView.scrollTop = failure ? top : outputView.scrollHeight; });
+    requestAnimationFrame(() => { if (followOutput) outputView.scrollTop = !result.ok ? top : outputView.scrollHeight; });
   } else latestButton.hidden = false;
-  // The Brain card belongs beside the run, never inside the program's output:
-  // outputView is the log itself and its text is what the learner reads.
-  publishBrainState({kind:result.ok?'success':'error',code,language:state.language,output:result,title:result.ok?'Latest playground run completed':'Latest playground run failed',compilerFailure:Boolean(compiler),host:outputView.closest('.output-panel') || outputView.parentElement});
+  if(announce){
+    // The Brain card belongs beside the run, never inside the program's output:
+    // outputView is the log itself and its text is what the learner reads.
+    const brainState={kind:result.ok?'success':'error',code,language:state.language,output:result,title:result.ok?'Latest playground run completed':'Latest playground run failed',host:outputView.closest('.output-panel') || outputView.parentElement};
+    if(result.ok)publishBrainState({...brainState,compilerFailure:false});
+    else void loadCompilerBaseline().then(({compilerBaseline})=>compilerBaseline(result,resultLanguage)).catch(()=>null).then(failure=>publishBrainState({...brainState,compilerFailure:Boolean(failure)}));
+  }
 }
 function inspect(result){currentMethods=result.methods||[];$('#inspection').hidden=false;$('#inspect-type').textContent=result.type;$('#inspect-value').textContent=result.value;renderMethods();}
 function renderMethods(){const query=$('#method-search').value.toLowerCase();const methods=currentMethods.filter(m=>m.toLowerCase().includes(query));const list=$('#methods');list.replaceChildren();for(const name of methods){const button=document.createElement('button');button.type='button';button.className='method-pill';button.textContent=name;button.onclick=()=>inspectSelection(name);list.append(button)}if(!methods.length)list.textContent='No matching methods.'}
@@ -1679,7 +1524,7 @@ function ensureWorker(){
  booting=true;status('STARTING');$('#execution-note').textContent=state.language==='ruby'?'Loading Ruby into this browser. First load may take a moment.':state.language==='python'?'Loading Python into this browser…':'Starting JavaScript session…';
  try{worker=new Worker((state.language==='ruby'?'./ruby-worker.js':state.language==='python'?'./python-worker.js':'./javascript-worker.js')+'?v=20261214-core08',{type:'module'})}catch(e){booting=false;status('ERROR');setRunBusy(false);$('#execution-note').textContent=String(e);return}
  const sessionWorker=worker;
- worker.onmessage=event=>{
+ worker.onmessage=async event=>{
   if(worker!==sessionWorker)return;
   const message=event.data;
   if(message.type==='completion'){
@@ -1697,12 +1542,14 @@ function ensureWorker(){
    const run=activeRun;
    if(!run || !runGuard.is(run.id) || message.id!==run.id)return;
    const id=run.id,code=run.code,language=run.language;
+   const pipeline=await loadRunPipeline();
+   if(!runGuard.is(id) || message.id!==id)return;
    if(!finishRun(id))return;
    if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
-   const result=normalizeRunResult(message.result,{language});
+   const result=pipeline.normalizeRunResult(message.result,{language});
    if(code===editor.getValue())showRunValues(result,run.valueEpoch);
    delete result.observations;delete result.observationsLimited;
-   appendEntry(code,result);state.history.push(historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
+   appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
    if(result.ok && result.value && result.value!=='undefined' && result.type && result.type!=='undefined')inspect(result);
    status(result.ok?'READY':'ERROR');
    if(playgroundStage?.isRunning())playgroundStage.settle(result.ok?'done':'fail',result.ok?'Program finished':'Execution failed');
@@ -1717,13 +1564,15 @@ function ensureWorker(){
    // A failure caused by runtime startup has no run id. A failure for a run
    // must carry the matching id, so a late worker error cannot fail a newer run.
    if(message.id != null && (!run || !runGuard.is(run.id) || message.id!==run.id))return;
-   if(run && !finishRun(run.id))return;
-   if(run && !runStillApplies('manual')){stop();status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
    if(!run){stop();status('ERROR');$('#execution-note').textContent='Runtime error: '+message.error+' Use Reset session to retry.';return}
    const id=run.id,code=run.code,language=run.language;
-   const result=normalizeRunResult({ok:false,error:'Runtime error: '+message.error},{language});
+   const pipeline=await loadRunPipeline();
+   if(!runGuard.is(id))return;
+   if(!finishRun(run.id))return;
+   if(!runStillApplies('manual')){stop();status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
+   const result=pipeline.normalizeRunResult({ok:false,error:'Runtime error: '+message.error},{language});
    clearRunValues('This run has no values',run.valueEpoch);
-   appendEntry(code,result);state.history.push(historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
+   appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
    stop();status('ERROR');$('#execution-note').textContent='Runtime error: '+message.error+' Use Reset session to retry.';
    if(playgroundStage?.isRunning())playgroundStage.fail('Runtime error');
    emitRunState('error',{language,source:'manual'});
@@ -1734,21 +1583,28 @@ function ensureWorker(){
   if(worker!==sessionWorker)return;
   clearLiveRubyError();editor?.clearErrorLine?.();
   const pendingRun=activeRun||queuedRun;
-  if(pendingRun){
+  const finishError=()=>{
+   stop();status('ERROR');$('#execution-note').textContent='Runtime unavailable. Run again to retry, or use the language menu to switch. Your draft is saved.';
+   if(playgroundStage?.isRunning())playgroundStage.fail('Could not load the runtime');
+  };
+  if(!pendingRun){finishError();return;}
+  void loadRunPipeline().then(pipeline=>{
+   if(worker!==sessionWorker)return;
    clearRunValues('This run has no values',pendingRun.valueEpoch ?? valueRunEpoch);
-   const result=normalizeRunResult({ok:false,error:'Could not load the runtime.'},{language:pendingRun?.language||''});
-   appendEntry(pendingRun.code,result);state.history.push(historyEntry({language:pendingRun.language,code:pendingRun.code,result}));state.history=state.history.slice(-50);save();
+   const result=pipeline.normalizeRunResult({ok:false,error:'Could not load the runtime.'},{language:pendingRun?.language||''});
+   appendEntry(pendingRun.code,result);state.history.push(pipeline.historyEntry({language:pendingRun.language,code:pendingRun.code,result}));state.history=state.history.slice(-50);save();
    emitRunState('error',{language:pendingRun.language,source:'manual'});
    emitRunComplete(result,{language:pendingRun.language,source:'manual',startedAt:pendingRun.startedAt});
-  }
-  stop();status('ERROR');$('#execution-note').textContent='Runtime unavailable. Run again to retry, or use the language menu to switch. Your draft is saved.';
-  if(playgroundStage?.isRunning())playgroundStage.fail('Could not load the runtime');
+   finishError();
+  }).catch(finishError);
  };
  timer=setTimeout(()=>{stop();status('TIMEOUT');$('#execution-note').textContent='Runtime startup timed out. Reset the session to try again.'},60000);
  if(state.language==='ruby')worker.postMessage({type:'init'});
 }
 async function compileProgram(language,code,signal){
+ const {mapResultWithOfficial}=await import('../src/official-error.js');
  if(language==='c'){
+  const {observeCIntegers,splitCObservations}=await import('./c-observations.js');
   const instrumented=observeCIntegers(code);
   const traced=instrumented!==code;
   let r=await runProgram(language,instrumented,{signal});
@@ -1766,6 +1622,7 @@ async function compileProgram(language,code,signal){
   return {...mapResultWithOfficial(r,offset,language),value:r.value ?? (r.ok?'Program finished':'')};
  }
  if(language==='rust'){
+  const {runLocalProgram}=await import('./local-execution.js');
   const program=rustProgram(debugSource(language,code),$('#rust-wrap-toggle').checked);
   const offset=program.wrapped?1:0;
   const local=await runLocalProgram('rust',program.code,{signal});
@@ -1786,20 +1643,24 @@ async function compileProgram(language,code,signal){
 }
 async function runCompiled(code,language,runId,valueEpoch){
  if(!runGuard.is(runId))return;
+ const pipeline=runPipeline;
+ if(!pipeline)return;
+ let compilerBaseline=null;
  const startedAt=activeRun?.startedAt||performance.now();
  emitRunState('start',{language,source:'manual'});
  const controller=new AbortController();
  rustAbort=controller;
  const deadline=setTimeout(()=>controller.abort(),45000);
  try{
+  ({compilerBaseline}=await loadCompilerBaseline());
   const raw=await compileProgram(language,code,controller.signal);
   if(!runGuard.is(runId) || rustAbort!==controller)return;
-  const result=normalizeRunResult(raw,{language});
+  const result=pipeline.normalizeRunResult(raw,{language});
   if(!finishRun(runId))return;
   if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
      const compilerFailure=!result.ok && Boolean(compilerBaseline(result,language));
    showRunValues(result,valueEpoch);
-  appendEntry(code,result);state.history.push(historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
+  appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
   status(result.ok?'READY':'ERROR');
   if(playgroundStage?.isRunning())playgroundStage.settle(result.ok?'done':'fail',result.ok?'Program finished':'Execution failed');
   emitRunState(result.ok?'settle':'error',{language,source:'manual'});
@@ -1808,20 +1669,20 @@ async function runCompiled(code,language,runId,valueEpoch){
   // The compiler diagnostic is the result. Reveal its pane and scroll after
   // that pane has layout, otherwise the block is technically present but off
   // screen (or hidden behind the Result tab).
-  if(compilerFailure)revealCompilerOutput(result,language);
+  if(compilerFailure)void revealCompilerOutput(result,language);
  }catch(error){
   if(runGuard.is(runId) && rustAbort===controller){
    if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
    const timed=controller.signal.aborted;
-   const result=normalizeRunResult({ok:false,error:timed?'Compiler request timed out.':String(error?.message||error)},{language});
+   const result=pipeline.normalizeRunResult({ok:false,error:timed?'Compiler request timed out.':String(error?.message||error)},{language});
    if(finishRun(runId)){
     clearRunValues('This run has no values',valueEpoch);
-    appendEntry(code,result);state.history.push(historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
+    appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
     status('ERROR');$('#execution-note').textContent=timed?'Compiler request timed out. Press Run to retry.':String(error?.message||error);
     if(playgroundStage?.isRunning())playgroundStage.fail(timed?'Compiler timed out':'Execution failed');
     emitRunState('error',{language,source:'manual'});
     emitRunComplete(result,{language,source:'manual',startedAt});
-    if(compilerBaseline(result,language))revealCompilerOutput(result,language);
+    if(compilerBaseline?.(result,language))void revealCompilerOutput(result,language);
    }
   }
  }finally{
@@ -1953,7 +1814,12 @@ function queueLivePreview(){
  if(!$('#live-preview-toggle').checked){if(previewStatus)previewStatus.textContent='Auto-run is off';output.textContent=hint || 'Enable auto-run to preview your code as you type.';return}
  if(['rust','c','cpp','csharp','java','crystal','go','elixir','python'].includes(state.language)){
   const language=state.language,code=editor.getValue();
-  const estimate=estimateProgram(language,code);
+  if(!fastEstimate){
+   output.textContent=hint || 'Waiting for you to pause…';
+   void loadFastEstimate().then(()=>{if(editor?.getValue()===code && state.language===language)queueLivePreview();}).catch(()=>{});
+   return;
+  }
+  const estimate=fastEstimate.estimateProgram(language,code);
   const key=JSON.stringify([language,code,$('#rust-wrap-toggle').checked]);
   if(recentPreviews.has(key)){
    const cached=recentPreviews.get(key);
@@ -2115,14 +1981,21 @@ function startRun(code,language){
  clearRunValues('Running… values update when this run finishes',valueEpoch,'Running…');
  submittedCode=code;pending=false;
  setRunBusy(true,'Running…');status('RUNNING');playgroundStage?.begin();
- if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language)){runCompiled(code,language,id,valueEpoch);return}
- if(!worker || !ready){
-  runGuard.cancel();activeRun=null;pending=true;queuedRun={code,language};setRunBusy(true,'Starting…');ensureWorker();return;
- }
- clearTimeout(timer);
- emitRunState('start',{language,source:'manual'});
- worker.postMessage({type:'run',id,code,observe:language==='ruby'});
- timer=setTimeout(()=>timeoutRun(id),10000);
+ const compiled=['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language);
+ void loadRunPipeline().then(pipeline=>{
+  if(!runGuard.is(id))return;
+  if(compiled){runCompiled(code,language,id,valueEpoch);return}
+  if(!worker || !ready){
+   runGuard.cancel();activeRun=null;pending=true;queuedRun={code,language};setRunBusy(true,'Starting…');ensureWorker();return;
+  }
+  clearTimeout(timer);
+  emitRunState('start',{language,source:'manual'});
+  worker.postMessage({type:'run',id,code,observe:language==='ruby'});
+  timer=setTimeout(()=>timeoutRun(id),10000);
+ }).catch(()=>{
+  if(!finishRun(id))return;
+  status('ERROR');$('#execution-note').textContent='The run could not start. Press Run to retry.';
+ });
 }
 function timeoutRun(id){
  const run=activeRun;
@@ -2133,14 +2006,15 @@ function timeoutRun(id){
  if(worker)worker.terminate();
  worker=null;ready=false;booting=false;
  clearRunValues('This run has no values',run.valueEpoch);
- const result=normalizeRunResult({ok:false,error:'Execution timed out after 10 seconds.'},{language:run.language});
- appendEntry(run.code,result);state.history.push(historyEntry({language:run.language,code:run.code,result}));state.history=state.history.slice(-50);save();
+ if(!runPipeline)return;
+ const result=runPipeline.normalizeRunResult({ok:false,error:'Execution timed out after 10 seconds.'},{language:run.language});
+ appendEntry(run.code,result);state.history.push(runPipeline.historyEntry({language:run.language,code:run.code,result}));state.history=state.history.slice(-50);save();
  status('TIMEOUT');$('#execution-note').textContent='Execution stopped after 10 seconds. The runtime was reset; press Run to start a fresh session.';
  if(playgroundStage?.isRunning())playgroundStage.fail('Execution timed out');
  emitRunState('error',{language:run.language,source:'manual'});
  emitRunComplete(result,{language:run.language,source:'manual',startedAt:run.startedAt});
 }
-function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(()=>{if(latestCompilerFailure(language))revealCompilerOutput();},0);
+function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(async()=>{if(await latestCompilerFailure(language))await revealCompilerOutput();},0);
  const previewHint=probePreview(editor.getValue());
  const previewOutput=$('#live-preview-output');
  if(previewOutput) {
@@ -2366,6 +2240,7 @@ async function shareSnapshotAction(){
  button.disabled=true;
  try{
   const language=$('#language').value;
+  const {encodeSnapshot}=await loadShareSnapshot();
   const payload=await encodeSnapshot({v:1,language,code:editor.getValue()||'',step:lastTraceStep||undefined,at:new Date().toISOString()});
   const url=new URL('./snapshot.html',location.href);url.hash=payload;
   window.__codefieldLastShare=url.href;
@@ -2443,7 +2318,7 @@ try{
  const handoff=sessionStorage.getItem('codefield.snapshot.handoff');
  if(handoff){
   sessionStorage.removeItem('codefield.snapshot.handoff');
-  decodeSnapshot(handoff).then(snapshot=>{
+  loadShareSnapshot().then(module=>module.decodeSnapshot(handoff)).then(snapshot=>{
    if(!content[snapshot.language]||!editor)return;
    if(snapshot.language!==state.language){state.code[snapshot.language]=snapshot.code;selectLanguage(snapshot.language)}
    else{state.code[snapshot.language]=snapshot.code;editor.setValue(snapshot.code);save()}
@@ -2481,7 +2356,7 @@ if(bookHandoff){
 function mountPlaygroundChrome(){
 playgroundStage=mountPlaygroundStage({getEditor:()=>editor,onRun:execute,onMethods:showMethods,onFullScene:()=>{editor.openScene?.().catch(()=>{});}});
 $('#clear').before(historyButton);
-setTimeout(()=>{if(latestCompilerFailure())revealCompilerOutput();},0);
+setTimeout(async()=>{if(await latestCompilerFailure())await revealCompilerOutput();},0);
 const methodExplorerHead=document.createElement('header');
 methodExplorerHead.className='method-explorer-head';
 methodExplorerHead.innerHTML='<p class="eyebrow">LEARN AS YOU TYPE</p><h2>Method explorer</h2><p>Type a dot. Hover or use arrows.</p>';
@@ -2603,7 +2478,7 @@ else setTimeout(mountPlaygroundChrome,0);
 // Built by mountSecondaryWorkspace after the first paint, because the reader is
 // hidden until a method is chosen and its nodes and styles are pure startup
 // cost before that point.
-function mountMethodReader(){
+async function mountMethodReader(){
 const methodReader=document.createElement('section');methodReader.className='method-reader';methodReader.setAttribute('aria-label','Method learning material');
 const methodReaderHead=document.createElement('div');methodReaderHead.className='method-reader-head';
 methodReaderTitle=document.createElement('strong');methodReaderTitle.className='method-reader-title';methodReaderTitle.textContent='Method details';
@@ -2619,43 +2494,6 @@ methodReaderEmpty=document.createElement('p');methodReaderEmpty.className='metho
 methodReaderBody.append(methodReaderEmpty);
 methodReader.append(methodReaderHead,methodReaderBody);
 methodReader.hidden=true;
-// The card has the same tab, saved state and return cue as the statement.
-// The tab is in the card head and hides only the body; the method list above
-// keeps its rows and scroll position.
-methodCardTab=createCollapsibleTab({
- id:'method-card-tab',
- surface:methodReader,
- content:[methodReaderBody],
- controls:'method-reader-body',
- labelOpen:'Hide details',
- labelClosed:'Open details',
- icon:'▤',
- hint:'Open details',
- storageKey:'codefield.playground.method-card.v1',
- collapsedClass:'is-collapsed',
- pulseClass:'method-card-calling',
- wide:'(min-width: 0px)',
- className:'method-card-tab',
- mountTo:methodReaderHead,
- onChange(collapsed){
-  methodRail.classList.toggle('is-card-collapsed',collapsed);
-  const dock=methodRail.querySelector(':scope > .method-dock');
-  if(collapsed){
-   // The rail's older density rules size the reader at 300px+ with higher
-   // specificity. Own the collapsed bar inline so the list keeps the rest.
-   methodReader.style.setProperty('flex','0 0 38px','important');
-   methodReader.style.setProperty('height','38px','important');
-   methodReader.style.setProperty('min-height','38px','important');
-   methodReader.style.setProperty('max-height','38px','important');
-   methodReader.style.setProperty('overflow','visible','important');
-   if(dock){dock.style.setProperty('flex','1 1 auto','important');dock.style.setProperty('max-height','none','important');}
-  }else{
-   for(const prop of ['flex','height','min-height','max-height','overflow'])methodReader.style.removeProperty(prop);
-   if(dock){dock.style.removeProperty('flex');dock.style.removeProperty('max-height');}
-  }
-  placeParentPath(!collapsed);
- }
-});
 methodRail.id='method-rail';
 methodRail.append(methodReader);
 const valueFlow=methodRail.querySelector('.value-flow');
@@ -2719,7 +2557,8 @@ function mountStudioOnce(){
 function mountReferenceOnce(){
  if(referencePromise)return referencePromise;
  referenceMounted=true;
- referencePromise=loadDeferredWorkspaceCss().then(()=>{
+ referencePromise=loadDeferredWorkspaceCss().then(async()=>{
+  const {mountPanelDrawer}=await import('./panel-drawer.js');
   referenceDrawer = mountPanelDrawer({
    panel: document.querySelector('.side-column'),
    trigger: '#reference-toggle',

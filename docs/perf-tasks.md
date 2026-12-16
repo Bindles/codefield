@@ -51,6 +51,60 @@ this worse without failing.
 - The measured cold load is recorded in `docs/performance-notes.md` against the
   same machine, viewport, sample count, and build.
 
+## Performance pass 4 — 15 December 2026
+
+This pass continues the `parallel-delivery` board. One integrator owns the
+build, the measurements and the integration pass. Cards write only the files in
+`Owns`; no card runs `npm run build` or writes an `app/route-*` file.
+
+| Card | Owns (may write) | Reads only | Deliverable | Acceptance |
+| --- | --- | --- | --- | --- |
+| `nav-shell` | `app/nav-lazy-pages.js`, `app/nav-lazy-motion.js`, `app/signature.js` | `app/app.js`, `app/index.html` | Page and motion enhancements load after the nav shell | `node --check` on the owned files exits 0; the shell still mounts on a cold load |
+| `files-dialog` | `app/file-manager.js`, `app/file-manager-trigger.js`, `app/file-manager-dialog.js`, `app/lazy-workspace-file-shell.js`, `app/workspace-editor.js` | `app/workspace-library.js` | The Files trigger, dialog and workspace shell load on first use; `file-manager.js` keeps only the saved-file re-exports | `node --check` on the owned files exits 0; `node tools/check-files.mjs` passes; a close during load stays closed and Save/Import stay disabled until hydration |
+| `editor-actions` | `src/editor.js`, `src/editor-lazy-actions.js`, `src/editor-lazy-find.js` | `src/completion.js`, `src/inference.js` | Editor actions and find load on first action; the editor paints without them | `node --check` on the owned files exits 0; the editor tests pass |
+| `method-modal` | `app/lazy-app-method-modal.js`, `app/lazy-app-snippets.js` | `app/workspace-editor.js`, `app/method-info.js` | The method explorer modal and examples load when opened | `node --check` on the owned files exits 0; `node tools/playground-preview-check.mjs` passes |
+| `css-split` | `app/index.html`, `tools/css-split.js`, `tools/build-routes.js`, `app/playground-phone.css` | `app/route-index*.css` | The index ships a desktop and full stylesheet behind one responsive loader | `node tools/layout-audit.js` passes; the split check loads the desktop sheet at 1440/1366 and the full sheet at 1512/390 |
+| `nudge-360` | `app/free-ai-nudge.css`, `app/free-ai-nudge.js` | `app/projects.html` | The free-AI tip hides at 380 px so the 360 px header does not overflow | `node tools/check-files.mjs` passes at 360 |
+
+No path appears in two `Owns` rows. Build output, shared route CSS, tests,
+documentation and the measurement files belong to the integrator.
+
+### Waves
+
+- **W1** — the six cards above, dispatched in one flat call.
+- **Integration** — take the pre-wave `git status` snapshot delta, run
+  `npm run build`, the focused tests, the layout audit and the budget on the
+  combined tree.
+- **W2** — only on a verified tree; fix defects found in integration.
+
+### Outcome — 15 December 2026
+
+All six cards shipped. Integration fixed the 360 px header overflow, the Files
+close-during-load lifecycle and inert controls, and the lazy-inference and
+split-stylesheet test contracts.
+
+| Card | Result | Evidence |
+| --- | --- | --- |
+| `nav-shell` | Done. Nav page/motion enhancements load after the shell | Boot graph 301.8 KiB; full suite 1,392/1,396 with 4 skipped |
+| `files-dialog` | Done. Files trigger, dialog and shell load on first use; a close during load stays closed and Save/Import wait for hydration | `check-files` passed nine viewports, the dialog flow and the lazy close/loading checks |
+| `editor-actions` | Done. Actions and find load on first action | Full suite; `check:core` 171/171 |
+| `method-modal` | Done. Modal and snippets load when opened | `playground-preview-check` passed; rail 19/19 |
+| `css-split` | Done. Desktop sheet 68,241 B brotli; full sheet 82,830 B | Layout audit 1,306/1,306; split check at 1440/1366/1512/390 |
+| `nudge-360` | Done. The tip hides at 380 px | 360 px header no longer overflows |
+
+Final budget on build `route-index.A00A5074DA.bundle.js`: load 355 ms, LCP
+256 ms, heap 1.2 MB, transfer 171.8 KiB, 27 requests and a 122 ms longest long
+task. Against pass 3 that is 1.23× faster load, 1.03× faster LCP, 2.42× lighter
+heap, 2.33× lighter transfer and 2.15× fewer requests. The 5× target was not
+reached. `build-repro-check` passed 40 routes / 119 files with two identical
+builds. The separate method-explorer check now passes all five widths (120/120)
+after the CSS split keeps the method-pane rules and the retired collapse
+control is removed.
+
+The full check and the measurements are recorded in
+`docs/performance-notes.md` under “Lazy editor, Files dialog and responsive CSS
+split”.
+
 ## Performance pass 3 — 14 December 2026
 
 This pass continues the backlog board with the `parallel-delivery` skill. One

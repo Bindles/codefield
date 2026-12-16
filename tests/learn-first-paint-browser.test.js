@@ -124,22 +124,24 @@ let server;
 let browser;
 let cdp;
 let profile;
+let lessonBase = '';
 
 before(async () => {
   if (!browserPath) return;
   const port = await freePort();
+  lessonBase = `http://127.0.0.1:${port}${lessonUrl}`;
   profile = await mkdtemp(join(tmpdir(), 'codefield-first-paint-'));
   server = spawn(process.execPath, ['server.js'], {
     cwd: root,
     env: {...process.env, CODEFIELD_PORT: String(port)},
     stdio: 'ignore'
   });
-  await waitForHttp(`http://127.0.0.1:${port}${lessonUrl}`);
+  await waitForHttp(lessonBase);
   const started = startBrowser(profile);
   browser = started.child;
   const browserUrl = new URL(await started.ready);
   const origin = `${browserUrl.protocol === 'wss:' ? 'https:' : 'http:'}//${browserUrl.host}`;
-  const target = await fetch(`${origin}/json/new?${encodeURIComponent(`http://127.0.0.1:${port}${lessonUrl}`)}`, {method: 'PUT'}).then(response => response.json());
+  const target = await fetch(`${origin}/json/new?${encodeURIComponent(lessonBase)}`, {method: 'PUT'}).then(response => response.json());
   cdp = new Cdp(target.webSocketDebuggerUrl);
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
@@ -175,7 +177,7 @@ browserTest('Learn shows its shell and lesson text within one second at desktop 
     const token = `first-paint-${width}-${Date.now()}`;
     await cdp.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
     const started = Date.now();
-    await evaluate(cdp, `location.href = ${JSON.stringify(`${lessonUrl}&${token}=1`)}; true`);
+    await evaluate(cdp, `location.href = ${JSON.stringify(`${lessonBase}&${token}=1`)}; true`);
     let ready = false;
     while (Date.now() - started < 1000) {
       try {

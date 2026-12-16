@@ -47,12 +47,6 @@ html body.playground-page .editor-preview-layout > .code-editor {
   height: auto !important;
 }
 
-html body.playground-page .editor-preview-layout > .value-history-panel {
-  min-height: 0 !important;
-  max-height: 82px !important;
-  overflow: auto !important;
-}
-
 html body.playground-page .editor-panel > .core-tools {
   flex-wrap: wrap !important;
   overflow: visible !important;
@@ -838,7 +832,6 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
   html body.playground-page .playground-visualizer > .live-preview { display: none !important; }
 
   html body.playground-page .editor-panel > .core-tools { display: none !important; }
-  html body.playground-page .editor-preview-layout > .value-history-panel { display: none !important; }
 
   html body.playground-page .output-panel { position: relative !important; }
   html body.playground-page .output-panel > .panel-bar { display: none !important; }
@@ -1048,7 +1041,6 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
     resize: none !important;
   }
 
-  html body.playground-page .editor-preview-layout > .value-history-panel { display: none !important; }
 
   html body.playground-page .method-rail > .method-explorer-head {
     min-height: 28px !important;
@@ -1411,8 +1403,7 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
     min-height: 0 !important;
   }
 
-  html body.playground-page .workspace .layout .editor-panel > .core-tools,
-  html body.playground-page .workspace .layout .editor-preview-layout > .value-history-panel {
+  html body.playground-page .workspace .layout .editor-panel > .core-tools {
     display: none !important;
   }
 
@@ -1618,8 +1609,7 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
     min-height: 0 !important;
   }
 
-  html body.playground-page .workspace .layout .editor-panel > .core-tools,
-  html body.playground-page .workspace .layout .editor-preview-layout > .value-history-panel {
+  html body.playground-page .workspace .layout .editor-panel > .core-tools {
     display: none !important;
   }
 
@@ -1992,9 +1982,6 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
     resize: none !important;
   }
 
-  html body.playground-page .workspace .layout .editor-preview-layout > .value-history-panel {
-    display: none !important;
-  }
 
   html body.playground-page .workspace .layout .method-rail > .method-explorer-head {
     min-height: 26px !important;
@@ -2185,9 +2172,6 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
     height: 100% !important;
     min-height: 0 !important;
   }
-  html body.playground-page .workspace .layout .editor-area[class] .editor-preview-layout > .value-history-panel {
-    display: none !important;
-  }
   html body.playground-page .workspace .layout .editor-area[class] .editor-preview-layout > .code-editor {
     height: 100% !important;
     min-height: 0 !important;
@@ -2225,9 +2209,6 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
       padding: 2px 6px !important;
       margin: 0 !important;
       font-size: 10px !important;
-    }
-    html body.playground-page .workspace .layout .editor-area[class] #editor.editor-host .editor-preview-layout > .value-history-panel {
-      display: none !important;
     }
   }
   /* The Terminal tab replaces the floating shortcut on the Playground. */

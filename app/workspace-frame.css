@@ -55,7 +55,7 @@
 .method-rail .method-explorer-head {flex:none!important;min-height:36px!important;align-items:center!important;padding:6px 11px!important}
 .method-explorer-head p {display:none!important}
 .method-rail > .method-dock {flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:auto!important}
-.method-rail.is-reading:not(.is-card-collapsed) > .method-reader:not([hidden]) {flex:0 0 32%!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:auto!important;position:relative!important;inset:auto!important}
+.method-rail.is-reading > .method-reader:not([hidden]) {flex:0 0 32%!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:auto!important;position:relative!important;inset:auto!important}
 .method-rail :is(.learning-panel,#selected-panel,#selected-methods,.selected-filter,.method-dock-body,.method-dock-pane,.selected-method) {min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important}
 .method-rail .selected-method-description {min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 .playground-visualizer .compact-runner-head {padding-right:46px!important;min-height:48px!important;flex-wrap:wrap!important}
@@ -69,7 +69,13 @@
 #editor > .editor-preview-layout {flex:1 1 auto!important;display:grid!important;grid-template:32px minmax(0,1fr) / minmax(0,1fr)!important;min-height:0!important;height:auto!important;max-height:none!important}
 .editor-preview-layout > .editor-current-value {grid-area:1/1!important;min-width:0!important;overflow:auto!important}
 .editor-preview-layout > .code-editor {grid-area:2/1!important;height:100%!important;min-height:0!important;max-height:none!important;width:100%!important}
-.editor-preview-layout > :is(.method-peek,.value-history-panel) {display:none!important}
+/* Explore keeps its value history and method preview on tablet and desktop.
+   Phones and Write still hide them; the Explore layout below brings them
+   back inside the frame layer so no later !important rule can hide them. */
+@media (max-width: 899px) {
+  .editor-preview-layout > :is(.method-peek,.value-history-panel) {display:none!important}
+}
+.layout.writing-focus-layout .editor-preview-layout > :is(.method-peek,.value-history-panel) {display:none!important}
 #editor-assistance {margin:0!important;width:min(270px,95vw)!important;height:auto!important;max-height:80dvh!important;overflow:auto!important;padding:8px!important;position:fixed!important;inset:auto;background:var(--panel,#181627)!important;border:1px solid #988aba66;border-radius:10px;box-shadow:0 10px 40px #0006}
 #editor-assistance:not(:popover-open) {display:none!important}
 #editor-assistance:popover-open {display:grid!important;grid-template-columns:1fr!important;gap:5px!important}
@@ -192,7 +198,7 @@
 .method-rail .method-value-preview {font-size:14px!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}
 .method-rail .method-reader[hidden] {display:none!important}
 .method-rail .method-reader:not([hidden]) {display:flex!important;flex-direction:column!important;order:3!important;min-width:0!important;width:100%!important}
-.method-rail .method-reader:not(.is-collapsed) .method-reader-body {display:block!important;min-height:0!important;max-height:none!important;flex:1!important;overflow:auto!important}
+.method-rail .method-reader .method-reader-body {display:block!important;min-height:0!important;max-height:none!important;flex:1!important;overflow:auto!important}
 .method-rail .method-reader #selected-detail:not([hidden]) {display:block!important;max-height:none!important;overflow:visible!important;padding:3px!important}
 .method-reader .method-kicker,.method-reader .method-reader-meta {display:none!important}
 .method-rail .method-reader-head {flex:none!important}
@@ -200,7 +206,6 @@
 .method-rail .method-reader .method-transform-preview {padding:7px!important;margin:0 0 6px!important}
 .method-rail .method-reader #parent-path {display:none!important}
 .method-rail .method-reader .method-transform-label {font-size:10px!important}
-.method-rail .method-reader.is-collapsed {flex:none!important}
 .method-rail .method-reader:not([hidden]) {scroll-margin-top:64px}
 .method-rail .value-flow {flex:0 1 auto;max-height:25%;min-height:72px}
 .method-rail .method-reader .method-reader-actions {position:static!important}
@@ -429,10 +434,10 @@
     font-size:10px!important;
   }
   html body.playground-page .workspace .layout .editor-area[class] .method-rail.is-reading > .method-reader:not([hidden]) {
-    min-height:126px!important;
-    height:126px!important;
-    max-height:126px!important;
-    flex:0 0 126px!important;
+    min-height:120px!important;
+    height:auto!important;
+    max-height:none!important;
+    flex:0 0 clamp(120px,29%,190px)!important;
   }
 }
 html body.playground-page .workspace .layout .editor-area[class] .method-rail .method-dock-pane {overflow-y:auto!important}
@@ -560,9 +565,9 @@ html body.playground-page .workspace .layout .editor-area[class] .method-rail .m
     max-height:130px!important;
   }
   html body.playground-page .workspace .layout .editor-area[class] > .execution-rail > .method-rail > .method-reader:not([hidden]) {
-    flex:0 0 126px!important;
-    min-height:126px!important;
-    max-height:126px!important;
+    flex:0 0 clamp(120px,29%,190px)!important;
+    min-height:120px!important;
+    max-height:none!important;
   }
 }
 html body.playground-page .workspace .layout .editor-area[class] > .execution-rail > .method-rail .method-dock .method-dock-body > .method-dock-pane {
@@ -571,3 +576,136 @@ html body.playground-page .workspace .layout .editor-area[class] > .execution-ra
 @media (min-width:1100px) {
   .editor-area #method-pane-methods:not([hidden]) { overflow:auto!important; }
 }
+
+/* CORE-01 gap: value history and the method preview are part of Explore on
+   the Playground. The frame layer owns the preview geometry and sits before
+   core-visibility, playground-cockpit and the unlayered theme rules, so an
+   !important layout here wins the cascade at every desktop and tablet width. */
+@media (min-width: 900px) {
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout {
+    display:grid!important;
+    align-items:stretch!important;
+    gap:0!important;
+    min-height:0!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:hidden!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .editor-current-value {
+    grid-column:1 / -1!important;
+    grid-row:1!important;
+    min-width:0!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .code-editor {
+    align-self:stretch!important;
+    justify-self:stretch!important;
+    width:auto!important;
+    height:100%!important;
+    min-width:0!important;
+    min-height:0!important;
+    max-height:none!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .value-history-panel,
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .method-peek:not([hidden]) {
+    display:flex!important;
+    flex-direction:column!important;
+    align-self:stretch!important;
+    justify-self:stretch!important;
+    width:auto!important;
+    height:100%!important;
+    min-width:0!important;
+    min-height:0!important;
+    max-height:none!important;
+    padding:8px 9px!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    border:0!important;
+    border-radius:0!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > :is(.value-history-panel,.method-peek)[hidden] {
+    display:none!important;
+  }
+}
+
+/* Explore 900-1279 px: the code keeps the full width; value history and the
+   method preview share a short, scrollable row beneath it. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout {
+    grid-template-columns:repeat(2, minmax(0, 1fr))!important;
+    grid-template-rows:auto minmax(0, 1fr) clamp(112px, 26%, 168px)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)):not(:has(> .method-peek:not([hidden]))) {
+    grid-template-rows:auto minmax(0, 1fr)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .code-editor {
+    grid-column:1 / -1!important;
+    grid-row:2!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .value-history-panel,
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .method-peek:not([hidden]) {
+    grid-row:3!important;
+    border-top:1px solid rgba(168, 240, 212, .12)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .value-history-panel {
+    grid-column:1!important;
+    border-right:1px solid rgba(168, 240, 212, .1)!important;
+    background:rgba(9, 18, 15, .32)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .method-peek:not([hidden]) {
+    grid-column:2!important;
+    border-left:1px solid rgba(168, 240, 212, .12)!important;
+    background:linear-gradient(160deg, rgba(14, 25, 23, .72), rgba(9, 17, 20, .6))!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)) > .method-peek:not([hidden]) {
+    grid-column:1 / -1!important;
+    border-left:0!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:has(> .method-peek[hidden]) > .value-history-panel {
+    grid-column:1 / -1!important;
+    border-right:0!important;
+  }
+}
+
+/* Explore 1280 px and up: value history | code | method preview. */
+@media (min-width: 1280px) {
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout {
+    grid-template-columns:clamp(152px, 12vw, 196px) minmax(0, 1fr) clamp(164px, 13vw, 224px)!important;
+    grid-template-rows:auto minmax(0, 1fr)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:has(> .value-history-panel):not(:has(> .method-peek:not([hidden]))) {
+    grid-template-columns:clamp(152px, 12vw, 196px) minmax(0, 1fr)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)):has(> .method-peek:not([hidden])) {
+    grid-template-columns:minmax(0, 1fr) clamp(164px, 13vw, 224px)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)):not(:has(> .method-peek:not([hidden]))) {
+    grid-template-columns:minmax(0, 1fr)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .code-editor {
+    grid-row:2!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:has(> .value-history-panel) > .code-editor {
+    grid-column:2!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)) > .code-editor {
+    grid-column:1!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .value-history-panel {
+    grid-column:1!important;
+    grid-row:2!important;
+    border-right:1px solid rgba(168, 240, 212, .1)!important;
+    background:rgba(9, 18, 15, .32)!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout > .method-peek:not([hidden]) {
+    grid-row:2!important;
+    border-left:1px solid rgba(168, 240, 212, .12)!important;
+    background:linear-gradient(160deg, rgba(14, 25, 23, .72), rgba(9, 17, 20, .6))!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:has(> .value-history-panel) > .method-peek:not([hidden]) {
+    grid-column:3!important;
+  }
+  body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)) > .method-peek:not([hidden]) {
+    grid-column:2!important;
+  }
+}
+

@@ -1,4 +1,3 @@
-import {mobilePad} from './mobile-pad.js';
 import {createEditor as mountInput} from '../src/editor.js';
 import {inferVariables,inferContext,previewText,expressionPreview,visibleBindings,previewKnownValue,transformText,buildMethodPreview,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';
 import {completeWithRuntimeLazy} from './shared-completion-loader.js';
@@ -12,12 +11,31 @@ import {tokenizers,playgroundTokenizers} from './tokenizers.js';
 import {setRubyInferContext} from '../src/languages/ruby.js';
 import {officialGuide} from './official-guide.js';
 import {documentationUrl} from './documentation.js';
-import {pythonDocs} from './python-catalog.js';
 import {openDocReader} from './doc-reader-loader.js';
-import {pythonGuide} from './python-methods.js';
 import {completionContext,selectionContext} from '../src/completion.js';
 import {visibleMethodName,showOperatorsNow} from './method-filter.js';
-import {createValueHistoryPanel} from './value-history-panel.js';
+import {whenIdleAfterPaint} from './first-intent.js';
+import {mountFileManagerTrigger} from './file-manager-trigger.js';
+let valueHistoryFactoryPromise=null;
+function loadValueHistoryFactory(){
+  if(!valueHistoryFactoryPromise)valueHistoryFactoryPromise=import('./value-history-panel.js').then(module=>module.createValueHistoryPanel).catch(error=>{valueHistoryFactoryPromise=null;throw error});
+  return valueHistoryFactoryPromise;
+}
+let mobilePadPromise=null;
+function loadMobilePad(){
+  if(!mobilePadPromise)mobilePadPromise=import('./mobile-pad.js').then(module=>module.mobilePad).catch(error=>{mobilePadPromise=null;throw error});
+  return mobilePadPromise;
+}
+let pythonGuidePromise=null;
+function loadPythonGuide(){
+  if(!pythonGuidePromise)pythonGuidePromise=import('./python-methods.js').then(module=>module.pythonGuide).catch(error=>{pythonGuidePromise=null;throw error});
+  return pythonGuidePromise;
+}
+let pythonDocsPromise=null;
+function loadPythonDocs(){
+  if(!pythonDocsPromise)pythonDocsPromise=import('./python-catalog.js').then(module=>module.pythonDocs).catch(error=>{pythonDocsPromise=null;throw error});
+  return pythonDocsPromise;
+}
 let focusForStepPromise=null;
 function loadFocusForStep(){
  if(!focusForStepPromise)focusForStepPromise=import('./iteration-card.js').then(module=>module.focusForStep).catch(error=>{focusForStepPromise=null;throw error});
@@ -232,7 +250,12 @@ export function createEditor(target,options) {
     preview.textContent=previewText(result);
     if(doc)picker.value=doc.name;
     const infoType=completionItem?.receiverType || (language === 'c' ? 'String' : referenceType || '');
-    const guide=completionItem?.preview || (language==='python'?pythonGuide(method,infoType):methodGuide(language,method,doc));
+    let guide=completionItem?.preview;
+    if(!guide){
+      if(language==='python'){
+        try{const loadGuide=await loadPythonGuide();guide=loadGuide(method,infoType);}catch{}
+      }else guide=methodGuide(language,method,doc);
+    }
     let methodInfo=null;
     try{methodInfo=await loadMethodInfo()}catch{}
     if(currentDetail!==detailRevision)return;
@@ -276,7 +299,7 @@ export function createEditor(target,options) {
     officialGuide(language,referenceType,method).then(reference=>{
       if(reference && currentDetail===detailRevision && detail.isConnected){referenceOwner=reference.owner || referenceOwner;signature=reference.signature || signature;description=reference.description || description;detail.textContent=[signature,description,reference.source].filter(Boolean).join('\n');publish();}
     });
-    if(language==='python' && referenceType)pythonDocs(referenceType).then(docs=>{if(docs[method] && currentDetail===detailRevision && detail.isConnected){description=docs[method];detail.textContent=method+'\n'+description+'\nPython built-in documentation';publish();}}).catch(()=>{});
+    if(language==='python' && referenceType)loadPythonDocs().then(loadDocs=>loadDocs(referenceType)).then(docs=>{if(docs[method] && currentDetail===detailRevision && detail.isConnected){description=docs[method];detail.textContent=method+'\n'+description+'\nPython built-in documentation';publish();}}).catch(()=>{});
   }
   let selectionRevision=0;
   async function listMethods(name,parent) {
@@ -312,9 +335,10 @@ export function createEditor(target,options) {
       if(options.completionOverlay === false)return items;
       let methodInfo=null;
       try{methodInfo=await loadMethodInfo()}catch{}
+      const pythonGuideFn=language==='python'?await loadPythonGuide().catch(()=>null):null;
       return items.map(item=>{
         const doc=(content[language]?.docs || []).find(entry=>entry.name.split(/[.#]/).at(-1)===item.label);
-        const guide=language==='python'?pythonGuide(item.label,item.receiverType || referenceType || ''):methodGuide(language,item.label,doc);
+        const guide=language==='python'?pythonGuideFn?.(item.label,item.receiverType || referenceType || ''):methodGuide(language,item.label,doc);
         const info=methodInfo ? methodInfo(language,item.receiverType || (language === 'c' ? 'String' : referenceType || ''),item.label,doc) : {};
         return {...item,signature:info.signature,returns:info.returns,detail:item.preview?.description || usefulMethodCopy(info.description) || doc?.description || item.detail || guide?.description};
       });
@@ -386,24 +410,55 @@ export function createEditor(target,options) {
   formatOnEnterToggle.onchange=()=>{editor.setFormatOnEnter(formatOnEnterToggle.checked);try{localStorage.setItem('codefield.formatonenter',formatOnEnterToggle.checked?'1':'0')}catch{}};
   formatButton.onclick=()=>{editor.format();editor.focus()};
   let previewLayout;
-  const history = options.playground && ['ruby','c'].includes(language) && has('history') ? createValueHistoryPanel() : null;
   if(has('values')){
     const codeArea=host.querySelector('.code-editor');
     if(codeArea){previewLayout=document.createElement('div');previewLayout.className='editor-preview-layout';codeArea.before(previewLayout);previewLayout.append(currentValue,codeArea,peek);}
-    if (history && previewLayout) {
-      previewLayout.classList.add('with-value-history');
-      previewLayout.insertBefore(history.panel, codeArea);
-      const syncFocus = () => {
-        if(session.stale || !session.steps.length){history.setFocus(null);return;}
-        void loadFocusForStep().then(focusForStep=>{if(!editorDestroyed && !session.stale && session.steps.length)history.setFocus(focusForStep(session.source,session.steps,session.stepIndex))}).catch(()=>{});
-      };
-      session.subscribe(reason => {
-        if (reason === 'source' || reason === 'language' || reason === 'trace' || reason === 'steps' || reason === 'step') syncFocus();
-        if (reason === 'source' || reason === 'trace' || reason === 'steps' || reason === 'step') syncObservedLabel();
-      });
-      syncFocus();
-      syncObservedLabel();
+  }
+  let history=null;
+  if(options.playground && ['ruby','c'].includes(language) && has('history') && previewLayout){
+    let panelApi=null,historyDisposed=false,historyLoading=false;
+    const queuedHistoryCalls=[];
+    function syncHistoryFocus(){
+      if(!panelApi)return;
+      if(session.stale || !session.steps.length){panelApi.setFocus(null);return;}
+      void loadFocusForStep().then(focusForStep=>{if(!historyDisposed && !session.stale && session.steps.length)panelApi.setFocus(focusForStep(session.source,session.steps,session.stepIndex))}).catch(()=>{});
     }
+    function mountHistory(){
+      if(panelApi || historyDisposed || historyLoading)return;
+      historyLoading=true;
+      loadValueHistoryFactory().then(factory=>{
+        historyLoading=false;
+        if(historyDisposed || editorDestroyed || !previewLayout)return;
+        panelApi=factory();
+        previewLayout.classList.add('with-value-history');
+        const codeArea=previewLayout.querySelector('.code-editor');
+        if(codeArea)previewLayout.insertBefore(panelApi.panel,codeArea);
+        else previewLayout.append(panelApi.panel);
+        for(const [name,args] of queuedHistoryCalls.splice(0))panelApi[name]?.(...args);
+        session.subscribe(reason=>{
+          if(reason==='source'||reason==='language'||reason==='trace'||reason==='steps'||reason==='step')syncHistoryFocus();
+          if(reason==='source'||reason==='trace'||reason==='steps'||reason==='step')syncObservedLabel();
+        });
+        syncHistoryFocus();
+        syncObservedLabel();
+      }).catch(()=>{historyLoading=false;});
+    }
+    const callHistory=(name,args)=>{
+      if(historyDisposed)return;
+      if(panelApi){panelApi[name]?.(...args);return;}
+      if(name==='show' || name==='pending')mountHistory();
+      queuedHistoryCalls.push([name,args]);
+      if(queuedHistoryCalls.length>24)queuedHistoryCalls.shift();
+    };
+    history={
+      get panel(){return panelApi?.panel || null;},
+      show:(...args)=>callHistory('show',args),
+      setFocus:(...args)=>callHistory('setFocus',args),
+      clear:(...args)=>callHistory('clear',args),
+      pending:(...args)=>callHistory('pending',args),
+      destroy(){historyDisposed=true;panelApi?.panel?.remove?.();panelApi=null;}
+    };
+    whenIdleAfterPaint(()=>mountHistory(),{delay:5000});
   }
   function renderMap() {
     if(!isAnalysisLoaded()){
@@ -480,6 +535,7 @@ export function createEditor(target,options) {
     return insightsPending;
   }
   let removeFiles=()=>{};
+  let filesTriggered=false;
   if(has('workspace') && !options.playground) host.before(tools);
   let explorerDock;
   let removeValueExplorer = () => {};
@@ -500,13 +556,18 @@ export function createEditor(target,options) {
     // insights panel replaced them), so do not download those modules or
     // their completion catalogues just to render hidden DOM.
     const playground = Boolean(options.playground);
+    // Mount the small Files trigger now so it is in the first paint. The
+    // dialog and library are imported only when the learner reaches it.
+    if(has('workspace') && options.fileManager!==false && !filesTriggered){
+      filesTriggered=true;
+      removeFiles=mountFileManagerTrigger(host,language,()=>editor);
+    }
     Promise.all([
       !playground && has('values')?import('./type-actions.js'):null,
       has('insights')&&!playground?import('./insights-panel.js'):null,
-      has('workspace')&&options.fileManager!==false?import('./file-manager.js'):null,
       !playground && has('values')?import('./value-explorer.js'):null,
       !playground && has('insights')?import('./model-panel.js'):null
-    ]).then(([typeModule,insightsModule,filesModule,valueModule,modelModule])=>{ 
+    ]).then(([typeModule,insightsModule,valueModule,modelModule])=>{
       if(editorDestroyed)return;
       if(!host.isConnected){optionalMounted=false;armOptionalIntent();return;}
       if(typeModule){
@@ -516,7 +577,6 @@ export function createEditor(target,options) {
           if(actions)tools.append(actions);
         }
       }
-      if(filesModule)removeFiles=filesModule.mountFileManager(host,language,()=>editor);
       if(insightsModule)insights=insightsModule.mountInsights(host,language,()=>editor,observation);
       if(playground && has('insights'))showInsightsShell();
       if(valueModule&&explorerDock){removeValueExplorer=valueModule.mountValueExplorer(host,language,()=>editor);const valuePanel=host.previousElementSibling;if(valuePanel?.classList.contains('value-explorer'))explorerDock.append(valuePanel);}
@@ -556,10 +616,22 @@ export function createEditor(target,options) {
   // desktop page does not build and lay out its hidden controls.
   const mobileQuery = matchMedia('(max-width: 759px), (pointer: coarse) and (max-width: 1024px)');
   let removeMobile = null;
+  let mobilePending = false;
   const syncMobile = () => {
     if (editorDestroyed || !previewLayout) return;
-    if (mobileQuery.matches && !removeMobile) removeMobile = mobilePad(previewLayout, editor, language);
-    else if (!mobileQuery.matches && removeMobile) { removeMobile(); removeMobile = null; }
+    if (mobileQuery.matches) {
+      if (removeMobile || mobilePending) return;
+      mobilePending = true;
+      loadMobilePad().then(mobilePad => {
+        mobilePending = false;
+        if (editorDestroyed || !mobileQuery.matches || !previewLayout || removeMobile) return;
+        removeMobile = mobilePad(previewLayout, editor, language);
+      }).catch(() => { mobilePending = false; });
+    } else if (removeMobile) {
+      removeMobile(); removeMobile = null;
+    } else {
+      mobilePending = false;
+    }
   };
   syncMobile();
   mobileQuery.addEventListener?.('change', syncMobile);
@@ -770,6 +842,6 @@ export function createEditor(target,options) {
   editor.openAtlas=()=>ensureAtlas(true);
   editor.openScene=()=>ensureScene(true);
   editor.mountViewControls=mountViewControls;
-  editor.destroy=()=>{editorDestroyed=true;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.destroy=()=>{editorDestroyed=true;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

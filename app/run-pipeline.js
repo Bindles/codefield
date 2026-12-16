@@ -275,6 +275,7 @@ export function normalizeRunResult(raw, {language = ''} = {}) {
     ...(typeof source.tool === 'string' && source.tool ? {tool: shortText(source.tool, 80)} : {}),
     ...(Number.isInteger(source.exitCode) ? {exitCode: source.exitCode} : {}),
     ...(source.cached === true ? {cached: true} : {}),
+    ...(Number.isFinite(source.compileMs) ? {compileMs: source.compileMs} : {}),
     ...((officialRaw || officialIssues.length) ? {officialRaw, officialMapped, official} : {})
   };
   if (ok) return result;

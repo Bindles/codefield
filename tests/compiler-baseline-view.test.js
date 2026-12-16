@@ -98,6 +98,36 @@ test('an attached output receives its provenance row and clears it with the base
   assert.equal(host.children[0], output);
 });
 
+test('a cached compiler failure shows its cache status in the provenance row', () => {
+  const host = new FakeNode('div');
+  const output = new FakeNode('pre');
+  host.append(output);
+
+  const baseline = applyCompilerBaseline(output, {...diagnostic, cached: true, compileMs: 0}, 'rust');
+  assert.ok(baseline);
+  assert.equal(host.children.length, 2);
+  const guide = host.children[0];
+  assert.equal(guide.className, 'compiler-baseline-guide');
+  const status = guide.children[0].children.find(child => child.className === 'run-build-status');
+  assert.ok(status);
+  assert.equal(status.dataset.buildStatus, '1');
+  assert.equal(status.textContent, 'Cached build · 0 ms');
+
+  applyCompilerBaseline(output, {ok: false, phase: 'run', language: 'rust', error: 'Runtime error'}, 'rust');
+  assert.equal(host.children.length, 1);
+  assert.equal(host.children[0], output);
+});
+
+test('a compiler failure without build metadata adds no status text', () => {
+  const host = new FakeNode('div');
+  const output = new FakeNode('pre');
+  host.append(output);
+
+  applyCompilerBaseline(output, diagnostic, 'rust');
+  const guide = host.children[0];
+  assert.equal(guide.children[0].children.some(child => child.className === 'run-build-status'), false);
+});
+
 test('the shared view appends once and lets the caller reveal its pane', () => {
   const host = new FakeNode('div');
   let shown = null;

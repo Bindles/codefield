@@ -109,7 +109,7 @@ These are recorded facts, not targets. Re-measure at the start of the card that 
 | Phone spec baseline | 338/370 checks at five sizes | `phone-polish-spec.md`, 2026-12-10 |
 | 780 px method explorer | List is **3949 px** high inside a **375 px** rail; detail card is hidden by a `min-width: 900px` condition | live probe, 2026-12-11 |
 
-The current worktree has many uncommitted source, bundle, PWA, and documentation changes. Preserve them. No card may reset, clean, or overwrite another card's files.
+The repository carries the recent source, bundle, PWA, and documentation changes on `codex/iron-core`. Preserve them and any uncommitted work. No card may reset, clean, or overwrite another card's files.
 
 ## 3. Delivery rules for parallel work
 
@@ -172,7 +172,7 @@ A card is not done when it "looks better". It is done when its unique proof pass
 
 ### 3.3 Baseline freeze
 
-BASE-01 runs before any feature branch. The current worktree has many uncommitted source, bundle, PWA, and documentation files. Do not reset or clean them. Inventory them, choose the files that belong in the baseline, and create an integration branch and baseline commit with user approval. If a baseline commit is refused, record the exact tree hash and use a read-only copy. No parallel branch starts from an unrecorded tree.
+BASE-01 runs before any feature branch. Preserve any existing uncommitted source, bundle, PWA, and documentation files; do not reset or clean them. Inventory them, choose the files that belong in the baseline, and create an integration branch and baseline commit with user approval. If a baseline commit is refused, record the exact tree hash and use a read-only copy. No parallel branch starts from an unrecorded tree.
 
 ### 3.4 Dependency rules
 

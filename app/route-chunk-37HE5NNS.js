@@ -1,0 +1,1 @@
+import{a,b,c,d,e,f,g}from"./route-chunk-TZU2VURT.js";export{a as SHARE_TEXT_LIMIT,c as displayErrorText,e as extractOfficial,d as firstActionableIssue,g as mapResultWithOfficial,b as parseOfficial,f as shareableOfficialText};

@@ -238,20 +238,21 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
   assert.equal(state.loop.step,'0 / 0','empty each_line step');
   assert.equal(state.transform,'↻ 0 items','empty each_line badge');
 
-  // Hiding and reopening the method card must not kill the loop timer.
+  // Hiding and reopening the method pane (Inspector tab and back) must not
+  // kill the loop timer. The Method explorer itself has no collapse state.
   await setCode('word = "hello"\nword.chars.each');
   await selected('each');
   await loop('each');
   state=await read();
   assert.equal(state.loop.index,0,'hide/show starts at the first item');
-  await ev("document.querySelector('.method-card-tab')?.click()");
-  await until("!!document.querySelector('.method-reader.is-collapsed')");
+  await ev("document.querySelector('#method-tab-inspect')?.click()");
+  await until("document.querySelector('#method-pane-methods')?.hidden === true");
   await sleep(900);
   state=await read();
   assert.equal(state.loop.index,0,'hidden loop does not advance');
   await motion('no-preference');
-  await ev("document.querySelector('.method-card-tab')?.click()");
-  await until("!document.querySelector('.method-reader')?.classList.contains('is-collapsed')");
+  await ev("document.querySelector('#method-tab-methods')?.click()");
+  await until("document.querySelector('#method-pane-methods')?.hidden === false");
   await until(`Number(document.querySelector('#selected-detail .method-loop-preview')?.dataset.loopIndex)!==0`);
   state=await read();
   assert.ok(state.loop.index>0,'reopened loop resumes');

@@ -487,6 +487,102 @@ const refreshedValues = await ev(`(() => {
 })()`);
 check('a new successful run repopulates values', /42/.test(refreshedValues.current) || /b ·/.test(refreshedValues.map), JSON.stringify({ refreshedValues, output: refreshedRuby.text.slice(-200) }));
 
+// CORE-01 gap: Explore keeps value history and the method preview on screen.
+// Measure their real boxes, not only computed display, so a collapsed panel or
+// one parked outside the editor cannot pass. The peek starts open; a close
+// sets the hidden attribute, so both states are checked.
+const probeExplorePanels = () => ev(`(() => {
+  const layout = document.querySelector('.editor-preview-layout');
+  if (!layout) return { missing: true };
+  const host = document.querySelector('#editor');
+  const code = layout.querySelector(':scope > .code-editor');
+  const history = layout.querySelector(':scope > .value-history-panel');
+  const peek = layout.querySelector(':scope > .method-peek');
+  const visible = el => { if (!el) return false; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 2 && r.height > 2; };
+  const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+  const inside = el => { if (!el || !host) return false; const r = el.getBoundingClientRect(), h = host.getBoundingClientRect(); return r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; };
+  const overlap = (a, b) => { if (!a || !b) return 0; const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); const ox = Math.min(x.right, y.right) - Math.max(x.left, y.left); const oy = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); return ox > 1 && oy > 1 ? Math.round(ox * oy) : 0; };
+  const peekWasHidden = peek?.hidden === true;
+  if (peek) peek.hidden = false;
+  const shown = {
+    explore: [...document.querySelectorAll('.editor-view-switch button')].find(b => /Explore/.test(b.textContent))?.getAttribute('aria-pressed'),
+    historyPresent: Boolean(history), historyVisible: visible(history), historyBox: box(history), historyInside: inside(history),
+    peekVisible: visible(peek), peekBox: box(peek), peekInside: inside(peek),
+    codeVisible: visible(code), codeBox: box(code),
+    historyOverlapCode: overlap(history, code), peekOverlapCode: overlap(peek, code), historyOverlapPeek: overlap(history, peek),
+    pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+  };
+  if (peek) peek.hidden = true;
+  const hiddenDisplay = peek ? getComputedStyle(peek).display : 'missing';
+  const closedHistory = { visible: visible(history), box: box(history), inside: inside(history) };
+  if (peek) peek.hidden = peekWasHidden;
+  const write = [...document.querySelectorAll('.editor-view-switch button')].find(b => /Write/.test(b.textContent));
+  const explore = [...document.querySelectorAll('.editor-view-switch button')].find(b => /Explore/.test(b.textContent));
+  let writeState = { found: false };
+  if (write && explore) {
+    if (peek) peek.hidden = false;
+    write.click();
+    const hideInWrite = { history: history ? getComputedStyle(history).display : 'missing', peek: peek ? getComputedStyle(peek).display : 'missing' };
+    explore.click();
+    const restore = { history: history ? getComputedStyle(history).display : 'missing', peek: peek ? getComputedStyle(peek).display : 'missing' };
+    if (peek) peek.hidden = peekWasHidden;
+    writeState = { found: true, hideInWrite, restore };
+  }
+  return { shown, hiddenDisplay, closedHistory, peekWasHidden, writeState };
+})()`);
+const expectExplorePanels = (probe, { historyMin, peekMin, codeMin }) => {
+  const shown = probe?.shown;
+  return probe?.missing !== true && shown?.explore === 'true' &&
+    shown.historyPresent === true && shown.historyVisible === true && shown.historyInside === true &&
+    Array.isArray(shown.historyBox) && shown.historyBox[0] >= historyMin && shown.historyBox[1] >= 100 &&
+    shown.peekVisible === true && shown.peekInside === true &&
+    Array.isArray(shown.peekBox) && shown.peekBox[0] >= peekMin && shown.peekBox[1] >= 100 &&
+    shown.codeVisible === true && Array.isArray(shown.codeBox) && shown.codeBox[0] >= codeMin && shown.codeBox[1] >= 260 &&
+    shown.historyOverlapCode === 0 && shown.peekOverlapCode === 0 && shown.historyOverlapPeek === 0 &&
+    shown.pageOverflow === false && probe.hiddenDisplay === 'none' &&
+    probe.closedHistory?.visible === true && probe.closedHistory.inside === true &&
+    probe.writeState?.found === true && probe.writeState.hideInWrite.history === 'none' && probe.writeState.hideInWrite.peek === 'none' &&
+    probe.writeState.restore.history !== 'none' && probe.writeState.restore.peek !== 'none';
+};
+for (let i = 0; i < 30; i += 1) {
+  if (await ev(`document.querySelector('.editor-preview-layout')?.classList.contains('with-value-history')`)) break;
+  await sleep(100);
+}
+await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await sleep(450);
+const explore1440 = await probeExplorePanels();
+check('Explore shows value history and method peek at 1440', expectExplorePanels(explore1440, { historyMin: 150, peekMin: 160, codeMin: 230 }), JSON.stringify(explore1440));
+await page('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
+await sleep(450);
+const explore1024 = await probeExplorePanels();
+check('Explore shows value history and method peek at 1024', expectExplorePanels(explore1024, { historyMin: 150, peekMin: 170, codeMin: 400 }), JSON.stringify(explore1024));
+for (const [width, height, historyMin, peekMin, codeMin] of [[900, 800, 140, 150, 200], [1279, 800, 140, 150, 220], [1280, 800, 140, 150, 220]]) {
+  await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await sleep(450);
+  const probe = await probeExplorePanels();
+  check(`Explore shows value history and method peek at ${width}`, expectExplorePanels(probe, { historyMin, peekMin, codeMin }), JSON.stringify(probe));
+}
+const markerProbe = await ev(`(() => {
+  const ed = window.codefieldEditors?.activeEditor?.();
+  const layer = document.querySelector('.code-error-lines');
+  if (!ed?.showErrorLines || !layer) return { missing: true };
+  const lines = (ed.getValue?.() || '').split('\\n').length;
+  if (lines < 2) return { lines, skipped: true };
+  ed.showErrorLines([1, 2]);
+  const before = [...layer.children];
+  ed.showErrorLines([1, 2]);
+  const reused = before.length === 2 && before.every((node, i) => layer.children[i] === node);
+  ed.showErrorLines([2]);
+  const changed = layer.children.length === 1 && layer.querySelector('.code-error-line')?.dataset.errorLine === '2';
+  ed.clearErrorLine();
+  ed.clearErrorLine();
+  const cleared = layer.children.length === 0;
+  return { lines, reused, changed, cleared };
+})()`);
+check('editor error markers reuse unchanged lines and clear once', markerProbe?.reused === true && markerProbe.changed === true && markerProbe.cleared === true, JSON.stringify(markerProbe));
+await page('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+await sleep(450);
+
 // Live typing values: computed bindings must resolve before the auto-run
 // debounce, so the panels guide the next keystroke rather than the last run.
 const typeLive = async (language, code, wait = 220) => {

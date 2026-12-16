@@ -20,7 +20,7 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
   .practice-status-strip {padding-left:49px!important}
   .practice-status-strip #practice-status-progress {display:none!important}
 }
-.practice-status-strip :is(#statement-rail-tab,#problem-rail-tab,.practice-insight-toggle) {
+.practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle) {
   display:inline-flex!important;position:static!important;inset:auto!important;order:-1!important;
   flex:none!important;align-items:center!important;justify-content:center!important;gap:5px!important;
   writing-mode:horizontal-tb!important;transform:none!important;animation:none!important;
@@ -29,9 +29,8 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
   margin:0!important;font:600 12px/1 system-ui!important;white-space:nowrap!important;
   background:#aba1de18!important;color:inherit!important;border:1px solid #ab9ade55!important;
 }
-.practice-status-strip :is(#statement-rail-tab,#problem-rail-tab) > * {display:none!important}
+.practice-status-strip #problem-rail-tab > * {display:none!important}
 .practice-status-strip #problem-rail-tab::before {content:"⌕  Search"!important}
-.practice-status-strip #statement-rail-tab::before {content:"▤  Statement"!important}
 .practice-status-strip button[aria-expanded=false]::after {content:"+"!important}
 .practice-status-strip button[aria-expanded=true]::after {content:"−"!important}
 .practice-status-strip button[aria-expanded=true] {background:#9a8af136!important}
@@ -48,7 +47,7 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
 .practice-problem-open .problem-head {min-height:0!important;padding:4px 8px!important;margin:0!important}
 .practice-problem-open .problem-grid:not([hidden]) {
   min-height:0!important;min-width:0!important;gap:7px!important;align-items:stretch!important;
-  grid-template-columns:clamp(238px,27%,450px) minmax(0,1fr)!important;
+  grid-template-columns:var(--statement-open) minmax(0,1fr)!important;
   grid-template-rows:minmax(0,1fr)!important;flex:1 1 0!important;margin:0!important
 }
 .practice-problem-open .problem-grid > :is(.statement,.workbench) {
@@ -79,9 +78,6 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
   .practice-problem-open .problem-grid > :is(.statement,.workbench) {display:flex!important;flex-flow:column nowrap!important}
   .practice-problem-open .statement {grid-column:1!important}
   .practice-problem-open .workbench {grid-column:2!important}
-  .practice-problem-open.sig-brief-collapsed .problem-grid:not([hidden]) {grid-template-columns:minmax(0,1fr)!important}
-  .practice-problem-open.sig-brief-collapsed .statement {display:none!important}
-  .practice-problem-open:is(.sig-brief-collapsed,.practice-code-focus) .workbench {grid-column:1!important}
 }
 .practice-display {
   display:grid!important;grid-template-columns:minmax(0,1fr) clamp(248px,27%,460px)!important;
@@ -160,7 +156,6 @@ body:not(.practice-problem-open) .practice-insight-toggle,body:not(.practice-ins
   .practice-result-links {order:-1!important}
 }
 @media(max-width:760px) {
-  .practice-status-strip #statement-rail-tab {display:none!important}
   .practice-problem-open .practice-shell,.practice-problem-open .problem-main,.practice-problem-open .problem-grid:not([hidden]),.practice-problem-open .problem-grid > :is(.workbench,.statement) {
     height:auto!important;max-height:none!important;flex:none!important;min-height:0!important;overflow:visible!important
   }

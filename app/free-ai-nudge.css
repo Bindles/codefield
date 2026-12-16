@@ -75,7 +75,7 @@
 
 /* On the narrowest phones the tip would crowd the header, so keep the Brain
    button there and hide the tip. */
-@media (max-width: 350px) {
+@media (max-width: 380px) {
   html body > header:has(.free-ai-nudge) #coach-toggle { display: inline-flex !important; }
   html body > header .free-ai-nudge { display: none !important; }
 }

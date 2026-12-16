@@ -1,0 +1,518 @@
+@layer phone-controls {
+  @media(max-width:759px) {
+    #playground-editor-area .mobile-pad-row [data-result]:not([hidden]),
+    #playground-editor-area #run {
+      position:static!important;
+      inset:auto!important;
+      min-height:32px!important;
+      height:32px!important;
+      padding:0 8px!important;
+      font-size:12px!important;
+      flex:none!important;
+    }
+    #playground-editor-area #run {font-size:0!important;min-width:42px!important;padding:0 6px!important}
+    #playground-editor-area #run::after {font-size:12px!important}
+    #playground-editor-area .editor-panel .panel-bar {overflow-x:auto!important}
+    #playground-editor-area .execution-rail[data-sig-active=methods] > .playground-visualizer,
+    #playground-editor-area .execution-rail:not([data-sig-active=methods]) > .method-rail {display:none!important}
+    #playground-editor-area .execution-rail[data-sig-active=methods] > .method-rail {display:flex!important;min-height:0!important;max-height:none!important;flex:1!important}
+    #playground-editor-area .execution-rail .method-rail .method-dock {flex:1 1 0!important;max-height:none!important}
+    #playground-editor-area .execution-rail .selected-methods {overflow:auto!important;min-height:50px!important}
+    #playground-editor-area .execution-rail .method-rail.is-reading .method-reader:not([hidden]) {flex:0 0 136px!important;min-height:136px!important;max-height:136px!important}
+    #playground-editor-area .execution-rail .method-rail .selected-method {display:flex!important;align-items:center!important;grid-template-columns:none!important;gap:4px!important;min-height:28px!important;margin:0 0 1px!important;padding:4px 6px!important;white-space:nowrap!important}
+    #playground-editor-area .execution-rail .method-rail .selected-method-description {display:none!important}
+    #playground-editor-area .execution-rail .method-rail .selected-method-name {max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+    #playground-editor-area .execution-rail .method-rail .method-reader-title {font-size:12px!important;white-space:nowrap!important;overflow-wrap:normal!important;overflow:hidden!important;text-overflow:ellipsis!important}
+    #playground-editor-area .execution-rail .method-reader .method-transform-preview {padding:4px 5px!important;gap:2px!important;margin:0 0 4px!important;border-radius:5px!important}
+    #playground-editor-area .execution-rail .method-reader .method-transform-label {display:block!important;margin:0!important;font-size:7px!important;line-height:1.15!important;letter-spacing:.04em!important;white-space:normal!important;overflow-wrap:normal!important}
+    #playground-editor-area .execution-rail .method-reader .method-transform-label::after {display:none!important}
+    #playground-editor-area .execution-rail .method-reader .method-value-preview {margin:0!important;padding:3px 4px!important;font-size:9px!important;line-height:1.25!important;max-height:none!important;overflow:visible!important}
+    #playground-editor-area > .code-map {overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important}
+    #playground-editor-area > .code-map .code-map-body {min-width:0!important;overflow-x:auto!important;scrollbar-width:none!important}
+    #playground-editor-area .editor-panel .panel-title {display:none!important}
+    #playground-editor-area .editor-panel .actions {width:100%!important;gap:4px!important}
+    #playground-editor-area .editor-language {flex:1!important;min-width:0!important}
+    #playground-editor-area #language {min-width:0!important;width:100%!important}
+  }
+  @media(max-width:480px) {
+    /* The narrow split rail gives the method name the full header row. */
+    #playground-editor-area .execution-rail .method-reader-nav {display:none!important}
+  }
+  @media(min-width:600px) and (max-width:759px) {
+    /* Wider phone rails have room for one-line method summaries beside the name. */
+    #playground-editor-area .execution-rail .method-rail .selected-method-description {display:block!important;flex:1 1 0!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important;-webkit-line-clamp:1!important;font-size:11px!important;line-height:1.3!important}
+    #playground-editor-area .execution-rail .method-rail .selected-method-name {flex:0 0 auto!important}
+  }
+}
+@layer phone-polish {
+/* This layer is declared first on purpose. Route CSS uses layered !important
+   rules, and important declarations in earlier layers win. Keeping the phone
+   frame here lets it override those rules without touching their owners. */
+.phone-more-tools { display: none !important; }
+body.playground-page .top .focus-toggle::before { content: none !important; }
+@media (max-width: 759px) {
+  body.playground-page .workspace { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
+
+  #playground-editor-area {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    grid-template-columns: none !important;
+    grid-template-rows: none !important;
+  }
+
+  #playground-editor-area > .code-map {
+    display: flex !important;
+    order: 0 !important;
+    flex: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+  }
+
+  #playground-editor-area > .code-map .code-map-body {
+    min-width: max-content !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+
+  #playground-editor-area > .code-map .code-map-body > div:nth-child(2) { display: none !important; }
+
+  #playground-editor-area > .editor-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    order: 1 !important;
+    flex: none !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: clamp(360px, 52dvh, 470px) !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #playground-editor-area > .execution-rail { display: contents !important; }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer {
+    display: flex !important;
+    flex-direction: column !important;
+    order: 2 !important;
+    flex: none !important;
+    width: 100% !important;
+    height: 280px !important;
+    min-height: 280px !important;
+    max-height: 280px !important;
+    overflow: hidden !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview-tabs {
+    flex: 0 0 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: 36px !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+
+  #playground-editor-area > .execution-rail > .method-rail {
+    order: 3 !important;
+    flex: none !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 338px !important;
+    min-height: 338px !important;
+    max-height: 338px !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+  #playground-editor-area > .execution-rail > .method-rail > .method-dock {
+    flex: 0 0 128px !important;
+    min-height: 128px !important;
+    max-height: 128px !important;
+  }
+  #playground-editor-area > .execution-rail > .method-rail > .method-reader:not([hidden]) {
+    flex: 0 0 126px !important;
+    min-height: 126px !important;
+    max-height: 126px !important;
+  }
+
+  #playground-editor-area > .insights-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    order: 4 !important;
+    flex: none !important;
+    width: 100% !important;
+    height: 180px !important;
+    min-height: 180px !important;
+    max-height: 180px !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  #playground-editor-area > .insights-panel .insights-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+
+  #playground-editor-area > .result-links { display: none !important; }
+  #playground-editor-area ~ .studio,
+  #playground-editor-area ~ .toolkit { display: none !important; }
+  .phone-more-tools { display: block !important; min-height: 40px !important; }
+
+  #playground-editor-area > .editor-panel > .panel-bar { min-height: 46px !important; }
+  #playground-editor-area > .editor-panel > .editor-tools {
+    height: 44px !important;
+    min-height: 44px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+  }
+  #playground-editor-area > .editor-panel > .editor-tools > button,
+  #playground-editor-area > .editor-panel > .editor-tools > label { min-height: 38px !important; }
+  #playground-editor-area > .editor-panel > .editor-tools :is(.file-manager-trigger, .sig-docs-button) { display: none !important; }
+
+  body.playground-page .mobile-pad-row { gap: 5px !important; overflow-x: auto !important; scrollbar-width: none !important; }
+  body.playground-page .mobile-pad-row button { min-height: 40px !important; }
+
+  body.playground-page #run {
+    min-height: 44px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1099px) {
+  #playground-editor-area ~ .studio,
+  #playground-editor-area ~ .toolkit { display: none !important; }
+  .phone-more-tools { display: block !important; }
+}
+
+@media (max-width: 1099px) {
+  body.playground-page.phone-secondary-open #playground-editor-area ~ .studio,
+  body.playground-page.phone-secondary-open #playground-editor-area ~ .toolkit { display: block !important; }
+  body.playground-page #run { min-height: 44px !important; padding: 0 14px !important; }
+  body.playground-page #language { min-height: 38px !important; }
+}
+
+@media (max-width: 430px) {
+  body.playground-page .mobile-pad-row [data-swipe],
+  body.playground-page .mobile-pad-row [data-command] { display: none !important; }
+}
+
+/* On a phone the editor and the live runner share one row: 60% code, 40%
+   runner. The runner keeps the existing Live result / Run & atlas drawer and
+   starts on Live result. This uses the width that the stacked phone layout
+   wasted and keeps the result beside the code it explains. */
+@media (min-width: 360px) and (max-width: 699px) {
+  html body.playground-page .workspace,
+  html body.playground-page .workspace .layout,
+  html body.playground-page .workspace .layout > .main-column,
+  #playground-editor-area {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #playground-editor-area {
+    display: grid !important;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) !important;
+    grid-template-rows: auto clamp(360px, calc(100dvh - 150px), 760px) auto !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #playground-editor-area > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #playground-editor-area > .code-map {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+  }
+
+  #playground-editor-area > .editor-panel {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  #playground-editor-area > .editor-panel > #editor {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  #playground-editor-area > .editor-panel > #editor > .editor-preview-layout {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  #playground-editor-area > .editor-panel .editor-preview-layout > .code-editor {
+    flex: 1 1 auto !important;
+    min-height: 120px !important;
+    height: auto !important;
+    max-height: none !important;
+    resize: none !important;
+  }
+
+
+  #playground-editor-area > .execution-rail {
+    display: flex !important;
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  #playground-editor-area > .execution-rail > .sig-rail-tabs {
+    display: flex !important;
+    flex: 0 0 30px !important;
+    order: 0 !important;
+    width: 100% !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    max-height: 30px !important;
+    gap: 2px !important;
+    padding: 3px !important;
+    border: 1px solid rgba(201, 182, 255, .16) !important;
+    border-radius: 8px !important;
+    background: #160e24 !important;
+  }
+
+  #playground-editor-area > .execution-rail > .sig-rail-tabs .sig-rail-tab {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    min-height: 24px !important;
+    padding: 3px 4px !important;
+    overflow: hidden !important;
+    border: 1px solid transparent !important;
+    border-radius: 6px !important;
+    color: #a99ac4 !important;
+    background: transparent !important;
+    font: 700 10px/1.1 var(--sig-sans, system-ui, sans-serif) !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    cursor: pointer;
+  }
+
+  #playground-editor-area > .execution-rail > .sig-rail-tabs .sig-rail-tab[aria-selected="true"] {
+    border-color: rgba(255, 255, 255, .12) !important;
+    color: #251934 !important;
+    background: linear-gradient(135deg, #ffe8b5, #ffcfe8 50%, #c9e9ff) !important;
+  }
+
+  #playground-editor-area > .execution-rail > .sig-rail-tabs .sig-rail-tab[data-sig-target="run"] {
+    display: none !important;
+  }
+
+  #playground-editor-area > .execution-rail > .method-rail {
+    display: none !important;
+    order: 1 !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  #playground-editor-area > .execution-rail.is-phone-methods > .playground-visualizer {
+    display: none !important;
+  }
+
+  #playground-editor-area > .execution-rail.is-phone-methods > .method-rail {
+    display: flex !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview-tabs {
+    flex: 0 0 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    max-height: 32px !important;
+    gap: 2px !important;
+    padding: 3px !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview-tabs .live-preview-tab {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    min-height: 24px !important;
+    padding: 3px 2px !important;
+    overflow: hidden !important;
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > :is(.live-preview, .output-panel) {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > :is(.live-preview, .output-panel)[hidden] {
+    display: none !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview :is(.panel-bar, .live-preview-body, .live-visualizer, .live-output-wrap, #live-preview-output) {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .panel-bar {
+    min-height: 32px !important;
+    padding: 4px 6px !important;
+    flex-wrap: wrap !important;
+    gap: 3px !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .panel-bar > div:first-child {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .section-label {
+    display: block !important;
+    overflow: hidden !important;
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .preview-toggle {
+    flex: none !important;
+    gap: 2px !important;
+    font-size: 8.5px !important;
+    white-space: nowrap !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .preview-toggle input {
+    width: 12px !important;
+    height: 12px !important;
+    margin: 0 !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .panel-bar p:not(#live-preview-status),
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .live-note {
+    display: none !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .panel-bar #live-preview-status {
+    display: block !important;
+    flex: 1 1 100% !important;
+    order: 3 !important;
+    min-width: 0 !important;
+    margin: 1px 0 0 !important;
+    overflow: hidden !important;
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .live-preview-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: auto !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview #live-preview-output {
+    min-height: 0 !important;
+    font-size: 13px !important;
+  }
+
+  #playground-editor-area > .insights-panel {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+    width: 100% !important;
+  }
+
+  }
+
+@media (max-width: 430px) {
+  #playground-editor-area .code-editor .code-input,
+  #playground-editor-area .code-editor .code-highlight,
+  #playground-editor-area .code-editor .code-gutter {
+    /* The shared phone rule forces a 16px floor. The split view needs a little
+       less, while a deliberate larger Text size still applies. */
+    font-size: max(14px, var(--editor-font-size, 14px)) !important;
+    line-height: 1.55 !important;
+  }
+
+  #playground-editor-area .code-editor .code-gutter {
+    width: 1.65rem !important;
+    padding: .7rem 0 !important;
+    border-right: 0 !important;
+  }
+
+  #playground-editor-area .code-editor .code-input,
+  #playground-editor-area .code-editor .code-highlight {
+    padding: .7rem .5rem .7rem 1.9rem !important;
+  }
+
+  #playground-editor-area .code-editor :is(.code-error-line, .code-trace-line, .code-review-line) {
+    left: 1.9rem !important;
+  }
+
+  #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .core-expand {
+    display: none !important;
+  }
+}
+}

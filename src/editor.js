@@ -2,14 +2,57 @@ import { nextLineIndent, closerLineEdit, indentUnit, indentStepFor } from './ind
 import { completionContext } from './completion.js';
 import { functionSuggestions } from './function-calls.js';
 import { matchingBrackets, nextOccurrence, wordOccurrences, replaceAllRanges } from './brackets.js';
-import { findMatches, matchIndexAt, nextMatch, replaceMatches } from './find-replace.js';
-import { formatRange } from './format.js';
-import { duplicateLines, indentLines, insertLineBelow, outdentLines } from './editing.js';
 import {createEditJournal} from './edit-journal.js';
 import {onRubyInferenceReady} from './languages/ruby.js';
 
+let actionsModule = null;
+let actionsPromise = null;
+function loadActions() {
+  if (actionsModule) return Promise.resolve(actionsModule);
+  if (!actionsPromise) {
+    actionsPromise = import('./editor-lazy-actions.js').then(module => {
+      actionsModule = module;
+      return module;
+    }).catch(error => {
+      actionsPromise = null;
+      throw error;
+    });
+  }
+  return actionsPromise;
+}
+let findModulePromise = null;
+function loadFindModule() {
+  if (!findModulePromise) {
+    findModulePromise = import('./editor-lazy-find.js').catch(error => {
+      findModulePromise = null;
+      throw error;
+    });
+  }
+  return findModulePromise;
+}
+
 const pairs = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
 const closing = /[)\]}"']/;
+const ERROR_LINE_LIMIT = 8;
+/**
+ * Normalize error markers into sorted, unique, in-range line numbers. Accepts
+ * line numbers or {line, message} records; invalid, out-of-range and duplicate
+ * entries are dropped, and the list is capped so a noisy compiler cannot cover
+ * the whole editor.
+ */
+export function normalizeErrorLines(lines, {max = ERROR_LINE_LIMIT, lineCount = Infinity} = {}) {
+  const source = Array.isArray(lines) ? lines : (lines === null || lines === undefined ? [] : [lines]);
+  const limit = Number.isInteger(max) && max > 0 ? max : ERROR_LINE_LIMIT;
+  const count = Number.isFinite(lineCount) && lineCount > 0 ? Math.floor(lineCount) : Infinity;
+  const found = new Set();
+  for (const entry of source) {
+    const raw = entry && typeof entry === 'object' ? entry.line : entry;
+    const number = Number(raw);
+    if (!Number.isInteger(number) || number < 1 || number > count) continue;
+    found.add(number);
+  }
+  return [...found].sort((left, right) => left - right).slice(0, limit);
+}
 const editors = new Map();
 let focusedEditor = null;
 export function activeEditor() {
@@ -22,6 +65,8 @@ export function createEditor(target, options = {}) {
   const container = typeof target === 'string' ? document.querySelector(target) : target;
   if (!(container instanceof HTMLElement)) throw new Error('Editor target not found');
   const language = options.language || '';
+  let destroyed = false;
+  const ensureActions = () => loadActions();
   const root = document.createElement('div');
   root.className = 'code-editor';
   const editorTheme = document.documentElement.dataset.editorTheme;
@@ -38,10 +83,14 @@ export function createEditor(target, options = {}) {
   currentLine.className = 'code-current-line';
   currentLine.setAttribute('aria-hidden', 'true');
   currentLine.hidden = true;
-  const errorLine = document.createElement('div');
-  errorLine.className = 'code-error-line';
-  errorLine.setAttribute('aria-hidden', 'true');
-  errorLine.hidden = true;
+  // Compiler and runtime errors can point at more than one line. The layer
+  // holds one non-interactive marker per line so single- and multi-line
+  // diagnostics use the same styling and positioning path.
+  const errorLayer = document.createElement('div');
+  errorLayer.className = 'code-error-lines';
+  errorLayer.setAttribute('aria-hidden', 'true');
+  let errorNodes = new Map();
+  let errorLineNumbers = [];
   const traceLine = document.createElement('div');
   traceLine.className = 'code-trace-line';
   traceLine.setAttribute('aria-hidden', 'true');
@@ -49,7 +98,7 @@ export function createEditor(target, options = {}) {
   const gutter = document.createElement('pre');
   gutter.className = 'code-gutter';
   gutter.setAttribute('aria-hidden', 'true');
-  root.append(reviewLines, errorLine, traceLine, currentLine, gutter);
+  root.append(reviewLines, errorLayer, traceLine, currentLine, gutter);
   const input = document.createElement('textarea');
   input.className = 'code-input';
   input.setAttribute('aria-label', options.label || 'Code editor');
@@ -99,7 +148,6 @@ export function createEditor(target, options = {}) {
   let formatOnEnter = options.formatOnEnter ?? !!language;
   let tabEscape = false, tabEscapeTimer;
   let hintFrame, renderedValue = null, renderedCaret = -1;
-  let errorLineNumber = null;
   let traceLineNumber = null;
   if (options.complete) {
     completion = document.createElement('div');
@@ -114,68 +162,8 @@ export function createEditor(target, options = {}) {
     if (options.completionOverlay !== false) { root.classList.add('code-editor--completion-overlay'); root.append(completion); }
     else container.append(completion);
   }
-  // Find and replace is one compact panel inside the editor. Ctrl+D does not
-  // open it; Ctrl+D only advances the selection, like VS Code and LeetCode.
-  const replaceBar = document.createElement('div');
-  replaceBar.className = 'code-replace-bar';
-  replaceBar.hidden = true;
-  replaceBar.setAttribute('role', 'dialog');
-  replaceBar.setAttribute('aria-label', 'Find and replace');
-  const findRow = document.createElement('div');
-  findRow.className = 'code-replace-row';
-  const findInput = document.createElement('input');
-  findInput.className = 'code-replace-input code-replace-find';
-  findInput.type = 'search';
-  findInput.spellcheck = false;
-  findInput.setAttribute('aria-label', 'Find text');
-  findInput.placeholder = 'find…';
-  const replaceCount = document.createElement('span');
-  replaceCount.className = 'code-replace-count';
-  replaceCount.setAttribute('aria-live', 'polite');
-  const caseToggle = document.createElement('label');
-  caseToggle.className = 'code-replace-toggle';
-  caseToggle.title = 'Match case';
-  const caseBox = document.createElement('input');
-  caseBox.type = 'checkbox';
-  caseBox.setAttribute('aria-label', 'Match case');
-  const caseText = document.createElement('span');
-  caseText.textContent = 'Aa';
-  caseToggle.append(caseBox, caseText);
-  const wordToggle = document.createElement('label');
-  wordToggle.className = 'code-replace-toggle';
-  wordToggle.title = 'Whole word';
-  const wordBox = document.createElement('input');
-  wordBox.type = 'checkbox';
-  wordBox.setAttribute('aria-label', 'Whole word');
-  const wordText = document.createElement('span');
-  wordText.textContent = 'Word';
-  wordToggle.append(wordBox, wordText);
-  const replaceClose = document.createElement('button');
-  replaceClose.type = 'button';
-  replaceClose.className = 'code-replace-close';
-  replaceClose.setAttribute('aria-label', 'Close find and replace');
-  replaceClose.textContent = '×';
-  findRow.append(findInput, replaceCount, caseToggle, wordToggle, replaceClose);
-  const replaceRow = document.createElement('div');
-  replaceRow.className = 'code-replace-row';
-  const replaceInput = document.createElement('input');
-  replaceInput.className = 'code-replace-input code-replace-value';
-  replaceInput.type = 'text';
-  replaceInput.spellcheck = false;
-  replaceInput.setAttribute('aria-label', 'Replacement text');
-  replaceInput.placeholder = 'replace with…';
-  const replaceButton = document.createElement('button');
-  replaceButton.type = 'button';
-  replaceButton.className = 'code-replace-apply';
-  replaceButton.textContent = 'Replace';
-  const replaceAllButton = document.createElement('button');
-  replaceAllButton.type = 'button';
-  replaceAllButton.className = 'code-replace-all';
-  replaceAllButton.textContent = 'Replace all';
-  replaceRow.append(replaceInput, replaceButton, replaceAllButton);
-  replaceBar.append(findRow, replaceRow);
-  root.append(replaceBar);
-  let replaceRanges = [];
+  // Find and replace is one compact panel inside the editor. Its DOM and
+  // handlers live in editor-lazy-find.js and mount on first use.
   const positionCompletion = () => {
     if (options.completionOverlay === false || !completion || completion.hidden) return;
     const style = getComputedStyle(input), mirror = document.createElement('div'), marker = document.createElement('span');
@@ -214,17 +202,21 @@ export function createEditor(target, options = {}) {
     if (left) node.style.left = metrics.paddingLeft + 'px';
   };
   const positionOverlays = (metrics = null) => {
-    if (options.highlightCurrentLine === false && !errorLineNumber && !traceLineNumber && !reviewNodes.size) {
-      currentLine.hidden = errorLine.hidden = traceLine.hidden = true;
+    if (options.highlightCurrentLine === false && !errorLineNumbers.length && !traceLineNumber && !reviewNodes.size) {
+      currentLine.hidden = true;
+      traceLine.hidden = true;
+      for (const node of errorNodes.values()) node.hidden = true;
       return;
     }
     metrics ||= measureInput();
     if (options.highlightCurrentLine === false) currentLine.hidden = true;
     else placeLine(currentLine, input.value.slice(0, input.selectionStart).split('\n').length, metrics, {left: true});
-    placeLine(errorLine, errorLineNumber, metrics, {clip: true});
+    for (const [line, node] of errorNodes) placeLine(node, line, metrics, {clip: true});
     placeLine(traceLine, traceLineNumber, metrics, {clip: true});
     for (const [line, node] of reviewNodes) placeLine(node, line, metrics, {clip: true});
   };
+  const onWindowResize = () => positionOverlays();
+  window.addEventListener('resize', onWindowResize);
   // Escape followed by Tab lets keyboard users leave an editor that traps Tab.
   const allowTabOut = () => {
     tabEscape = true;
@@ -571,7 +563,8 @@ export function createEditor(target, options = {}) {
     const base = (source.slice(lineStart, caret).match(/^[\t ]*/) || [''])[0];
     return indentStepFor(source, base);
   };
-  const duplicateSelection = () => {
+  const duplicateSelection = async () => {
+    const { duplicateLines } = await ensureActions();
     const result = duplicateLines(input.value, input.selectionStart, input.selectionEnd);
     input.focus();
     input.setSelectionRange(result.at, result.at);
@@ -585,93 +578,43 @@ export function createEditor(target, options = {}) {
     input.setSelectionRange(result.start, result.end);
     scheduleHints();
   };
+  let findUi = null;
+  const ensureFindUi = () => {
+    if (findUi) return Promise.resolve(findUi);
+    return loadFindModule().then(module => {
+      if (destroyed) return null;
+      if (!findUi) {
+        findUi = module.mountFindUi({
+          root, input, nextOccurrence,
+          getCommandJournal: () => commandJournal,
+          insertText,
+          announceValueChange,
+          scheduleHints,
+          resetTyping: () => { typingCheckpoint = null; }
+        });
+      }
+      return findUi;
+    });
+  };
   const closeReplace = ({focus = true} = {}) => {
-    replaceBar.hidden = true;
-    replaceRanges = [];
-    replaceCount.textContent = '';
-    replaceButton.disabled = true;
-    replaceAllButton.disabled = true;
-    if (focus) input.focus();
+    if (findUi) findUi.close({focus});
   };
-  const refreshMatches = ({select = false, from = input.selectionStart} = {}) => {
-    const query = findInput.value;
-    replaceRanges = query ? findMatches(input.value, query, {matchCase: caseBox.checked, wholeWord: wordBox.checked}) : [];
-    const count = replaceRanges.length;
-    replaceCount.textContent = !query ? '' : count ? `${count} match${count === 1 ? '' : 'es'}` : 'No matches';
-    replaceButton.disabled = !count;
-    replaceAllButton.disabled = !count;
-    if (select && count) {
-      const picked = nextMatch(replaceRanges, from, 1);
-      if (picked) input.setSelectionRange(picked.start, picked.end);
+  const openFindReplace = (options = {}) => {
+    if (findUi) {
+      findUi.open(options);
+      return true;
     }
-    return replaceRanges;
-  };
-  const selectMatch = direction => {
-    if (!refreshMatches().length) return false;
-    const caret = direction < 0 ? input.selectionStart : input.selectionEnd;
-    const picked = nextMatch(replaceRanges, caret, direction);
-    if (!picked) return false;
-    input.focus();
-    input.setSelectionRange(picked.start, picked.end);
-    findInput.focus();
-    return true;
-  };
-  const openFindReplace = ({focusReplace = false} = {}) => {
-    const wasHidden = replaceBar.hidden;
-    replaceBar.hidden = false;
-    if (wasHidden) {
-      const selected = input.value.slice(input.selectionStart, input.selectionEnd);
-      const occurrence = selected ? null : nextOccurrence(input.value, input.selectionStart);
-      findInput.value = selected || (occurrence ? input.value.slice(occurrence.start, occurrence.end) : '');
-      wordBox.checked = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(findInput.value);
-    }
-    refreshMatches();
-    if (replaceRanges.length) {
-      const picked = nextMatch(replaceRanges, input.selectionStart, 1);
-      if (picked) input.setSelectionRange(picked.start, picked.end);
-    }
-    const target = focusReplace ? replaceInput : findInput;
-    target.focus();
-    target.select();
-    return true;
+    return ensureFindUi().then(ui => {
+      if (!ui) return false;
+      ui.open(options);
+      return true;
+    });
   };
   // Compatibility for callers of the old similar-word command. The panel is
   // now the one surface, and starts on the replacement field.
   const openReplaceAll = () => openFindReplace({focusReplace: true});
-  const replaceOne = () => {
-    if (!refreshMatches().length) return false;
-    const selected = matchIndexAt(replaceRanges, input.selectionStart, input.selectionEnd);
-    const range = selected >= 0 ? replaceRanges[selected] : nextMatch(replaceRanges, input.selectionStart, 1);
-    if (!range) return false;
-    const before = input.value;
-    input.focus();
-    input.setSelectionRange(range.start, range.end);
-    insertText(replaceInput.value);
-    const caret = range.start + replaceInput.value.length;
-    input.setSelectionRange(caret, caret);
-    commandJournal.record(before, input.value);
-    typingCheckpoint = null;
-    announceValueChange();
-    findInput.focus();
-    refreshMatches({select: true, from: caret});
-    return true;
-  };
-  const applyReplaceAll = () => {
-    if (!refreshMatches().length) return false;
-    const before = input.value;
-    const result = replaceMatches(before, replaceRanges, replaceInput.value);
-    if (!result.changed) return false;
-    input.focus();
-    input.setSelectionRange(0, before.length);
-    insertText(result.text);
-    input.setSelectionRange(result.selectionStart, result.selectionEnd);
-    commandJournal.record(before, input.value);
-    typingCheckpoint = null;
-    closeReplace();
-    announceValueChange();
-    return true;
-  };
-  const insertLineBelowSelection = () => {
+  const insertLineBelowSelection = async () => {
+    const { insertLineBelow } = await ensureActions();
     const source = input.value;
     const lineEnd = source.indexOf('\n', input.selectionStart);
     const indent = nextLineIndent(source, lineEnd < 0 ? source.length : lineEnd, language);
@@ -680,20 +623,22 @@ export function createEditor(target, options = {}) {
     replaceRange(result.from, result.to, result.text);
     input.setSelectionRange(result.selectionStart, result.selectionEnd);
   };
-  const indentSelection = () => {
+  const indentSelection = async () => {
     if (input.selectionStart === input.selectionEnd) { insertText(indentAtCursor()); return; }
+    const { indentLines } = await ensureActions();
     const result = indentLines(input.value, input.selectionStart, input.selectionEnd, indentUnit(input.value));
     if (!result.changed) return;
     replaceRange(result.from, result.to, result.text);
     input.setSelectionRange(result.selectionStart, result.selectionEnd);
   };
-  const outdentSelection = () => {
+  const outdentSelection = async () => {
     if (input.selectionStart === input.selectionEnd) {
       const start = input.selectionStart, source = input.value;
       const from = source.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
       const found = source.indexOf('\n', start);
       const to = found < 0 ? source.length : found;
       if (to <= from) return;
+      const { outdentLines } = await ensureActions();
       const result = outdentLines(source, from, to, indentUnit(source));
       if (!result.changed) return;
       const removed = to - from - result.text.length;
@@ -702,12 +647,14 @@ export function createEditor(target, options = {}) {
       input.setSelectionRange(caret, caret);
       return;
     }
+    const { outdentLines } = await ensureActions();
     const result = outdentLines(input.value, input.selectionStart, input.selectionEnd, indentUnit(input.value));
     if (!result.changed) return;
     replaceRange(result.from, result.to, result.text);
     input.setSelectionRange(result.selectionStart, result.selectionEnd);
   };
-  const formatSelection = () => {
+  const formatSelection = async () => {
+    const { formatRange } = await ensureActions();
     const source = input.value, start = input.selectionStart, end = input.selectionEnd;
     const result = formatRange(source, start, end, language);
     if (result.text === source.slice(result.from, result.to)) return false;
@@ -717,9 +664,35 @@ export function createEditor(target, options = {}) {
     input.setSelectionRange(caret, caret);
     return true;
   };
+  const applyEnter = (caret, formatRange, preventDefault) => {
+    if (formatOnEnter && caret === input.selectionEnd) {
+      const source = input.value, lineStart = source.lastIndexOf('\n', Math.max(0, caret - 1)) + 1;
+      let lineEnd = source.indexOf('\n', caret);
+      if (lineEnd < 0) lineEnd = source.length;
+      if (caret === lineEnd && formatRange) {
+        const result = formatRange(source, caret, caret, language);
+        const line = source.slice(result.from, result.to);
+        if (result.text !== line) { replaceRange(result.from, result.to, result.text); caret = result.from + result.text.length; }
+      }
+    }
+    if (!autoIndent) return false;
+    const source = input.value;
+    const indent = nextLineIndent(source, caret, language);
+    const unit = indentStepFor(source, indent);
+    preventDefault?.();
+    if ((source[caret - 1] === '{' || source[caret - 1] === '[') && source[caret] === pairs[source[caret - 1]]) {
+      insertText('\n' + indent + unit + '\n' + indent);
+      const position = caret + 1 + indent.length + unit.length;
+      input.setSelectionRange(position, position);
+      return true;
+    }
+    insertText('\n' + indent);
+    return true;
+  };
   // Opt in: preserve and extend indentation on Enter. Tab stays available for
   // keyboard navigation when the editor is not in an indenting mode.
   const onKeyDown = event => {
+    if (!actionsModule) void loadActions().catch(() => {});
     if(linked && (event.key==='Escape'||event.key.startsWith('Arrow')||['Home','End','Enter','Tab','PageDown','PageUp'].includes(event.key)||
       ((event.ctrlKey||event.metaKey)&&!['d','v','Control','Meta'].includes(event.key))))finishLinked();
     if((event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase()==='z' || event.key.toLowerCase()==='y')) {
@@ -738,7 +711,7 @@ export function createEditor(target, options = {}) {
     if (event.key === 'Escape') { closeReplace({focus: false}); allowTabOut(); options.onEscape?.(); return; }
     const command = event.ctrlKey || event.metaKey;
     if (command && !event.altKey && event.key.toLowerCase() === 'h') {
-      event.preventDefault(); openFindReplace(); return;
+      event.preventDefault(); void openFindReplace().catch(() => {}); return;
     }
     if (command && !event.altKey && event.key.toLowerCase() === 'd') {
       event.preventDefault();
@@ -747,10 +720,10 @@ export function createEditor(target, options = {}) {
       return;
     }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown') {
-      event.preventDefault(); duplicateSelection(); return;
+      event.preventDefault(); void duplicateSelection().catch(() => {}); return;
     }
     if (command && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
-      event.preventDefault(); formatSelection(); return;
+      event.preventDefault(); void formatSelection().catch(() => {}); return;
     }
     if (command && event.key === ']') {
       event.preventDefault(); insertText(indentAtCursor()); return;
@@ -759,7 +732,7 @@ export function createEditor(target, options = {}) {
     // Run pass ctrlEnter:'run' and leave the event for the page shortcut; the
     // new line still uses the same smart indentation as Enter.
     if (command && !event.altKey && !event.shiftKey && event.key === 'Enter' && options.ctrlEnter !== 'run') {
-      event.preventDefault(); insertLineBelowSelection(); return;
+      event.preventDefault(); void insertLineBelowSelection().catch(() => {}); return;
     }
     if (!command && !event.altKey && !event.metaKey && !event.shiftKey && options.autoClose !== false) {
       if (input.selectionStart === input.selectionEnd && closing.test(event.key) && input.value[input.selectionStart] === event.key) {
@@ -775,36 +748,30 @@ export function createEditor(target, options = {}) {
     if (!command && !event.altKey && event.key === 'Tab' && (options.tabIndents ?? autoIndent)) {
       if (tabEscape) { tabEscape = false; return; }
       event.preventDefault();
-      if (event.shiftKey) outdentSelection(); else indentSelection();
+      void (event.shiftKey ? outdentSelection() : indentSelection()).catch(() => {});
       return;
     }
     if (event.key === 'Enter' && event.shiftKey && !command && !event.altKey) {
-      event.preventDefault(); insertLineBelowSelection(); return;
+      event.preventDefault(); void insertLineBelowSelection().catch(() => {}); return;
     }
     if (event.key !== 'Enter' || command || event.altKey || event.shiftKey) return;
-    let caret = input.selectionStart;
-    if (formatOnEnter && caret === input.selectionEnd) {
-      const source = input.value, lineStart = source.lastIndexOf('\n', Math.max(0, caret - 1)) + 1;
-      let lineEnd = source.indexOf('\n', caret);
-      if (lineEnd < 0) lineEnd = source.length;
-      if (caret === lineEnd) {
-        const result = formatRange(source, caret, caret, language);
-        const line = source.slice(result.from, result.to);
-        if (result.text !== line) { replaceRange(result.from, result.to, result.text); caret = result.from + result.text.length; }
-      }
-    }
-    if (!autoIndent) return;
-    const source = input.value;
-    const indent = nextLineIndent(source, caret, language);
-    const unit = indentStepFor(source, indent);
-    event.preventDefault();
-    if ((source[caret - 1] === '{' || source[caret - 1] === '[') && source[caret] === pairs[source[caret - 1]]) {
-      insertText('\n' + indent + unit + '\n' + indent);
-      const position = caret + 1 + indent.length + unit.length;
-      input.setSelectionRange(position, position);
+    const caret = input.selectionStart;
+    if (formatOnEnter && caret === input.selectionEnd && !actionsModule) {
+      event.preventDefault();
+      const snapshot = { value: input.value, caret, end: input.selectionEnd };
+      void ensureActions().then(({ formatRange }) => {
+        if (destroyed) return;
+        if (input.value === snapshot.value && input.selectionStart === snapshot.caret && input.selectionEnd === snapshot.end) {
+          if (!applyEnter(snapshot.caret, formatRange, null)) insertText('\n');
+          return;
+        }
+        // The caret or draft moved while the helper loaded. Finish as a plain
+        // newline instead of applying stale offsets.
+        insertText('\n');
+      }).catch(() => { if (!destroyed) insertText('\n'); });
       return;
     }
-    insertText('\n' + indent);
+    applyEnter(caret, actionsModule?.formatRange, event.preventDefault.bind(event));
   };
   const onSelectionChange = () => { if (document.activeElement === input) scheduleHints(); };
   input.addEventListener('keydown', onKeyDown);
@@ -819,52 +786,60 @@ export function createEditor(target, options = {}) {
   input.addEventListener('keyup', scheduleHints);
   input.addEventListener('mouseup', scheduleHints);
   input.addEventListener('focus', scheduleHints);
+  input.addEventListener('focus', () => { if (!actionsModule) void loadActions().catch(() => {}); });
   document.addEventListener('selectionchange', onSelectionChange);
-  findInput.addEventListener('input', () => refreshMatches({select: true}));
-  caseBox.addEventListener('change', () => refreshMatches({select: true}));
-  wordBox.addEventListener('change', () => refreshMatches({select: true}));
-  findInput.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeReplace(); return; }
-    if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); selectMatch(event.shiftKey ? -1 : 1); }
-  });
-  replaceInput.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeReplace(); return; }
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.ctrlKey || event.metaKey) applyReplaceAll(); else replaceOne();
-    }
-  });
-  replaceBar.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
-      event.preventDefault(); event.stopPropagation(); findInput.focus(); findInput.select();
-    }
-  });
-  replaceButton.addEventListener('click', replaceOne);
-  replaceAllButton.addEventListener('click', applyReplaceAll);
-  replaceClose.addEventListener('click', () => closeReplace());
   root.addEventListener('focusout', event => {
     if (!root.contains(event.relatedTarget)) closeReplace({focus: false});
   });
-  const showErrorLine = line => {
-    const number = Number(line);
-    if (!Number.isInteger(number) || number < 1) { errorLineNumber = null; errorLine.hidden = true; return; }
-    // Marking an error in a long file is only useful if the highlighted line is
-    // actually in view. Scroll the editor text once when the mark is set; plain
-    // scrolling afterwards must not snap back to the line.
-    const metrics = measureInput();
-    const absoluteTop = metrics.paddingTop + (number - 1) * metrics.lineHeight;
-    if (absoluteTop < input.scrollTop) {
-      input.scrollTop = Math.max(0, absoluteTop - metrics.lineHeight * 2);
-    } else if (absoluteTop + metrics.lineHeight > input.scrollTop + input.clientHeight) {
-      input.scrollTop = Math.max(0, absoluteTop - input.clientHeight + metrics.lineHeight * 2);
+  const paintErrorLines = () => {
+    errorLayer.replaceChildren();
+    errorNodes = new Map();
+    for (const line of errorLineNumbers) {
+      const node = document.createElement('div');
+      node.className = 'code-error-line';
+      node.setAttribute('aria-hidden', 'true');
+      node.dataset.errorLine = String(line);
+      node.hidden = true;
+      errorLayer.append(node);
+      errorNodes.set(line, node);
     }
-    errorLineNumber = number;
+  };
+  const showErrorLines = (lines, {scroll = true} = {}) => {
+    let lineCount = 1;
+    for (let at = input.value.indexOf('\n'); at !== -1; at = input.value.indexOf('\n', at + 1)) lineCount += 1;
+    const next = normalizeErrorLines(lines, {lineCount});
+    if (!next.length) {
+      clearErrorLine();
+      return [];
+    }
+    const unchanged = next.length === errorLineNumbers.length && next.every((line, index) => line === errorLineNumbers[index]);
+    if (!unchanged) {
+      errorLineNumbers = next;
+      paintErrorLines();
+    }
+    const metrics = measureInput();
+    // Marking an error in a long file is only useful if the highlighted line is
+    // actually in view. Scroll the editor text once when the marks are set;
+    // plain scrolling afterwards must not snap back to a line.
+    if (scroll) {
+      const absoluteTop = metrics.paddingTop + (next[0] - 1) * metrics.lineHeight;
+      if (absoluteTop < input.scrollTop) {
+        input.scrollTop = Math.max(0, absoluteTop - metrics.lineHeight * 2);
+      } else if (absoluteTop + metrics.lineHeight > input.scrollTop + input.clientHeight) {
+        input.scrollTop = Math.max(0, absoluteTop - input.clientHeight + metrics.lineHeight * 2);
+      }
+    }
     positionOverlays(metrics);
+    return errorLineNumbers;
+  };
+  const showErrorLine = line => {
+    showErrorLines([line]);
   };
   const clearErrorLine = () => {
-    errorLineNumber = null;
-    errorLine.hidden = true;
+    if (!errorLineNumbers.length) return;
+    errorLineNumbers = [];
+    errorNodes = new Map();
+    errorLayer.replaceChildren();
   };
   function clearTraceLine() {
     traceLineNumber = null;
@@ -933,6 +908,7 @@ export function createEditor(target, options = {}) {
     getSelectionRange: () => ({ start: input.selectionStart, end: input.selectionEnd }),
     getLanguage: () => language,
     showErrorLine,
+    showErrorLines,
     clearErrorLine,
     showTraceLine,
     clearTraceLine,
@@ -948,7 +924,7 @@ export function createEditor(target, options = {}) {
       for (let index = 0; index < lineIndex; index += 1) offset += lines[index].length + 1;
       const lineText = lines[lineIndex] || '';
       const columnIndex = Math.max(0, Math.min(lineText.length, (Number(column) || 1) - 1));
-      if (markError) showErrorLine(number);
+      if (markError && !errorLineNumbers.includes(number)) showErrorLine(number);
       input.focus();
       input.setSelectionRange(offset + columnIndex, offset + columnIndex);
       const style = getComputedStyle(input);
@@ -1000,8 +976,11 @@ export function createEditor(target, options = {}) {
     setFormatOnEnter(value) { formatOnEnter = !!value; },
     getFormatOnEnter: () => formatOnEnter,
     destroy() {
+      destroyed = true;
       editors.delete(root);
       if (focusedEditor === root) focusedEditor = null;
+      findUi?.destroy();
+      findUi = null;
       closeCompletion();
       clearTimeout(selectionTimer);
       clearTimeout(tabEscapeTimer);
@@ -1020,6 +999,7 @@ export function createEditor(target, options = {}) {
       input.removeEventListener('focus', scheduleHints);
       compactGutter?.removeEventListener?.('change', onGutterModeChange);
       document.removeEventListener('selectionchange', onSelectionChange);
+      window.removeEventListener('resize', onWindowResize);
       root.remove(); completion?.remove();
     }
   };

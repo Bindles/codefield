@@ -17,7 +17,9 @@ import {planVoiceEdit} from '../src/voice-compose.js';
 import {findSavedFile,saveNamedFile} from './file-manager.js';
 import {chooseVoiceProvider,createBrowserVoiceProvider,createVoiceProviderRegistry,installVoiceProviderBridge,normalizeRecognitionError} from '../src/voice-recognition.js';
 import {renderRunOutput} from './run-output.js';
+import {errorLinesFor} from './error-lines.js';
 import {applyCompilerBaseline, clearCompilerBaseline, revealCompilerNode} from './compiler-baseline-view.js';
+import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
 const $ = selector => document.querySelector(selector);
 const voiceProviders=createVoiceProviderRegistry();
 const browserVoiceProvider=createBrowserVoiceProvider(window);
@@ -29,6 +31,9 @@ let providerChoice=(()=>{try{return localStorage.getItem(providerStorageKey)||'a
 let voiceProvider=null;
 let recognitionRevision=0;
 const language = $('#language'), status = $('#status'), output = $('#output');
+const manualLifecycle=createRunLifecycle({source:'manual',language:()=>language.value});
+const autoLifecycle=createRunLifecycle({source:'auto',language:()=>language.value});
+const selectionEmitter=createSelectionEmitter({language:()=>language.value});
 const initialQuery=new URLSearchParams(location.search);
 languageOptions(language, initialQuery.get('language') || localStorage.getItem('codefield.voice.language') || 'javascript');
 let editor, recognition, listening = false, wantsListening = false, restartTimer, controller, pendingAction = null, pendingSnapshot = null;
@@ -49,7 +54,7 @@ function saveDraft(value) {
     else { const store=practiceStore(); store.drafts??={}; store.drafts[problemDraftKey()]=value;localStorage.setItem(practiceKey,JSON.stringify(store)); }
   } catch {status.textContent='Could not save the draft in this browser.';}
 }
-function cancelPreview() { clearTimeout(previewTimer); previewRevision++; previewController?.abort(); previewController=null; previewRunner?.dispose(); previewRunner=null; }
+function cancelPreview() { autoLifecycle.cancel(); clearTimeout(previewTimer); previewRevision++; previewController?.abort(); previewController=null; previewRunner?.dispose(); previewRunner=null; }
 async function loadProblem(slug) {
   cancelPreview();
   const revision=++problemRevision;
@@ -82,14 +87,15 @@ function confirmAction() {
   if(action==='run-remote') { remoteConsent.add(language.value); run(); }
 }
 $('#voice-confirm').onclick=confirmAction; $('#voice-cancel').onclick=cancelConfirmation;
-function mount() { cancelPreview();controller?.abort(); controller=null; pendingAction=null; pendingMatches=null; confirmBox.hidden=true;
+function mount() { cancelPreview(); manualLifecycle.cancel(); selectionEmitter.reset(); controller?.abort(); controller=null; pendingAction=null; pendingMatches=null; confirmBox.hidden=true;
   editor?.destroy();
   const initial=problem ? (practiceStore().drafts?.[problemDraftKey()] ?? problemStarter(problem,plan,language.value)) : (localStorage.getItem('codefield.voice.draft.'+language.value) || '');
-  editor = createEditor('#editor', {language:language.value,surface:'voice',value:initial, label:'Voice workspace code', tokenize:tokenizers[language.value], autoIndent:true, onChange:value=>{controller?.abort();controller=null;saveDraft(value);queuePreview();}});
+  editor = createEditor('#editor', {language:language.value,surface:'voice',value:initial, label:'Voice workspace code', tokenize:tokenizers[language.value], autoIndent:true, onChange:value=>{if(controller)manualLifecycle.cancel();controller?.abort();controller=null;saveDraft(value);queuePreview();}});
   localStorage.setItem('codefield.voice.language',language.value);
   queuePreview();
   placeExplorerBelowCode();
 }
+bindSelectionEvents($('#editor'), () => editor, selectionEmitter);
 mount(); language.onchange = mount;
 function placeExplorerBelowCode() {
   if (!window.matchMedia('(max-width: 700px)').matches) return;
@@ -102,6 +108,14 @@ window.addEventListener('resize', placeExplorerBelowCode);
 function updateKeyboardMode() {
   const input = $('#editor textarea');
   if (input) input.setAttribute('inputmode', wantsListening ? 'none' : 'text');
+}
+function markErrorLines(result, baseline) {
+  if (!editor) return;
+  const lines = errorLinesFor(result, baseline);
+  if (lines.length) {
+    if (editor.showErrorLines) editor.showErrorLines(lines);
+    else editor.showErrorLine?.(lines[0]);
+  } else if (baseline?.line) editor.showErrorLine?.(baseline.line);
 }
 function paintCompilerFailure(text, lang) {
   if (!text) return false;
@@ -121,27 +135,33 @@ function queuePreview() {
   if(!source){output.textContent='This problem shape needs a custom test call.';return;}
   output.textContent='Waiting for you to pause…';
   previewTimer=setTimeout(async()=>{
+    const lifecycleId=autoLifecycle.start({language:lang});
     output.textContent=problem?'Checking examples…':'Running preview…';
     if(problem && lang==='javascript'){
       const runner=createJudgeRunner({timeoutMs:5000});previewRunner=runner;
-      const {report,results}=await runner.run({code:instrumentPracticeJavaScript(code).code,functionName:plan.functionName,params:plan.params,returns:plan.returns,tests:plan.tests.map(test=>({args:test.args,expected:test.known===false?undefined:test.expected})),unordered:plan.unordered===true});
-      if(revision!==previewRevision)return;
+      let report,results;
+      try{({report,results}=await runner.run({code:instrumentPracticeJavaScript(code).code,functionName:plan.functionName,params:plan.params,returns:plan.returns,tests:plan.tests.map(test=>({args:test.args,expected:test.known===false?undefined:test.expected})),unordered:plan.unordered===true}));}
+      catch(error){runner.dispose();previewRunner=null;if(revision!==previewRevision){autoLifecycle.cancel(lifecycleId);return;}const message=String(error?.message||error);output.textContent=message;autoLifecycle.settle({ok:false,output:'',value:null,error:message},{id:lifecycleId,language:lang});return;}
+      if(revision!==previewRevision){runner.dispose();previewRunner=null;autoLifecycle.cancel(lifecycleId);return;}
       runner.dispose();previewRunner=null;
       const known=results.filter(row=>row.passed!==null),passed=known.filter(row=>row.passed).length;
       const reportText=report.loadError || passed+'/'+known.length+' known examples pass\n\n'+results.map((row,i)=>'Example '+(i+1)+' · '+(row.passed===null?'self-check':row.passed?'passes':'needs work')+'\nInput '+row.input+'\n'+(row.logs||[]).join('\n')+'\n'+(row.error?'Error '+row.error:'Returned '+JSON.stringify(row.actual)+(row.passed===null?'':'\nExpected '+JSON.stringify(row.expected)))).join('\n\n');
       if (!paintCompilerFailure(report.loadError, 'javascript')) output.textContent=reportText;
+      autoLifecycle.settle({ok:!report.loadError,output:reportText,value:null,error:String(report.loadError||'')},{id:lifecycleId,language:lang});
       return;
     }
     previewController=new AbortController();
-    const result=await runProgram(lang,source,{signal:previewController.signal});
-    if(revision!==previewRevision)return;
+    let result;
+    try{result=await runProgram(lang,source,{signal:previewController.signal});}catch(error){if(revision!==previewRevision){autoLifecycle.cancel(lifecycleId);return;}const message=String(error?.message||error);output.textContent=message;autoLifecycle.settle({ok:false,output:'',value:null,error:message},{id:lifecycleId,language:lang});return;}
+    if(revision!==previewRevision){autoLifecycle.cancel(lifecycleId);return;}
         if (problem){const preview=describeExamplesTrace(result,plan.tests,plan.returns?.type,plan.unordered===true);output.textContent=preview.verdict+'\n\n'+preview.text;}
     else {
       renderRunOutput(output,result,{language:lang,onBaseline:baseline=>{
-        if(baseline?.line)editor?.showErrorLine?.(baseline.line);
+        markErrorLines(result,baseline);
       }});
       if(result.ok)editor?.clearErrorLine?.();
     }
+    autoLifecycle.settle(result,{id:lifecycleId,language:lang});
   },1600);
 }
 language.addEventListener('change', updateKeyboardMode);
@@ -175,20 +195,26 @@ async function run() {
   cancelPreview();controller?.abort(); controller = new AbortController();
   clearCompilerBaseline(output);
   const current = controller;
+  const lifecycleId=manualLifecycle.start({language:language.value});
   output.textContent = 'Running…';
   if(problem && plan?.tests?.length && language.value==='javascript'){
     const runner=createJudgeRunner({timeoutMs:5000});
     previewRunner=runner;
-    const {report,results}=await runner.run({code:instrumentPracticeJavaScript(editor.getValue()).code,functionName:plan.functionName,params:plan.params,returns:plan.returns,tests:plan.tests.map(test=>({args:test.args,expected:test.known===false?undefined:test.expected})),unordered:plan.unordered===true});
-    if(controller!==current){runner.dispose();return;}
+    let report,results;
+    try{({report,results}=await runner.run({code:instrumentPracticeJavaScript(editor.getValue()).code,functionName:plan.functionName,params:plan.params,returns:plan.returns,tests:plan.tests.map(test=>({args:test.args,expected:test.known===false?undefined:test.expected})),unordered:plan.unordered===true}));}
+    catch(error){runner.dispose();previewRunner=null;if(controller!==current){manualLifecycle.cancel(lifecycleId);return;}const message=String(error?.message||error);output.textContent=message;manualLifecycle.settle({ok:false,output:'',value:null,error:message},{id:lifecycleId});return;}
+    if(controller!==current){manualLifecycle.cancel(lifecycleId);runner.dispose();return;}
     runner.dispose();previewRunner=null;
     const reportText=report.loadError || results.map(row=>'Input '+row.input+'\n'+(row.error?'Error '+row.error:'Returned '+JSON.stringify(row.actual)+(row.passed===null?' · self-check':row.passed?' · passes':' · expected '+JSON.stringify(row.expected)))).join('\n\n');
     if (!paintCompilerFailure(report.loadError, 'javascript')) output.textContent=reportText;
+    manualLifecycle.settle({ok:!report.loadError,output:reportText,value:null,error:String(report.loadError||'')},{id:lifecycleId});
     return;
   }
   const source=problem && plan?.tests?.length ? buildScript(language.value,editor.getValue(),plan) : null;
-  const result = await runProgram(language.value, source || editor.getValue(), {signal:current.signal});
-  if (controller !== current) return;
+  let result;
+  try{result = await runProgram(language.value, source || editor.getValue(), {signal:current.signal});}catch(error){if(controller!==current){manualLifecycle.cancel(lifecycleId);return;}const message=String(error?.message||error);output.textContent=message;manualLifecycle.settle({ok:false,output:'',value:null,error:message},{id:lifecycleId});return;}
+  if (controller !== current) { manualLifecycle.cancel(lifecycleId); return; }
+  try{
   if(source && result.ok){
     const rows=(result.output || '').split(/\r?\n/).filter(line=>line.startsWith('__CODEFIELD_CASE__'));
     if(rows.length===plan.tests.length){
@@ -198,9 +224,10 @@ async function run() {
     }
   }
     renderRunOutput(output, result, {language: language.value, onBaseline: baseline => {
-      if (baseline?.line) editor?.showErrorLine?.(baseline.line);
+      markErrorLines(result, baseline);
     }});
     if (result.ok) editor?.clearErrorLine?.();
+  } finally { manualLifecycle.settle(result,{id:lifecycleId}); }
 }$('#run').onclick=run;
 if(initialQuery.get('problem')) loadProblem(initialQuery.get('problem'));
 function commandPlan(text) {

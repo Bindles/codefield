@@ -65,5 +65,25 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
   assert.match(result,/solve\.py/);
   assert.match(result,/Line 3/);
   clean();
-  console.log('Files passed import, find, pin, trash, restore, immediate duplicate, reload, compact search and nine viewport checks.');
+  await goto(base+'/app/index.html');
+  await until("!!document.querySelector('.file-manager-trigger')");
+  const loading=await ev(`(()=>{
+    const trigger=document.querySelector('.file-manager-trigger');
+    trigger.click();
+    const dialog=document.querySelector('dialog[open]');
+    const state={save:dialog.querySelector('[data-save]').disabled,import:dialog.querySelector('[data-import]').disabled,busy:dialog.getAttribute('aria-busy')};
+    dialog.querySelector('[data-close]').click();
+    return state;
+  })()`);
+  assert.equal(loading.save,true,'Save is disabled before hydration');
+  assert.equal(loading.import,true,'Import is disabled before hydration');
+  assert.equal(loading.busy,'true','The shell reports busy before hydration');
+  await sleep(2500);
+  assert.equal(await ev("document.querySelector('dialog.file-manager')?.open || false"),false,'Files stays closed after a close during load');
+  await ev("document.querySelector('.file-manager-trigger').click();true");
+  await sleep(150);
+  assert.equal(await ev("document.querySelector('dialog.file-manager')?.open"),true,'Files reopens after hydration');
+  assert.equal(await ev("document.querySelector('[data-save]').disabled"),false,'Save is enabled after hydration');
+  clean();
+  console.log('Files passed import, find, pin, trash, restore, immediate duplicate, reload, compact search, lazy close and nine viewport checks.');
 });

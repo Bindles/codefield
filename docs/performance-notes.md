@@ -1176,3 +1176,121 @@ waiting on animation frames in a background tab, not page work. The deferred
 Learn sheet loaded and reported a parsed stylesheet, and the support panels had
 children. I did not test a real phone, a real network or the Files dialog in a
 browser.
+
+## Lazy editor, Files dialog and responsive CSS split — 15 December 2026
+
+This pass continues the `parallel-delivery` work: the nav shell, Files dialog,
+editor actions/find, method modal/snippets and the Playground CSS split are
+separate cards; one integrator built and measured the combined tree. Build
+`route-index.A00A5074DA.bundle.js`.
+
+Method: `npm run perf:budget` (five cold samples, 1440×900, service worker and
+HTTP cache disabled, 2,000 ms settle) on the final build. The previous recorded
+pass-3 budget is the comparison; it is not a same-build A/B.
+
+| Measure | Pass 3 | 15 Dec | Change | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| Load | 437 ms | 355 ms | 1.23× faster | 520 ms |
+| LCP | 264 ms | 256 ms | 1.03× faster | 700 ms |
+| JS heap | 2.9 MB | 1.2 MB | 2.42× lighter | 4.2 MB |
+| Transfer | 400.7 KiB | 171.8 KiB | 2.33× lighter | 560 KiB |
+| Requests | 58 | 27 | 2.15× fewer | 62 |
+| Longest long task | 135 ms | 122 ms | 1.11× shorter | 320 ms |
+
+The boot graph is 31 files / 301.8 KiB minified (entry 105.2 KiB; 59 dynamic
+chunks / 364.2 KiB), against the previous recorded 427.8 KiB. The 5× target was
+not reached: transfer, heap and requests roughly halve again, while load and
+LCP improve modestly (1.23× and 1.03× in the final five-sample run). The
+remaining cost is the static editor entry and the full CSS payload on narrow or
+wider screens.
+
+### Kept changes
+
+1. **Nav shell is lazy.** `nav-lazy-pages.js` and `nav-lazy-motion.js` load page
+   and motion enhancements after the shell; `signature.js` no longer pulls the
+   full nav graph into first paint.
+2. **Files dialog is lazy.** `file-manager.js` keeps only the saved-file
+   re-exports; the trigger, dialog and workspace shell load on first use.
+3. **Editor actions and find are lazy.** `src/editor.js` loads
+   `editor-lazy-actions.js` and `editor-lazy-find.js` on first action; the
+   editor paints without them.
+4. **Method modal and snippets are lazy.** `lazy-app-method-modal.js` and
+   `lazy-app-snippets.js` load when the explorer opens.
+5. **Responsive index CSS split.** `tools/css-split.js` extracts the desktop
+   variant; `build-routes.js` writes `route-index.<HASH>.css` and
+   `route-index-full.<HASH>.css` plus a `data-style-split` loader. At 1440 the
+   desktop sheet is 68,241 B brotli; the full sheet is 82,830 B. The loader
+   switches on the shared query (`max-width:1279px`, `min-width:1500px`,
+   portrait, coarse, hoverless, forced-colors). The split check loaded the
+   desktop sheet at 1440 and 1366, and the full sheet at 1512 and 390.
+6. **360 px header fix.** The free-AI nudge hides at `max-width: 380px`; the
+   Files check no longer overflows at 360 (`right=354`, `clientWidth=350`).
+7. **Files hydration is honest.** The lazy shell disables Save, Save selection,
+   Import and the folder select and shows “Loading files…” until the dialog
+   module hydrates. A close during that load is remembered, so the dialog does
+   not reopen when the module resolves. The Files browser check covers both.
+
+### Checks
+
+- `npm test`: 1,392 passed, 0 failed, 4 skipped (1,396 tests), plus Book Code
+  Lab 1/1.
+- `npm run check:core`: 171/171.
+- Layout audit: 1,306/1,306 (previous 1,303/1,306).
+- `node tools/check-files.mjs`: passed import, find, pin, trash, restore,
+  duplicate, reload, compact search, lazy close and nine viewport checks.
+- `node tools/playground-preview-check.mjs`: passed; `npm run
+  check:playground-rail`: 19/19.
+- `node tools/build-repro-check.mjs`: 40 routes, 119 files, two builds identical.
+  The build retries transient Windows sharing errors around generated files.
+- `node tools/method-explorer-check.mjs`: passed 120/120 at 1440, 900, 780, 390
+  and 320, including the no-collapse contract, shortlist fit and sticky
+  transform. The CSS split now keeps the `[data-sig-active]` rules, and the
+  retired method-card collapse path is gone from JS and CSS.
+- `npm run perf:boot`: 31 files, 301.8 KiB; entry 105.2 KiB; 59 chunks, 364.2 KiB.
+
+The full suite needed test-contract updates: the eager Ruby tokenizer test
+registers the inference graph, a new `tests/ruby-lazy.test.js` covers the
+on-demand import, and the route-build test validates the responsive split
+instead of a single core link. The Learn first-paint test now uses an absolute
+lesson URL so it cannot race an `about:blank` page. The AI client normalizes a
+caller abort to `Request timed out or was cancelled.` while keeping the
+`AbortError` name for the UI.
+
+## Explore CSS, compiler feedback and shared lifecycle — 15 December 2026
+
+The core readiness wave and its polish pass kept the same lazy architecture and
+removed duplicated CSS and JS. Final build: `route-index.068C0FADFF.bundle.js`
+(320 JS files, 31 CSS files).
+
+- **Explore CSS.** `app/workspace-frame.css` now owns the Explore grid in one
+  `>=900px` base block plus the 900–1279 and `>=1280` blocks, with one
+  `[hidden]` hide for both panels. The old Playground and Write hide rules were
+  removed from `core-foundation.css`, `signature.css`, `playground-cockpit.css`,
+  `playground-workspace.css`, `playground-phone.css`,
+  `workspace-bootstrap.css` and `trace-atlas.css`. Five profiled stylesheets
+  dropped from 451,274 to 444,941 bytes. Built CSS: `route-index-full`
+  638,802 → 633,649; `route-index` split 454,065 → 450,461;
+  `route-index-deferred` 24,957 → 24,870; `route-learn` 412,167 → 408,007
+  bytes.
+- **Error-line module.** `errorLinesFor` moved to `app/error-lines.js`. Voice,
+  Learn, Practice and the Playground import it directly; `compact-error.js` no
+  longer imports or re-exports it, and `markRunError` no longer loads the
+  compact-error module. Only one built chunk carries the function. The
+  compact-error chunk group is 15,624 bytes across 4 chunks (down 455 bytes)
+  and is no longer in the Voice, Learn or learning-lab closures; the Playground
+  closure is 4,311,876 bytes (down 114).
+- **Editor and status hot paths.** `showErrorLines` reuses marker nodes when
+  the normalized line list is unchanged and counts lines without splitting the
+  source into an array. `clearErrorLine` returns early when no markers exist.
+  `applyCompilerBaseline` no longer removes the old status twice.
+
+Checks on this pass: build passed (28 route entries, 320 JS files, 31 CSS
+files); `npm run test:unit` passed 1,415 tests with 1,411 passing, 0 failing
+and 4 skipped; `node tools/core-workflow.js http://127.0.0.1:8765 --core-only`
+passed 177/177 (Explore at 900, 1024, 1279, 1280 and 1440 px, closed peek and
+marker reuse); `node tools/layout-audit.js http://127.0.0.1:8765` passed
+1,315/1,315; the Voice/Learn/Practice browser check passed; the Explore
+boundary probe passed 11 states; Playground preview, collapse tabs, Playground
+rail 19/19 and practice rail passed; `node tools/check-files.mjs` passed; and
+`node tools/build-repro-check.mjs` produced two identical builds (40 routes,
+119 files). These are local headless results, not a real-phone or hosted run.

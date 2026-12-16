@@ -1,4 +1,5 @@
 import {mountPaneWidths} from './pane-widths.js';
+import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
 import {createRunOwner} from './run-owner.js';
 import {attachCasePicker,explainDifference} from './example-review.js';
@@ -77,6 +78,7 @@ import { createEditor } from './workspace-editor.js';
 import { tokenizeJavaScript } from '../src/languages/javascript.js';
 import { createJudgeRunner, testsFromProblem } from './judge.js';
 import {diagnostic,errorCard} from './compact-error.js';
+import {errorLinesFor} from './error-lines.js';
 import {compilerBaseline} from '../src/compiler-baseline.js';
 import { runOutputParts, runOutputText } from './run-output.js';
 import {mountPracticeStage} from './run-stage-adapters.js';
@@ -195,6 +197,10 @@ function rememberProblem(stage) {
   } catch {}
 }
 const languageSelect = $('#practice-language');
+const manualLifecycle = createRunLifecycle({source:'manual'});
+const autoLifecycle = createRunLifecycle({source:'auto'});
+const selectionEmitter = createSelectionEmitter({language:()=>languageSelect?.value||''});
+let detachPracticeSelection = () => {};
 const browserPanel = $('#problem-browser');
 const problemPanel = document.querySelector('.problem-list-panel');
 const PROBLEM_RAIL_KEY = 'codefield.practice.problem-rail.v1';
@@ -1764,6 +1770,8 @@ function setTab(tab) {
 function mountEditor() {
   observed.clear('Run examples to see values');
   clearTimeout(mountEditor.saveTimer);
+  manualLifecycle.cancel();
+  autoLifecycle.cancel();
   if (editor) editor.destroy();
   document.querySelector('.practice-exploration')?.remove();
   $('#practice-editor').replaceChildren();
@@ -1821,6 +1829,9 @@ function mountEditor() {
       $('#draft-status').textContent = 'Draft saved';
     }
     });
+  detachPracticeSelection();
+  detachPracticeSelection = bindSelectionEvents(host, () => editor, selectionEmitter);
+  selectionEmitter.reset();
   // A short phone window can leave the editor host smaller than its own
   // chrome. Keep the overflow scrollable instead of clipping the code surface.
   document.querySelector('#practice-editor .code-editor')?.style.setProperty('overflow-y', 'auto', 'important');
@@ -2036,6 +2047,7 @@ async function runTests() {
     const token = ++state.runToken;
     beginPracticeRun('manual');
     const language = languageSelect.value;
+    const lifecycleId = manualLifecycle.start({language});
     const code = editor.getValue();
     const plan = state.plan || testsFromProblem(problem);
     $('#results').textContent = 'Running…';
@@ -2048,6 +2060,7 @@ async function runTests() {
       checked = await runExamples(language, code, plan);
       if (state.runToken !== token || state.problem !== problem || languageSelect.value !== language || editor.getValue() !== code) {
         if (state.runToken === token) practiceStage?.reset('Run cancelled');
+        manualLifecycle.cancel(lifecycleId);
         dropPracticeRun('superseded');
         return;
       }
@@ -2058,6 +2071,9 @@ async function runTests() {
         renderResults({ok:passed,loadError:checked.error,stderr:checked.stderr,diagnostics:checked.diagnostics,errorInfo:checked.errorInfo,officialRaw:checked.officialRaw,officialMapped:checked.officialMapped,official:checked.official,language}, checked.results);
         captureAttemptEvidence(checked.results, passed, problem, language);
         finishPracticeRun(passed?'settle':'error',passed?'All examples passed':'Review results');
+        // Example verdicts stay in the output. `ok` reports execution success so
+        // a wrong answer is not mistaken for a crash or compile failure.
+        manualLifecycle.settle({ok:!checked.error,output:[...runOutputParts(checked),resultText(checked.results)].filter(Boolean).join('\n'),value:null,error:String(checked.error||'')},{id:lifecycleId});
         showFullOutput('Manual run · '+language,[...runOutputParts(checked),resultText(checked.results)]);
         if (passed) { celebration.show(problem.slug,language,state.variant?'variant':'original',code); state.lastVerifiedCode = code; const key=problem.slug+(state.variant?':harder':''); store.attempts[key] = {...store.attempts[key], passed:true, at:new Date().toISOString()}; saveStore(); renderVariantControl(); if(!state.variant) sprintSolved(); }
         $('#test-status').textContent = passed ? 'All examples passed ✓' : checked.error ? 'Execution failed' : 'Review your results';
@@ -2069,6 +2085,7 @@ async function runTests() {
         const result = await runProgram(language, code);
         if (state.runToken !== token || state.problem !== problem || languageSelect.value !== language || editor.getValue() !== code) {
           if (state.runToken === token) practiceStage?.reset('Run cancelled');
+          manualLifecycle.cancel(lifecycleId);
           return;
         }
         const container = $('#results');
@@ -2080,12 +2097,13 @@ async function runTests() {
         showResultPane('tests');
         showFullOutput('Manual run · '+language,runOutputParts(result));
         finishPracticeRun(result.ok?'settle':'error',result.error||result.output||'Program finished');
+        manualLifecycle.settle(result,{id:lifecycleId});
         $('#test-status').textContent = result.ok ? 'Program finished · check output against examples' : 'Execution failed';
         practiceStage?.settle(result.ok ? 'done' : 'fail', result.ok ? 'Program finished · check output' : 'Execution failed');
       }
     } catch(error) {
-      if (state.runToken === token) { $('#results').textContent = error.message; showResultPane('tests'); displayExampleProgress([],true,'tests'); practiceStage?.fail('Could not run'); finishPracticeRun('error', error.message); }
-      else dropPracticeRun('superseded');
+      if (state.runToken === token) { $('#results').textContent = error.message; showResultPane('tests'); displayExampleProgress([],true,'tests'); practiceStage?.fail('Could not run'); finishPracticeRun('error', error.message); manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId}); }
+      else { manualLifecycle.cancel(lifecycleId); dropPracticeRun('superseded'); }
     } finally {
       if (state.runToken === token) { $('#test-run').disabled = false; }
     }
@@ -2102,6 +2120,7 @@ async function runTests() {
   }
   const token = ++state.runToken;
   beginPracticeRun('manual');
+  const lifecycleId = manualLifecycle.start({language: languageSelect.value});
   progressV2?.update({state:'running',title:'Checking…',next:'Running examples'});
   $('#test-run').disabled = true;
   $('#test-status').textContent = 'Checking examples…';
@@ -2127,12 +2146,14 @@ async function runTests() {
       $('#test-status').textContent = 'Could not run. Read the error below.';
       practiceStage?.fail('Could not run');
       finishPracticeRun('error', error.message);
-    } else dropPracticeRun('superseded');
+      manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId});
+    } else { manualLifecycle.cancel(lifecycleId); dropPracticeRun('superseded'); }
     return;
   }
   const { report, results } = outcome;
   if (token !== state.runToken || state.problem !== problem || editor.getValue() !== code) {
     if (token === state.runToken) { $('#test-run').disabled = false; practiceStage?.reset('Run cancelled'); }
+    manualLifecycle.cancel(lifecycleId);
     dropPracticeRun('superseded');
     return;
   }
@@ -2141,6 +2162,7 @@ async function runTests() {
   battle.report(results,code);
   renderResults(report, results);
   finishPracticeRun(report.ok?'settle':'error',report.loadError||'Program finished');
+  manualLifecycle.settle({ok:!report.loadError,output:[report.loadError,resultText(results)].filter(Boolean).join('\n'),value:null,error:String(report.loadError||'')},{id:lifecycleId});
   showFullOutput('Manual run · JavaScript',[report.loadError,resultText(results)]);
   if(!report.loadError)void traceManualExample(code, token, problem).catch(()=>{});
   const passed = results.filter(row => row.passed === true).length;
@@ -2232,6 +2254,7 @@ function showHints() {
 function cancelTrace() {
   clearTimeout(traceTimer);
   traceVersion++;
+  autoLifecycle.cancel();
   if(practiceAutoId!==null){try{runJournal.release(practiceAutoId,{status:'cancelled',revisionNow:journalRevision()})}catch{}practiceAutoId=null}
   traceRunner?.dispose();
   traceRunner = null;
@@ -2341,7 +2364,11 @@ function showPracticeError(container,result){
   });
   if(container===programOutput)programText.before(card);
   else container.append(card);
-  if(data.line)editor?.showErrorLine?.(data.line);
+  const lines=errorLinesFor(result);
+  if(lines.length){
+    if(editor?.showErrorLines)editor.showErrorLines(lines);
+    else editor?.showErrorLine?.(lines[0]);
+  }else if(data.line)editor?.showErrorLine?.(data.line);
   container.scrollTop=0;
 }
 function showProgramOutput(lines,error,results=[],baselineResult=null){
@@ -2764,8 +2791,22 @@ async function queueTrace(autoplay = false) {
     traceTimer = setTimeout(async () => {
       traceController = new AbortController();
       status.textContent = 'Tracing the first example…';
-      const result = await runProgram(language, source, {signal:traceController.signal});
-      if (version !== traceVersion) { dropPracticeAuto('superseded'); return; }
+      const lifecycleId = autoLifecycle.start({language});
+      let result;
+      try {
+        result = await runProgram(language, source, {signal:traceController.signal});
+      } catch (error) {
+        if (version !== traceVersion) { autoLifecycle.cancel(lifecycleId); dropPracticeAuto('superseded'); return; }
+        traceController = null;
+        const message = String(error?.message || error);
+        status.textContent = 'Live trace stopped.';
+        output.textContent = message;
+        practiceScene?.clear(message, code);
+        settlePracticeAuto('error', message);
+        autoLifecycle.settle({ok:false, output:'', value:null, error:message}, {id:lifecycleId});
+        return;
+      }
+      if (version !== traceVersion) { autoLifecycle.cancel(lifecycleId); dropPracticeAuto('superseded'); return; }
       traceController = null;
       const preview=describeExamplesTrace(result,plan.tests,plan.returns?.type,plan.unordered===true);
       renderLiveValues(preview.results);
@@ -2776,6 +2817,7 @@ async function queueTrace(autoplay = false) {
       const liveOutput=result.output?.split(/\r?\n/).filter(line=>!line.startsWith('__CODEFIELD_CASE__')).join('\n');
       showFullOutput('Live run · '+language,[...runOutputParts({...result,output:liveOutput}),resultText(preview.results||[])]);
       settlePracticeAuto(result.ok?'settle':'error',liveOutput||result.error||'');
+      autoLifecycle.settle({ok:Boolean(result.ok),output:liveOutput||result.error||'',value:result.value??null,error:result.ok?'':String(result.error||'')},{id:lifecycleId});
       status.textContent=preview.verdict+' · published examples';
 
       if(result.ok && preview.results?.length && preview.results.length===plan.tests.length && preview.results.every(row=>row.passed===true))recordLivePass(language,code);
@@ -2799,18 +2841,33 @@ async function queueTrace(autoplay = false) {
     const instrumented = instrumentPracticeJavaScript(code,true);
     traceRunner = createJudgeRunner({timeoutMs:2500});
     status.textContent = 'Running the first example…';
-    const {report, results} = await traceRunner.run({
-      code:instrumented.code, functionName:plan.functionName, params:plan.params,
-      returns:plan.returns, tests:plan.tests.map(item=>({args:item.args, expected:item.known === false ? undefined : item.expected})),
-      unordered:plan.unordered===true
-    });
-    if (version !== traceVersion) { dropPracticeAuto('superseded'); return; }
+    const lifecycleId = autoLifecycle.start({language});
+    let report, results;
+    try {
+      ({report, results} = await traceRunner.run({
+        code:instrumented.code, functionName:plan.functionName, params:plan.params,
+        returns:plan.returns, tests:plan.tests.map(item=>({args:item.args, expected:item.known === false ? undefined : item.expected})),
+        unordered:plan.unordered===true
+      }));
+    } catch (error) {
+      traceRunner?.dispose(); traceRunner = null;
+      if (version !== traceVersion) { autoLifecycle.cancel(lifecycleId); dropPracticeAuto('superseded'); return; }
+      const message = String(error?.message || error);
+      status.textContent = 'Live trace stopped.';
+      output.textContent = message;
+      practiceScene?.clear(message, code);
+      settlePracticeAuto('error', message);
+      autoLifecycle.settle({ok:false, output:'', value:null, error:message}, {id:lifecycleId});
+      return;
+    }
+    if (version !== traceVersion) { autoLifecycle.cancel(lifecycleId); dropPracticeAuto('superseded'); return; }
     traceRunner?.dispose(); traceRunner = null;
     renderLiveValues(results);
     showProgramOutput(results.flatMap(item=>item.logs||[]),report.loadError,results);
     showObservedValues(results[0]?.logs || [], code);
     showFullOutput('Live run · JavaScript',[report.loadError,resultText(results)]);
     settlePracticeAuto(report.loadError?'error':'settle',report.loadError||resultText(results));
+    autoLifecycle.settle({ok:!report.loadError,output:report.loadError||resultText(results),value:null,error:String(report.loadError||'')},{id:lifecycleId});
     const row = results[0];
     if (report.loadError || !row) {
 

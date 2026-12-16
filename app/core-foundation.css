@@ -66,11 +66,8 @@ html body.playground-page .workspace .editor-area > .editor-panel { grid-column:
 html body.playground-page .workspace .editor-area .editor-host { flex: none !important; min-height: 400px !important; }
 html body.playground-page .workspace .editor-area .editor-preview-layout { grid-template-columns: minmax(0, 1fr) !important; height: auto !important; min-height: 400px !important; }
 html body.playground-page .workspace .editor-area .code-editor { height: clamp(360px, 52dvh, 720px) !important; min-height: 300px !important; resize: vertical; }
-html body.playground-page .editor-preview-layout > :is(.value-history-panel, .method-peek) { display: none !important; }
 html body.playground-page #editor.editor-host .editor-preview-layout { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto minmax(300px, 1fr) auto !important; }
 html body.playground-page #editor.editor-host .editor-preview-layout > .code-editor { grid-column: 1 !important; grid-row: 2 !important; }
-html body.playground-page #editor.editor-host .editor-preview-layout > .method-peek { display: none !important; }
-html body.playground-page #editor.editor-host .editor-preview-layout > .value-history-panel { display: block !important; grid-column: 1 !important; grid-row: 3 !important; height: auto !important; max-height: 160px; min-height: 60px; overflow: auto; border-top: 1px solid #4c3960; }
 html body.playground-page .code-map { gap: 8px; }
 html body.playground-page .code-map-path { flex-wrap: wrap !important; overflow: visible !important; }
 html body.playground-page .workspace .editor-area > .execution-rail {
@@ -1365,21 +1362,6 @@ html body.playground-page .writing-focus #editor.editor-host .editor-preview-lay
   height: auto !important;
   min-height: 380px !important;
 }
-html body.playground-page .writing-focus #editor.editor-host .editor-preview-layout > .value-history-panel {
-  display: flex !important;
-  flex-direction: column;
-  order: 2;
-  flex: 0 0 auto !important;
-  width: 100% !important;
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: 140px !important;
-  overflow: auto !important;
-  border-top: 1px solid #4c3960;
-}
-html body.playground-page .writing-focus #editor.editor-host .editor-preview-layout > .method-peek {
-  display: none !important;
-}
 html body.playground-page .writing-focus #editor.editor-host.editor-host { height: auto !important; min-height: 0 !important; }
 html body.playground-page .writing-focus .editor-area > .editor-panel { min-height: 0 !important; }
 
@@ -1791,7 +1773,6 @@ html body.playground-page .method-reader .selected-message { display: none !impo
     html body.playground-page #editor .editor-preview-layout {
       grid-template-rows: auto auto auto !important;
     }
-    html body.playground-page #editor .editor-preview-layout > .value-history-panel { display: none !important; }
     html body.playground-page #editor .code-editor {
       height: 220px !important;
       min-height: 220px !important;
@@ -2832,9 +2813,6 @@ html body.playground-page .workspace .editor-area .execution-rail > .method-rail
     max-height: none !important;
     overflow: hidden !important;
   }
-  html body.playground-page .workspace .layout .editor-area[class] > .execution-rail > .method-rail.is-card-collapsed {
-    overflow: visible !important;
-  }
   html body.playground-page .workspace .layout .editor-area[class] > .execution-rail > .playground-visualizer {
     grid-column: 3 !important;
     grid-row: 2 / 4 !important;
@@ -3031,9 +3009,6 @@ html body.playground-page .workspace .editor-area .execution-rail > .method-rail
     min-height: 0 !important;
     max-height: none !important;
     overflow: hidden !important;
-  }
-  html body.playground-page .workspace .layout .editor-area[class] > .execution-rail > .method-rail.is-card-collapsed {
-    overflow: visible !important;
   }
   html body.playground-page .workspace .layout .editor-area[class] > .execution-rail > .playground-visualizer {
     display: grid !important;

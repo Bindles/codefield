@@ -1,6 +1,6 @@
 # Collapsible UI
 
-Status: **Phase 1 plus the Playground workspace rail implemented** (2026-12-13). The Method explorer is deliberately not collapsible. Later phases are planned, not built.
+Status: **Phase 2 (statement column) and the Playground workspace rail implemented** (2026-12-15). The Method explorer is deliberately not collapsible. Phase 3 is planned, not built.
 
 ## Why this exists
 
@@ -123,7 +123,7 @@ saved-state model as the other collapsible surfaces.
 | --- | --- | --- | --- |
 | Playground workspace rail | Playground | **Collapsible tab built** | — |
 | Problem search rail | Practice / LeetCode | **Collapsible tab built** | 1 |
-| Problem statement column | Practice | Static split; can be collapsed by the existing briefing toggle | 2 |
+| Problem statement column | Practice | **Collapsible tab built** | 2 |
 | Method explorer | Playground | Split list and full-method dialog; **not collapsible** | — |
 | Code insights / X-Ray | Playground | Always open under the editor | 3 |
 | Live result and Atlas | Playground | Always open on the right | 3 |
@@ -144,22 +144,31 @@ Exit criteria:
 - Layout audit has no clipped content at 1440×900, 1200×800, 1024×768 and
   320×568.
 
-### Phase 2 — Statement column
+### Phase 2 — Statement column (done)
 
-- Apply the same tab shape to the statement column; reuse the 250 ms width
-  transition and the handle cue.
-- Share the tab markup as a small helper or web component after two surfaces
-  agree on the contract.
+- The statement uses the shared `app/collapsible-tab.js` helper, loaded on
+  Practice through `app/nav-lazy-pages.js`.
+- At 761 px and wider the `#statement-rail-tab` control at the top of the
+  statement folds the column. The open column is `clamp(340px, 40%, 560px)`;
+  folded, it becomes a 44 px rail and the code pane takes the released width.
+  Its content is inert and hidden. Code Focus still hides the statement fully.
+- `codefield.brief-collapsed` stores the choice. Reload restores it at wide
+  widths. Opening returns focus to the active statement tab. Reduced motion
+  keeps the static "Open statement" label on the rail without animation.
+- Below 761 px the tab hides and the existing Study/Code switch owns the pane.
+  The tab is never left collapsed behind an inactive pane.
 
 Exit criteria: the statement surface remembers state; focus returns to the tab;
-the layout audit stays green; no duplicate preview state.
+the layout audit stays green; no duplicate preview state. Checked by
+`node tools/collapse-tabs-check.mjs` and `node tools/layout-audit.js`.
 
 ### Method explorer is not collapsible
 
 The Method explorer is a learning surface, not a rail. A selected method keeps
 its reader open. The inline list stays at six rows. **Browse all methods** opens
 the full list and full descriptions in a dialog; it does not collapse the
-reader. Only the LeetCode problem search rail uses the collapse tab.
+reader. The problem search rail and the Practice statement column use the
+collapse tab; the Method explorer does not.
 
 ### Phase 3 — Insights and result rail
 
@@ -198,10 +207,11 @@ With the dev server running, `npm run check:rail -- http://127.0.0.1:8765`
 drives Edge through the Practice tab with real mouse input, and
 `npm run check:playground-rail -- http://127.0.0.1:8765` covers the
 Playground rail, first paint, boundaries, keyboard focus and the route round
-trip. It covers the 292 px and
-48 px widths, saved state, inert content, the pulse and hint, reduced motion,
-search marks, result keyboard navigation, recents, scroll restore, the narrow
-drawer and the return to desktop. See `tools/practice-rail-check.mjs`.
+trip. `node tools/collapse-tabs-check.mjs` covers the statement column and the
+Method explorer no-collapse contract. `tools/practice-rail-check.mjs` covers the
+292 px and 48 px widths, saved state, inert content, the pulse and hint,
+reduced motion, search marks, result keyboard navigation, recents, scroll
+restore, the narrow drawer and the return to desktop.
 
 ## Manual check
 

@@ -1,6 +1,6 @@
 # Core readiness task board
 
-**Status:** evidence checked · 14 December 2026  
+**Status:** evidence checked · 15 December 2026  
 **Scope:** the shared editor, Playground, Learn, LeetCode practice, and the voice drop-in surface  
 **Goal:** a learner can use the core for hours without a dead end, a hidden result, a broken link, or a lost draft. The editor and Playground are ready for a drop-in voice client.
 
@@ -27,33 +27,33 @@ The core is ready when all five statements are true:
 - [x] Learn: 16 tracks and 253 lessons load. All 226 runnable checkpoints have a starter and a solution.
 - [x] Learn: reading-only lessons mark complete before any run. The mark survives reload and updates the track.
 - [x] Play: Explore is the default; Write hides analysis and keeps the run output. Atlas opens.
-- [ ] Voice: the Playground ready promise and run work. The separate voice page does not emit run lifecycle events yet (CORE-14).
+- [x] Voice: the Playground ready promise and run work. The voice page, Learn checkpoints and Practice runs emit the run and selection lifecycle (CORE-14).
 - [x] Play: the draft survives reload and New session keeps the old code in versions.
 - [x] Practice: a standalone pass offers a next problem. Custom problems are visible in the Practice list.
 - [x] Voice: `run code` starts one run, the ready promise resolves, and run events fire.
 - [x] The three entry pages have no broken same-origin links, console errors, or failed local requests.
 - [x] `npm run check:core` passes.
-- [ ] Explore shows value history and method peek at 1440 and 1024. Both are still set to `display: none` in the Playground layout.
+- [x] Explore shows value history and method peek at 1440 and 1024.
 
 ---
 
 ## 2. Current picture
 
-Last verified: 14 December 2026. This is a code and browser inspection, not a release run.
+Last verified: 15 December 2026. This is a code and browser inspection, not a release run.
 
 | Loop | Works now | Remaining core gap | Tasks |
 | --- | --- | --- | --- |
 | Learn | 16 tracks, 253 lessons, 236 content-pack lessons. Runnable checkpoints have starters and solutions. Reading checkpoints mark done before a run. The main meter is path-local. | None for the core loop. | — |
-| Play | Explore/Write mounts immediately after the editor. Atlas opens. Draft restore, per-language drafts, New session, versions, and save failure states work. Auto-run uses one instrumented execution. | Value history and method peek are hidden in Explore at 1440 and 1024. | CORE-01 |
+| Play | Explore/Write mounts immediately after the editor. Atlas opens. Draft restore, per-language drafts, New session, versions, and save failure states work. Auto-run uses one instrumented execution. Explore shows value history and method peek at 1440 and 1024. | None for the core loop. | — |
 | LeetCode | Catalog search and import, published-example judge, next-step card, custom problems in Practice, degraded-catalog retry, and Learn-to-Practice language handoff. | None for the core loop. | — |
-| Voice | On the Playground, `run code` works, a second immediate run is rejected, the ready promise resolves, and manual/auto runs emit start and settle events. Replace and select are in the command surface. | The separate voice page and Learn/Practice do not emit the run lifecycle yet. | CORE-14 |
-| Quality | `check:core` passes 171 of 171 checks, including the three-page link crawl. `npm test` passes 1101 tests with 4 skipped. | The full audit still has 13 older layout failures outside these five cards. | — |
+| Voice | On the Playground, `run code` works, a second immediate run is rejected, the ready promise resolves, and manual/auto runs emit start and settle events. The voice page, Learn checkpoints and Practice runs emit the same lifecycle through `app/run-lifecycle.js`. Replace and select are in the command surface. | None for the core loop. | — |
+| Quality | `check:core` passes 177 of 177 checks, including the three-page link crawl and the Explore panel checks at 900, 1024, 1279, 1280 and 1440. `npm run test:unit` passes 1411 tests with 4 skipped. | The full audit was not rerun in this pass; an earlier full run had 13 older layout failures outside these cards. | — |
 
 ### The five P0 blockers
 
 These are the shortest path to “the core is not broken”:
 
-1. **CORE-01** — Restore Explore/Write and the Atlas launch, and mount insights with the editor. **Partial:** controls, Atlas, code map, current value, method rail, and insights work. Value history and method peek are hidden.
+1. **CORE-01** — Restore Explore/Write and the Atlas launch, and mount insights with the editor. **Done.** Value history and method peek are visible in Explore at 1440 and 1024.
 2. **CORE-02** — Repair voice `run code` and add a core-ready handshake. **Done.**
 3. **CORE-03** — Restore the last draft on reload; add an explicit New session. **Done.**
 4. **CORE-04** — Stop offering Learning checkpoints that have no starter or solution. **Done.**
@@ -63,16 +63,16 @@ These are the shortest path to “the core is not broken”:
 
 ## 3. Task map
 
-Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow-up is open.
+Priority: **P0** blocks a core loop. The five P0 IDs remain; the P1 voice follow-up is done.
 
 | ID | Task | Priority | Size | Lane | Status |
 | --- | --- | --- | --- | --- | --- |
-| CORE-01 | Mount Explore/Write + Atlas launch; show insights at once | P0 | M | A | Partial |
+| CORE-01 | Mount Explore/Write + Atlas launch; show insights at once | P0 | M | A | Done |
 | CORE-02 | Fix voice `run code`; add `codefield:core-ready` | P0 | S | B | Done |
 | CORE-03 | Restore the last draft on reload; add New session | P0 | M | A | Done |
 | CORE-04 | Learn checkpoint language integrity | P0 | S | C | Done |
 | CORE-05 | Complete self-check lessons without a run | P0 | S | C | Done |
-| CORE-14 | Emit the voice run and selection lifecycle on the voice page and the two learning surfaces | P1 | S | B | Open |
+| CORE-14 | Emit the voice run and selection lifecycle on the voice page and the two learning surfaces | P1 | S | B | Done |
 
 ---
 
@@ -80,7 +80,7 @@ Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow
 
 ### CORE-01 · Mount Explore/Write and the Atlas launch; show insights at once
 
-**Priority:** P0 · **Size:** M · **Lane:** A · **Status:** PARTIAL
+**Priority:** P0 · **Size:** M · **Lane:** A · **Status:** DONE
 
 **Why:** The unified shell lost its view switch and Atlas launch on a fresh load. The insights panel also stayed blank until the learner clicked or typed. Those controls now mount immediately after the editor. Two earlier analysis surfaces remain suppressed by the Playground layout.
 
@@ -90,8 +90,8 @@ Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow
 - `app/workspace-editor.js:593` finds the toolbar through `host.closest('.editor-panel')`.
 - `app/workspace-editor.js:628` lists the Write-hidden surfaces: code map, insights, method rail, and live preview. `app/workspace-editor.js:642` opens the Run output tab in Write.
 - `app/app.js:195-199` moves the mounted insights panel into the editor area.
-- `app/signature.css:1788` opens the desktop Explore grid. `app/workspace-frame.css:149-155` hides the switch below 1100 px, then shows it again from 760 to 1099 px.
-- `app/workspace-frame.css:72` hides `.method-peek` and `.value-history-panel` in the preview layout. `app/playground-cockpit.css:841` hides the value history again on the 760–1199 px layout. A 14 December probe at 1440 and 1024 measured both at `display: none`.
+- `app/workspace-frame.css:580-710` owns the Playground Explore grid (base >=900 px plus 900-1279 and >=1280 width variants); `app/signature.css` no longer carries Explore panel layout rules. `app/workspace-frame.css:150-157` hides the view switch below 1100 px, then the tablet block shows it again from 760 to 1099 px.
+- `app/workspace-frame.css:75-78` hides `.method-peek` and `.value-history-panel` below 900 px and in Write. The frame-layer block at lines 580-710 shows both in Explore at >=900 px: from 900-1279 px the code editor spans the top row and history | peek sit side by side below it; from 1280 px the layout is history | code | peek. A closed peek (`[hidden]`) stays hidden. A 14 December probe at 1440 and 1024 had measured both at `display: none`.
 
 **What shipped:**
 1. `mountViewControls()` runs after `mountOptional()` resolves, when `insights?.element` exists.
@@ -99,6 +99,7 @@ Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow
 3. The Playground mounts optional modules immediately after the editor, not only on intent.
 4. Explore is the resting state. Write is session-only and is not persisted.
 5. Write keeps the run output visible.
+6. Explore shows the value history and method peek at 1440 and 1024. Write and phone widths hide both. The core gate measures both panels inside the editor panel at 1440 and 1024.
 
 **Acceptance:**
 - [x] 1440×900 Playground on first paint: both buttons are visible, Explore is pressed, and the code map, current value, method rail, and Code Insights are visible without input.
@@ -106,11 +107,11 @@ Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow
 - [x] The Atlas launch opens the Atlas. The rail Atlas tab still works.
 - [x] No console errors in the core gate.
 - [x] At 1024 px, the switch is visible and working. At 390 px, it is hidden by design and the editor keeps current value.
-- [ ] Value history and method peek are visible at 1440 and 1024. Both are still `display: none`.
+- [x] Value history and method peek are visible at 1440 and 1024. The core gate measures both panels inside the editor panel with no overlap. A hidden peek (`[hidden]`), Write, and phone widths <=759 px stay hidden.
 
-**Remaining work:** Either show `.value-history-panel` and `.method-peek` in Explore at 1440 and 1024, or change the card acceptance to say those two surfaces are intentionally absent. Do not mark the card done while the acceptance says they are visible.
+**Resolved 15 December 2026:** the remaining work is done. Explore shows `.value-history-panel` and `.method-peek` at 1440 and 1024 without page overflow; Write and phone hide both.
 
-**Check:** `npm run check:core -- http://127.0.0.1:8766` covers the switch, insights, code map, current value, method rail, Atlas, Write output, and reload. A viewport probe at 1440 and 1024 checks the two hidden surfaces.
+**Check:** `npm run check:core -- http://127.0.0.1:8765` covers the switch, insights, code map, current value, method rail, Atlas, Write output, reload, and the two Explore panel checks (`Explore shows value history and method peek at 1440` and `Explore shows value history and method peek at 1024`).
 
 ---
 
@@ -213,7 +214,7 @@ Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow
 
 ### CORE-14 · Emit the run and selection lifecycle outside the Playground
 
-**Priority:** P1 · **Size:** S · **Lane:** B · **Status:** OPEN
+**Priority:** P1 · **Size:** S · **Lane:** B · **Status:** DONE
 
 **Why:** The v1 surface is wired on the Playground. An external voice client on the separate voice page can wait for the core, read a snapshot, insert text, and click Run, but it cannot observe when the run starts or settles. Learn and Practice have the same gap.
 
@@ -223,19 +224,26 @@ Priority: **P0** blocks a core loop. The five P0 IDs remain; one P1 voice follow
 - `app/voice.html:12` loads the voice bundle (`voice.js`) without `app.js`. A source search found no run or selection emitter in `app/voice.js`, `app/learn.js`, or `app/practice.js`.
 - `app/core-commands.js:129-145` dispatches `codefield:command-complete`, but the command does not start a page-level run lifecycle.
 
-**Acceptance:**
-- [ ] On `app/voice.html`, `await window.codefieldCoreReady` resolves, Run starts one run, and the page emits one start and one settle event.
-- [ ] The same lifecycle fires on a Learn checkpoint and a Practice example run.
-- [ ] `codefield:run-complete` carries the result and does not fire for stale code.
-- [ ] No command steals focus.
+**What shipped (15 December 2026):**
+- New `app/run-lifecycle.js` emits `codefield:run-state`, `codefield:run-complete` and `codefield:selection-change` with the same detail shape and guards as the Playground. One start, one settle/error and one complete per run; cancelled, superseded and stale runs are silent. `ok` reports execution success (the program ran without a compile or runtime error); a wrong answer stays `settle` with `ok: true` and its verdict in `output`.
+- `app/voice.js` emits the lifecycle for manual runs (including the JavaScript problem judge path, which now settles `error` if the runner throws) and auto previews, and binds selection changes on the voice editor. Compiler errors in voice output mark every failing editor line.
+- `app/learn.js` emits the lifecycle for a checkpoint run and selection changes. A run whose code or lesson changes before it settles is cancelled silently instead of emitting a stale complete.
+- `app/practice.js` emits the lifecycle for manual runs on both the judge and general paths, for auto live-trace runs, and for selection changes. Thrown runner runs settle `error`; stale run tokens and trace revisions suppress stale completes. Lab and Practice compiler errors mark every failing editor line.
+- `tests/voice-core-browser.check.mjs` covers the Playground CORE-02 contract, the voice page (manual and auto preview lifecycles plus stale-run cancellation), a Learn checkpoint and a Practice example run, including one start + one settle + one complete and selection events.
 
-**Check:** Extend `tests/voice-core-browser.check.mjs` to the voice page and add Learn/Practice browser cases.
+**Acceptance:**
+- [x] On `app/voice.html`, `await window.codefieldCoreReady` resolves, Run starts one run, and the page emits one start and one settle event.
+- [x] The same lifecycle fires on a Learn checkpoint and a Practice example run.
+- [x] `codefield:run-complete` carries the result and does not fire for stale code.
+- [x] No command steals focus.
+
+**Check:** `node --test tests/run-lifecycle.test.js tests/voice-core.test.js` passes 15 of 15. `node tests/voice-core-browser.check.mjs http://127.0.0.1:8765` covers the voice page, Learn checkpoint and Practice example run, and passes.
 
 ---
 
 ## 6. Voice drop-in contract
 
-The v1 surface is implemented on the Playground. The same names are kept here for the voice client. The lifecycle rows are the CORE-14 gap on the voice page.
+The v1 surface is implemented on the Playground. The same names are kept here for the voice client. All three surfaces emit the lifecycle rows through `app/run-lifecycle.js` (CORE-14).
 
 ```js
 // Wait before use.
@@ -277,7 +285,7 @@ window.codefieldCore = {
 | `codefield:run-complete` | `{ok, output, value, error, durationMs, language, source}` | One settle result per run |
 | `codefield:selection-change` | `{text, range, language}` | When the active selection changes |
 
-**Source:** `app/core-commands.js:129-170` owns dispatch and readiness. `app/app.js:1394-1401` emits the run events on the Playground. `app/app.js:305` emits selection changes there. `app/core-foundation.js:29` publishes the core.
+**Source:** `app/core-commands.js:129-170` owns dispatch and readiness. `app/app.js:1394-1401` emits the run events on the Playground. `app/app.js:305` emits selection changes there. `app/run-lifecycle.js` emits the same run and selection events on the voice page, Learn checkpoints and Practice runs. `app/core-foundation.js:29` publishes the core.
 
 **Rules:**
 - A transcript is text, not code. The deterministic grammar decides the action.
@@ -294,7 +302,7 @@ The following IDs are no longer on the board. “Shipped” means the behavior i
 
 | ID | Disposition | Evidence | Reason |
 | --- | --- | --- | --- |
-| CORE-06 | Shipped | `app/signature.css:2520-2526` shows the status on phones; the gate checks it at 1440. | The status is no longer hidden below 1100 px. |
+| CORE-06 | Shipped | `app/signature.css:625-637` shows the status on phones and tablets (max-width 979 px); the gate checks it at 1440. | The status is no longer hidden below 1100 px. |
 | CORE-07 | Shipped | `app/app.js:1907-1925` records one instrumented execution and reuses its trace. | Auto-run no longer runs the program twice. |
 | CORE-08 | Shipped | `app/app.js:1717-1735` clears old values when a run has no observations; gate checks clear the history and insight. | No stale values after a failed run. |
 | CORE-09 | Cut | Gate: `practice lab checks an auto-run without a manual Run`. | The custom lab is outside the three core loops. |
@@ -315,20 +323,41 @@ The following IDs are no longer on the board. “Shipped” means the behavior i
 
 ---
 
-## 8. Verification
+## 8. Wave record — 15 December 2026
 
-Last run: 14 December 2026 on `http://127.0.0.1:8766`.
+Parallel-delivery wave W1 (3 cards, disjoint file ownership, one integration pass):
+
+| Card | Owns | Deliverable | Result |
+| --- | --- | --- | --- |
+| `explore-panels` | `app/workspace-frame.css`, `tools/core-workflow.js` | CORE-01 gap: show value history and method peek in Explore at 1440 and 1024 | Done. Both panels measured inside the editor panel at 1440 (173px / 187px wide) and 1024 (289×144 each under the code editor), no overlap, no page overflow. Write, closed peek and <=759 px stay hidden. |
+| `voice-lifecycle` | `app/run-lifecycle.js`, `app/voice.js`, `app/learn.js`, `app/practice.js`, `tests/voice-core-browser.check.mjs`, `tests/run-lifecycle.test.js` | CORE-14 run and selection lifecycle outside the Playground | Done. 10 helper tests + voice core tests pass; browser check passes on voice, Learn and Practice. |
+| `compiler-ui` | `app/compiler-baseline-view.js`, `app/run-output.js`, `app/compact-error.js`, `app/error-lines.js`, `src/editor.js`, `src/editor.css`, `app/app.js`, compiler/editor tests | Visible compile status + inline editor markers | Done. `Compiled · N ms` / `Cached build · 0 ms` status and multi-line `.code-error-line` markers. Integrator kept `compileMs` in `app/run-pipeline.js` normalization, moved the status text/node to one owner (`app/build-status.js`), and extended multi-line markers to voice, Learn labs and Practice. Browser probe: GCC error on lines 2 and 3 marked both lines; first C run `Compiled · 458 ms`, repeat `Cached build · 0 ms`, markers cleared on success, no console errors. |
+
+Shared build, docs and integration were owned by the integrator. No path appeared in two card Owns rows; no card ran the build or edited `app/route-*`.
+
+After the wave audit, the integrator also fixed the lifecycle contract gaps: Learn cancels a stale checkpoint run on code or lesson change and reports execution success (`ok`) for a wrong answer; Voice and Practice settle `error` when a judge runner throws; Voice, Learn labs and Practice mark all compiler error lines; the build-status node has one owner in `app/build-status.js`; and the browser check now covers voice auto preview and stale-run cancellation. The full unit suite was rerun after these fixes.
+
+Polish pass (15 December 2026): the Explore rules moved into one >=900 px base block plus the 900-1279 and >=1280 width blocks in `app/workspace-frame.css`, and the now-dead Playground hide/layout rules for `.value-history-panel` and `.method-peek` were removed from `core-foundation.css`, `signature.css`, `playground-cockpit.css`, `playground-workspace.css` and `playground-phone.css`, along with the duplicate Write-mode hides in `workspace-bootstrap.css` and `trace-atlas.css`. Five profiled stylesheets dropped from 451,274 to 444,941 bytes; built CSS dropped 5,153 bytes (`route-index-full`), 3,604 bytes (`route-index` split), 87 bytes (`route-index-deferred`) and 4,160 bytes (`route-learn`). `errorLinesFor` moved to the leaf module `app/error-lines.js`; Voice, Learn, Practice and the Playground import it directly, `compact-error.js` no longer imports or re-exports it, and `markRunError` no longer loads the compact-error module. Only one built chunk contains the function; the Voice/Learn/Lab closures no longer reach the compact-error chunk group (15,624 bytes across 4 chunks, down from 16,079), and the index closure is 4,311,876 bytes (down 114). The compiler baseline view no longer removes the old status twice, and the editor marker path reuses marker nodes when the line list is unchanged and counts lines without allocating a split array. The core gate now checks Explore at 900, 1024, 1279, 1280 and 1440 px, verifies history stays visible with the peek closed, and checks that repeated identical marker lists keep the same nodes.
+
+## 9. Verification
+
+Last run: 15 December 2026 on `http://127.0.0.1:8765`.
 
 | Check | Result |
 | --- | --- |
-| `npm run build` | Pass. 28 route entries built; UI history rebundled. |
-| `npm test` | 1105 tests: 1101 passed, 0 failed, 4 skipped. The book-code-lab browser check passed. |
-| `npm run check:core -- http://127.0.0.1:8766` | 171 of 171 checks passed. |
-| `node --test tests/voice-core.test.js` | 5 of 5 passed. |
-| Content scan | 236 checkpoints; 226 runnable; 0 empty starters; 0 empty solutions. |
-| Viewport probe | 1440 and 1024: switch visible, Explore pressed, code map/current value/method rail/insights visible. Value history and method peek: `display: none`. |
-| `check:core:full` | 13 older layout checks still fail outside these five cards. |
+| `npm run build` | Pass. 28 route entries built (320 JS files, 31 CSS files); UI history rebundled. |
+| `npm run test:unit` | 1415 tests: 1411 passed, 0 failed, 4 skipped. |
+| `npm run check:core -- http://127.0.0.1:8765` | 177 of 177 checks passed (`--core-only`), including Explore panel checks at 900, 1024, 1279, 1280 and 1440 px and the editor marker reuse check. |
+| `node tests/voice-core-browser.check.mjs http://127.0.0.1:8765` | Passed: Playground CORE-02 contract, voice page (manual run, auto preview lifecycle, and stale-run cancellation with 1 start and 0 completes), Learn checkpoint and Practice example run each emitted one start, one settle/error and one complete; selection events observed; no console errors. |
+| `node tools/layout-audit.js http://127.0.0.1:8765` | 1315 passed, 0 failed. |
+| Explore boundary probe after CSS cleanup | Passed 11 states: 390, 760 and 899 px hidden; 900, 1024, 1100, 1279, 1280, 1440 and 1920 px shown with no overlap or page overflow; closed peek hidden; Write hides and Explore restores; 1100 px JavaScript keeps the method peek visible (history is not mounted for JavaScript); no console errors. |
+| `tools/playground-preview-check.mjs`, `tools/collapse-tabs-check.mjs` | Preview passed; collapse tabs 21/21. |
+| `npm run check:rail`, `npm run check:playground-rail -- http://127.0.0.1:8765` | Practice rail passed; playground rail 19/19. |
+| `node tools/check-files.mjs` | Passed. |
+| `node tools/build-repro-check.mjs` | 40 routes, 119 files, two builds identical. |
+| Compiler/status browser probes | Two GCC errors marked on lines 2 and 3; compile status shown; repeat run shows `Cached build · 0 ms`; markers clear; after the single-owner status refactor, one `.run-build-status` per history card and `Cached build · 0 ms` on repeat; no console errors. |
+| `check:core:full` | Not rerun in this pass; an earlier full run had 13 older layout failures outside these cards. |
 
 ---
 
-*This board records the current core state. Do not mark CORE-01 done while value history and method peek remain hidden.*
+*This board records the current core state. CORE-01 and CORE-14 are verified done as of 15 December 2026.*

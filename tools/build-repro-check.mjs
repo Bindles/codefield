@@ -31,12 +31,25 @@ const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex'
 const refPattern = /\b(?:src|href)="([^"]+)"/g;
 
 function localRefs(htmlPath) {
+  const html = readFileSync(htmlPath, 'utf8');
   const refs = new Set();
-  for (const match of readFileSync(htmlPath, 'utf8').matchAll(refPattern)) {
+  for (const match of html.matchAll(refPattern)) {
     const raw = match[1];
     if (/^(?:[a-z]+:|\/\/|#|data:)/i.test(raw)) continue;
     const clean = raw.split('#')[0].split('?')[0].replace(/^\.\//, '');
     if (clean) refs.add(clean);
+  }
+  // The responsive split writes its desktop/full stylesheet links from an
+  // inline script, so those hashed files are not static href attributes.
+  const split = html.match(/data-style-split[\s\S]*?const c=(\{.*?\}),m=matchMedia/);
+  if (split) {
+    try {
+      const config = JSON.parse(split[1]);
+      for (const value of [config.desktop, config.full]) {
+        const clean = String(value || '').replace(/^\.\//, '');
+        if (clean) refs.add(clean);
+      }
+    } catch {}
   }
   return refs;
 }

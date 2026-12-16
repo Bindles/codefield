@@ -403,9 +403,6 @@ body.playground-page .reference-toggle { white-space: nowrap; }
   body.playground-page .workspace .editor-area .code-editor {
     height: clamp(290px, 36dvh, 380px);
   }
-  body.playground-page .editor-preview-layout > .value-history-panel {
-    display: none !important;
-  }
   body.playground-page .insights-heading {
     padding: 6px 10px;
   }
@@ -422,13 +419,9 @@ body.playground-page .reference-toggle { white-space: nowrap; }
     padding: 7px 10px;
   }
   body.playground-page .insights-note { font-size: 10.5px; }
-  /* The right rail owns values and methods in this layout; the old floating
-     peek duplicated them and stole 211px from the code. */
+  /* Single-column fallback when Explore panels are hidden (Write and phone). */
   body.playground-page .editor-preview-layout {
     grid-template-columns: minmax(0, 1fr) !important;
-  }
-  body.playground-page .editor-preview-layout > .method-peek {
-    display: none !important;
   }
 }
 

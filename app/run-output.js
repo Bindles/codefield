@@ -1,5 +1,17 @@
 import {displayErrorText} from '../src/official-error.js';
 import {applyCompilerBaseline} from './compiler-baseline-view.js';
+import {buildStatusNode, buildStatusText} from './build-status.js';
+
+export {buildStatusNode, buildStatusText};
+
+function paintBuildStatus(node, result) {
+  const previous = node?.previousElementSibling;
+  if (previous?.dataset?.buildStatus === '1') previous.remove?.();
+  const status = buildStatusNode(result);
+  if (!status || !node?.parentNode?.insertBefore) return null;
+  node.parentNode.insertBefore(status, node);
+  return status;
+}
 
 /**
  * Build the visible lines for a run result. `error` now carries rustc's own
@@ -54,5 +66,6 @@ export function renderRunOutput(node, result, {language = '', value = true, onBa
     return baseline;
   }
   node.textContent = runOutputText(result, {value});
+  paintBuildStatus(node, result);
   return null;
 }

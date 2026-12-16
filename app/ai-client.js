@@ -48,8 +48,11 @@ async function request(url, init, timeoutMs = 60000) {
   try {
     response = await fetch(url, {...init, signal, redirect:'error', credentials:'omit', cache:'no-store'});
   } catch (error) {
-    if (init.signal?.aborted) throw error;
-    if (signal.aborted) throw Error('Request timed out or was cancelled.');
+    if (signal.aborted || error.name === 'AbortError') {
+      const cancelled = Error('Request timed out or was cancelled.');
+      cancelled.name = 'AbortError';
+      throw cancelled;
+    }
     if (url.startsWith(geminiBase + '/')) throw Error('Could not reach Gemini from this browser. Check your internet connection, browser extensions, and network access to generativelanguage.googleapis.com.');
     throw Error('Connection failed. Check that the server is running on this computer, allow local network access in the browser, or use the local bridge below.');
   }
