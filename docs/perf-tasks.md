@@ -330,7 +330,7 @@ audit covers that label. Details are in `docs/performance-notes.md`. No commit
 or push was made.
 
 The final same-day pass simplified `app/critical.css` typography to one weight,
-four sizes and two families (19,864 B raw) after a cold-cache layout probe
+four sizes and two families (19,864 B raw, later trimmed to 16,812 B) after a cold-cache layout probe
 showed font setup was the main first-layout cost; layout fell from about
 143–153 ms to 42.5 ms median and load from 173 to 70 ms. Deferred shell markup
 moved to `app/index-deferred.tpl` (11,424 B) and mounts through

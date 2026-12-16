@@ -221,7 +221,7 @@ across the result rail so the `Result` label fits. Details are in
 The final follow-up pass on the same tree cut the static first paint further.
 The cold cache clears font instances too, so the font matrix dominated layout.
 `app/critical.css` now uses one weight, four sizes and two families (`Segoe UI`,
-`Arial`, `Consolas`; 19,864 B raw), with `text-shadow` fake bold. Layout fell
+`Arial`, `Consolas`; 19,864 B raw, later trimmed to 16,812 B), with `text-shadow` fake bold. Layout fell
 from about 143–153 ms to 42.5 ms median and load from 173 to 70 ms. The
 deferred shell markup moved to `app/index-deferred.tpl` (11,424 B) and mounts
 from `app/index-shell.js` (`mountShell`) in the route bundle; `app/index.html`

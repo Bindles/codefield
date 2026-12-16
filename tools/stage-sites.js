@@ -22,9 +22,18 @@ const check = process.argv.includes('--check');
 // They include a 32 MiB Ruby WASM file, above the Sites 25 MiB per-file cap;
 // hosted workers fall back to their CDN runtime when these files are absent.
 const skip = ['app/vendor/runtimes'];
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 function excluded(rel) {
   const file = rel.split(path.sep).join('/');
   return skip.some((prefix) => file === prefix || file.startsWith(prefix + '/'));
+}
+function assertSiteSizes(dir) {
+  for (const [rel, file] of listFiles(dir)) {
+    const size = fs.statSync(file).size;
+    if (size > MAX_FILE_BYTES) {
+      fail('staged file exceeds the Sites 25 MiB per-file limit: ' + rel + ' (' + size + ' bytes)');
+    }
+  }
 }
 
 function fail(message) {
@@ -79,6 +88,7 @@ function digest(file) {
 
 if (check) {
   if (!fs.existsSync(publicDir)) fail('public/ is missing; run npm run sites:stage');
+  assertSiteSizes(publicDir);
 
   const expected = new Map();
   for (const dir of sources) {
@@ -120,6 +130,7 @@ for (const dir of sources) {
   report.push(dir + '/ (' + listFiles(to).size + ' files)');
 }
 fs.writeFileSync(path.join(publicDir, 'sitemap.xml'), buildSitemap());
+assertSiteSizes(publicDir);
 
 let bytes = 0;
 const staged = listFiles(publicDir);

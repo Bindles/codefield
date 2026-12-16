@@ -346,12 +346,16 @@ Practical details for each piece:
 ## Current measured state (16 December 2026)
 
 Local headless Edge 159 at 1440×900, fresh profile, service worker disabled,
-five cold samples, build `route-index.AB5888ACC1.bundle.js`: 70 ms load (68–75),
-100 ms LCP (96–128), 0.56 MB heap, 9.3 KiB transfer (9,500 B document only),
-0 subresources and 0 ms long task. Hydration on first intent is 182 ms in the
-flicker probe with 0.021 CLS. Raw sizes: `app/index.html` 39,597 B (9,200 B
-Brotli sidecar), `app/critical.css` 19,864 B, `app/index-deferred.tpl`
-11,424 B, route-index bundle 166,951 B, desktop route CSS 452,473 B raw /
-62,713 B Brotli. Run `node tools/perf-budget.mjs --run --samples 5` to refresh
+five cold samples on the final build `route-index.7987C564FF.bundle.js`: 73 ms
+load (limit 130), 104 ms LCP (limit 170), 0.6 MB heap, 7.8 KiB transfer
+(document only), 0 subresources and 0 ms long task. The earlier pass on
+`route-index.CBDCCC5518.bundle.js` measured 63 ms load, 96 ms LCP and 0.56 MB
+heap; timings move between runs, while bytes and requests stayed flat.
+Hydration on first intent measured 182 ms in the earlier flicker probe with
+0.021 CLS. Raw sizes on the final build: `app/index.html` 32,191 B,
+`app/critical.css` 16,812 B, `app/index-deferred.tpl` 16,537 B, route-index
+bundle 178,405 B, initial route CSS 351,859 B; the late sheet is
+`app/route-index-late.F5DEB33853.css` (106,162 B raw). Run
+`node tools/perf-budget.mjs --run --samples 5` to refresh
 `.cache/perf/cold-load.json`; full change history and raw logs are in
 `docs/performance-notes.md` and `.cache/perf/` (ignored by git).
