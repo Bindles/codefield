@@ -1880,3 +1880,68 @@ The Learn probe removed the deferred stylesheet (8,244 B Brotli) and the recall-
 - `npm run sites:check`: 37/37 Worker checks passed; the Worker check now expects `public, max-age=86400, stale-while-revalidate=604800` for UI history captures.
 - Playbook updated: `docs/performance-playbook.md`, `docs/performance-playbook.json`, `docs/performance-notes.md`; records `exp-learn-study-tools-lazy` and `exp-practice-repeat-api-cache`, plus rule evidence and quick-reference entries. `node --test tests/performance-playbook.test.js`: 7/7 passed.
 - Hosting: staged `sites/codefield/public/` (1,107 files) and deployed `sites/codefield/manifest.json` to existing Codefield site `9728b7a6-4a60-4497-bd8a-2f0f389fd8fb`, preview `https://codefield-y3obq4-preview.freebuff.site` first and production `https://codefield.freebuff.site` after; `sites/codefield/site.json` and the Worker origin point to `https://codefield.freebuff.site`, and the staged sitemap uses that origin. Staging now skips the git-ignored `app/vendor/runtimes/` local cache (it includes 32 MiB `ruby+stdlib.wasm` over the Sites 25 MiB per-file cap; hosted workers use their CDN fallback, as the old live site did) and fails if any staged file exceeds 25 MiB. The pre-update live snapshot (build `route-index.739667B50D.bundle.js`) is saved in the workspace at `snapshots/codefield-freebuff-site-2026-12-16` (repaired: 295 verified HTTP 200 responses, 294 unique files, 62 HTML / 160 JS / 46 CSS responses, 20,414,519 response bytes, 0 failures; 37 zero-byte bogus 404 entries from HTML `content=` text removed; see `SNAPSHOT.md`, including the note that `/app/program-board` was not in the 28-URL old sitemap and was not captured). Preview deploy `14f0a81d-4adf-4c04-a469-271a0a5d129c` and production deploy `4bf44c79-7e43-40ba-bd7d-27e587cb413e` succeeded; live smoke confirmed `/` and `/app` 308 to `/app/`, `/app/` 200 with the new bundle and canonical origin, index/Learn/Practice JS and CSS 200 (old bundle 404), `/app/program-board` 200, immutable bundle caching, `/healthz` ok, `/robots.txt` allow plus production sitemap, `/sitemap.xml` 200 with 29 URLs and `lastmod` 2026-12-16, and `/app/roadmap/` 200 with the DB06 update.
+
+## Learn and Practice eager-import split — 16 December 2026
+
+This pass removes modules that both routes parsed before first paint but only used after an action. The ten-step audit baseline and its follow-up records above stay unchanged; this section records the new wave.
+
+### What changed
+
+- **Shared active-editor registry.** `src/active-editor.js` now owns the focused-editor map and lookup. `app/app.js`, `app/core-commands.js`, `app/voice-core-bridge.js`, `app/ai.js` and `app/brain.js` import that small module; `src/editor.js` re-exports `activeEditor` for existing callers. Learn no longer pulls the editor engine through command and voice wiring.
+- **Library drawer and catalogue load on intent.** `app/library-loader.js` wires the existing triggers, hover/focus warmup and `Ctrl+Shift+K`; it imports `app/library.js`, `app/js-methods.js` and `inference.js` only when the drawer opens or is warm. `app/type-for-param.js` is a small leaf shared by the catalogue and editor UI. The Library button still opens the same 100-item drawer and keyboard open/close still works.
+- **Compact lesson metadata and filenames.** Learn and Practice read `lessonMeta` from `app/lesson-map.js` for briefing and linked-lesson labels instead of eagerly importing `app/curriculum.js` and its 104.8 KiB index. `app/language-filenames.js` replaces the full Practice content catalogue for `solutionFilename`; unknown languages keep the previous fallback filename.
+- **Learn actions load their panels.** Study tools (`learning-board`, `learning-loop`, `recall-deck`) load on open, checkpoint replay loads on the first run that has a replay, and `error-guidance.js` loads only after a failed lab run. `?recall=1` still opens Study tools.
+- **Practice actions load their tools.** The solution-compare module (`solution-compare-data.js`) loads when Compare opens; the strict-review adapter loads only when strict review is enabled or persisted on. Changing lesson or closing Compare uses tokens and guards so a late import cannot write into a closed or replaced panel.
+- **Strict review engine loads on first scan.** `app/friction-strip.js` imports `src/smart-errors.js` only on the first real scan/open. Before that, the strip keeps the trigger and copy behavior with local labels and constants. A failed import clears the pending promise so the next scan can retry.
+
+### Boot graph
+
+Measured with the same esbuild boot-target script against the working tree (the `ROUTE <name>` line; static files include the entry and its static imports):
+
+| Route | Static files | Static JS | Entry JS |
+| --- | --- | --- | --- |
+| Learn before | 27 | 645.3 KiB | 384.7 KiB |
+| Learn after | 19 | 411.9 KiB | 253.7 KiB |
+| Change | -8 files | -233.4 KiB (-36.2%) | -131.0 KiB (-34.1%) |
+| Practice before | 31 | 790.2 KiB | 452.1 KiB |
+| Practice after | 28 | 608.0 KiB | 413.7 KiB |
+| Change | -3 files | -182.2 KiB (-23.1%) | -38.4 KiB (-8.5%) |
+
+The strict-review wave alone (same tool) moved Learn from 468.3 KiB / 21 files to 411.9 KiB / 19 files, and Practice from 640.0 KiB / 29 files to 608.0 KiB / 28 files.
+
+### Cold load
+
+Local headless Edge 159, 1440x900, fresh profile per sample, HTTP cache and service worker disabled, 3 samples, document included (`tools/cold-load-benchmark.mjs`):
+
+| Measure | Learn final | Practice final |
+| --- | --- | --- |
+| Transfer | 326.8 KiB | 462.2 KiB |
+| Resources | 78 | 89 |
+| Load (median) | 308 ms | 367 ms |
+| LCP (median) | 344 ms | 572 ms |
+| JS heap after GC | 2.14 MB | 2.77 MB |
+| Longest long task (max) | 124 ms | 164 ms |
+| DOM nodes | 1,632 | 1,485 |
+
+Same-tool comparison against the first lazy wave: Learn transfer 345.8 → 326.8 KiB and resources 80 → 78; Practice transfer 472.8 → 462.2 KiB and resources 90 → 89. Load and LCP moved up on these runs while machine state varied (Learn 281 → 308 ms load, 328 → 344 ms LCP; Practice 342 → 367 ms load, 532 → 572 ms LCP), so this pass claims bytes and resource counts, not timing.
+
+The earlier audit follow-up used different probes and a different build: Learn 370.8 KiB / 82 resources and Practice 480.8 KiB / 88 requests. Final cold bytes are lower on both routes (Learn -44.0 KiB, Practice -18.6 KiB); Practice shows one more resource because the split chunks add a request, so compare bytes and boot files rather than request count across probes.
+
+### Lazy behavior check
+
+The workspace headless probe (`lazy-wave-after2.json`) reported 0 page errors in each section:
+
+- Learn: Library absent before the click, opens with 100 items ("Methods and lessons"), reopens with `Ctrl+Shift+K` and closes with `Escape`; Study boards stay absent on first load.
+- Practice: Two Sum renders briefing title "Arrays: one pass, one piece of state", meta "Arrays and loops without fear · 15 min" and filename `solution.js`; Compare opens 2 cards and closes; Strict review opens a panel with 2 rows and closes.
+- Learn replay: a checkpoint run mounts the replay with 5 traced steps and `.has-replay`.
+
+### Final build and checks (16 December, second wave)
+
+- Build: 28 route entries, 349 JS files (10,407 KiB), 33 CSS files (5,135 KiB). Hashes: `route-index.0F323DAA72.bundle.js`, `route-learn.68BC7DF865.bundle.js`, `route-problems-v2.E48C779315.bundle.js`.
+- Unit suite: 1,456 tests, 1,452 pass, 4 skipped, 0 failed (`UNIT_EXIT=0`).
+- `node tools/core-workflow.js http://127.0.0.1:8790 --core-only`: 177/177 passed.
+- `node tools/layout-audit.js http://127.0.0.1:8790 --routes=learn,problems-v2`: 306/306 passed.
+- Targeted tests: 57/57 pass; `tests/learn-first-paint-browser.test.js` passes on an isolated rerun.
+- `node tools/perf-budget.mjs`: 6/6 pass on build `route-index.0F323DAA72.bundle.js` (5 cold samples: 74 ms load, 116 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 resources, 51 ms longest long task; the 51 ms task occurred in one sample, the other four were 0 ms).
+- Playbook tests: 7/7 pass after the doc update.
+- Limits: local headless Edge 159 only; Learn and Practice cold runs use 3 samples (the Playground budget uses 5); the machine was busy so route timings are directional; hosted deploy performance for this wave was not measured.

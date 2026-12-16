@@ -305,6 +305,12 @@ Interaction probe (fresh profile, cache off, 72 appended keys over 3 trials): Le
 
 The next route work still open is clear: give Learn and Practice a usable static shell or an intent gate, shrink blocking CSS and boot graphs, and add per-route budgets.
 
+### Lazy-import split result — 16 December 2026
+
+- **Learn and Practice boot graphs shrank again.** `exp-learn-practice-lazy-imports` moved the active-editor registry, Library drawer/catalogue, Learn Study tools and replay, Compare data and filename/lesson metadata helpers behind leaf modules or first intent. Same-tool boot graph: Learn 645.3 → 411.9 KiB (27 → 19 files; entry 384.7 → 253.7 KiB); Practice 790.2 → 608.0 KiB (31 → 28 files; entry 452.1 → 413.7 KiB). Briefing labels and filenames stay synchronous.
+- **Strict review and failed-run guidance load on demand.** `exp-learn-practice-strict-lazy` moved `smart-errors.js` behind the strip's first scan, Practice's strict adapter behind opt-in and Learn's error guidance behind a failed run. Same-tool cold 3-sample runs: Learn 345.8 → 326.8 KiB (80 → 78 resources), Practice 472.8 → 462.2 KiB (90 → 89 resources); route load/LCP moved with machine load, so no timing claim. Probe: Library opens with 100 items and closes by Escape; Practice Compare opens 2 cards and Strict review opens 2 rows; Learn replay mounts 5 traced steps; 0 page errors.
+- **Final build checks.** Unit suite 1,456 tests (1,452 pass, 4 skipped, 0 fail); core workflow 177/177; layout audit 306/306; targeted tests 57/57; Learn first-paint test passed in isolation; perf budget 6/6 on `route-index.0F323DAA72.bundle.js` (74 ms load, 116 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 resources, 51 ms longest long task); build 28 route entries, 349 JS files (10,407 KiB), 33 CSS files (5,135 KiB).
+
 ## Apply this to the next app
 
 ### Ten-step audit for a new app

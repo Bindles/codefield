@@ -4,14 +4,21 @@
 // pauses, reports habits that compile but still surprise people, and keeps the
 // full lesson one click away. The compact strip stays out of the way; the
 // dialog is where the teaching lives.
-import {
-  SMART_ERROR_LIMIT,
-  SMART_LINE_LIMIT,
-  SMART_SOURCE_LIMIT,
-  analyzeCode,
-  smartSeverityLabel,
-  summarizeSmartErrors
-} from '../src/smart-errors.js';
+let smartErrors = null;
+let smartErrorsPromise = null;
+function loadSmartErrors() {
+  if (smartErrors) return Promise.resolve(smartErrors);
+  if (!smartErrorsPromise) {
+    smartErrorsPromise = import('../src/smart-errors.js').then(module => {
+      smartErrors = module;
+      return module;
+    }).catch(error => {
+      smartErrorsPromise = null;
+      throw error;
+    });
+  }
+  return smartErrorsPromise;
+}
 
 const OFF_KEY = 'codefield.strictReview.off.v1';
 
@@ -338,7 +345,7 @@ function countChips() {
     const chip = document.createElement('span');
     chip.className = 'strict-chip';
     chip.dataset.severity = severity;
-    chip.textContent = `${summary[severity]} ${smartSeverityLabel(severity).toLowerCase()}`;
+    chip.textContent = `${summary[severity]} ${(smartErrors?.smartSeverityLabel?.(severity) || severity).toLowerCase()}`;
     row.append(chip);
   }
   if (!row.children.length) {
@@ -361,7 +368,7 @@ function findingCard(finding) {
   code.textContent = finding.code;
   const severity = document.createElement('span');
   severity.className = 'strict-check-severity';
-  severity.textContent = smartSeverityLabel(finding.severity);
+  severity.textContent = smartErrors?.smartSeverityLabel?.(finding.severity) || finding.severity;
   head.append(code, severity);
   const jump = document.createElement('button');
   jump.type = 'button';
@@ -438,13 +445,13 @@ function renderDialog() {
   if (limited) {
     const note = document.createElement('p');
     note.className = 'strict-dialog-limit';
-    note.textContent = 'This file is large, so strict review checked the first ' + SMART_LINE_LIMIT.toLocaleString('en-US') + ' lines and the first ' + SMART_SOURCE_LIMIT.toLocaleString('en-US') + ' characters only.';
+    note.textContent = 'This file is large, so strict review checked the first ' + (smartErrors?.SMART_LINE_LIMIT ?? 2500).toLocaleString('en-US') + ' lines and the first ' + (smartErrors?.SMART_SOURCE_LIMIT ?? 120000).toLocaleString('en-US') + ' characters only.';
     dialogCard.append(note);
   }
   if (capped) {
     const note = document.createElement('p');
     note.className = 'strict-dialog-limit';
-    note.textContent = 'This pass found ' + total.toLocaleString('en-US') + ' checks. The list shows the most important ' + SMART_ERROR_LIMIT + '; fix those before rereading the rest.';
+    note.textContent = 'This pass found ' + total.toLocaleString('en-US') + ' checks. The list shows the most important ' + (smartErrors?.SMART_ERROR_LIMIT ?? 24) + '; fix those before rereading the rest.';
     dialogCard.append(note);
   }
 
@@ -464,13 +471,13 @@ function renderDialog() {
   setTimeout(() => dialogCard.querySelector('.strict-dialog-close')?.focus(), 0);
 }
 
-function openDialog() {
+async function openDialog() {
   buildDialog();
   setOff(false);
   // The strip count can be a debounce behind the caret. Opening the lesson is
   // exactly when it must describe the code that is actually on screen.
-  scan(true);
   lastFocus = document.activeElement;
+  await scan(true);
   renderDialog();
   if (!dialog.open) dialog.showModal();
 }
@@ -591,7 +598,11 @@ function hideEverything() {
   clearGenericMarkers();
 }
 
-function scan(force = false) {
+async function scan(force = false) {
+  if (!smartErrors && readSurface().code.trim()) {
+    try { await loadSmartErrors(); } catch { return; }
+    return scan(force);
+  }
   const surface = readSurface();
   if (!surface.code.trim()) {
     currentSource = '';
@@ -620,9 +631,9 @@ function scan(force = false) {
     return;
   }
   cacheKey = key;
-  const result = analyzeCode({code: surface.code, language: surface.language});
+  const result = smartErrors.analyzeCode({code: surface.code, language: surface.language});
   findings = result.findings;
-  summary = summarizeSmartErrors(findings);
+  summary = smartErrors.summarizeSmartErrors(findings);
   limited = result.limited;
   capped = result.capped;
   total = result.total;
@@ -641,7 +652,7 @@ function scan(force = false) {
 
 function scanNow() {
   clearTimeout(timer);
-  scan(true);
+  return scan(true);
 }
 
 function schedule(delay = 900) {

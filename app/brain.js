@@ -1,4 +1,4 @@
-import {activeEditor} from '../src/editor.js';
+import {activeEditor} from '../src/active-editor.js';
 import {lazyCoach} from './lazy-coach.js';
 import {BRAIN_EVENT,brainActions,publishBrainState,proposalSource,changeSummary,applyReviewedProposal,nudgeEligible} from './brain-model.js';
 import {ambientTaskForLabel} from './ai-ambient.js';

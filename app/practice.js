@@ -7,9 +7,8 @@ import {createRunOwner} from './run-owner.js';
 import {attachCasePicker,explainDifference} from './example-review.js';
 import './core-foundation.js';
 import {createValueHistoryPanel} from './value-history-panel.js';
-import {content} from './content.js';
+import {solutionFilename} from './language-filenames.js';
 import {checkpointProgress,exampleProgress} from './checkpoint-progress.js';
-import {mountSolutionCompare} from './solution-compare.js';
 import {captureTestOutcome, RECALL_UPDATED_EVENT} from './recall-model.js';
 import {followOutput} from './follow-output.js';
 import {createCelebration,likelyLanguage} from './practice-celebration.js';
@@ -90,14 +89,12 @@ import {mountPanelDrawer} from './panel-drawer.js';
 import { sanitizeHtml, textOf } from './sanitize.js';
 import { mountProblemVisual } from './problem-visual.js';
 import { lazyCoach } from './lazy-coach.js';
-import { initLibrary } from './library.js';
-import { curriculum } from './curriculum.js';
-import { relatedLessons } from './lesson-map.js';
+import { initLibraryLazy } from './library-loader.js';
+import { lessonMeta, relatedLessons } from './lesson-map.js';
 import { briefingFor } from './briefings.js';
 import { loadLibrary, saveLibrary, saveProblemDraft, saveProblemCode, findProblemFolder, childFile, extensionFor } from './workspace-library.js';
 import { runOnce } from './run-js.js';
-import { typeForParam } from './js-methods.js';
-import { analyzeStrictLanguage } from './strict-language.js';
+import { typeForParam } from './type-for-param.js';
 
 const $ = selector => document.querySelector(selector);
 const roomId=new URLSearchParams(location.search).get('room');
@@ -119,6 +116,8 @@ const saveStore = () => {
 let practiceStage = null;
 let practiceScene = null;
 let solutionCompare = null;
+let solutionCompareLoad = null;
+let solutionCompareToken = 0;
 const state = {
   query: '',
   difficulty: '',
@@ -157,6 +156,21 @@ const statusNodes = {
   run: $('#practice-status-run')
 };
 let strictEnabled = false;
+let strictLanguageModule = null;
+let strictLanguagePromise = null;
+function loadStrictLanguage() {
+  if (strictLanguageModule) return Promise.resolve(strictLanguageModule);
+  if (!strictLanguagePromise) {
+    strictLanguagePromise = import('./strict-language.js').then(module => {
+      strictLanguageModule = module;
+      return module;
+    }).catch(error => {
+      strictLanguagePromise = null;
+      throw error;
+    });
+  }
+  return strictLanguagePromise;
+}
 try { strictEnabled = localStorage.getItem('codefield.practice.strict.v1') === '1'; } catch {}
 let strictToggle = null;
 function setPracticeRun(runState = 'idle', label = '') {
@@ -718,61 +732,80 @@ function captureAttemptEvidence(results, passed, problem = state.problem, langua
 function showSolutionCompare({passed = false} = {}) {
   const host = $('#solution-compare');
   if (!host || !state.problem) return;
+  const token = ++solutionCompareToken;
   host.hidden = false;
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-label', 'Compare valid approaches');
-  if (!solutionCompare) {
-    solutionCompare = mountSolutionCompare(host, {
-      onLoad: (code, name) => {
-        if (!editor) return;
-        editor.setValue(code);
-        store.drafts[draftKey()] = code;
-        saveStore();
-        $('#draft-status').textContent = 'Approach loaded';
-        $('#approach-name').value = String(name || 'Approach').slice(0, 80);
-        queueTrace();
-        toast('Approach loaded. Change an input and explain what its invariant protects.');
-      }
-    });
-  }
-  const saved = store.solutions.filter(item =>
-    item.slug === state.problem.slug && item.language === languageSelect.value && Boolean(item.variant) === Boolean(state.variant));
-  solutionCompare.update({
-    slug: state.problem.slug,
-    language: languageSelect.value,
-    currentCode: editor?.getValue() || '',
-    referenceCode: solutionFor(state.problem),
-    saved,
-    passed
-  });
-  const closeCompare = () => {
-    host.hidden = true;
-    document.querySelector('.practice-output-panel .results-head .sig-compare-open')?.focus({preventScroll: true});
+  const loadCompare = async () => {
+    if (solutionCompare) return solutionCompare;
+    if (!solutionCompareLoad) {
+      solutionCompareLoad = import('./solution-compare.js').catch(error => {
+        solutionCompareLoad = null;
+        throw error;
+      });
+    }
+    const { mountSolutionCompare } = await solutionCompareLoad;
+    if (token !== solutionCompareToken || host.hidden || !state.problem) return null;
+    if (!solutionCompare) {
+      solutionCompare = mountSolutionCompare(host, {
+        onLoad: (code, name) => {
+          if (!editor) return;
+          editor.setValue(code);
+          store.drafts[draftKey()] = code;
+          saveStore();
+          $('#draft-status').textContent = 'Approach loaded';
+          $('#approach-name').value = String(name || 'Approach').slice(0, 80);
+          queueTrace();
+          toast('Approach loaded. Change an input and explain what its invariant protects.');
+        }
+      });
+    }
+    return solutionCompare;
   };
-  let close = host.querySelector('.sig-compare-close');
-  if (!close) {
-    close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'sig-compare-close';
-    close.textContent = '×';
-    close.setAttribute('aria-label', 'Close approach comparison');
-    close.onclick = closeCompare;
-    host.append(close);
-  }
-  if (host.dataset.sigCompareKey !== 'on') {
-    host.dataset.sigCompareKey = 'on';
-    host.addEventListener('keydown', event => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      closeCompare();
+  loadCompare().then(compare => {
+    if (!compare || token !== solutionCompareToken || host.hidden || !state.problem) return;
+    const saved = store.solutions.filter(item =>
+      item.slug === state.problem.slug && item.language === languageSelect.value && Boolean(item.variant) === Boolean(state.variant));
+    compare.update({
+      slug: state.problem.slug,
+      language: languageSelect.value,
+      currentCode: editor?.getValue() || '',
+      referenceCode: solutionFor(state.problem),
+      saved,
+      passed
     });
-  }
-  close.focus({preventScroll: true});
+    const closeCompare = () => {
+      host.hidden = true;
+      document.querySelector('.practice-output-panel .results-head .sig-compare-open')?.focus({preventScroll: true});
+    };
+    let close = host.querySelector('.sig-compare-close');
+    if (!close) {
+      close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'sig-compare-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', 'Close approach comparison');
+      close.onclick = closeCompare;
+      host.append(close);
+    }
+    if (host.dataset.sigCompareKey !== 'on') {
+      host.dataset.sigCompareKey = 'on';
+      host.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        closeCompare();
+      });
+    }
+    close.focus({preventScroll: true});
+  }).catch(() => {
+    if (token === solutionCompareToken) host.hidden = true;
+  });
 }
 
 window.addEventListener('codefield:compare-approaches', () => showSolutionCompare());
 
 function hideSolutionCompare() {
+  solutionCompareToken += 1;
   solutionCompare?.destroy();
   solutionCompare = null;
   const host = $('#solution-compare');
@@ -1393,7 +1426,7 @@ function showStage(stage, focus = false) {
 
 function renderBriefing(problem) {
   const { briefing } = briefingFor(problem.tags || []);
-  const lesson = curriculum.lessons.find(item => item.id === briefing.lessonId);
+  const lesson = lessonMeta(briefing.lessonId);
   $('#briefing-title').textContent = briefing.title;
   $('#briefing-idea').textContent = briefing.idea;
   const meta = $('#briefing-meta');
@@ -1700,11 +1733,11 @@ function renderProblem() {
   }
   const related = relatedLessons((problem.tags || []).map(tag => tag.slug)).slice(0, 2);
   for (const id of related) {
-    const lesson = curriculum.lessons.find(item => item.id === id);
+    const lesson = lessonMeta(id);
     if (!lesson) continue;
     const link = document.createElement('a');
     link.className = 'chip chip--violet';
-    link.href = `./learn.html?lesson=${encodeURIComponent(lesson.id)}`;
+    link.href = `./learn.html?lesson=${encodeURIComponent(id)}`;
     link.textContent = `Learn: ${lesson.title}`;
     meta.append(link);
   }
@@ -1878,7 +1911,7 @@ function mountEditor() {
   resultRail.querySelector(':scope > .method-peek')?.remove();
   const methods=host.querySelector('.method-peek');
   if(methods)resultRail.append(methods);
-  solutionName.textContent = content[languageSelect.value].filename.replace(/^playground/, 'solution');
+  solutionName.textContent = solutionFilename(languageSelect.value);
   // Keep the Files dialog in the workbench: moving a closed <details> ancestor
   // around a top-layer dialog makes it open with zero size.
   practiceDock.append(tools);
@@ -2541,9 +2574,17 @@ resultHeader.replaceChildren(programLabel,autoControl);
 programTitle.prepend('Output');
 resultHeader.setAttribute('aria-live','polite');
 showResultPane('output');
-function renderStrictReview() {
+async function renderStrictReview() {
   if (!strictEnabled) { strictPanel.hidden=true; strictPanel.replaceChildren(); return; }
-  const review=analyzeStrictLanguage({code:editor?.getValue?.() || '',language:languageSelect.value});
+  let strictLanguage;
+  try {
+    strictLanguage = strictLanguageModule || await loadStrictLanguage();
+  } catch {
+    if (strictEnabled) { strictPanel.hidden=true; strictPanel.replaceChildren(); }
+    return;
+  }
+  if (!strictEnabled) return;
+  const review=strictLanguage.analyzeStrictLanguage({code:editor?.getValue?.() || '',language:languageSelect.value});
   const findings=Array.isArray(review.findings)?review.findings:[];
   strictPanel.replaceChildren();
   const head=document.createElement('div');
@@ -3303,7 +3344,7 @@ if (!window.__initialSlug) {
   if (starter) window.__initialSlug = starter.slug;
 }
 updateSearchChrome();
-initLibrary({ getEditor: () => editor });
+initLibraryLazy({ getEditor: () => editor });
 loadProblems();
 
 

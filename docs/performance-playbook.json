@@ -115,23 +115,23 @@
       "transfer_note": "Resource-only from the older benchmark counter; the navigation document would add a few KiB."
     },
     "final_first_paint": {
-      "label": "16 Dec static shell, build route-index.7987C564FF.bundle.js",
-      "load_ms": 73,
-      "lcp_ms": 104,
+      "label": "16 Dec static shell, build route-index.0F323DAA72.bundle.js",
+      "load_ms": 74,
+      "lcp_ms": 116,
       "heap_mb": 0.6,
       "transfer_kib": 7.8,
       "subresources": 0,
       "resources": 0,
-      "longest_long_task_ms": 0,
+      "longest_long_task_ms": 51,
       "document_included": true
     },
     "improvement": {
-      "load": "6.0x faster",
-      "lcp": "2.5x faster",
+      "load": "5.9x faster",
+      "lcp": "2.3x faster",
       "heap": "4.8x lighter",
       "transfer": "about 51x lighter by recorded values (about 50x if the baseline document is added)",
       "requests": "58 fewer subresources",
-      "long_task": "none observed"
+      "long_task": "51 ms max (limit 80 ms)"
     },
     "limits": {
       "load_ms": 130,
@@ -190,6 +190,15 @@
         "transfer_kib": 7.8,
         "subresources": 0,
         "note": "Build route-index.7987C564FF.bundle.js; timing moved from 63/96 ms on the earlier build, bytes and requests unchanged. 6/6 budget pass.",
+        "document_included": true
+      },
+      {
+        "step": "Learn and Practice lazy-import wave recheck",
+        "load_ms": 74,
+        "lcp_ms": 116,
+        "transfer_kib": 7.8,
+        "subresources": 0,
+        "note": "Build route-index.0F323DAA72.bundle.js; 51 ms longest long task in one sample, 0 ms in four. Bytes and requests stable; timing directional. 6/6 budget pass.",
         "document_included": true
       }
     ],
@@ -1214,6 +1223,92 @@
           "note": "Two read-only API requests."
         }
       }
+    },
+    {
+      "id": "exp-learn-practice-lazy-imports",
+      "date": "2026-12-16",
+      "area": "route boot graph",
+      "title": "Split eager Learn and Practice panels and shared data out of the boot graph",
+      "mechanism": "Extract the active-editor registry to src/active-editor.js so command, voice, AI and brain wiring no longer pull src/editor.js; lazy-load the Library drawer/catalogue, Learn Study boards and checkpoint replay, Practice solution compare and failed-run error guidance; add compact lessonMeta and solutionFilename helpers so briefing labels no longer import the full curriculum or content catalogues.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "boot-graph bytes and file counts measured with the same tool; cold transfer and resource counts stable; route timings directional",
+      "before": "Learn boot graph 645.3 KiB / 27 files (entry 384.7 KiB); Practice 790.2 KiB / 31 files (entry 452.1 KiB).",
+      "after": "Learn 411.9 KiB / 19 files (entry 253.7 KiB); Practice 608.0 KiB / 28 files (entry 413.7 KiB). First lazy wave moved Learn to 468.3 KiB / 21 files and Practice to 640.0 KiB / 29 files before the strict-review split.",
+      "lesson": "Split leaf state and data helpers out of large shared modules before lazy-loading panels; keep visible labels and button triggers synchronous, and verify keyboard and repeat open/close behavior.",
+      "metrics": {
+        "learn_boot_graph_kib": {
+          "before": 645.3,
+          "after": 411.9,
+          "unit": "KiB",
+          "change": "-233.4 KiB (-36.2%)",
+          "note": "Same esbuild boot-target script; static files 27 to 19."
+        },
+        "practice_boot_graph_kib": {
+          "before": 790.2,
+          "after": 608,
+          "unit": "KiB",
+          "change": "-182.2 KiB (-23.1%)",
+          "note": "Same esbuild boot-target script; static files 31 to 28."
+        },
+        "learn_entry_kib": {
+          "before": 384.7,
+          "after": 253.7,
+          "unit": "KiB",
+          "change": "-131.0 KiB (-34.1%)",
+          "note": "Entry bundle plus static imports."
+        },
+        "practice_entry_kib": {
+          "before": 452.1,
+          "after": 413.7,
+          "unit": "KiB",
+          "change": "-38.4 KiB (-8.5%)",
+          "note": "Entry bundle plus static imports."
+        }
+      }
+    },
+    {
+      "id": "exp-learn-practice-strict-lazy",
+      "date": "2026-12-16",
+      "area": "route boot graph",
+      "title": "Load strict review and failed-run guidance only on demand",
+      "mechanism": "Move src/smart-errors.js behind app/friction-strip.js dynamic import on first scan/open with local fallback labels and retryable load; load the Practice strict-language adapter only when strict review is enabled or persisted on; load Learn error-guidance after a failed lab run with a small loading fallback.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "same-tool 3-sample cold runs and boot graphs; bytes and counts stable, timings moved with machine load",
+      "before": "Wave 1 build: Learn 468.3 KiB / 21 files (entry 262.0 KiB), Practice 640.0 KiB / 29 files (entry 414.6 KiB). Cold 3-sample: Learn 345.8 KiB / 80 resources, Practice 472.8 KiB / 90 resources.",
+      "after": "Final build: Learn 411.9 KiB / 19 files (entry 253.7 KiB), Practice 608.0 KiB / 28 files (entry 413.7 KiB). Cold 3-sample: Learn 326.8 KiB / 78 resources, Practice 462.2 KiB / 89 resources; probe confirms 2 strict rows mount and close with 0 errors.",
+      "lesson": "Defer diagnostic engines behind their first real trigger, keep the trigger and loading label synchronous, and clear rejected import promises so a retry can succeed.",
+      "metrics": {
+        "learn_strict_boot_kib": {
+          "before": 468.3,
+          "after": 411.9,
+          "unit": "KiB",
+          "change": "-56.4 KiB (-12.0%)",
+          "note": "Same esbuild boot-target script."
+        },
+        "practice_strict_boot_kib": {
+          "before": 640,
+          "after": 608,
+          "unit": "KiB",
+          "change": "-32.0 KiB (-5.0%)",
+          "note": "Same esbuild boot-target script."
+        },
+        "learn_cold_transfer_kib": {
+          "before": 345.8,
+          "after": 326.8,
+          "unit": "KiB",
+          "change": "-19.0 KiB (-5.5%)",
+          "note": "Document included, 3 cold samples, fresh profile, cache and service worker off."
+        },
+        "practice_cold_transfer_kib": {
+          "before": 472.8,
+          "after": 462.2,
+          "unit": "KiB",
+          "change": "-10.6 KiB (-2.2%)",
+          "note": "Document included, 3 cold samples; resources 90 to 89."
+        }
+      }
     }
   ],
   "dead_ends": [
@@ -2009,7 +2104,8 @@
     "The 4x/10x target analysis is an arithmetic floor, not a benchmark result.",
     "The 15 Dec baseline transfer row is resource-only because the old benchmark omitted the navigation document; final rows include it. The difference is a few KiB.",
     "The 16 Dec Practice and Learn audit ran locally on headless Edge 159 at 1440x900 with 5 cold samples per route. Probe timings differed from the cold benchmark on the same build (Learn 285 ms vs 206 ms load; Practice 177 ms vs 157 ms), so use bytes and counts as stable and timing as directional. No real phone or hosted deployment was measured.",
-    "The Practice and Learn repeat benchmarks ran against the local server under a Fast 3G network shape with the service worker off. The two no-store API responses were verified from response headers; revalidation bytes are from performance entries."
+    "The Practice and Learn repeat benchmarks ran against the local server under a Fast 3G network shape with the service worker off. The two no-store API responses were verified from response headers; revalidation bytes are from performance entries.",
+    "The 16 Dec Learn and Practice lazy-import wave was measured locally on headless Edge 159 at 1440x900 with 3 cold samples per route and fresh profiles, comparing boot graphs with the same esbuild script and bytes against the first lazy wave; route timings were not claimed because machine load moved them. The Playground recheck used 5 samples."
   ],
   "glossary": {
     "LCP": "Largest Contentful Paint, the time the largest visible element paints.",

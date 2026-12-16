@@ -6,7 +6,7 @@
 // editor's normal insert/undo pipeline. Recognition is pluggable: register any
 // object with `createRecognizer(options)` and it is used when requested.
 
-import { activeEditor } from '../src/editor.js';
+import { activeEditor } from '../src/active-editor.js';
 import { executeCoreCommand } from './core-commands.js';
 import { findVoiceMatches, parseVoiceCommand, resolveVoiceSelection } from '../src/voice-commands.js';
 import { needsVoiceConfirmation } from '../src/voice-core.js';

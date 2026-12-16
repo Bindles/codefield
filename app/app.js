@@ -9,7 +9,7 @@ import {errorLinesFor} from './error-lines.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
 import {mountResultLinks} from './result-links.js';
 import {readBookHandoff} from './book-handoff.js';
-import {activeEditor as findActiveEditor} from '../src/editor.js';
+import {activeEditor as findActiveEditor} from '../src/active-editor.js';
 import {debugSource,probePreview} from '../src/debug-print.js';
 import {previewVerdict} from '../src/preview-verdict.js';
 import {previewText,visibleBindings,buildMethodPreview,previewKey,receiverForMethod,loopCallAtCaret,inferContext,inferCurrent,inferVariables,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';

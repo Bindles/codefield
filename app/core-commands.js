@@ -1,7 +1,7 @@
 // Shared editor command surface for the drop-in voice client and any future
 // automation. Commands use the editor's own insert/undo pipeline; they never
 // simulate keystrokes or reach into the textarea directly.
-import { activeEditor } from '../src/editor.js';
+import { activeEditor } from '../src/active-editor.js';
 
 const handlers = new Map();
 let lastRunRequest = 0;

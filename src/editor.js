@@ -5,6 +5,8 @@ import { matchingBrackets, nextOccurrence, wordOccurrences, replaceAllRanges } f
 import {createEditJournal} from './edit-journal.js';
 import {onRubyInferenceReady} from './languages/ruby.js';
 import {countLines, lineNumberAt, paintEditorLines, paintGutter} from './editor-paint.js';
+import { activeEditor, registerActiveEditor, focusActiveEditor, unregisterActiveEditor } from './active-editor.js';
+export { activeEditor };
 
 let actionsModule = null;
 let actionsPromise = null;
@@ -54,13 +56,6 @@ export function normalizeErrorLines(lines, {max = ERROR_LINE_LIMIT, lineCount = 
   }
   return [...found].sort((left, right) => left - right).slice(0, limit);
 }
-const editors = new Map();
-let focusedEditor = null;
-export function activeEditor() {
-  if (focusedEditor?.isConnected && focusedEditor.getClientRects().length && editors.has(focusedEditor)) return editors.get(focusedEditor);
-  return [...editors.entries()].find(([root]) => root.isConnected && root.getClientRects().length)?.[1] || null;
-}
-
 /** A small native-input editor. Language tokenizers are supplied separately. */
 export function createEditor(target, options = {}) {
   const container = typeof target === 'string' ? document.querySelector(target) : target;
@@ -1050,8 +1045,7 @@ export function createEditor(target, options = {}) {
     getFormatOnEnter: () => formatOnEnter,
     destroy() {
       destroyed = true;
-      editors.delete(root);
-      if (focusedEditor === root) focusedEditor = null;
+      unregisterActiveEditor(root);
       findUi?.destroy();
       findUi = null;
       closeCompletion();
@@ -1081,8 +1075,8 @@ export function createEditor(target, options = {}) {
       root.remove(); completion?.remove();
     }
   };
-  editors.set(root, api);
-  input.addEventListener('focus', () => { focusedEditor = root; });
+  registerActiveEditor(root, api);
+  input.addEventListener('focus', () => { focusActiveEditor(root); });
   return api;
   function flushTyping() {
     if(typingCheckpoint===null)return;

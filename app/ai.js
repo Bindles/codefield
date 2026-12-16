@@ -2,7 +2,7 @@ import { copyText } from './clipboard.js';
 if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {coachPanel} from './coach-panel.js';
 import {formatCoachContext, shareableCoachContext} from './ai-context.js';
-import {activeEditor} from '../src/editor.js';
+import {activeEditor} from '../src/active-editor.js';
 import {brainRecovery} from './brain-model.js';
 import {browserProviders, chatResponse, discover, askConnected} from './connection.js';
 import {FREE_ONLINE_PROVIDER, FREE_ONLINE_MODEL} from './free-ai.js';

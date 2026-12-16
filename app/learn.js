@@ -15,19 +15,14 @@ import { readLearnProgress, writeLearnProgress } from './learn-progress.js';
 import { sanitizeHtml } from './sanitize.js';
 import { lazyCoach } from './lazy-coach.js';
 import {publishBrainState} from './brain-model.js';
-import { renderNextMoveCard } from './error-guidance.js';
 import {displayErrorText} from '../src/official-error.js';
 import {rustCompilerBaseline} from '../src/compiler-baseline.js';
 import {applyCompilerBaseline, clearCompilerBaseline, revealCompilerNode} from './compiler-baseline-view.js';
 import {errorLinesFor} from './error-lines.js';
 import { createMethodCard } from './method-card.js';
-import {initLibrary} from './library.js';
-import {mountStudyBoard} from './learning-board.js';
-import {mountRecallDeck} from './recall-deck.js';
+import {initLibraryLazy} from './library-loader.js';
 import {RECALL_UPDATED_EVENT, buildLedgerCards, captureCheckpointOutcome, captureQuizAnswer, completedLessonIds, loadRecallState, recallCardId} from './recall-model.js';
-import {mountLearningLoop} from './learning-loop.js';
 import {walkthroughFor} from './trace-walkthrough-data.js';
-import {mountCheckpointReplay} from './learn-checkpoint-replay.js';
 import {mountConceptConstellation} from './learn-constellation.js';
 import {lessonSolutions} from './lesson-solutions.js';
 import {lessonLanguageNotes} from './lesson-language-notes.js';
@@ -225,17 +220,21 @@ function appendFailureCard(output, result, code, language) {
   // diagnostics, that is the complete error treatment; the guided card would
   // only repeat it in weaker words.
   if (rustCompilerBaseline(result, language)) return;
-  try {
-    const card = renderNextMoveCard({
-      error: displayErrorText(result) || 'The snippet failed.',
-      code,
-      language: language || 'ruby',
-      phase: 'run',
-      diagnostics: result.diagnostics,
-      errorInfo: result.errorInfo
-    }, {onStrictReview: () => window.codefieldStrictReview?.open?.()});
-    if (card) output.append(card);
-  } catch {}
+  const context = {
+    error: displayErrorText(result) || 'The snippet failed.',
+    code,
+    language: language || 'ruby',
+    phase: 'run',
+    diagnostics: result.diagnostics,
+    errorInfo: result.errorInfo
+  };
+  import('./error-guidance.js').then(({ renderNextMoveCard }) => {
+    if (!output.isConnected) return;
+    try {
+      const card = renderNextMoveCard(context, {onStrictReview: () => window.codefieldStrictReview?.open?.()});
+      if (card) output.append(card);
+    } catch {}
+  }).catch(() => {});
 }
 
 function toast(text) {
@@ -1703,7 +1702,10 @@ function renderLesson() {
     if (recallLoadStarted) return;
     recallLoadStarted = true;
     try {
-      const { recallCards: cards } = await import('./content/recall-index.js');
+      const [{ recallCards: cards }, { mountRecallDeck }] = await Promise.all([
+        import('./content/recall-index.js'),
+        import('./recall-deck.js')
+      ]);
       const stylesReady = await loadDeferredLearnCss();
       if (!stylesReady) { recallLoadStarted = false; recallHost.textContent = 'The recall deck styles could not load. Refresh to try again.'; return; }
       if (!recallHost.isConnected) return;
@@ -1746,7 +1748,11 @@ function renderLesson() {
   const mountSupportBoards = () => {
     if (supportLoadStarted) return;
     supportLoadStarted = true;
-    loadDeferredLearnCss().then(stylesReady => {
+    Promise.all([
+      loadDeferredLearnCss(),
+      import('./learning-loop.js'),
+      import('./learning-board.js')
+    ]).then(([stylesReady, { mountLearningLoop }, { mountStudyBoard }]) => {
       if (!stylesReady) { supportLoadStarted = false; loopHost.textContent = 'The study tools could not load their styles. Refresh to try again.'; return; }
       if (supportToken !== supportMountToken || !loopHost.isConnected || !studyHost.isConnected) return;
       learningLoop = mountLearningLoop(loopHost, {
@@ -1766,6 +1772,9 @@ function renderLesson() {
           actionLabel:'Jump to the checkpoint'
         }
       });
+    }).catch(() => {
+      supportLoadStarted = false;
+      loopHost.textContent = 'The study tools could not load. Refresh to try again.';
     });
   };
   const loadStudyTools = () => {
@@ -1998,7 +2007,36 @@ function checkpointNode(lesson) {
   const resultTitle=document.createElement('h3');resultTitle.textContent='Output & check';
   result.textContent='Run your code to see the result here.';
   const replayHost=document.createElement('div');replayHost.className='checkpoint-replay-host';
-  checkpointReplay=mountCheckpointReplay(replayHost);
+  let replayModulePromise = null;
+  let replaySeq = 0;
+  const loadCheckpointReplay = async () => {
+    if (checkpointReplay) return checkpointReplay;
+    if (!replayHost.isConnected) return null;
+    try {
+      if (!replayModulePromise) {
+        replayModulePromise = import('./learn-checkpoint-replay.js').catch(error => {
+          replayModulePromise = null;
+          throw error;
+        });
+      }
+      const { mountCheckpointReplay } = await replayModulePromise;
+      if (!checkpointReplay && replayHost.isConnected) checkpointReplay = mountCheckpointReplay(replayHost);
+      return checkpointReplay;
+    } catch { return null; }
+  };
+  const showCheckpointReplay = options => {
+    const seq = replaySeq;
+    if (checkpointReplay) {
+      checkpointReplay.show(options);
+      resultPanel.classList.add('has-replay');
+      return;
+    }
+    loadCheckpointReplay().then(replay => {
+      if (!replay || seq !== replaySeq || !replayHost.isConnected) return;
+      replay.show(options);
+      resultPanel.classList.add('has-replay');
+    });
+  };
   resultPanel.append(resultTitle,result,replayHost);
   workspace.append(editorHost,resultPanel);
   workspace.style.gridTemplateColumns='minmax(0, 1fr)';
@@ -2097,6 +2135,7 @@ function checkpointNode(lesson) {
     checkpointEditor?.setValue(starterFor());
     saveDraft();
     previousAttempt = null;
+    replaySeq += 1;
     checkpointReplay?.reset();
     resultPanel.classList.remove('has-replay');
     clearCompilerBaseline(result);
@@ -2111,6 +2150,7 @@ function checkpointNode(lesson) {
   run.onclick = async () => {
     if (!checkpointEditor || run.disabled) return;
     run.disabled = true;
+    replaySeq += 1;
     const lifecycleId = checkpointLifecycle.start({language: lessonLanguage});
     status.textContent = 'Running in a fresh worker…';
     clearCompilerBaseline(result);
@@ -2155,7 +2195,7 @@ function checkpointNode(lesson) {
       // A compiler diagnostic is the complete explanation. Do not stack the
       // expected/actual replay panel on top of rustc's own source frame.
       if (!recorded?.compilerFailure) {
-        checkpointReplay?.show({
+        showCheckpointReplay({
           expect: checkpoint.expect,
           output,
           trace: recorded?.trace,
@@ -2164,7 +2204,6 @@ function checkpointNode(lesson) {
           milestone: '',
           error: errorText
         });
-        resultPanel.classList.add('has-replay');
       }
       run.disabled = false;
       publishBrainState({kind:'error',code,output:{error:errorText,output,expected:checkpoint.expect},title:lesson.title+' checkpoint',compilerFailure:Boolean(recorded?.compilerFailure),host:resultPanel});
@@ -2182,7 +2221,7 @@ function checkpointNode(lesson) {
       else if (!wasComplete) milestone = 'first-pass';
     }
     previousAttempt = {ok: passed !== false, code};
-    checkpointReplay?.show({
+    showCheckpointReplay({
       expect: checkpoint.expect,
       output,
       trace: recorded?.trace,
@@ -2190,7 +2229,6 @@ function checkpointNode(lesson) {
       passed,
       milestone
     });
-    resultPanel.classList.add('has-replay');
     if (passed === null) {
       result.className = 'checkpoint-result';
       result.textContent = `Program ran.\n\n${expectationText(checkpoint.expect)}\n\nOutput:\n${output || '(no output)'}`;
@@ -2509,7 +2547,7 @@ async function ensureNotebook() {
   });
   return notebook;
 }
-initLibrary({
+initLibraryLazy({
   getEditor: () => (notebook && notebook.isOpen() ? notebook.getEditor() : checkpointEditor)
 });
 
