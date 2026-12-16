@@ -5,11 +5,6 @@ import './friction-strip.js';
 import {applySavedPalette} from './theme-editor.js';
 try { applySavedPalette(); } catch {}
 
-// Declare this layer before the older sheets so its important cockpit rules
-// win the reversed important-layer order.
-const layerOrder = document.createElement('style');
-layerOrder.textContent = '@layer playground-cockpit;';
-document.head.append(layerOrder);
 // The Playground loads these two sheets in one hashed core link so the cockpit
 // grid is in place before first paint. Other routes load them here.
 if (!document.querySelector('link[data-core-sources],link[data-sources*="./core-foundation.css"]')) {
@@ -132,7 +127,7 @@ function mountExpanders() {
 export function groupStudyTools() {
   const lesson = document.querySelector('.lesson-main');
   if (!lesson) return;
-  const sections = [...lesson.children].filter(node => !node.matches('.core-study-tools') && (node.matches('.lesson-constellation-host, .recall-deck-host, .loop-mastery-host, .study-board-host, .learn-constellation, .recall-deck, .loop-mastery, .study-board') || node.querySelector('.learn-constellation, .recall-deck, .loop-mastery, .study-board')));
+  const sections = [...lesson.children].filter(node => !node.matches('.core-study-tools') && (node.matches('.lesson-constellation-host, .recall-deck-host, .loop-mastery-host, .study-board-host, .lesson-recall-deck, .lesson-learning-loop, .lesson-study-board, .learn-constellation, .recall-deck, .loop-mastery, .study-board') || node.querySelector('.learn-constellation, .recall-deck, .loop-mastery, .study-board')));
   if (!sections.length) return;
   const existing = lesson.querySelector('.core-study-tools');
   if (existing) { existing.append(...sections); return; }
@@ -157,6 +152,9 @@ const observeSelector = [
   '.recall-deck-host',
   '.loop-mastery-host',
   '.study-board-host',
+  '.lesson-recall-deck',
+  '.lesson-learning-loop',
+  '.lesson-study-board',
   '.learn-constellation',
   '.recall-deck',
   '.loop-mastery',

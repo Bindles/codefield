@@ -7,6 +7,30 @@ import { promisify } from 'node:util';
 const compressGzip=promisify(gzip);
 const compressBrotli=promisify(brotliCompress);
 const compressed=new Map();
+// Content-hashed route bodies never change under their URL. Keep recent
+// encoded copies in a bounded memory cache so repeat requests skip both the
+// sidecar stat/read and recompression until the server restarts.
+const immutableBodies=new Map();
+let immutableBodyBytes=0;
+const IMMUTABLE_BODY_LIMIT=16*1024*1024;
+function rememberImmutable(key,data){
+  if(data.length>IMMUTABLE_BODY_LIMIT/4)return data;
+  const previous=immutableBodies.get(key);
+  if(previous){immutableBodyBytes-=previous.length;immutableBodies.delete(key);}
+  immutableBodies.set(key,data);
+  immutableBodyBytes+=data.length;
+  while(immutableBodyBytes>IMMUTABLE_BODY_LIMIT){
+    const oldest=immutableBodies.entries().next().value;
+    if(!oldest)break;
+    immutableBodies.delete(oldest[0]);
+    immutableBodyBytes-=oldest[1].length;
+  }
+  return data;
+}
+const ACCEPT_ENCODING={
+  br:/\bbr\b(?![^,;]*;\s*q=0(?:\.0*)?(?:,|$))/i,
+  gzip:/\bgzip\b(?![^,;]*;\s*q=0(?:\.0*)?(?:,|$))/i
+};
 const BROTLI_OPTIONS={params:{[constants.BROTLI_PARAM_QUALITY]:5}};
 // Content-hashed route files never change under their URL, so the one-time cost
 // of the slowest brotli setting is paid once and every later request is smaller.
@@ -55,7 +79,7 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(403).end('Forbidden');
     return;
   }
-  const relative = path.slice(root.length + 1).replace(/\\/g, '/');
+  let relative = path.slice(root.length + 1).replace(/\\/g, '/');
   if (!['app', 'demo', 'src'].some(directory => relative === directory || relative.startsWith(directory + '/'))) {
     res.writeHead(404).end('Not found');
     return;
@@ -83,30 +107,35 @@ async function serveStatic(req, res, pathname) {
       return;
     }
   }
+  // Directory and clean URLs resolve to their .html file; use that resolved
+  // path for sidecar, vendor and capture lookups too.
+  relative = path.slice(root.length + 1).replace(/\\/g, '/');
   try {
     const accepts=req.headers['accept-encoding']||'';
-    const acceptsEncoding=name=>new RegExp('\\b'+name+'\\b(?![^,;]*;\\s*q=0(?:\\.0*)?(?:,|$))','i').test(accepts);
     const compressible=info.size>=2048 && /\.(css|html|js|mjs|json|svg|wasm)$/.test(path);
-    const encoding=compressible&&acceptsEncoding('br')?'br':compressible&&acceptsEncoding('gzip')?'gzip':null;
+    const encoding=compressible&&ACCEPT_ENCODING.br.test(accepts)?'br':compressible&&ACCEPT_ENCODING.gzip.test(accepts)?'gzip':null;
     const etag='W/"'+info.size+'-'+info.mtimeMs+'"';
     res.setHeader('Vary','Accept-Encoding');
     const immutable=IMMUTABLE_ROUTE.test(basename(path));
     const vendorRuntime=VENDOR_RUNTIME.test(relative);
     const capture=CAPTURE_ASSET.test(relative);
     res.setHeader('ETag',etag);
-    if(req.headers['if-none-match']===etag){res.writeHead(304).end();return;}
-        let data;
-    let sidecar=false;
-    if(encoding==='br'){
+    const ifNoneMatch=req.headers['if-none-match'];
+    if(ifNoneMatch && ifNoneMatch.split(',').some(value=>value.trim()===etag)){res.writeHead(304).end();return;}
+    let data;
+    const bodyKey=immutable&&encoding?relative+'\n'+etag+'\n'+encoding:'';
+    if(bodyKey)data=immutableBodies.get(bodyKey);
+    if(data){
+      if(encoding)res.setHeader('Content-Encoding',encoding);
+    }else if(encoding==='br'){
       const cachedPath=join(root,'.cache','precompressed',relative+'.br');
       try{
         const cachedInfo=await stat(cachedPath);
-        if(cachedInfo.mtimeMs>=info.mtimeMs){data=await readFile(cachedPath);sidecar=true;res.setHeader('Content-Encoding','br');}
+        if(cachedInfo.mtimeMs>=info.mtimeMs){data=await readFile(cachedPath);res.setHeader('Content-Encoding','br');if(bodyKey)rememberImmutable(bodyKey,data);}
       }catch{}
     }
-    if(sidecar){
-      // The build wrote the immutable Brotli body once; this request only
-      // reads it. Large WASM files no longer pay a per-process encode.
+    if(data){
+      // A sidecar or memory entry already holds the final encoded bytes.
     }else if(encoding){
       const key=path+'\n'+encoding;
       let cached=compressed.get(key);
@@ -117,6 +146,7 @@ async function serveStatic(req, res, pathname) {
       }
       try{data=await cached.bytes;}catch(error){compressed.delete(key);throw error;}
       res.setHeader('Content-Encoding',encoding);
+      if(bodyKey)rememberImmutable(bodyKey,data);
     }else data=await readFile(path);
     const extension = extname(path).toLowerCase();
     res.writeHead(200, {
@@ -137,8 +167,12 @@ const server = createServer(async (req, res) => {
   // it from the app icon instead of logging a 404 for every visit.
   if (req.url === '/favicon.ico' || req.url === '/favicon.svg') {
     try {
-      const icon = await readFile(join(root, 'app', 'favicon.svg'));
-      res.writeHead(200, {'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});
+      const iconPath = join(root, 'app', 'favicon.svg');
+      const iconInfo = await stat(iconPath);
+      const iconEtag = 'W/"' + iconInfo.size + '-' + iconInfo.mtimeMs + '"';
+      if (req.headers['if-none-match'] === iconEtag) { res.writeHead(304, {'ETag': iconEtag}).end(); return; }
+      const icon = await readFile(iconPath);
+      res.writeHead(200, {'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff','ETag':iconEtag});
       res.end(req.method === 'HEAD' ? undefined : icon);
     } catch { res.writeHead(404).end(); }
     return;

@@ -45,11 +45,11 @@ function isLoopbackRequest(req) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
-function json(res, status, value) {
+function json(res, status, value, {cache = 'no-store'} = {}) {
   const body = JSON.stringify(value);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
+    'Cache-Control': cache,
     'X-Content-Type-Options': 'nosniff'
   });
   res.end(body);
@@ -317,19 +317,23 @@ export async function handleApi(req, res, url) {
       return json(res, 200, await getPublicProgress(url.searchParams.get('username')));
     }
     if (path === '/api/leetcode/problems' && req.method === 'GET') {
+      const refresh = url.searchParams.get('refresh') === '1';
       const result = await searchProblems({
         query: url.searchParams.get('query') || '',
         difficulty: url.searchParams.get('difficulty') || '',
         tag: url.searchParams.get('tag') || '',
         limit: url.searchParams.get('limit') || 30,
         skip: url.searchParams.get('skip') || 0,
-        refresh: url.searchParams.get('refresh') === '1'
+        refresh
       });
-      return json(res, 200, result);
+      // The server already caches the LeetCode list for six hours. Let the
+      // browser reuse a normal read too; refresh and live requests stay fresh.
+      return json(res, 200, result, { cache: refresh ? 'no-store' : 'private, max-age=300, stale-while-revalidate=600' });
     }
     if (path === '/api/leetcode/problem' && req.method === 'GET') {
-      const result = await getProblem(url.searchParams.get('slug'), { preferLive: url.searchParams.get('live') === '1' });
-      return json(res, 200, result);
+      const live = url.searchParams.get('live') === '1';
+      const result = await getProblem(url.searchParams.get('slug'), { preferLive: live });
+      return json(res, 200, result, { cache: live ? 'no-store' : 'private, max-age=900, stale-while-revalidate=1800' });
     }
     if (path === '/api/leetcode/resolve' && req.method === 'GET') {
       const result = await resolveProblem(url.searchParams.get('q'));

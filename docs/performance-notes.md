@@ -1,5 +1,7 @@
 # Performance notes
 
+For the cross-pass retrospective, the reusable rules and the dead ends, read [performance-playbook.md](performance-playbook.md) (human guide) and [performance-playbook.json](performance-playbook.json) (machine-readable). This file keeps the chronological raw record and per-pass checks.
+
 Local Windows run. The phone samples below use headless Chrome at 390×844; the cold-load baseline uses headless Edge at 1440×900. The local server is `127.0.0.1:8765`. The numbers are one cold sample per route unless noted. Treat LCP and heap as directional, not universal.
 
 ## Cold-load baseline (service worker disabled)
@@ -333,8 +335,8 @@ desktop rail. Core `route-core.385D9449E3.css` and Learn
 
 This measures the deployed site, not the local server. Command:
 `npm run perf:deployed`, which writes `.cache/perf/deployed-load.json`. Target:
-`https://codefield-gz63gc.freebuff.site/app/`, build
-`route-index.D8C9A22F80.bundle.js`, 1440×900, five fresh profiles in headless
+`https://codefield.freebuff.site/app/` (the current canonical host; this run
+recorded build `route-index.D8C9A22F80.bundle.js`), 1440×900, five fresh profiles in headless
 Edge 159.0.4402.55. The network shape is Lighthouse Fast 3G: 150 ms latency,
 1600 kbps down, 750 kbps up, with no CPU throttle. Each sample clears the HTTP
 cache and loads the route (cold). It then loads the same URL again with the
@@ -1320,3 +1322,561 @@ practice rail passed; `node tools/check-files.mjs` passed; and
 119 files). An ad-hoc Explore boundary probe also passed 11 states; its
 temporary script was not kept, and the durable core gate covers the same
 widths. These are local headless results, not a real-phone or hosted run.
+
+## Polish and overlooked-path speed pass — 16 December 2026
+
+After the core wave, this pass mixed a small boot cut with speed work in paths the cold-load budget does not cover: first-byte server compression, repeat visits through the service worker, and idle work in hidden tabs.
+
+### Standard path: boot graph
+
+`mountAlgorithmStage` moved from `app/run-stage-adapters.js` to `app/algorithm-stage.js`, so Playground boot no longer pulls `pseudocode.js` or `algorithm-run.js`. `npm run perf:boot`:
+
+| Measure | 15 Dec final | 16 Dec | Change |
+| --- | ---: | ---: | ---: |
+| Boot files | 33 | 32 | −1 |
+| Boot graph | 302.8 KiB | 292.5 KiB | −10.3 KiB (−3.4%) |
+| Entry bundle | 104.4 KiB | 104.3 KiB | −0.1 KiB |
+| Dynamic chunks | 58 / 364.2 KiB | 58 / 364.6 KiB | +0.4 KiB total |
+
+The build is 28 route entries, 319 JS files (10,326 KiB), 31 CSS files (5,119 KiB). The final-build cold-load budget (five samples, build `route-index.3CC2F25F82.bundle.js`) passed all six measures: 431 ms load, 264 ms LCP, 1.2 MB heap, 161.0 KiB transfer, 28 resources and a 144 ms longest task. An earlier run during this pass measured 178 ms load, 128 ms LCP and 70 ms longest task; this machine's known run-to-run spread is larger than the boot cut, so transfer and requests stayed flat and the deterministic change is the 10.3 KiB smaller boot graph.
+
+### Overlooked paths
+
+**First-byte server cost on other routes.** The build now writes Brotli q11 sidecars for each current route JS/CSS file and HTML page that the server compresses (2,048 bytes or more; 284 files) and prunes stale `.br` sidecars while keeping `.cache/precompressed/app/vendor`. It recomputes the resolved relative path after directory and clean-URL resolution, so `/app/` and `/app/learn` use the same sidecars as `/app/index.html` and `/app/learn.html`: a fresh server returned 6,077 bytes for `/app/` (was 6,915 bytes with dynamic Brotli) and 4,714 bytes for `/app/learn` (was 5,336). On a fresh server process, first requests for Learn measured:
+
+| Request | Before (dynamic Brotli) | After (q11 sidecar) |
+| --- | ---: | ---: |
+| `/app/` | 6,915 B, dynamic Brotli | 6,077 B, about 7.6 ms first request |
+| `/app/learn.html` (and `/app/learn`) | 18.2 ms, 5,336 B | 5.2–15.2 ms, 4,714 B (clean URL 1.7–1.8 ms) |
+| route-learn CSS | 35.9 ms, 62,200 B | 1.3–2.4 ms, 57,183 B |
+| route-learn bundle | 12.9 ms, 41,035 B | 1.3–2.0 ms, 37,508 B |
+
+Sidecar reads avoid per-process compression CPU and serve smaller bytes; repeat requests were about 1–3 ms. Existing cache headers are unchanged (immutable for hashed route assets, revalidate for HTML and unversioned sources).
+
+**Repeat visits and offline through the service worker.** `app/sw.js` now treats `route-chunk-*.js` as content-hashed assets. Before this pass only the entry bundle and CSS matched the hashed-asset rule, so every boot route chunk used network-first on repeat visits. On an uncontrolled first visit, `app/pwa.js` sends the current boot asset URLs to the worker (`CACHE_ROUTE_ASSETS`) once after activation; later pages skip warming because their hashed assets already pass through the worker's cache-first handler. Warming limits concurrency to four fetches, deduplicates URLs and keeps at most 256 hashed entries by deleting the oldest. Cache name moved to `codefield-shell-v9`. The 23 boot route chunks are 103.8 KiB raw / 33.1 KiB Brotli; a real browser probe on a fresh server cached 35 route chunks (37 hashed assets total), then with the HTTP cache disabled reloaded the Playground and served all 21 requested boot chunks from the worker cache (`transferSize 0`, 0 non-cached, 0 console errors).
+
+**Hidden tabs, bfcache and motion.** `script-board.js` replaced its always-on 100 ms clock interval with a timer that runs only while playing and visible. `loop-preview-view.js` stops its animation interval while the page is hidden and cleans up on disconnect. `battle-room.js` pauses its 900 ms poll while hidden and syncs on return. `practice.js` pauses the sprint countdown while hidden and recomputes from the deadline on return. Cleanup on `floating.js`, `program-board.js` and `script-board.js` now uses `pagehide` with a `persisted` check instead of `beforeunload` (the Projects unsaved-edit guard stays on `beforeunload`). Insights tab scrolling uses instant scrolling when `prefers-reduced-motion: reduce` is set. A browser timer probe on Script Board measured one 100 ms interval while playing, none while hidden, one after visibility returned, none when paused and one after resuming.
+
+Checks: `npm run build` passed (28 route entries, 319 JS files, 31 CSS files; 284 current sidecars); `npm run test:unit` passed 1,416 tests with 1,412 passing, 0 failing and 4 skipped; `npm run perf:budget` passed 6/6 on the final build; `node tools/core-workflow.js http://127.0.0.1:8765 --core-only` passed 177/177; `node tests/voice-core-browser.check.mjs http://127.0.0.1:8765` passed; `node tools/layout-audit.js http://127.0.0.1:8765` passed 1,315/1,315 (its Learn and LeetCode waits now use loaded content instead of a fixed pause after earlier runs under load measured placeholders); a fresh-server probe confirmed `/app/` and `/app/learn` serve their compressed sidecars; the service-worker browser probe served 21/21 boot chunks from cache with no console errors; an Algorithm Studio browser probe mounted `#algorithm-run .run-stage`, found its input and Run button, and returned `=> 8`; and the Script Board timer probe passed. These are local headless results, not a real-phone or hosted run.
+
+## Editor typing hot path — 16 December 2026
+
+A CPU profile of typing in a fresh Playground found the most expensive code in the app: the editor repaint and its gutter. The 144-key profile (12 ms gaps, 250 µs sampling) spent 315.6 ms of self time in the editor render and 246.4 ms in the gutter, against 53.6 ms in GC and much smaller slices in inference, live values and method preview. The same paint path also blocked input on a larger file: a 90-line, 3,246-character Ruby draft typed 52 characters at the end took 28.4 ms median (29.0 ms mean) per key.
+
+### What changed
+
+1. **One linear highlighter, one HTML string per line.** `src/editor-paint.js` replaces the per-token DOM nodes and the repeated `slice`/`match` lookups in `appendToken`. It scans each untyped span once, builds escaped HTML with stable token classes, splits tokens and decorations at line boundaries and returns one string per line. The old `render()` rebuilt the whole highlight every key; the editor now creates line spans once and patches only lines whose HTML changed.
+2. **No gutter rebuild on ordinary typing.** `renderGutter` reuses its text unless the line count or compact mode changes; compact mode comes from one cached media-query value rather than a live `matches` read per key. `countLines` and line lookup avoid `split('\n')` on the hot path, and an unchanged `clearReviewLines` call returns early.
+3. **One layout read and cached style per paint.** `measureInput` caches font metrics until resize, compact-mode change, font load or an appearance/theme change on the root element, reads textarea scroll and size once per render, and reuses those numbers for overlays and scroll sync. Gutter and highlight scroll writes are skipped when the value already matches.
+4. **Cheap completion and suggestion guards.** `completionContext` rejects inputs that cannot end in a method chain before running its regexes, and runs the ordinary chain pattern on the current line instead of the full prefix. `functionSuggestions` scans only the identifier suffix and caches frozen language call tables; unusual carets (omitted, negative, non-integer or out of range) use the exact fallback path.
+5. **One preview update per frame.** The Playground code map now coalesces typing into one `requestAnimationFrame` pass; direct calls from runs and language switches still refresh immediately. The workspace wrapper coalesces its current-value, expression-preview and method-binding refresh into one frame instead of running it synchronously from the caret callback, the input listener and a microtask.
+
+### Measured result
+
+Same machine, fresh Playground, service worker and HTTP cache disabled, same scripts. The short profile includes the profiler overhead in both columns; the long-file benchmark adds 52 characters to a 90-line draft with 8 ms gaps and no profiler.
+
+| Measure | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Short profile, mean per key | 6.2 ms | 1.0 ms | about 6.2× faster |
+| Short profile, median per key | 6.0 ms | 1.0 ms | about 6.0× faster |
+| Short profile, p95 per key | 8.5 ms | 1.3 ms | about 6.5× faster |
+| Short profile, total for 144 keys | 893 ms | 143 ms | 6.2× less |
+| 90-line draft, median per key (five runs) | 28.4 ms | 5.2 ms | about 5.5× faster |
+| 90-line draft, mean per key (five runs) | 29.0 ms | 5.6 ms | about 5.2× faster |
+| 90-line draft, p95 per key (five runs) | 35.3 ms | 8.0 ms | about 4.4× faster |
+
+The 90-line result varies with machine load: the five final runs had a median between 5.1 and 5.3 ms; two earlier runs after the paint rewrite measured 2.5 ms. The baseline was one pre-change sample on the same machine.
+
+### Review fixes
+
+A review of the first rewrite found stale-state and edge-case risks. The final code fixes them:
+
+- An attribute observer on `document.documentElement` clears cached style metrics when appearance or theme controls change the root. The browser applies a root CSS-variable change only after the next frame, so the refresh waits two animation frames before measuring and repositioning overlays. This makes the Text size dialog update overlay height without a resize.
+- `showErrorLines` and `showTraceLine` now copy the new textarea scroll position into the shared metrics and scroll-sync state after auto-scroll. Error and trace markers place on the same call instead of hiding or using the old offset.
+- Cached call tables in `src/function-calls.js` are frozen, and `functionSuggestions` keeps the exact path for omitted, negative, non-integer and out-of-range carets. The stray `\r` in `src/completion.js` is gone.
+- Edge tests cover empty input, trailing newlines, unknown token types, out-of-range decorations and unusual caret values.
+
+`src/editor-paint.js` has unit coverage for line splitting, escaping, fallback token classes, decoration splitting, gutter text and caret line lookup (`tests/editor-paint.test.js`). Browser checks on the final build passed 12/12 editor probes (line rows and text match, highlight font and line height match the textarea, token classes and gutter paint, occurrence and bracket decorations, current value and code map update after one frame, and unchanged line nodes stay in place while typing) and a 5/5 audit-fix probe (error and trace markers after auto-scroll, Text size dialog and direct root text-size change updating overlay height, and no browser exceptions). Final checks passed: build (28 route entries, 319 JS files, 10,333 KiB; 31 CSS files, 5,119 KiB), `check:core` 177/177, voice browser check, layout audit 1,315/1,315, and the full unit suite 1,422 tests (1,418 pass, 4 skip, 0 fail) plus Book Code Lab 1/1. These are local headless results; no real phone or hosted run was measured.
+
+## Static first paint and progressive hydration — 16 December 2026
+
+This wave cuts the Playground's cold first paint and the repeated work behind search, sorting, route delivery and editor use. The earlier critical sheet was about 156 KB before minification; the new shell inlines a small hand-written critical sheet, keeps the below-fold workspace in a template, and loads the full design and boot graph on the first trusted intent (with a `load + 3500 ms` fallback).
+
+### What changed
+
+1. **Static shell and critical CSS.** `tools/build-routes.js` generates the Playground shell from `app/critical.css` (8,719 B raw, in `@layer cf-critical`) and emits `app/index.html` at 38,251 B raw, with a 9,172 B Brotli sidecar. The first paint uses the platform Segoe UI stack, weight 400, and a monospace face only for editor code. The boot loader reveals the below-fold template (`#cf-deferred-shell`) before importing the bundle, removes the static editor strip, and hydrates on the first trusted `pointerdown`, `keydown`, `touchstart`, `focusin`, `pointermove` or `wheel` event, or after the idle fallback. The pre-boot shell still shows the editor and a static title strip, and can accept visible typing: before hydration the textarea text is shown directly in `#cbd5e3` and the build-time `.code-highlight` is hidden; `data-cf-hydrated` is set only after the bundle import resolves. The full design sheet is never loaded through `document.write`; at 1440 the desktop sheet loads on hydration, and at other widths (for example 1920 or 390) the full sheet also waits for hydration, so no viewport blocks first paint on it.
+2. **Hydration keeps focus.** `app/workspace-editor.js` saves and restores the active element and selection when moving `.code-editor` into `.editor-preview-layout`; a browser probe confirmed typed text, focus and the 20 static reference cards survive hydration with no console errors.
+3. **Lazy content and data.** `content-core.js`, `content-docs.js`, `content/reference/*.js` and `method-guides-lite.js` keep the large reference and method text out of the boot graph. Lazy boot data and lazy route-side modules load only on use.
+4. **Search and sort caches.** `app/search-text.js` and `app/search-cache.js` provide folded search text and a small bounded cache; catalog, practice and shared-completion filters reuse normalized fields and recent results. Editor hotspots also drop leaked listeners and bound their indent cache.
+5. **Delivery caches.** `server.js` keeps a bounded route-body cache and answers matching requests with ETag and 304. `app/sw.js` moved to cache v10 with cache-first content-hashed chunks and bounded one-shot boot warming through `app/pwa.js`.
+
+### Measured static first paint
+
+Same local machine, headless Edge 159, 1440×900, fresh profile per sample, service worker and HTTP cache disabled, five samples (`node tools/perf-budget.mjs --run --samples 5`, raw data in `.cache/perf/cold-load.json`). Final build: `route-index.6704856E2F.bundle.js`.
+
+| Measure | 15 Dec baseline | 16 Dec final build | Change |
+| --- | ---: | ---: | ---: |
+| Load (median) | 437 ms | 73 ms (range 68–74 ms) | 6.0× faster |
+| LCP (median) | 264 ms | 92 ms (range 92–96 ms) | 2.9× faster |
+| JS heap after GC | 2.9 MB | 0.56 MB | 5.2× lighter |
+| Transfer | 400.7 KiB | 14.3 KiB (14,633 B, document plus 4 subresources) | about 28× lighter |
+| Requests | 58 | 4 | 14.5× fewer |
+| Longest long task | 135 ms | 0 ms | none observed |
+
+The final shell has 223 DOM nodes; `node tools/boot-graph.mjs` reports 30 boot files at 264.9 KiB minified, a 105.2 KiB entry bundle and 70 dynamic chunks at 391.4 KiB.
+
+The transfer row now counts the navigation document: `tools/cold-load-benchmark.mjs` previously summed only `performance.getEntriesByType('resource')`, which omitted the HTML response and under-reported the first-paint total as 5.0 KiB (5,161 B). The 15 Dec baseline used the same old resource-only tool; adding its document would move that side by only a few KiB, so the ratio remains roughly 28–29×. The 20 KiB budget limit still passes with headroom. A post-audit browser probe at 1440, 1920 and 390 px confirmed: no `route-index*.css` request before intent, visible textarea color `rgb(203, 213, 227)`, hidden static highlight, typed `TYPED TYPING` preserved into the hydrated editor, the expected desktop or full stylesheet loaded after a trusted pointer move, and no console errors.
+
+### Hydrated tradeoff (not the budget number)
+
+If hydration is forced at load instead of waiting for intent, the full app is heavier: an earlier probe (`.cache/perf/__hydrated.json`, not adopted as the budget) measured 70 ms load, 388 ms LCP, 1.14 MB heap, 156.5 KiB transfer, 27 resources, 105–132 ms long task and 696 DOM nodes. Against the 15 Dec baseline that is about 2.5× lighter heap and transfer and 2.15× fewer requests, while LCP is slower than the old cold start. The 5× load, heap and transfer figures above describe first paint; they do not claim that the settled, fully hydrated application is 5× lighter. The app hydrates on the first trusted intent so a visitor who interacts immediately gets the full workspace without waiting for the fallback.
+
+### Checks
+
+- `node tools/core-workflow.js http://127.0.0.1:8765 --core-only`: 177/177 passed. `tools/core-workflow.js` and `tools/layout-audit.js` now dispatch a trusted `mouseMoved` after `readyState complete` to simulate arrival intent in the browser harness. Fixing the exposed catalog failure in `app/field-problems.js` stores stable solver names instead of `fn.name`, because esbuild had renamed one solver to `$`, which the problem identifier check rejects.
+- `node tools/layout-audit.js http://127.0.0.1:8765`: 1,315/1,315 passed.
+- `node tools/perf-budget.mjs --run --samples 5`: all 6 measures inside the tightened budget (`docs/perf-budget.json`): 73 ms load, 92 ms LCP, 0.56 MB heap, 14.3 KiB transfer, 4 resources, 0 ms long task.
+- `node --test tests/route-build.test.js`: 4/4 passed after adding assertions for visible pre-hydration typing, delayed `data-cf-hydrated`, the deferred template and no `document.write` in the responsive split.
+- `node --test tests/problem-sdk.test.js tests/original-problems.test.js tests/learning-pack.test.js`: 31/31 passed after the stable solver-name fix.
+- Post-audit browser probe at 1440, 1920 and 390 px: static typing visible, no route CSS before intent, typed text and correct stylesheet after hydration, no console errors.
+- Earlier full unit run in this wave: 1,427 tests, 1,422 passed, 4 skipped, 1 failed (`tests/learn-first-paint-browser.test.js` at 320×568 timed out under suite contention); the isolated rerun `node --test tests/learn-first-paint-browser.test.js` passed 1/1. These are local headless results, not a real-phone or hosted run.
+
+## Static shell polish, zero-request first paint and flicker control — 16 December 2026
+
+This follow-up pass makes the static Playground shell closer to the hydrated cockpit and removes the sudden style change that appeared when cached assets made hydration very fast.
+
+### What changed
+
+1. **First paint requests no subresources.** The static Playground no longer loads `studio-layout.js`, `manifest.webmanifest` or an external `favicon.svg` before hydration. The favicon is an inline SVG data URI. The hydration finish step injects the `studio-layout.js` script and manifest link after `data-cf-hydrated` is set, and `app/manifest.webmanifest` no longer lists the SVG favicon as an icon. A fresh static probe at 1440×900 now reports `resources: []`; the document is 52,355 B raw (12,953 B Brotli at quality 5) and transfers 11.7 KiB (11,951 B in the probe). The earlier shell transferred 14.3 KiB (14,633 B) across 4 subresources.
+2. **The static shell mirrors the hydrated cockpit.** `app/critical.css` (20,081 B raw, 4,532 B Brotli at quality 5, in `@layer cf-critical`) now styles the header brand/nav/coach order, rail, three-column desktop grid, tablet and phone cockpit, the real editor bar with `New session`, language select and `Run code`, the static tools strip and editor foot, the Method explorer placeholder and the live result panel with `Idle` status and `Run code or start typing to see output.` The root reserves the scrollbar gutter (`scrollbar-gutter: stable`) and uses a thin scrollbar to match the hydrated width. CSS stand-ins for editor values and the code map are gated by `:not([data-cf-boot])`, and the static editor bar, tools and foot are replaced in place by `reveal()`. Pre-hydration typing stays visible.
+3. **Phone first paint fits.** On narrow screens the static editor bar hides `New session` and lets the language select and `Run code` share the row; the static toolbar uses a three-column grid; the pre-hydration editor hides its horizontal scrollbar. In the full phone layout, `.live-preview-tabs` now stretches across the result rail so the `Result` label is not ellipsized. The full layout audit passed 1,315/1,315 checks after this fix.
+4. **Hydration does not flash an intermediate style.** The responsive split inserts the route stylesheet link with `media="print"`, so the browser does not fetch or apply it for the static shell. At hydration `ensure()` requests the matching stylesheet and `activate()` switches that link to `media="all"`. A later media change loads and activates the other sheet and keeps already-loaded route sheets in place, so the cascade layer order declared by the first sheet is never lost; an earlier draft removed the old link, which let the `playground-cockpit` layer jump ahead of `frame` and collapsed the editor when a value-history panel was present at 1024 px. Hydration runs inside `document.startViewTransition` when the browser supports it: the old static snapshot stays visible while `activate()`, the template reveal and the bundle import run, then the view cross-fades for 150 ms. At 699 px and below the cross-fade is 1 ms so the phone shell swaps in one step without a double-exposure ghost; `prefers-reduced-motion: reduce` also uses 1 ms. Browsers without View Transitions run the same steps directly. `finish` sets `data-cf-hydrated` only after activation, then loads the post-hydration extras. A focused probe at 390×844 with emulated `no-preference` confirmed one view transition (`__vt=1`); headless Edge reports `reduce` by default, which selects the 1 ms cross-fade.
+5. **Core CSS is not fetched twice.** The dynamic route stylesheet link now carries `data-core-sources` and its `data-sources` list, so `app/core-foundation.js` recognizes that the folded route sheet already contains `core-foundation.css` and `playground-cockpit.css`. Before this fix, every hydrated Playground page fetched those two source sheets again after hydration; the desktop probe now lists one route CSS file instead of three and drops the duplicate rules that broke the 1024 px history layout. The unused runtime `@layer playground-cockpit;` style injection was removed from `app/core-foundation.js`; route sheets declare the layer order in their head links.
+6. **The first tap on the static Run control counts.** `reveal()` removes the static editor bar, so a real tap could start hydration on `pointerdown` and lose its `click` when the bar disappeared. The boot script marks the static `Run code` control with `data-static-run`, records the press, waits for pointer release and hydration, then clicks the real `#run` button once. A local 390×844 mouse probe on a cold page changed the output from the placeholder to `⇒ {"h" => 1, "e" => 1, "l" => 2, "o" => 1}` on that first tap.
+7. **A resize during pending hydration finishes on the right sheet.** `activate()` now returns a promise, keeps loaded route sheets in place, and re-checks the target sheet until the one for the current viewport is active. `run()` and `finish()` wait for it before revealing and before setting `data-cf-hydrated`. In a local probe the desktop sheet request was held, the viewport changed from 1440 to 390, then the request was released: the page ended hydrated with the full sheet active and both route sheets loaded. `tools/cold-load-benchmark.mjs` also reads the build name from the boot script's `data-bundle` attribute when the static first paint loads no bundle, so `perf-budget.mjs` now prints the real build hash instead of `unknown`.
+
+### Measured
+
+- Static first-paint cold-load budget (`node tools/perf-budget.mjs --run --samples 5`, headless Edge 159, 1440×900, fresh profile, service worker disabled, build `route-index.F164139CF1.bundle.js`; the gate now reads that hash from `data-bundle`): all 6 measures pass. Median load 173 ms (range 169–182), LCP 212 ms (range 208–220), JS heap 0.56 MB, transfer 11.7 KiB, 0 subresources and 0 ms long task. The byte and request counts are the stable gain (4 → 0 subresources, 14.3 → 11.7 KiB including the document); the document grew by about 868 B for the first-tap replay code. Earlier runs in this session measured 171–174 ms load and 204–216 ms LCP. The load and LCP medians are higher than the earlier 73/92 ms run on this busy local machine and remain inside the 200/300 ms budget; do not read that difference as a speedup.
+- Flicker probe at 1440×900: 0 subresources before intent, 0 CLS before hydration, hydration about 147 ms, and CLS 0.0212 across hydration. After hydration the probe lists one CSS request (the hashed desktop route sheet) and 26 resources in total. Earlier multi-width probes measured CLS about 0.022 at 1024, about 0.51 at 760 and about 0.32 at 390. The View Transition keeps the old snapshot on screen during the DOM swaps, but Chromium's Layout Instability API still counts layout shifts performed inside the transition callback, so the phone and tablet CLS numbers remain higher than desktop. They measure the intermediate DOM states, not a visible flash in the screenshots. At 390 with emulated `no-preference`, the before, middle and after screenshots show the static shell, then the hydrated UI without a double-exposure ghost because the phone cross-fade uses 1 ms.
+- Build convergence: two consecutive `node tools/build-routes.js` runs left `app/index.html` byte-identical; the build reports 28 route entries, 344 JS files (10,401 KiB) and 31 CSS files (5,125 KiB). The first run after source edits rewrote `ui-history.html` and removed stale route files; the next run made no changes.
+- Checks on the final tree: `node --test tests/route-build.test.js tests/pwa-shell.test.js` 10/10 passed; `node tools/layout-audit.js http://127.0.0.1:8765` 1,315/1,315 passed; `node tools/core-workflow.js http://127.0.0.1:8765 --core-only` 177/177 passed; the local resize-during-hydration and first-tap probes passed with no page errors. These are local headless results. No real phone, hosted deployment or cross-browser run was measured.
+
+## Font-cost discovery, deferred template and hot-reload notes — 16 December 2026
+
+This follow-up pushes the static Playground first paint further. It was guided by
+a layout/font probe under the cold benchmark's `Network.clearBrowserCache`
+condition, which exposed a cost that byte counts did not show.
+
+### What the probe found
+
+The cold benchmark clears the browser cache before each sample.
+`Network.clearBrowserCache` also makes Chromium reload its font instances, so
+the first layout pays font setup. A local probe in `.cache/perf/layout-probe.mjs`
+tested the same static shell with several typography variants (one run each,
+not a committed benchmark):
+
+| Variant | LayoutDuration | Load |
+| --- | ---: | ---: |
+| Before, many families/weights/sizes | about 143–153 ms | about 174–185 ms |
+| Critical CSS simplified to one weight, four sizes, two families | about 41–49 ms | about 70–75 ms |
+| Single-font floor override (probe only) | about 23–34 ms | — |
+| No critical CSS (UA styles, probe only) | about 33–37 ms | — |
+
+The shell now uses one weight (400), four sizes (11, 14, 16 and 20 px), one UI
+family (`"Segoe UI", Arial, sans-serif`) and one code family
+(`Consolas, monospace`). Key labels get fake bold with
+`text-shadow: .35px 0 0 currentColor` instead of a second weight. Layout time
+in the five-sample budget fell to 42.2 ms median (range 41.3–42.8 ms); style
+recalculation is 2.5 ms median. The remaining layout is mostly the one-time
+font/layout floor, not transfer size.
+
+### What changed
+
+1. **`app/critical.css` typography simplified.** Raw critical CSS is 19,864 B
+   (was 20,081 B). The visual shell is unchanged at desktop, tablet and phone
+   widths; the static controls and code sample use the smaller font scale, and
+   the fake-bold weight matches the old bold labels.
+2. **Deferred shell markup moved into the bundle.** The former
+   `<template id="cf-deferred-shell">` markup moved out of `app/index.html`
+   into `app/index-deferred.tpl` (11,424 B). `tools/build-routes.js` generates a
+   module from that template, prepends `import './index-shell.js';` to the
+   index entry, and includes the template text in the index PurgeCSS content.
+   The module runs before the Playground app modules and mounts the same shell
+   nodes. `app/index.html` fell from 52,355 to 39,597 B raw; its Brotli sidecar
+   fell from 12,953 to 9,200 B. The boot script no longer carries `reveal()`; it
+   waits for `activate()`, sets `cfBoot`, imports the bundle (which mounts the
+   shell first), then sets hydrated and runs pending extras. The mount rules
+   live in `app/index-shell.js` (`mountShell`); the build injects only the
+   template text and a first import.
+3. **Removed duplicated runtime source metadata.** The split-style script still
+   has its `data-sources` attribute for build discovery, but it no longer copies
+   the 420-byte source list onto the runtime `<link>` with `l.dataset.sources`.
+   The link keeps `data-core-sources`; `core-foundation.js` and `signature.js`
+   read explicit link markers only. This saves 441 B of raw HTML.
+4. **Explicit fallback markers.** `app/signature.js` now checks only
+   `link[data-core-sources]` and `link[data-sources*="signature.css"]`; it no
+   longer treats any element with `data-sources` (such as the inline split
+   script) as a bundled link. `core-foundation.js` already checks link markers
+   only.
+5. **Budget tightened.** `docs/perf-budget.json` limits moved from
+   200/300 ms load/LCP, 1.5 MB heap, 20 KiB, 10 resources to
+   130/170 ms, 1 MB, 12 KiB and 4 resources; the long-task limit stays 80 ms.
+   The measured run has 70 ms load, 100 ms LCP, 0.56 MB heap, 9.3 KiB transfer,
+   0 subresources and 0 ms long task, so every measure keeps margin.
+
+### Measured result
+
+`node tools/perf-budget.mjs --run --samples 5`, headless Edge 159 at 1440×900,
+fresh profile, service worker disabled, local server, final build
+`route-index.AB5888ACC1.bundle.js`. The build reports 28 route entries, 344 JS
+files (10,413 KiB) and 31 CSS files (5,125 KiB).
+
+| Measure | Earlier polish build | Final build | Limit |
+| --- | ---: | ---: | ---: |
+| Load, median (range) | 173 ms (169–182) | 70 ms (68–75) | 130 ms |
+| LCP, median (range) | 212 ms (208–220) | 100 ms (96–128) | 170 ms |
+| JS heap after GC | 0.56 MB | 0.56 MB (0.6 rounded) | 1 MB |
+| Transfer, document only | 11.7 KiB (11,951 B) | 9.3 KiB (9,500 B) | 12 KiB |
+| Subresources | 0 | 0 | 4 |
+| Longest long task | 0 ms | 0 ms | 80 ms |
+
+The earlier static-shell pass already cut subresources from 4 to 0; both rows
+in this table are after that change. In the
+final budget run the document is the only request (9,500 B), LCP's element is
+`pre#live-preview-output`, DOMContentLoaded is 28.2 ms median and the page has
+246 DOM nodes. Raw sizes: `app/critical.css` 19,864 B; `app/index.html`
+39,597 B (9,200 B Brotli sidecar); `app/index-deferred.tpl` 11,424 B; desktop
+route CSS 452,473 B raw / 62,713 B Brotli; full route CSS 636,248 B raw /
+75,974 B Brotli; route-index bundle 166,951 B raw. Timings are local headless
+samples; the byte, request and build-hash facts are the stable comparison.
+
+### Hydration and visual checks
+
+- **Flicker probe at 1440×900:** 0 subresources and 0 CLS before intent;
+hydration 182 ms; 0.021 CLS across hydration; 26 post-hydration resources with
+one route CSS file (`route-index.985D4697B5.css`); no page errors.
+- **Hydration trace (`.cache/perf/hydration-trace.mjs`, local one-off):** a
+CDP trace sample showed `UpdateLayoutTree` about 226 ms across 24 recalculations
+and `Layout` about 163 ms across 13 layouts. The trace adds overhead, so this
+is not comparable to the 182 ms flicker probe, but it shows the next hydration
+target is repeated style/layout work during app initialization, not download
+size. An earlier warm-prefetch probe showed no hydration gain for the same
+reason.
+- **Probes on the final build:** `audit-fix-probe.mjs` passed: a first tap on
+static Run changed the output to `⇒ {"h" => 1, "e" => 1, "l" => 2, "o" => 1}`,
+and a desktop request held while the viewport switched to 390 ended hydrated
+with both route sheets loaded and the full sheet active. `hydration-probe.mjs`
+reported PASS with preserved typed text, focus, 20 reference cards and no
+console errors. `vt-probe.mjs` at 390 produced before/mid/after screenshots;
+the static and hydrated views were reviewed and show the expected phone
+cockpit. Desktop static and hydrated screenshots at 1440×900 were also
+reviewed (0 resources before intent, 26 after hydration, editor present); the
+static shell closely matches the hydrated cockpit with no clipping seen. This
+is local headless Edge only.
+- **Checks:** `node --test tests/route-build.test.js tests/pwa-shell.test.js`
+11/11 passed; the new assertions check that the shell mount source lives in
+`app/index-shell.js`, that shell mount code precedes app entry code in the
+bundle, and that fallback selectors use explicit link markers.
+`node tools/layout-audit.js http://127.0.0.1:8765` passed 1,315/1,315 and
+`node tools/core-workflow.js http://127.0.0.1:8765 --core-only` passed
+177/177. `tools/layout-audit.js` now waits for the new URL to reach
+`complete` and for a rendered Learn lesson paragraph; before that readiness
+fix, two full runs measured an empty Learn static skeleton at a random width
+(2 failures each) while focused Learn runs passed 306/306. The full run passed
+1,315/1,315 after the readiness fix. Two consecutive
+`node tools/build-routes.js` runs produced identical `app/index.html` (sha1
+`cf08246b42c71b9697333d9902184c556bb8aa6a`). The full unit suite was not run
+for this small follow-up.
+
+## Lazy route CSS and trimmed first paint — 16 December 2026
+
+This pass cut the Playground first paint and cold hydration again without adding any first-paint request.
+
+### What changed
+1. **Hidden static HTML moved to the deferred template.** `app/index.html` no longer carries the pre-hydration dialogs (`#server-help`, `#editor-shortcuts`, `#problem-picker`), hidden editor tools/find bar, output panel, live note, `.learning-shortcuts`, `.local`/offline links or the static tokenized editor highlight. They live in `app/index-deferred.tpl` (16,451 B) and `app/index-shell.js` mounts them in their original places. The hydrated editor rebuilds the highlight. Raw `app/index.html` fell from 39,529 B to 32,233 B and Brotli q11 from 9,200 B to 7,642 B.
+2. **Critical CSS trimmed.** Removed unused token colours and icon rules, merged duplicate editor rules and shortened the phone block. `app/critical.css` is 16,812 B raw (about 3.4 KB Brotli inline). At 430 px the static editor bar hides the filename and keeps Ruby and Run code right-aligned so they no longer overlap.
+3. **Late route CSS sheet.** New `tools/css-lazy-split.js` partitions the purged Playground stylesheet by module closure. The initial sheet covers the static shell, hydration and eager modules (`route-index.E2737C3DA7.css`: 350,032 B raw / 48,060 B Brotli q11; full variant 519,851 B / 60,064 B). Gated feature modules (insights, AI coach/studio, motion mode, explore/doc readers, problem panel, method modal, studio, drawer, trace atlas, value explorer/model panel/type actions, nav pages, editor find) and idle/gesture modules (core foundation, brain, app attributes, free AI nudge, account sync, nav motion, value history, iteration card) move to `route-index-late.F5DEB33853.css` (106,162 B / 18,794 B Brotli) and `route-index-late-full.98ED4EAB08.css` (121,946 B / 20,440 B). Gated modules wait for `window.__cfRouteStyles.ensureLazy()` before they run; idle imports call the same promise from their loader; studio, panel drawer and trace atlas wait through `loadDeferredWorkspaceCss()`. The loader adds the late link with `media="print"`, switches it to `all` after load and swaps variants on a media-query change once requested; loaded late links are marked so a resize round-trip switches back immediately, and a failed link is removed and reset so the next call retries. `app/ai.js` no longer imports `brain.js` statically (the Review change button imports it on click), so `brain.js` cannot run before the late sheet. Neither late sheet is fetched at first paint or cold hydration. The split adds about 4.1 KB Brotli when the late sheet is later fetched (66.9 KB combined desktop vs 62.7 KB single sheet), so the gain is concentrated in first paint and cold hydration.
+4. **Manifest link delayed.** The boot finish step injects `studio-layout.js` after hydration but delays the manifest link by 1500 ms, so the 2,206 B manifest and 11,425 B icon are not fetched in the hydration probe window.
+
+### Measured result
+- **Static first paint** (`node tools/perf-budget.mjs --run --samples 5`, build `route-index.CBDCCC5518.bundle.js`): 63 ms load, 96 ms LCP, 0.56 MB heap, 7.8 KiB transfer, 0 subresources, 0 ms long task; 6/6 inside budget. Previous: 70 ms load, 100 ms LCP, 9.3 KiB transfer. The document transfers 7,942 B on the flicker probe (previous 9,500 B).
+- **Hydrated cold probe** (1440×900, `.cache/perf/flicker-probe.mjs`, no late sheet requested): 0.021 CLS (unchanged), 24 resources totaling 146,185 B (142.8 KiB) versus 26 resources / 172,916 B (169 KiB) before. That is 14,653 B less CSS (48,360 B vs 63,013 B), 1,558 B less HTML, no manifest or icon fetch, and the bundle/chunk JS is 1,553 B heavier after the loader guards. Hydration took 184 ms (previous 182 ms), within noise.
+- **Feature path:** the focused hydration probe loaded `route-index-late.F5DEB33853.css` on the first editor focus with no page errors; `core-workflow` 177/177 passed. A new `.cache/perf/lazy-loader-probe.mjs` passed: after desktop and full late sheets load, switching back to desktop took 31 ms; a blocked late request resolved, removed the failed link and a later call retried successfully.
+
+### Checks
+- Build converges: two runs give identical `app/index.html` sha1 `6e8b4e1b9af2ab963721a2e2e0bc27cb73561991`.
+- `node --test tests/route-build.test.js tests/pwa-shell.test.js` 11/11 passed, with new assertions for the late stylesheet config, hashes and eager rules.
+- `node tools/layout-audit.js http://127.0.0.1:8765` 1,315/1,315 passed on the final tree; `node tools/core-workflow.js http://127.0.0.1:8765 --core-only` 177/177.
+- `hydration-probe.mjs`, `audit-fix-probe.mjs` (first tap, resize during pending hydration) and `vt-probe.mjs` passed. Desktop and 390×844 static/hydrated screenshots were reviewed; the phone static bar alignment was fixed after the first check.
+- Local headless Edge only. No real phone, hosted deployment or cross-browser run was measured.
+
+### For Rust hot-reload work
+
+`docs/hot-reload-playbook.md` turns these findings into transferable rules for
+a Rust hot-reload workflow: static shell before app logic, hidden stylesheet
+activation and atomic swap, stable cascade-layer order, duplicate-load
+markers, deferred markup fragments, generation-token state machines,
+content-hashed precompressed assets, cold-vs-warm benchmarks, failure rollback
+and a small Rust watcher/server/client architecture sketch.
+
+## Editor typing hot path: 10x experiment — 16 December 2026
+
+This pass targeted the synchronous work inside a Playground typing event. The
+baseline used the current 90-line, 3,761-character Ruby draft with a 64-character
+suffix typed at the end (8 ms gaps, fresh Edge profile, service worker and HTTP
+cache disabled). Across 3 baseline runs, the sync median per run was 14.25 ms
+(runs 14.2–14.6 ms; 14.42 ms mean, 22.43 ms p95) for 64 keys; frame median was
+16.2 ms (display cadence) with 0 exceptions. This draft and harness are larger
+than the earlier 3,246-character note, so the two sections are not directly
+comparable.
+
+### What changed
+
+1. **Coalesced editor repaint.** `src/editor.js` schedules input repaints on one
+   animation frame (`renderFrame`) and only repaints changed rows. `onChange`,
+   completion requests and caret callbacks still run synchronously. Overlay
+   placement caches unchanged line positions, and the gutter skips unchanged
+   scroll writes.
+2. **Indexed Ruby receiver lookup and cached method colours.** The tokenizer
+   no longer scans up to 80 lines per dot. One pass builds line starts and an
+   assignment index; each dot looks up the receiver's last assignment before it
+   in logarithmic time. A persistent 512-entry method-colour cache keys colours
+   by receiver/block shape, the trimmed assignment context and two independent
+   32-bit rolling hashes of the exact prefix before the dot. Editing above the
+   dot changes the hash and invalidates cached colours; typing below the dot
+   reuses them. `setRubyInferContext` clears the cache.
+3. **Line-only completion parsing.** `completionContext` slices only the
+   current line for normal in-range integer carets; an omitted caret defaults to
+   the source length. Other caret forms (negative, fractional, out-of-range,
+   non-integer and non-finite) keep the old full-prefix path.
+4. **Per-source inference memoization.** `inferVariables`, `inferContext` and
+   `inferCurrent` keep a six-source FIFO cache of result maps (128 keys each).
+   `inferVariables` stores private copies and returns copies; object results
+   are stored and returned as shallow copies; custom inference bindings bypass
+   the cache. Prefix lookups from `inferCurrent` keep their own source entry
+   instead of evicting the outer source.
+5. **Fewer workspace DOM rebuilds.** `app/workspace-editor.js` rebuilds the
+   all-values list and variable select only when their contents change, and
+   skips repeated method-list requests when the receiver, chain, type, language
+   and operator-filter key is already loaded.
+
+### Audit follow-ups
+
+- The workspace method-list cache now tracks both the pending and loaded key.
+  It includes the `#show-operators` toggle, retries after a source change
+  aborts an in-flight request, replaces a failed loading row, and resets on
+  direct selection or value-exploration calls. This removes the risk of a
+  permanent "Loading operations…" row or a stale filtered list.
+- The Ruby assignment tail uses `\s*` like the old scan, so non-ASCII and
+  vertical whitespace before an operator resolve the same way.
+- The editor uses a dedicated `renderFrame` variable instead of sharing the
+  old hint timer handle.
+- `inferVariables` cache entries are copied in and out, so a caller that
+  mutates the returned `Map` or its `elements`/`keyElements`/`valueElements`/
+  `tentative` properties cannot poison later results.
+
+### Measured result
+
+Same machine, server and benchmark; five post-change runs versus the three-run
+baseline. The final numbers include the audit follow-ups.
+
+| Measure | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Sync median per run | 14.25 ms | 0.50 ms | 28.5× faster |
+| Sync mean (all keys) | 14.42 ms | 0.66 ms | 21.8× faster |
+| Sync p95 (all keys) | 22.43 ms | 1.18 ms | 19.0× faster |
+| Frame median | 16.20 ms | 15.15 ms | display cadence; no regression |
+| Exceptions / value length | 0 / 3825 | 0 / 3825 | unchanged |
+
+The five post-change runs had per-run sync medians of 0.50–0.60 ms, means of
+0.57–0.83 ms and p95 values of 0.8–1.5 ms. Frame spikes up to about 103–114 ms
+appeared in four of the five runs (the baseline reached 58.2 ms); the rAF frame
+metric is still display-cadence-bound at the median, so this pass removes
+input-path blocking rather than making paint itself faster.
+
+### Checks
+
+- `npm run build`: 28 route entries, 343 JS files (10,426 KiB), 33 CSS files
+  (5,134 KiB).
+- `node tools/core-workflow.js http://127.0.0.1:8765 --core-only`: 177/177
+  passed. `node tools/check-files.mjs http://127.0.0.1:8765`: passed.
+  `node tools/layout-audit.js http://127.0.0.1:8765
+  --widths=1440x900,390x844 --routes=playground`: 39 passed, 0 failed.
+- Unit suite: 1,428 tests, 1,423 pass, 4 skipped, 1 failure. The failure is
+  `tests/runtime-registry.test.js` expecting a static `<select id="language">`
+  in `app/index.html`; the current lazy-hydration shell keeps that select in
+  `app/index-deferred.tpl` and mounts it on hydration. It is not caused by these
+  files.
+- Old/new Ruby tokenizer outputs matched on 19 targeted fixtures and 300
+  generated multi-line sources (including reassignment, mutation, comments,
+  strings, multiple chains and blocks). A non-breaking-space reassignment probe
+  also matches the old result (`method-string`, then `method-array`).
+- `tools/method-explorer-check.mjs`: explorer interactions passed; its 6
+  remaining failures are 5 seeded collapse-key assertions and one 320 px
+  scrollbar assertion (the same failures the audit reported as unrelated).
+- `tools/playground-preview-check.mjs` timed out waiting for the completion
+  popup because it types immediately after the first key event, before the
+  existing first-intent hydration completes (~200 ms in a probe); the static
+  textarea receives the text before listeners attach. This is the documented
+  lazy-hydration behavior, not a tokenizer or completion regression.
+- Local headless Edge only. No real phone, hosted deployment or cross-browser
+  run was measured.
+
+## Practice and Learn ten-step audit — 16 December 2026
+
+Scope: apply the ten-step audit from `docs/performance-playbook.md` to `/app/learn.html` and `/app/problems-v2.html?mode=problem`. This pass is measurement and playbook update only; no route code changed.
+
+### Setup and raw evidence
+
+- Local server: `http://127.0.0.1:8765` (existing `node server.js`), Windows headless Edge 159.0.4402.55, 1440x900.
+- Cold first paint: `tools/cold-load-benchmark.mjs --samples 5 --settle 2000` with fresh profile, HTTP cache off, service worker off, document included. Raw: `.cache/perf/audit-learn-cold.json`, `.cache/perf/audit-practice-cold.json`.
+- Visibility/boot probe: 5 cold samples plus 3 blocked-route-JS samples per route (`Network.setBlockedURLs ['*route-*.js*']`), fresh profile, cache and SW off, 2 s settle; FCP/LCP/CLS/long tasks, readiness states, fonts, DOM and resource inventory. Raw: `.cache/perf/audit-learn-probe.json`, `.cache/perf/audit-practice-probe.json`. One-off script: `.cache/ui-audit/route-audit-probe.mjs` in the Freebuff workspace (not committed).
+- Repeat visits: `tools/deployed-load-benchmark.mjs --base http://127.0.0.1:8765 --route ... --samples 5`, local Fast 3G shape (150 ms / 1600 kbps down / 750 kbps up), service worker off, HTTP cache on. Raw: `.cache/perf/audit-learn-repeat.json`, `.cache/perf/audit-practice-repeat.json`.
+- Boot graph: shared non-index esbuild build with the same splitting/external options as `tools/build-routes.js`, static import graph traced per entry. Raw: `.cache/perf/audit-boot-graph.json`. One-off script: workspace `.cache/ui-audit/route-boot-graph.mjs`.
+- Interaction probe: fresh browser profile, cache disabled, 1440x900, 72 appended keys over 3 trials, one session per route. Raw: `.cache/perf/audit-interactions.json`. One-off script: workspace `.cache/ui-audit/route-interaction-probe.mjs`.
+- Build in use: Learn `route-learn.684EB19C1D.bundle.js` / `route-learn.2BC3A82830.css` / `route-learn-deferred.B383DDB744.css`; Practice `route-problems-v2.471BFB970F.bundle.js` / `route-problems-v2.249769D598.css`; Playground data bundle `route-index.F7092D4697.bundle.js`.
+
+### Cold first paint (5 samples, local, document included)
+
+| Measure | Learn | Practice |
+| --- | ---: | ---: |
+| Load median | 206 ms (198-228) | 157 ms (154-162) |
+| LCP median (cold benchmark) | 152 ms (144-172) | 268 ms (252-288) |
+| Heap after GC | 2.69 MB | 2.88 MB |
+| Transfer incl. document | 427.2 KiB | 488.5 KiB |
+
+### Visibility and boot probe (5 samples per route)
+
+| Measure | Learn | Practice |
+| --- | ---: | ---: |
+| FCP median | 148 ms (92-160) | 104 ms (96-120) |
+| LCP median | 192 ms (152-392) | 292 ms (264-308) |
+| Load median | 285 ms (211-496) | 177 ms (154-192) |
+| Heap used | 2.83 MB | 3.0 MB |
+| DOM nodes | 4225 | 1538 |
+| CLS median | 0.0167 | 0.0567 |
+| Longest long task | 117 ms | 73 ms |
+| Lesson text ready | 167 ms (131-345) | - |
+| Checkpoint editor ready | 391 ms (255-651) | - |
+| Problem rows ready | - | 206 ms (183-212) |
+| Problem + editor ready | - | 264 ms (238-280) |
+| Snapshot | Interactive: 105 DOM nodes, loading lesson skeleton | FCP at 104 ms: 355 nodes, title Choose a problem, rows 0, editor false |
+
+Probe load/LCP were higher than the cold benchmark on the same build (Learn probe load 285 ms vs benchmark 206 ms; Practice probe 177 ms vs 157 ms). Treat probe times as directional; bytes, resources, DOM and font counts are stable. Paint-state snapshots from the PerformanceObserver callback are sampled later than the paint timestamp (Learn paint snapshots were sampled at about 230 ms while FCP was 92 ms; 4 of 5 then showed lesson text while the interactive snapshot at 23-82 ms was still the 105-node skeleton). Use the interactive snapshot and ready times for the skeleton claim, not the paint snapshots.
+
+### Blocked route JavaScript (3 samples per route)
+
+Route bundles/chunks blocked with `Network.setBlockedURLs ['*route-*.js*']`; some non-route scripts (pwa.js, manifest, icon) still loaded.
+
+| Measure | Learn | Practice |
+| --- | ---: | ---: |
+| Load | 63 ms | 100 ms |
+| FCP / LCP | 80 ms | 112 ms |
+| DOM nodes | 106 | 356 |
+| Transfer | 86.5 KiB | 100.2 KiB |
+| Body state | 1 visible control; loading lesson skeleton, 0 rows, no editor | 30 visible controls; title Choose a problem, rows 0, editor false, grid hidden |
+
+### Fonts on visible text
+
+| Route | Text elements | Distinct combos | Family stacks | Weights | Sizes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Learn | 1186 | 83 | 7 | 11 (400-900) | 28 |
+| Practice | 401 | 51 | 7 | 10 (400-900) | 17 |
+| Playground critical CSS | - | - | 2 | 1 | 4 |
+
+### Request and asset breakdown
+
+- Learn: 74 route JS files / 329.6 KiB Brotli (entry `route-learn.684EB19C1D.bundle.js` 129,788 B raw / 37,514 B br11, 73 chunks); `route-learn.2BC3A82830.css` 409,547 B raw / 57,411 B br11; deferred `route-learn-deferred.B383DDB744.css` 42,881 B raw / 7,944 B br11 fetched in all 5 samples; 84 resources total.
+- Practice: 74 route JS files / 347.0 KiB Brotli (entry `route-problems-v2.471BFB970F.bundle.js` 194,616 B raw / 54,463 B br11, 73 chunks); `route-problems-v2.249769D598.css` 553,975 B raw / 69,634 B br11; 89 resources total; `/api/leetcode/problems` 15,928 B plus `/api/leetcode/problem?slug=two-sum` 2,486 B.
+- Boot graph (minified shared build): Learn 46 files / 652.6 KiB, entry 126.7 KiB, 34 dynamic chunks 491.5 KiB; Practice 60 files / 819.6 KiB, entry 190.1 KiB, 49 dynamic chunks 351.6 KiB; Playground comparison 265 KiB. Top Learn modules: curriculum-index.js 104.8 KiB, learn.js 58.9 KiB, curriculum.js 48.1 KiB, inference.js 42.9 KiB, smart-errors.js 31.6 KiB, editor.js 24.4 KiB. Top Practice modules: practice.js 95.4 KiB, curriculum.js 48.1 KiB, inference.js 42.9 KiB, execution-scene.js 37.2 KiB, smart-errors.js 31.6 KiB, briefings.js 30.6 KiB.
+- Deferred Learn CSS cause: `renderLesson()` calls `loadDeferredLearnCss()` unconditionally (`app/learn.js` around line 1560).
+
+### Repeat visits (5 samples, local Fast 3G, service worker off)
+
+| Measure | Learn | Practice |
+| --- | ---: | ---: |
+| Cold load / LCP | 2763 ms (2706-2815) / 2580 ms (2520-2612) | 3364 ms (3283-3593) / 3716 ms (3648-4024) |
+| Same-session repeat load / LCP | 400 ms (395-405) / 388 ms (384-396) | 543 ms (533-556) / 836 ms (816-880) |
+| Restart repeat load / LCP | 481 ms (473-490) / 432 ms (424-440) | 546 ms (542-574) / 888 ms (880-912) |
+| Cold subresource KiB / requests | 421.8 KiB / 84 | 480.8 KiB / 88 |
+| Repeat subresource KiB / requests | 1.7 KiB / 83 | 20 KiB / 87 |
+| Cache hits cold -> repeat -> restart | 1 of 90 -> 79 of 89 -> 79 of 89 | 1 of 88 -> 78 of 87 -> 78 of 87 |
+| Transfer saved | 420.1 KiB | 460.8 KiB |
+
+Repeat network responses (same session and restart):
+- Learn: document `learn.html` (no-cache), `/app/studio-layout.js` (no-cache), `/app/brain.css?v=20261204-6` (no-cache), `/app/pwa.js` (no-cache) revalidate (conditional GET returns 304; about 300 B each in resource timing); `/api/ai/status` is `no-store` 811 B. Document 0.3 KiB, subresources 1.7 KiB.
+- Practice: document `problems-v2.html?mode=problem`, `/app/studio-layout.js`, `/app/result-tabs.css`, `/app/execution-scene.css`, `/app/pwa.js` revalidate (no-cache, about 300 B each); `/api/leetcode/problems?limit=60&skip=0&source=all` 15,928 B and `/api/leetcode/problem?slug=two-sum` 2,486 B are `no-store`. API responses are 18.0 KiB of the 20 KiB subresource transfer. Header checks confirm `Cache-Control: no-store` on both APIs and 304 on conditional GET for no-cache support files.
+- Header check for hashed route assets: `public, max-age=31536000, immutable`; HTML `no-cache` with ETag. For slugs not already found in `originalProblems`/`problemIds` (including the default `two-sum`), `practiceData()` calls `/api/leetcode/*` first and only falls back to `catalog.json`/bundled seed on failure, so the bundled catalog does not avoid the repeat API calls for `two-sum`.
+
+### Interactions (local, fresh profile, cache off, 72 keys over 3 trials)
+
+| Action | Learn | Practice |
+| --- | ---: | ---: |
+| Open path modal | 37 ms, 254 rows | - |
+| Next lesson | 39.0 / 34.3 / 32.0 ms | - |
+| Switch problem | - | 81.0 / 60.4 / 59.7 / 57.9 / 62.4 / 59.7 / 68.2 ms (7 switches; API 3-6 ms) |
+| Run | checkpoint verdict 93.4 ms (starter Not yet) | 5 examples 26.8 ms (starter 0/5 passed) |
+| Sync typing median / mean / p95 / max | 0.1 / 0.09 / 0.2 / 1.4 ms per key (final length 185) | 2.0 / 2.26 / 2.7 / 7.3 ms per key (final length 155) |
+| Page errors | 0 | 0 |
+
+The first interaction-probe draft returned empty typing results because it waited on a rAF Promise; the final probe returns synchronous JSON and uses starter code for Run before typing. Those draft runs are not used.
+
+### Ten-step audit verdicts
+
+1. **Record the baseline:** done (cold, probe, blocked, repeat, boot graph, interactions; raw files above).
+2. **List requests before first paint:** fail. 84/89 resources, 427.2/488.5 KiB transfer, 329.6/347.0 KiB route JS, 56.4/68.3 KiB blocking CSS Brotli.
+3. **Font inventory:** fail. Learn 7 family stacks / 11 weights / 28 sizes / 83 combos; Practice 7 / 10 / 17 / 51; Playground 2 / 1 / 4.
+4. **Static shell:** fail. Blocked route JS leaves a loading skeleton and 0 usable rows on Learn; 0 rows and no editor on Practice.
+5. **Hydrate on intent:** fail. No intent gate or static shell; eager boot. Learn interactive snapshot is a 105-node loading skeleton; lesson text ready at 167 ms (131-345), checkpoint editor at 391 ms (255-651). Practice interactive snapshot has 355 nodes, 0 rows and no editor; rows ready at 206 ms (183-212), problem + editor at 264 ms (238-280). Blocked route JS leaves only the shell on both routes.
+6. **Split boot graph on intent:** fail. 652.6 KiB / 819.6 KiB minified static boot graphs vs 265 KiB Playground; entries 126.7 / 190.1 KiB.
+7. **Purge and split CSS:** partial at audit time; Learn's deferred sheet is fixed in the follow-up below (it now loads only when Study tools opens or `?recall=1`). Blocking CSS remains 56.4 / 68.3 KiB Brotli.
+8. **Flatten interactions:** pass locally. No severe stall; Practice typing 2.0 ms/key is the only interaction to profile later.
+9. **Add cache layer:** partial at audit time; the local Practice API repeat path is fixed in the follow-up below. Hashed route assets hit cache; support files revalidate.
+10. **Parallelize build and prove it:** missing for these routes. Perf budget and proof gate only cover `/app/` Playground.
+
+### Checks and limits
+
+- Playbook updated: `docs/performance-playbook.md`, `docs/performance-playbook.json`, `docs/performance-notes.md`. New records: `exp-practice-learn-audit`, `dead-learn-deferred-css-render`, `surprise-fast-fcp-skeleton`, `rule-route-baseline`, `rule-repeat-network`.
+- Check after edits: `node --test tests/performance-playbook.test.js` (result in the task handoff).
+- Local headless Edge 159.0.4402.55 only, 1440x900, Windows desktop. No real phone, hosted deployment or cross-browser run. The Playground comparison uses the recorded earlier 16 December static-shell run, not a same-session control. No route code changed in this pass.
+
+## Learn and Practice audit follow-ups — 16 December 2026
+
+These changes address findings 7 and 9 from the ten-step audit above; the audit tables stay as the baseline record.
+
+### What changed
+
+- **Learn Study tools load on open.** `renderLesson()` no longer starts the deferred Learn sheet. `app/core-foundation.js` wraps the placeholder hosts in `.core-study-tools`, and `app/learn.js` mounts the recall deck, learning loop and study board from a toggle listener when that disclosure opens. `?recall=1` opens the disclosure and mounts the recall deck. Failed CSS handles stay retryable. `loadDeferredLearnCss()` remains the one loader for `route-learn-deferred` CSS.
+- **Practice API reads use the browser cache.** `server/api.js` lets `json()` set a cache policy. Normal `GET /api/leetcode/problems` responses send `private, max-age=300, stale-while-revalidate=600`; normal `GET /api/leetcode/problem` responses send `private, max-age=900, stale-while-revalidate=1800`. `refresh=1` and `live=1` still send `no-store`. The server already cached LeetCode data for 6 hours (list) and 7 days (problem). This affects the local Node server; the static host returns 404 for `/api/*` and Practice falls back to the bundled catalog as before.
+
+### Measured result
+
+Raw files: `.cache/perf/audit-learn-fixed-probe.json` (3 samples, cache off, fresh profile each, 1440×900, headless Edge 159.0.4402.55) and `.cache/perf/repeat-practice-fixed.json` (3 samples, local Fast 3G, service worker off). The audit baseline above used 5 samples.
+
+| Measure | Before (audit) | After | Change |
+| --- | ---: | ---: | ---: |
+| Learn resources | 84 | 82 | -2 requests |
+| Learn transfer incl. document | 427.3 KiB | 370.8 KiB | -56.5 KiB (13.2%) |
+| Learn subresource bytes (probe) | 432,426 B | 374,689 B | -57,737 B |
+| Learn DOM nodes | 4,225 | 1,660 | -60.7% |
+| Learn deferred CSS on default load | 8,244 B br11 every load | 0 B | loaded on Study tools open |
+| Learn Study tools open | boards already mounted | CSS + recall deck + loop + study board mount | page errors 0 |
+| Practice repeat subresource transfer | 20.0 KiB | 2.1 KiB | -17.9 KiB (89.5%) |
+| Practice repeat cache hits | 78 of 87 | 80 of 87 | both API reads cached |
+| Practice repeat LCP (same session / restart) | 836 / 888 ms | 528 / 512 ms | directional, 5 -> 3 samples |
+| Practice cold subresource transfer | 480.8 KiB / 88 requests | 480.8 KiB / 88 requests | unchanged |
+
+The Learn probe removed the deferred stylesheet (8,244 B Brotli) and the recall-index route chunk (49,605 B in the audit build) from the default load; opening Study tools fetched the sheet and mounted all three boards, and `?recall=1` opened the disclosure and mounted the recall deck. The probe now runs in 82 resources with 1,660 DOM nodes instead of 4,225. Timings varied between runs and are not a speed claim. In the Practice repeat network list, `/api/leetcode/problems?...` and `/api/leetcode/problem?slug=two-sum` are gone; the 2.1 KiB left is document revalidation, support CSS/JS revalidation and inline data icons. Cold bytes and requests did not change.
+
+### Checks on the final build
+
+- Build: 28 route entries, 346 JS files (10,433 KiB), 33 CSS files (5,162 KiB). Final hashes: `route-index.7987C564FF.bundle.js`, `route-learn.024995F885.bundle.js`, `route-problems-v2.D395615BF9.bundle.js`.
+- Unit suite: 1,456 tests, 1,452 pass, 4 skipped, 0 failed. The stale `tests/runtime-registry.test.js` and `tools/runtime-registry-check.mjs` now read `<select id="language">` from `app/index-deferred.tpl` as well as `app/index.html`; `node tools/runtime-registry-check.mjs` reports 11 offered, 0 errors. `tests/leetcode-cache.test.js` covers the new cache headers.
+- `node tools/core-workflow.js http://127.0.0.1:8790 --core-only`: 177/177 passed.
+- `node tools/layout-audit.js http://127.0.0.1:8790 --routes=learn,index,problems-v2`: 306/306 passed across 17 viewport sizes.
+- `tests/learn-first-paint-browser.test.js`: passed at 1440×900 and 320×568.
+- `node tools/perf-budget.mjs --run --samples 3`: 5 cold samples, build `route-index.7987C564FF.bundle.js`, 6/6 passed (73 ms load, 104 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 resources, 0 ms long task).
+- `npm run sites:check`: 37/37 Worker checks passed; the Worker check now expects `public, max-age=86400, stale-while-revalidate=604800` for UI history captures.
+- Playbook updated: `docs/performance-playbook.md`, `docs/performance-playbook.json`, `docs/performance-notes.md`; records `exp-learn-study-tools-lazy` and `exp-practice-repeat-api-cache`, plus rule evidence and quick-reference entries. `node --test tests/performance-playbook.test.js`: 7/7 passed.
+- Hosting: staged `sites/codefield/public/` (1,116 files) and deployed `sites/codefield/manifest.json` to existing Codefield site `9728b7a6-4a60-4497-bd8a-2f0f389fd8fb`, preview `https://codefield-y3obq4-preview.freebuff.site` first and production `https://codefield.freebuff.site` after; `sites/codefield/site.json` and the Worker origin point to `https://codefield.freebuff.site`, and the staged sitemap uses that origin. The pre-update live snapshot (build `route-index.739667B50D.bundle.js`) is saved in the workspace at `snapshots/codefield-freebuff-site-2026-12-16` (332 files, 20,414,519 bytes, 0 failures).

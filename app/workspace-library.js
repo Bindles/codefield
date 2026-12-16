@@ -1,3 +1,4 @@
+import { newId } from './portable-id.js';
 // A browser-local file library shared by the Projects workspace, the compact
 // Files dialog, practice, and the LeetCode extension.
 //
@@ -61,9 +62,9 @@ const LANGUAGE_NAMES = {
 const PROBLEM_SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 const now = () => new Date().toISOString();
-const newId = () => {
-  try { return crypto.randomUUID(); }
-  catch { return 'cf-' + Math.random().toString(36).slice(2) + Date.now().toString(36); }
+const cloneEntry = entry => {
+  try { return typeof structuredClone === 'function' ? structuredClone(entry) : JSON.parse(JSON.stringify(entry)); }
+  catch { return JSON.parse(JSON.stringify(entry)); }
 };
 
 export function languageName(language) {
@@ -445,7 +446,7 @@ export function mergeLibrary(base, mine, theirs) {
   for (const entry of mine?.entries || []) {
     if (storedById.has(entry.id)) continue;
     if (baseById.has(entry.id)) continue;
-    theirs.entries.push(structuredClone(entry));
+    theirs.entries.push(cloneEntry(entry));
     storedById.set(entry.id, entry);
   }
 
@@ -1096,8 +1097,25 @@ export function exportLibrary(library) {
   return JSON.stringify(normalizeLibrary({...library,trash:[]}), null, 2);
 }
 
+export function libraryExportStatus(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const version = parsed.version;
+  const hasEntries = Object.prototype.hasOwnProperty.call(parsed, 'entries');
+  if (Number.isInteger(version) && version > LIBRARY_VERSION) return 'future';
+  if (version === LIBRARY_VERSION || (hasEntries && Number.isInteger(version))) {
+    if (version !== LIBRARY_VERSION || !Array.isArray(parsed.entries)) return 'damaged';
+    if (!parsed.entries.every(entry => entry && typeof entry === 'object' && !Array.isArray(entry) && (entry.type === 'file' || entry.type === 'folder'))) return 'damaged';
+    return 'ok';
+  }
+  return null;
+}
+
 export function importLibrary(target, raw, {mode = 'replace'} = {}) {
-  const incoming = normalizeLibrary(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  const status = libraryExportStatus(parsed);
+  if (status === 'future') throw new Error(`This files export uses format ${parsed.version}. Update Codefield, then import it again.`);
+  if (status !== 'ok') throw new Error('This files export is damaged or incomplete.');
+  const incoming = normalizeLibrary(parsed);
   if (mode === 'replace') {
     target.entries = incoming.entries;
     target.ui = incoming.ui;

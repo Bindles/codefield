@@ -4,13 +4,16 @@ Card: **FS08 — Exercise damaged exports**. Truncated, cyclic and future schema
 must leave existing data byte-identical.
 
 Status: the Files import path was exercised in a real browser on 14 December
-2026. All six cases pass: no damaged file changed or deleted an existing entry.
-Three findings remain, all outside this card's fix scope.
+2026 and re-checked on 16 December 2026. All six cases pass: no damaged file
+changed or deleted an existing entry. The three findings below were fixed on
+16 December 2026.
 
 The byte-identical claim covers the entries that were already in the library
-(their ids, names, code, versions and version number). A damaged file can still
-add a new plain JSON file; the raw store then changes while every existing
-entry stays identical. That is the app's design, and it is recorded per case.
+(their ids, names, code, versions and version number). Future-schema and
+wrong-entry-type files are now rejected before any write. A damaged file that
+is valid JSON but not a files export can still be added as a plain JSON file;
+the raw store then changes while every existing entry stays identical. That is
+the app's design, and it is recorded per case.
 
 ## Run it
 
@@ -58,66 +61,35 @@ Six cases, two seeded entries, six passes, zero console errors.
 | --- | --- | --- | --- |
 | Control round trip | Valid v2 export with `roundtrip.py` | Imported; added `roundtrip.py` | Identical |
 | Truncated JSON | `{"version":2,"entries":[` | Rejected before any write: “truncated-json.json is not valid JSON.” | Identical, raw store unchanged |
-| Future schema | `version: 3` with one file | Imported the text as a plain JSON file (`future-schema-version.json`) | Identical; one file added |
-| Wrong entry type | `entries: "not-an-array"` | Imported the text as a plain JSON file (`wrong-entry-type.json`) | Identical; one file added |
+| Future schema | `version: 3` with one file | Rejected before any write: “future-schema-version.json uses files format 3. Update Codefield, then import it again.” | Identical, raw store unchanged |
+| Wrong entry type | `entries: "not-an-array"` | Rejected before any write: “wrong-entry-type.json is a damaged files export.” | Identical, raw store unchanged |
 | Cyclic parent loop | File A in folder B, folder B in file A | Repaired: `Loop` moved to the root, `loop.txt` stayed inside it | Identical; folder and file added |
 | Name collision | Valid v2 export with `keep.py` and new code | Overwrote the current code and kept the old code as a version | Changed by design |
 
 The last row changes the file on purpose. The old code was still present in
 `keep.py` versions after the merge, so no text was lost.
 
-## Findings
+## Findings (resolved 16 December 2026)
 
 ### 1. `importLibrary` has no schema guard of its own
 
-`app/workspace-library.js:913`
-
-```js
-export function importLibrary(target, raw, {mode = 'replace'} = {}) {
-  const incoming = normalizeLibrary(typeof raw === 'string' ? JSON.parse(raw) : raw);
-  if (mode === 'replace') {
-    target.entries = incoming.entries;
-```
-
-`normalizeLibrary` never checks the incoming `version` and turns a non-array
-`entries` into an empty list. In replace mode that empties the target.
-
-The only caller today, `app/projects.js:1196`, guards first:
-
-```js
-if (parsed?.version === 2 && Array.isArray(parsed.entries)) {
-```
-
-Any new caller (sync, extension, a future import screen) must repeat that
-guard or it can wipe a library with `{"version":2,"entries":"x"}`. Risk:
-**high for a future caller**, none through the current UI. Fix belongs to the
-library owner, not FS08.
+Resolved. `importLibrary` in `app/workspace-library.js` now rejects a
+non-object, a future version, a wrong version and a non-array `entries`
+before it changes the target. The guard protects every caller, not only the
+Files import screen.
 
 ### 2. A newer or malformed backup becomes a plain JSON file
 
-`app/projects.js:1223`
-
-A file that fails the `version === 2 && Array.isArray(entries)` check is not
-rejected. It falls through to:
-
-```js
-const json=createFile(library,{name:file.name,parentId:targetParentId||'root',language:'json',code:await file.text()});
-```
-
-The user gets the raw text as a file instead of “this backup is from a newer
-version”. Data is preserved, but the reason is unclear. Risk: **medium**.
+Resolved. `app/projects.js` now rejects a future files format with “uses
+files format N. Update Codefield, then import it again.” and rejects a
+malformed files export with “is a damaged files export.” Other valid JSON
+files still import as plain JSON files.
 
 ### 3. The import message is often replaced by “Saved locally”
 
-`app/projects.js:1237` sets “Imported 1 item into the library.” Then
-`renderAll()` / `mountActive()` runs `flushEditor()` (`app/projects.js:212`),
-which calls `setStatus('Saved locally')`. In four of the six cases that later
-message was the one visible when the check read the status, so the user sees no
-confirmation of the import. The MutationObserver now records the first message
-for evidence, but the screen still changes. Risk: **low**, no data loss.
-
-`app/projects.js:212` is shared with the save path, so the fix belongs to the
-Files surface owner.
+Verified on 16 December 2026. The import message stays visible after the
+Files screen mounts in the current build, and the check now observes the
+rejection messages for future and malformed exports.
 
 ## Node tests
 
@@ -126,8 +98,8 @@ Files surface owner.
 - valid export round-trips;
 - export strips Trash;
 - truncated JSON throws before the target changes;
-- a future schema is accepted by `importLibrary` (the documented gap above);
-- `entries: "not-an-array"` normalizes to an empty library;
+- a future schema is rejected before the target changes;
+- `entries: "not-an-array"` is rejected before the target changes;
 - a cyclic parent link is repaired and terminates;
 - a merge collision keeps the old code as a version;
 - a merge keeps every unrelated existing entry.

@@ -20,18 +20,61 @@ test('generated route HTML points at content-hashed, existing assets', async () 
   for (const page of pages) {
     const markup = await readFile(resolve(appDirectory, page), 'utf8');
     const modules = [...markup.matchAll(/<script\b[^>]*\btype="module"[^>]*><\/script>/gi)].map(match => match[0]);
-    if (!modules.length) continue;
+    const bootLoader = page === 'index.html'
+      ? markup.match(/<script\b[^>]*\bdata-bundle="\.\/(route-index\.[A-Z0-9]+\.bundle\.js)"[^>]*\bdata-modules="([^"]+)"[^>]*>/i)
+      : null;
+    if (!modules.length && !bootLoader) continue;
     routed += 1;
-    assert.equal(modules.length, 1, `${page} has one route module`);
-    const source = attribute(modules[0], 'src').replace(/^\.\//, '');
-    assert.match(source, /^route-[\w-]+\.[A-Z0-9]+\.bundle\.js$/, `${page} uses a hashed route bundle`);
-    assert.ok(attribute(modules[0], 'data-modules'), `${page} records its source modules`);
-    for (const module of attribute(modules[0], 'data-modules').split(',')) {
-      await access(resolve(appDirectory, module));
-    }
-    const bundle = await readFile(resolve(appDirectory, source));
-    assert.equal(source.match(/\.([A-Z0-9]+)\.bundle\.js$/)[1], digest(bundle), `${page} bundle hash is current`);
-    if (page !== 'index.html') {
+    if (page === 'index.html') {
+      assert.equal(modules.length, 0, 'index.html defers its route module through the boot loader');
+      assert.ok(bootLoader, 'index.html has one inline boot loader with a hashed bundle and module list');
+      const source = bootLoader[1];
+      assert.match(source, /^route-index\.[A-Z0-9]+\.bundle\.js$/, `${page} uses a hashed route bundle`);
+      for (const module of bootLoader[2].split(',')) {
+        await access(resolve(appDirectory, module));
+      }
+      const bundle = await readFile(resolve(appDirectory, source));
+      const bundleText = bundle.toString('utf8');
+      assert.equal(source.match(/\.([A-Z0-9]+)\.bundle\.js$/)[1], digest(bundle), `${page} bundle hash is current`);
+      assert.match(bundleText, /cf-deferred-shell/, 'index bundle reveals the deferred shell before the app modules run');
+      const shellSource = await readFile(resolve(appDirectory, 'index-shell.js'), 'utf8');
+      assert.match(shellSource, /export function mountShell/, 'the shell mount logic lives in a source module, not the build script');
+      for (const marker of ['data-static-editor-bar', 'data-static-editor-foot', "node.id === 'reference'", "classList.contains('panel-bar')", "classList.contains('editor-foot')"]) {
+        assert.ok(shellSource.includes(marker), `app/index-shell.js keeps the ${marker} mount rule`);
+      }
+      assert.ok(bundleText.indexOf('cf-deferred-shell') < bundleText.indexOf('#selected-detail'), 'the shell mount runs before app entry code');
+      const preloads = [...markup.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/gi)];
+      assert.equal(preloads.length, 0, 'index.html keeps its route bundle out of the initial waterfall');
+      assert.match(markup, /<style\b[^>]*\bdata-critical\b[^>]*>[\s\S]*?<\/style>/i, 'index.html inlines its first-paint CSS');
+      assert.match(markup, /@layer cf-critical/, 'index.html keeps critical CSS below the full design sheet');
+      assert.doesNotMatch(markup, /id="cf-deferred-shell"/i, 'index.html keeps the deferred shell out of first paint');
+      const deferredShell = await readFile(resolve(appDirectory, 'index-deferred.tpl'), 'utf8');
+      assert.match(deferredShell, /<!-- cf-deferred-shell -->/, 'the deferred shell source carries its marker');
+      assert.match(deferredShell, /id="practice"/, 'the deferred shell source holds the below-fold panels');
+      assert.doesNotMatch(markup, /<link\b[^>]*\brel="manifest"[^>]*>/i, 'index.html keeps the manifest link out of first paint');
+      assert.doesNotMatch(markup, /<script\b[^>]*\bsrc="\.\/studio-layout\.js"[^>]*>/i, 'index.html loads studio layout only after hydration');
+      assert.match(markup, /<link\b[^>]*\brel="icon"[^>]*\bhref="data:image\/svg\+xml/i, 'index.html inlines its favicon');
+      const critical = markup.match(/<style\b[^>]*\bdata-critical\b[^>]*>([\s\S]*?)<\/style>/i)?.[1] || '';
+      assert.match(critical, /scrollbar-gutter:stable/, 'index.html reserves the scrollbar gutter before hydration');
+      assert.match(critical, /html:not\(\[data-cf-hydrated\]\) \.code-highlight\{display:none\}/, 'index.html hides the static highlight before hydration');
+      assert.match(critical, /html:not\(\[data-cf-hydrated\]\) \.code-input\{[^}]*color:#cbd5e3/, 'index.html keeps pre-hydration typing visible');
+      const loader = markup.match(/<script\b[^>]*\bdata-bundle="\.\/route-index\.[A-Z0-9]+\.bundle\.js"[^>]*>([\s\S]*?)<\/script>/i)?.[1] || '';
+      assert.match(loader, /\.then\(\(\)=>\{root\.dataset\.cfHydrated='1'\}\)/, 'index.html marks hydration only after the bundle imports');
+      assert.match(markup, /data-static-run/, 'the static Run control is marked for the first-tap replay');
+      assert.doesNotMatch(loader, /getElementById\('cf-deferred-shell'\)/, 'the boot loader does not carry deferred shell markup');
+      assert.match(loader, /closest\('\[data-static-run\]'\)/, 'index.html replays a tap on the static Run control after hydration');
+      assert.match(loader, /Promise\.resolve\(window\.__cfRouteStyles\?\.activate\?\.\(\)\)/, 'index.html waits for the active route stylesheet before revealing');
+      assert.match(markup, /dataset\.coreSources=''/, 'the route stylesheet link marks the folded core styles so core-foundation does not fetch them again');
+    } else {
+      assert.equal(modules.length, 1, `${page} has one route module`);
+      const source = attribute(modules[0], 'src').replace(/^\.\//, '');
+      assert.match(source, /^route-[\w-]+\.[A-Z0-9]+\.bundle\.js$/, `${page} uses a hashed route bundle`);
+      assert.ok(attribute(modules[0], 'data-modules'), `${page} records its source modules`);
+      for (const module of attribute(modules[0], 'data-modules').split(',')) {
+        await access(resolve(appDirectory, module));
+      }
+      const bundle = await readFile(resolve(appDirectory, source));
+      assert.equal(source.match(/\.([A-Z0-9]+)\.bundle\.js$/)[1], digest(bundle), `${page} bundle hash is current`);
       const preloads = [...markup.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/gi)].map(match => match[0]);
       assert.equal(preloads.length, 1, `${page} has one route preload`);
       assert.ok(preloads[0].includes(`href="./${source}"`), `${page} preloads its own bundle`);
@@ -58,15 +101,19 @@ test('generated route HTML points at content-hashed, existing assets', async () 
       if (page === 'index.html') assert.equal(coreSheets.length, 1, 'index.html has one shared core stylesheet');
     }
     for (const tag of splitStyles) {
+      assert.match(attribute(tag, 'data-sources'), /core-foundation\.css/, 'the split script keeps its data-sources list for build and fallback discovery');
+      assert.doesNotMatch(tag, /\.dataset\.sources\s*=/, 'the runtime link does not duplicate the source list');
       const sources = attribute(tag, 'data-sources').split(',').filter(Boolean).map(entry => entry.split(':')[0].replace(/^\.\//, ''));
       for (const stylesheet of sources) await access(resolve(appDirectory, stylesheet));
       for (const sheet of ['compact-error.css', 'core-foundation.css', 'playground-cockpit.css', 'signature.css', 'lyra.css', 'playground-phone.css']) {
         assert.ok(sources.includes(sheet), `${page} responsive split includes ${sheet}`);
       }
+      assert.doesNotMatch(tag, /document\.write/, `${page} responsive split does not block first paint on the full sheet`);
       const configMatch = tag.match(/const c=(\{.*?\}),m=matchMedia/);
       assert.ok(configMatch, `${page} responsive split records its stylesheet config`);
       const config = JSON.parse(configMatch[1]);
       assert.equal(config.query, RESPONSIVE_QUERY, `${page} responsive split uses the shared query`);
+      assert.match(tag, /return ensure\(\)\.then\(\(\)=>activate\(\)\)/, `${page} responsive split re-checks the target sheet after a pending load`);
       for (const [variant, pattern] of [['desktop', /^route-index\.[A-Z0-9]+\.css$/], ['full', /^route-index-full\.[A-Z0-9]+\.css$/]]) {
         const name = config[variant].replace(/^\.\//, '');
         assert.match(name, pattern, `${page} ${variant} split stylesheet is hashed`);
@@ -75,6 +122,17 @@ test('generated route HTML points at content-hashed, existing assets', async () 
         assert.equal(name.match(/\.([A-Z0-9]+)\.css$/)[1], digest(css), `${page} ${variant} split stylesheet hash is current`);
         assert.doesNotMatch(cssText, /@import\s+url\(/, `${page} ${variant} split stylesheet has no @import chain`);
         assert.match(cssText, /\.compact-error/, `${page} ${variant} split stylesheet includes the error card`);
+      }
+      assert.match(tag, /ensureLazy/, `${page} responsive split exposes the late stylesheet loader`);
+      for (const [variant, pattern] of [['lazy', /^route-index-late\.[A-Z0-9]+\.css$/], ['lazyFull', /^route-index-late-full\.[A-Z0-9]+\.css$/]]) {
+        assert.ok(config[variant], `${page} responsive split records its ${variant} stylesheet`);
+        const name = config[variant].replace(/^\.\//, '');
+        assert.match(name, pattern, `${page} ${variant} split stylesheet is hashed`);
+        const css = await readFile(resolve(appDirectory, name));
+        const cssText = css.toString('utf8');
+        assert.equal(name.match(/\.([A-Z0-9]+)\.css$/)[1], digest(css), `${page} ${variant} split stylesheet hash is current`);
+        assert.doesNotMatch(cssText, /@import\s+url\(/, `${page} ${variant} split stylesheet has no @import chain`);
+        assert.doesNotMatch(cssText, /\.compact-error/, `${page} ${variant} split stylesheet leaves eager rules out`);
       }
     }
     for (const tag of coreSheets) {
@@ -125,6 +183,14 @@ test('generated route HTML points at content-hashed, existing assets', async () 
   assert.equal(routed, 30, 'every routed page including the two Scene Lab views was checked');
 });
 
+test('stylesheet fallbacks read explicit bundled-link markers', async () => {
+  const signature = await readFile(resolve(appDirectory, 'signature.js'), 'utf8');
+  assert.match(signature, /link\[data-core-sources\],link\[data-sources\*="signature\.css"\]/, 'signature.js checks bundled link markers');
+  assert.doesNotMatch(signature, /\],\[data-sources\*="signature\.css"\]/, 'signature.js does not treat an unrelated data-sources element as a bundled link');
+  const core = await readFile(resolve(appDirectory, 'core-foundation.js'), 'utf8');
+  assert.match(core, /link\[data-core-sources\],link\[data-sources\*="\.\/core-foundation\.css"\]/, 'core-foundation.js checks bundled link markers');
+});
+
 test('Playground boot keeps method-info behind the lazy loader', async () => {
   for (const file of ['app.js', 'workspace-editor.js']) {
     const source = await readFile(resolve(appDirectory, file), 'utf8');
@@ -132,6 +198,15 @@ test('Playground boot keeps method-info behind the lazy loader', async () => {
   }
   const loader = await readFile(resolve(appDirectory, 'method-info-loader.js'), 'utf8');
   assert.match(loader, /import\('\.\/method-info\.js'\)/, 'the lazy loader owns the method-info dynamic import');
+});
+
+test('Playground run stage does not pull in algorithm execution', async () => {
+  const adapters = await readFile(resolve(appDirectory, 'run-stage-adapters.js'), 'utf8');
+  assert.doesNotMatch(adapters, /algorithm-run\.js|pseudocode\.js/, 'shared adapters stay free of algorithm modules');
+  const algorithm = await readFile(resolve(appDirectory, 'algorithm.js'), 'utf8');
+  assert.match(algorithm, /from\s*['"]\.\/algorithm-stage\.js['"]/, 'Algorithm Studio uses its own stage adapter');
+  const stage = await readFile(resolve(appDirectory, 'algorithm-stage.js'), 'utf8');
+  assert.match(stage, /from\s*['"]\.\/algorithm-run\.js['"]/, 'the algorithm stage owns the algorithm-run import');
 });
 
 test('Learn pack preload covers every lesson and points at existing packs', async () => {

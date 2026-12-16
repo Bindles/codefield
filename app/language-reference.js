@@ -1,4 +1,5 @@
 import {mountPaneWidths} from './pane-widths.js';
+import {copyText} from './clipboard.js';
 // Language Reference UI.
 //
 // A tree of official documentation on the left, the official page in a
@@ -139,25 +140,6 @@ function flashButton(item, label = 'Loaded ✓', succeeded = true) {
     item.textContent = item.dataset.restingLabel;
     item.classList.remove('is-done');
   }, 1600);
-}
-
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const field = node('textarea');
-    field.value = text;
-    field.setAttribute('readonly', '');
-    field.style.position = 'fixed';
-    field.style.opacity = '0';
-    document.body.append(field);
-    field.select();
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch {}
-    field.remove();
-    return copied;
-  }
 }
 
 function scrollToEditor() {

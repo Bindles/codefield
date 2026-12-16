@@ -24,29 +24,64 @@ const braceLessStarts = {
   java: /^\s*(?:if|for|while|else)\b/
 };
 
+// Indentation helpers run on every Enter and selection edit with the same
+// source text. Cache only immutable string/number results in a small LRU so
+// large documents are never retained indefinitely.
+const INDENT_CACHE_LIMIT = 32;
+const INDENT_CACHE_CHARS = 65536;
+const INDENT_KEY_CHARS = 8192;
+const widthCache = new Map();
+const unitCache = new Map();
+const cacheChars = new WeakMap();
+function cached(cache, key, produce) {
+  if (cache.has(key)) {
+    const value = cache.get(key);
+    cache.delete(key);
+    cache.set(key, value);
+    return value;
+  }
+  const value = produce();
+  if (key.length > INDENT_KEY_CHARS) return value;
+  cache.set(key, value);
+  cacheChars.set(cache, (cacheChars.get(cache) || 0) + key.length);
+  while (cache.size > INDENT_CACHE_LIMIT || (cacheChars.get(cache) || 0) > INDENT_CACHE_CHARS) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cacheChars.set(cache, Math.max(0, (cacheChars.get(cache) || 0) - oldest.length));
+    cache.delete(oldest);
+  }
+  return value;
+}
+
 /** Smallest space indentation used by the document, capped for sanity. */
 export function spaceIndentWidth(value = '') {
-  let width = Infinity;
-  for (const line of String(value).split('\n')) {
-    const match = line.match(/^( +)\S/);
-    if (match) width = Math.min(width, match[1].length);
-  }
-  return width === Infinity ? 2 : Math.min(width, 8);
+  const text = String(value);
+  return cached(widthCache, text, () => {
+    let width = Infinity;
+    for (const line of text.split('\n')) {
+      const match = line.match(/^( +)\S/);
+      if (match) width = Math.min(width, match[1].length);
+    }
+    return width === Infinity ? 2 : Math.min(width, 8);
+  });
 }
 
 /** The indentation unit already used by this document. */
 export function indentUnit(value = '') {
-  let tabs = 0;
-  let spaces = 0;
-  for (const line of String(value).split('\n')) {
-    const match = line.match(/^([ \t]+)\S/);
-    if (!match) continue;
-    if (match[1].includes('\t')) tabs += 1;
-    else spaces += 1;
-  }
-  if (!tabs && !spaces) return '  ';
-  if (tabs > spaces) return '\t';
-  return ' '.repeat(spaceIndentWidth(value));
+  const text = String(value);
+  return cached(unitCache, text, () => {
+    let tabs = 0;
+    let spaces = 0;
+    for (const line of text.split('\n')) {
+      const match = line.match(/^([ \t]+)\S/);
+      if (!match) continue;
+      if (match[1].includes('\t')) tabs += 1;
+      else spaces += 1;
+    }
+    if (!tabs && !spaces) return '  ';
+    if (tabs > spaces) return '\t';
+    return ' '.repeat(spaceIndentWidth(text));
+  });
 }
 
 /** The next indentation unit, matched to the line being edited when possible. */

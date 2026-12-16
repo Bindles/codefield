@@ -1,1 +1,0 @@
-import{j as a,k as b,l as c,m as d,n as e,o as f,p as g,q as h,r as i,s as j,t as k}from"./route-chunk-KO5JBX2B.js";export{j as closeDisplay,g as connectDisplayHost,k as detectDisplays,i as focusDisplay,d as hasDisplayHost,c as isOpen,h as requestOpenDisplay,f as requestRemoteDisplay,a as snapshot,b as subscribeDisplay,e as syncDisplay};

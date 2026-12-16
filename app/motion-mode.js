@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 // Motion mode: a persistent, opt-in hand-holding layer.
 //
 // The guide is deliberately non-modal. It keeps one concrete next move in

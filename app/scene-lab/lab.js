@@ -1,3 +1,4 @@
+import {downloadText} from '../download.js';
 import {mountWorkspaceRail} from '../workspace-rail.js';
 mountWorkspaceRail(document.querySelector('body > header'), './');
 import {createEditor} from '../workspace-editor.js';
@@ -322,11 +323,7 @@ $('verify').onclick=async()=>{
   }catch(e){if(id===revision)say(e.message.includes('JSON')?'Use the Iron launcher on port 8789.':e.message,true);}
   finally{if(id===revision)$('verify').disabled=!!current.error;}
 };
-$('export').onclick=()=>{
-  const a=node('a','');a.download='iron-scene.json';
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(objects,null,2)],{type:'application/json'}));a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1500);
-};
+$('export').onclick=()=>{downloadText(JSON.stringify(objects,null,2),'iron-scene.json','application/json');};
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;

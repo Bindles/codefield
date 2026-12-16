@@ -35,7 +35,9 @@ const manualLifecycle=createRunLifecycle({source:'manual',language:()=>language.
 const autoLifecycle=createRunLifecycle({source:'auto',language:()=>language.value});
 const selectionEmitter=createSelectionEmitter({language:()=>language.value});
 const initialQuery=new URLSearchParams(location.search);
-languageOptions(language, initialQuery.get('language') || localStorage.getItem('codefield.voice.language') || 'javascript');
+let savedVoiceLanguage = 'javascript';
+try { savedVoiceLanguage = localStorage.getItem('codefield.voice.language') || 'javascript'; } catch {}
+languageOptions(language, initialQuery.get('language') || savedVoiceLanguage);
 let editor, recognition, listening = false, wantsListening = false, restartTimer, controller, pendingAction = null, pendingSnapshot = null;
 let pendingMatches = null;
 let suggestions=null;
@@ -91,7 +93,7 @@ function mount() { cancelPreview(); manualLifecycle.cancel(); selectionEmitter.r
   editor?.destroy();
   const initial=problem ? (practiceStore().drafts?.[problemDraftKey()] ?? problemStarter(problem,plan,language.value)) : (localStorage.getItem('codefield.voice.draft.'+language.value) || '');
   editor = createEditor('#editor', {language:language.value,surface:'voice',value:initial, label:'Voice workspace code', tokenize:tokenizers[language.value], autoIndent:true, onChange:value=>{if(controller)manualLifecycle.cancel();controller?.abort();controller=null;saveDraft(value);queuePreview();}});
-  localStorage.setItem('codefield.voice.language',language.value);
+  try { localStorage.setItem('codefield.voice.language',language.value); } catch {}
   queuePreview();
   placeExplorerBelowCode();
 }

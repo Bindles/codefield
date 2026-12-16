@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 // The find and replace panel is created only when the learner opens it.
 // It owns the panel DOM, matching and replacement while editor.js keeps the
 // synchronous typing core and public API.

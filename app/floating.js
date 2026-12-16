@@ -521,7 +521,8 @@ window.addEventListener('storage', event => {
   if (!event.key || event.key === 'codefield.editor.appearance' || event.key === 'codefield.editor.size') applyLook();
 });
 
-window.addEventListener('beforeunload', () => {
+window.addEventListener('pagehide', event => {
+  if (event.persisted) { saveDraft(); return; }
   clearTimeout(timer);
   clearTimeout(remoteCheckTimer);
   clearTimeout(hostGoneTimer);

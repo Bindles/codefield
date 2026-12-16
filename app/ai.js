@@ -1,6 +1,7 @@
+import { copyText } from './clipboard.js';
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {coachPanel} from './coach-panel.js';
 import {formatCoachContext, shareableCoachContext} from './ai-context.js';
-import {reviewBrainChange} from './brain.js';
 import {activeEditor} from '../src/editor.js';
 import {brainRecovery} from './brain-model.js';
 import {browserProviders, chatResponse, discover, askConnected} from './connection.js';
@@ -383,11 +384,10 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
       copy.className = 'text-button';
       copy.textContent = 'Copy';
       copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(body.dataset.raw || body.textContent || '');
+        if (await copyText(body.dataset.raw || body.textContent || '')) {
           copy.textContent = 'Copied';
           setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
-        } catch {
+        } else {
           copy.textContent = 'Copy failed';
         }
       };
@@ -428,16 +428,15 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
       copy.className = 'md-code-action';
       copy.textContent = 'Copy';
       copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(pre.querySelector('code').textContent);
+        if (await copyText(pre.querySelector('code').textContent)) {
           copy.textContent = 'Copied';
           setTimeout(() => { copy.textContent = 'Copy'; }, 1400);
-        } catch {}
+        }
       };
       bar.append(copy);
       if (pre.querySelector('code') && activeEditor()) {
         const review=document.createElement('button');review.type='button';review.className='md-code-action';review.textContent='Review change';
-        review.onclick=()=>{try{reviewBrainChange(pre.querySelector('code').textContent)}catch(error){notify(error.message,true)}};
+        review.onclick=async()=>{try{const{reviewBrainChange}=await import('./brain.js');reviewBrainChange(pre.querySelector('code').textContent)}catch(error){notify(error.message,true)}};
         bar.append(review);
       }
       if (insert) {
@@ -633,11 +632,10 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       copy.className = 'text-button';
       copy.textContent = 'Copy';
       copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(shown);
+        if (await copyText(shown)) {
           copy.textContent = 'Copied';
           setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
-        } catch { copy.textContent = 'Copy failed'; }
+        } else { copy.textContent = 'Copy failed'; }
       };
       actions.append(copy);
       if (notice) {

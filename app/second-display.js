@@ -1,3 +1,4 @@
+import { newId } from './portable-id.js';
 // Second-display bridge.
 //
 // Any workspace editor registers a host. The bridge owns the single companion
@@ -594,14 +595,7 @@ export function connectDisplayHost(host = {}) {
 }
 
 function createDisplayToken() {
-  try {
-    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  } catch {}
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
-    const random = Math.random() * 16 | 0;
-    const value = character === 'x' ? random : (random & 0x3) | 0x8;
-    return value.toString(16);
-  });
+  return newId();
 }
 
 export function requestOpenDisplay() {

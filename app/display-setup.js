@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 // Display settings dialog.
 //
 // One global surface, available from the More menu and Alt+Shift+M on every
@@ -554,26 +555,7 @@ function joinPeerDisplay(event) {
 async function copyPairLink() {
   if (!els || !remoteInfo?.joinUrl) return;
   const url = remoteInfo.joinUrl;
-  let copied = false;
-  try {
-    await navigator.clipboard.writeText(url);
-    copied = true;
-  } catch {}
-  if (!copied) {
-    // Clipboard access is restricted on plain-HTTP LAN origins. execCommand is
-    // deprecated but remains the only copy path there.
-    try {
-      const area = document.createElement('textarea');
-      area.value = url;
-      area.setAttribute('readonly', '');
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.append(area);
-      area.select();
-      copied = document.execCommand('copy');
-      area.remove();
-    } catch {}
-  }
+  const copied = await copyText(url);
   if (copied) {
     flashSave('Companion link copied.');
   } else {

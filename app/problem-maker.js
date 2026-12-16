@@ -1,4 +1,5 @@
 import {defineProblem,makeProblemPack} from './problem-sdk.js';
+import {downloadText} from './download.js';
 import {exportLearningPack,fromProblemPack,readAnyLearningPack,toProblemPack} from './learning-pack.js';
 import {createJudgeRunner} from './judge.js';
 const key='codefield.authored.problems.v1',form=document.querySelector('#editor'),result=document.querySelector('#result');
@@ -14,7 +15,7 @@ function persist(next){localStorage.setItem(key,JSON.stringify(next));items=next
 function render(){const host=document.querySelector('#library');host.replaceChildren();for(const item of items){const button=document.createElement('button');button.type='button';button.textContent=item.title;button.onclick=()=>load(item);host.append(button)}}
 function load(p){current=p.id;const f=form.elements;for(const field of ['id','title','statement','difficulty','functionName','starter','solution'])f[field].value=p[field]||'';f.tags.value=p.tags.join(', ');f.params.value=JSON.stringify(p.params,null,2);f.returnType.value=p.returns.type;f.tests.value=JSON.stringify(p.tests,null,2);f.hints.value=(p.hints||[]).join('\n');message('Editing '+p.title)}
 function save(){const p=values();if(current&&p.id!==current)throw Error('Create a new problem to use a different ID.');if(!current&&items.some(x=>x.id===p.id))throw Error('That ID already exists in your library.');const next=items.filter(x=>x.id!==p.id);next.push(p);persist(next);current=p.id;render();return p}
-function download(pack,filename='codefield-problems.json'){const text=typeof pack==='string'?pack:JSON.stringify(pack,null,2),blob=new Blob([text],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function download(pack,filename='codefield-problems.json'){const text=typeof pack==='string'?pack:JSON.stringify(pack,null,2);downloadText(text,filename,'application/json')}
 function universalPack(){if(!items.length)throw Error('Add at least one problem first.');return fromProblemPack(makeProblemPack(items,{title:'My problems'}))}
 form.onsubmit=e=>{e.preventDefault();try{const p=save();message('Saved '+p.title+' on this device.')}catch(error){message(error.message)}};
 document.querySelector('#new').onclick=()=>{current=null;form.reset();message('New problem. Complete the fields, then save.')};

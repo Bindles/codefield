@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {compilerBaseline} from '../src/compiler-baseline.js';
 import {buildStatusNode} from './build-status.js';
 
@@ -55,10 +56,9 @@ function companionFor(baseline, result) {
   copy.className = 'compiler-baseline-copy';
   copy.textContent = 'Copy compiler output';
   copy.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(baseline.displayText || baseline.text);
+    if (await copyText(baseline.displayText || baseline.text)) {
       copy.textContent = 'Copied';
-    } catch {
+    } else {
       copy.textContent = 'Select the text';
       copy.disabled = true;
     }

@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {drills} from './ai-drills.js';
 import {askConnected as askModel} from './connection.js';
 import {lazyCoach} from './lazy-coach.js';

@@ -60,6 +60,16 @@ same owner can release or add paths to a claim; a different owner gets a named
 refusal. Set `AGENT_LOCK_STALE_MS` to change the stale window; it applies to
 both the claim and the check.
 
+## Speed work
+
+Before a performance change, read [performance-playbook.md](performance-playbook.md). Its machine-readable copy is [performance-playbook.json](performance-playbook.json).
+
+- Record the baseline and the result in [performance-notes.md](performance-notes.md), with the raw evidence path, sample count and range.
+- Trust bytes, requests and resource counts when timing ranges overlap.
+- Run `npm run perf:budget` for any first-paint change. Raise a limit only with a measured reason.
+- Keep the layout audit, core workflow and focused probes green. Revert a fast change that breaks layout.
+- For a lazy path, test loading, failure, retry, first tap, focus and media changes.
+
 ## What the lock protects
 
 - `app/`, `src/`, `server/`, `tools/`, `tests/` and `docs/` mounts.

@@ -40,7 +40,8 @@ The project is already configured in this checkout. Use these steps for a new pr
 3. **Set the auth URLs.** In Authentication → URL Configuration, set the Site URL to the app URL and add every return URL to the redirect allow list:
    - `http://127.0.0.1:8765/app/`
    - `http://localhost:8765/app/`
-   - `https://codefield-gz63gc.freebuff.site/app/`
+   - `https://codefield.freebuff.site/app/`
+   - `https://codefield-y3obq4-preview.freebuff.site/app/`
    The client turns `/app/index.html` into `/app/` before it sends the request, so the list only needs the directory URL.
 4. **Keep the implicit flow.** The client reads `access_token` and `refresh_token` from the URL hash. A project set to PKCE returns `?code=` instead; the current client will not consume it. Keep the implicit flow, or add a PKCE handler before switching.
 5. **Set up email.** The built-in email sender is rate-limited and is for development. Add custom SMTP before a public launch. Keep `{{ .ConfirmationURL }}` in the magic-link template so the link returns to the app.

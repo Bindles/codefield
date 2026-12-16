@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {groupStudyTools} from './core-foundation.js';
 import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
@@ -179,6 +180,7 @@ let learningLoop = null;
 let recallDeck = null;
 let traceWalkthrough = null;
 let supportMountToken = 0;
+let studyToolsSupportAbort = null;
 let sidebarRendered = false;
 let momentumHost = null;
 let momentumSignatureValue = '';
@@ -1306,11 +1308,9 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
     copy.className = 'text-button';
     copy.textContent = 'Copy';
     copy.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(section.code);
-        copy.textContent = 'Copied';
-        setTimeout(() => { copy.textContent = 'Copy'; }, 1400);
-      } catch {}
+      const copied = await copyText(section.code);
+      copy.textContent = copied ? 'Copied' : 'Copy unavailable';
+      setTimeout(() => { copy.textContent = 'Copy'; }, 1400);
     };
     const ask = document.createElement('button');
     ask.type = 'button';
@@ -1556,9 +1556,8 @@ function loadDeferredLearnCss() {
 }
 
 function renderLesson() {
-  // Start the support sheet while the lesson DOM is built. The below-fold
-  // support boards still await it before they mount.
-  loadDeferredLearnCss();
+  studyToolsSupportAbort?.abort();
+  studyToolsSupportAbort = null;
   const lesson = activeLesson;
   const main = $('#lesson-main');
   const workbench = $('#workbench-body');
@@ -1706,7 +1705,7 @@ function renderLesson() {
     try {
       const { recallCards: cards } = await import('./content/recall-index.js');
       const stylesReady = await loadDeferredLearnCss();
-      if (!stylesReady) { recallHost.textContent = 'The recall deck styles could not load. Refresh to try again.'; return; }
+      if (!stylesReady) { recallLoadStarted = false; recallHost.textContent = 'The recall deck styles could not load. Refresh to try again.'; return; }
       if (!recallHost.isConnected) return;
       if (!recallCards.length) recallCards.push(...cards);
       recallDeck = mountRecallDeck(recallHost, {
@@ -1723,56 +1722,56 @@ function renderLesson() {
       learningLoop?.next?.refresh?.();
       learningLoop?.map?.refresh?.();
       if (recallRequested) {
+        const tools = recallHost.closest('.core-study-tools');
+        if (tools) tools.open = true;
         recallDeck?.start();
         const url = new URL(location.href);
         url.searchParams.delete('recall');
         history.replaceState(null, '', url);
       }
     } catch {
+      recallLoadStarted = false;
       recallHost.textContent = 'The recall deck could not load. Refresh to try again.';
     }
   };
-  if (recallRequested) {
-    setTimeout(loadRecallDeck, 0);
-  } else if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      observer.disconnect();
-      loadRecallDeck();
-    }, {rootMargin: '280px'});
-    observer.observe(recallHost);
-  } else {
-    setTimeout(loadRecallDeck, 1200);
-  }
 
   const studyHost=document.createElement('div');
   studyHost.className='lesson-study-board';
   const tutorial=Boolean(track?.language);
   main.append(studyHost);
-  // The support boards sit below the fold and their sheets are in the
-  // deferred Learn CSS group. Wait for that sheet before mounting; a second
-  // lesson render invalidates this token so an older pass cannot mount late.
-  loadDeferredLearnCss().then(stylesReady => {
-    if (!stylesReady) { loopHost.textContent = 'The study tools could not load their styles. Refresh to try again.'; return; }
-    if (supportToken !== supportMountToken || !loopHost.isConnected || !studyHost.isConnected) return;
-    learningLoop = mountLearningLoop(loopHost, {
-      next: () => learnLoopOptions(lesson),
-      map: () => ({stages: masteryStages(), state: loadRecallState(browserStorage())})
+  // The recall deck and support boards live in the collapsed Study tools
+  // disclosure. Load their deferred stylesheet and modules only when a learner
+  // opens it (or starts the recall flow), not on every lesson render.
+  let supportLoadStarted = false;
+  const mountSupportBoards = () => {
+    if (supportLoadStarted) return;
+    supportLoadStarted = true;
+    loadDeferredLearnCss().then(stylesReady => {
+      if (!stylesReady) { supportLoadStarted = false; loopHost.textContent = 'The study tools could not load their styles. Refresh to try again.'; return; }
+      if (supportToken !== supportMountToken || !loopHost.isConnected || !studyHost.isConnected) return;
+      learningLoop = mountLearningLoop(loopHost, {
+        next: () => learnLoopOptions(lesson),
+        map: () => ({stages: masteryStages(), state: loadRecallState(browserStorage())})
+      });
+      mountStudyBoard(studyHost,{
+        key:(tutorial?'tutorial:':'lesson:')+lesson.id+':'+lessonLanguage,
+        surface:tutorial?'tutorial':'lesson',
+        context:{
+          title:lesson.title,
+          kind:tutorial?'Tutorial':'Lesson',
+          track:track?.title||'Learning path',
+          language:languages[lessonLanguage]||lessonLanguage,
+          objective:lesson.objectives?.[0]||lesson.summary,
+          actionHref:'#checkpoint-editor',
+          actionLabel:'Jump to the checkpoint'
+        }
+      });
     });
-    mountStudyBoard(studyHost,{
-      key:(tutorial?'tutorial:':'lesson:')+lesson.id+':'+lessonLanguage,
-      surface:tutorial?'tutorial':'lesson',
-      context:{
-        title:lesson.title,
-        kind:tutorial?'Tutorial':'Lesson',
-        track:track?.title||'Learning path',
-        language:languages[lessonLanguage]||lessonLanguage,
-        objective:lesson.objectives?.[0]||lesson.summary,
-        actionHref:'#checkpoint-editor',
-        actionLabel:'Jump to the checkpoint'
-      }
-    });
-  });
+  };
+  const loadStudyTools = () => {
+    mountSupportBoards();
+    loadRecallDeck();
+  };
 
   const concept=concepts[lesson.id];
   if(concept){
@@ -1819,6 +1818,16 @@ function renderLesson() {
   if (practice) main.append(practice);
   main.append(footerNode(lesson));
   groupStudyTools();
+  studyToolsSupportAbort = new AbortController();
+  main.addEventListener('toggle', event => {
+    const target = event.target;
+    if (target?.matches?.('.core-study-tools') && target.open) loadStudyTools();
+  }, {capture: true, signal: studyToolsSupportAbort.signal});
+  if (recallRequested) {
+    const tools = main.querySelector('.core-study-tools');
+    if (tools && !tools.open) tools.open = true;
+    loadStudyTools();
+  }
 
   // The lesson keeps the reading surface. The checkpoint lives in the code
   // workbench so the learner can read and build at the same time.

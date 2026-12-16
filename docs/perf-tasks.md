@@ -1,5 +1,7 @@
 # Performance task list — 12 December 2026
 
+For the completed campaign retrospective, rules and dead ends, read [performance-playbook.md](performance-playbook.md) and [performance-playbook.json](performance-playbook.json).
+
 Status: **performance pass 2 complete; the earlier card record is below**. This
 page is the card table for the parallel delivery passes that implement the open
 ranks in `docs/performance-ranking.md`.
@@ -253,3 +255,118 @@ with its actions 15 px wider than the bar) and Playground 761×900 (`.panel` has
 pass because no CSS changed; a layout pass owns them. The audit review also
 added an honest Learn loading state, a retry notice for a failed support chunk,
 a catalog retry button and a parallel catalog fetch.
+
+## Performance pass 5 — 16 December 2026 (speed wave)
+
+This wave uses progressive hydration, static critical CSS, lazy content chunks,
+search/sort caches, ETag/304 route caching, service-worker cache v10 and editor
+hotspot fixes. The integrator owned the build, measurements and integration;
+parallel cards wrote disjoint source files. Work was done on the existing
+uncommitted tree on `codex/iron-core`; no commit or push was made.
+
+### Outcome
+
+| Area | Result | Evidence |
+| --- | --- | --- |
+| Static shell and critical CSS | Done. `app/critical.css` is 8,719 B raw in `@layer cf-critical`; `app/index.html` is 38,251 B raw (9,172 B Brotli) with inline critical CSS, deferred template and boot loader; pre-hydration typing is visible (highlight hidden until hydration) and no width blocks first paint on the full sheet | Post-audit probe at 1440, 1920 and 390 px: no route CSS before intent, visible typing, typed text survives hydration, no console errors |
+| Progressive hydration | Done. Full CSS and bundle load on first trusted intent or `load + 3500 ms`; focus and selection are restored across `.editor-preview-layout` | `tools/core-workflow.js` and `tools/layout-audit.js` send trusted arrival intent in `goto()` |
+| Static cold-load budget | Done. Final build `route-index.6704856E2F.bundle.js`: 73 ms load (range 68–74), 92 ms LCP (92–96), 0.56 MB heap, 14.3 KiB transfer including the navigation document (14,633 B), 4 resources, 0 ms long task | `node tools/perf-budget.mjs --run --samples 5` 6/6 pass on tightened limits; `tools/cold-load-benchmark.mjs` now counts the document; raw data `.cache/perf/cold-load.json` |
+| Lazy content and caches | Done. Content and method-guide modules load on demand; catalog, practice and shared-completion reuse normalized fields and bounded query caches; server route-body cache/ETag/304, SW v10 and boot warming | `node tools/boot-graph.mjs`: 30 boot files, 264.9 KiB minified; focused tests pass |
+| Catalog bundle fix | Done. `app/field-problems.js` stores explicit solver names; minified `fn.name` had become `$` and failed problem identifier validation | `node --test tests/problem-sdk.test.js tests/original-problems.test.js tests/learning-pack.test.js` pass; core picker check passes |
+| Editor hotspots | Done. Listener cleanup, lazy editor actions and bounded indent cache | Covered by the unit and core checks |
+
+### Checks and limits
+
+The final checks passed: `check:core` 177/177, layout audit 1,315/1,315,
+`tests/route-build.test.js` and the focused problem tests. An earlier full unit
+run in this wave passed 1,422 of 1,427 tests (4 skipped, 1 failure in
+`tests/learn-first-paint-browser.test.js` at 320×568 under suite contention);
+its isolated rerun passed 1/1.
+
+The post-audit pass made pre-hydration typing visible (`#cbd5e3` textarea text,
+static highlight hidden until hydration), deferred the full design sheet at
+every viewport by removing `document.write` from the responsive split, and
+corrected `tools/cold-load-benchmark.mjs` to include the navigation document
+in transfer. A probe at 1440, 1920 and 390 px confirmed no route CSS before
+intent, visible typing, preserved typed text and the right stylesheet after
+hydration, with no console errors. `check:core` (177/177) and
+`tests/route-build.test.js` (4/4) passed again after these fixes.
+
+The 5× load/heap/transfer result is for static first paint. A forced
+hydrate-on-load probe measured 70 ms load, 388 ms LCP, 1.14 MB heap, 156.5 KiB
+transfer, 27 resources and a 105–132 ms long task, so the fully hydrated app is
+about 2.5× lighter, not 5×, and its LCP is slower than the old baseline. The
+budget measures the static shell; both sets of numbers are recorded in
+`docs/performance-notes.md`. No commit or push was made.
+
+The same-day polish pass rewrote `app/critical.css` (20,081 B raw) so the
+static shell mirrors the hydrated cockpit on desktop, tablet and phone. It
+removes the pre-hydration `studio-layout.js`, manifest and external favicon
+requests (inline SVG data URI icon; studio layout and manifest load after
+hydration), keeps the full route stylesheet on `media="print"` until
+activation, and wraps hydration in `document.startViewTransition` where it is
+supported (150 ms cross-fade on desktop and tablet; 1 ms at 699 px and below
+and under reduced motion, so the phone does not show a double-exposure ghost).
+First paint now requests 0 subresources and transfers 11.7 KiB including the
+document (11,951 B in the probe, down from 14,633 B and 4 subresources); the
+five-sample budget passed 6/6 with 173 ms load, 212 ms LCP, 0.56 MB heap and
+0 ms long task on build `route-index.F164139CF1.bundle.js` (the gate now reads
+the build from the boot script's `data-bundle` attribute instead of printing
+`unknown`). Timings moved with this busy local machine and are not a speedup
+claim; the byte and request counts are the stable comparison. Hydrated pages
+now fetch one route CSS file instead of three: the dynamic route link marks
+`data-core-sources` and its `data-sources` list so `core-foundation.js` skips
+the duplicate `core-foundation.css` and `playground-cockpit.css` fallbacks,
+and the unused runtime layer-order style element was removed. Loaded route
+sheets stay in place during a media change, which keeps the cascade layer
+order and fixes the 1024 px value-history layout. The boot script now waits
+for the stylesheet for the current viewport, including when the viewport
+changes during a pending load, and replays a first tap on the static
+`Run code` control on the hydrated `#run` button. Local probes verified both
+fixes. Core workflow passes 177/177, layout audit 1,315/1,315, route and PWA
+tests 10/10, and the build converges on two identical `app/index.html` hashes.
+The phone Result tab now stretches across the result rail, so the full layout
+audit covers that label. Details are in `docs/performance-notes.md`. No commit
+or push was made.
+
+The final same-day pass simplified `app/critical.css` typography to one weight,
+four sizes and two families (19,864 B raw) after a cold-cache layout probe
+showed font setup was the main first-layout cost; layout fell from about
+143–153 ms to 42.5 ms median and load from 173 to 70 ms. Deferred shell markup
+moved to `app/index-deferred.tpl` (11,424 B) and mounts through
+`app/index-shell.js` (`mountShell`), so `app/index.html` is 39,597 B raw
+(9,200 B Brotli) and transfer is 9.3 KiB (9,500 B) with 0 subresources. The
+runtime route link no longer duplicates the `data-sources` list;
+`signature.js` and `core-foundation.js` check explicit link markers only.
+`docs/perf-budget.json` limits were tightened to 130 ms load, 170 ms LCP, 1 MB
+heap, 12 KiB transfer, 4 resources and 80 ms long task; the five-sample run
+passed 6/6 on build `route-index.AB5888ACC1.bundle.js` with 70 ms load, 100 ms
+LCP, 0.56 MB heap, 9.3 KiB transfer, 0 subresources and 0 ms long task.
+Flicker probe measured 182 ms hydration, 0.021 CLS and one route CSS; hydration
+trace shows repeated style recalculation/layout as the next target. Checks:
+core workflow 177/177, layout audit 1,315/1,315, route and PWA tests 11/11,
+first-tap/resize and hydration probes pass, two builds give identical
+`app/index.html` hashes. Transferable lessons for Rust hot reload, including a
+mapping to HV01, are in `docs/hot-reload-playbook.md`; details are in
+`docs/performance-notes.md`.
+
+The final 16 December pass made the Playground lighter again. Hidden
+pre-hydration markup moved to `app/index-deferred.tpl` and mounts through
+`app/index-shell.js`, cutting `app/index.html` from 39,529 B to 32,233 B raw
+(Brotli q11 9,200 → 7,642 B). `tools/css-lazy-split.js` now splits purged
+Playground CSS into an initial sheet (350,032 B raw / 48,060 B Brotli) and a
+late sheet (106,162 B / 18,794 B) loaded by `window.__cfRouteStyles.ensureLazy()`
+only when a gated feature or idle module runs; eager `.compact-error` rules stay
+in the initial sheet. Manifest injection moved to hydration + 1500 ms, keeping
+the manifest and icon out of the hydration window. Audit fixes make loaded late
+links switch immediately on a resize round-trip, remove failed links for retry,
+and remove the static `brain.js` import from `app/ai.js`. Cold-load budget on
+build `route-index.CBDCCC5518.bundle.js`: 6/6 pass with 63 ms load, 96 ms LCP,
+0.56 MB heap, 7.8 KiB transfer, 0 subresources and 0 ms long task (previously
+70/100 ms, 9.3 KiB). Cold hydrated probe: 24 resources / 146,185 B vs 26 /
+172,916 B (CSS 48,360 vs 63,013 B), 0.021 CLS, no late sheet requested;
+hydration 184 ms. Checks: core workflow 177/177, layout audit 1,315/1,315 on the
+final tree, route/PWA tests 11/11, hydration/first-tap/resize/View Transition
+and lazy-loader probes pass, two builds converge on identical `app/index.html`
+sha1 `6e8b4e1b9af2ab963721a2e2e0bc27cb73561991`. Local headless only; details are in
+`docs/performance-notes.md`.

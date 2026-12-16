@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {codeInsights} from './code-insights.js';
 import {analyzeOverview,overviewDashboard,signalsView} from './insights-overview.js';
 import {lineOverview} from './line-overview.js';
@@ -111,14 +112,14 @@ export function mountInsights(host,language,getEditor,getObservation){
     tabNext.disabled=tabs.scrollLeft>=max-1;
   }
   function selectTab(name){if(name!=='Terminal')focusTerminal=false;active=name;refocusTab=tabs.contains(document.activeElement);render();}
-  function tabbar(){tabs.replaceChildren();for(const name of names){const b=button(name,()=>selectTab(name));b.id='insights-tab-'+slug(name);b.setAttribute('role','tab');b.setAttribute('aria-controls','insights-view');b.setAttribute('aria-selected',String(name===active));b.tabIndex=name===active?0:-1;b.title=name+' view';tabs.append(b);if(name===active&&tabs.dataset.ready==='1')requestAnimationFrame(()=>{tabs.scrollTo({left:Math.max(0,b.offsetLeft-(tabs.clientWidth-b.offsetWidth)/2),behavior:'smooth'});syncTabScroll();});}tabs.dataset.ready='1';
+  function tabbar(){tabs.replaceChildren();for(const name of names){const b=button(name,()=>selectTab(name));b.id='insights-tab-'+slug(name);b.setAttribute('role','tab');b.setAttribute('aria-controls','insights-view');b.setAttribute('aria-selected',String(name===active));b.tabIndex=name===active?0:-1;b.title=name+' view';tabs.append(b);if(name===active&&tabs.dataset.ready==='1')requestAnimationFrame(()=>{tabs.scrollTo({left:Math.max(0,b.offsetLeft-(tabs.clientWidth-b.offsetWidth)/2),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});syncTabScroll();});}tabs.dataset.ready='1';
     if(refocusTab){refocusTab=false;document.getElementById('insights-tab-'+slug(active))?.focus({preventScroll:true});}
     requestAnimationFrame(syncTabScroll);
   }
   tabs.addEventListener('scroll',syncTabScroll,{passive:true});
   window.addEventListener('resize',syncTabScroll);
-  tabPrev.addEventListener('click',()=>tabs.scrollBy({left:-Math.max(150,tabs.clientWidth*.7),behavior:'smooth'}));
-  tabNext.addEventListener('click',()=>tabs.scrollBy({left:Math.max(150,tabs.clientWidth*.7),behavior:'smooth'}));
+  tabPrev.addEventListener('click',()=>tabs.scrollBy({left:-Math.max(150,tabs.clientWidth*.7),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+  tabNext.addEventListener('click',()=>tabs.scrollBy({left:Math.max(150,tabs.clientWidth*.7),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
   tabs.addEventListener('keydown',event=>{const buttons=[...tabs.querySelectorAll('[role=tab]')],at=buttons.indexOf(document.activeElement);if(at<0)return;let next=-1;if(event.key==='ArrowRight')next=(at+1)%buttons.length;else if(event.key==='ArrowLeft')next=(at-1+buttons.length)%buttons.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=buttons.length-1;if(next<0)return;event.preventDefault();buttons[next].click();});
   function render(){
     disposeView();disposeView=()=>{};

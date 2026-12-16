@@ -17,8 +17,11 @@ import {
 } from '../tools/runtime-registry-check.mjs';
 
 test('the real editor offers the 11 registry languages in order', async () => {
-  const html = await readFile('app/index.html', 'utf8');
-  const offered = parseOffered(html);
+  const [html, deferred] = await Promise.all([
+    readFile('app/index.html', 'utf8'),
+    readFile('app/index-deferred.tpl', 'utf8')
+  ]);
+  const offered = parseOffered(html + deferred);
   assert.equal(offered.length, 11);
   assert.deepEqual(offered.map(item => item.id), [
     'ruby', 'javascript', 'rust', 'c', 'cpp', 'python',

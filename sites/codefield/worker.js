@@ -4,7 +4,7 @@
 // origin should have: canonical redirects, crawl files, safe response headers,
 // and long-lived caching for content-hashed bundles.
 
-const ORIGIN = 'https://codefield-gz63gc.freebuff.site';
+const ORIGIN = 'https://codefield.freebuff.site';
 const HASHED_ASSET = /^\/app\/(?:route-[^/]+?\.[A-Z0-9]{10}\.(?:bundle\.js|js|css)|route-chunk-[A-Z0-9]+\.js|route-asset-[A-Z0-9]+\.[A-Za-z0-9]+|route-palette\.[A-Z0-9]+\.js)$/;
 const CAPTURE = /^\/app\/ui-history\/[^/]+\/[^/]+\.(?:png|webp)$/;
 

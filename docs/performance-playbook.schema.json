@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codefield.local/schemas/performance-playbook.schema.json",
+  "title": "Codefield performance playbook",
+  "description": "Contract for docs/performance-playbook.json. Stable IDs link rules and quick answers to measured experiments and dead ends.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "updated",
+    "campaign",
+    "how_to_use",
+    "quick_reference",
+    "scoreboard",
+    "principles",
+    "experiments",
+    "dead_ends",
+    "surprises",
+    "rules",
+    "checklists",
+    "metric_definitions",
+    "evidence",
+    "limits",
+    "glossary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "const": "codefield-performance-playbook"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "campaign": {
+      "type": "object",
+      "required": ["name", "window", "product", "human_guide", "raw_notes", "budget"],
+      "properties": {
+        "human_guide": {"type": "string"},
+        "raw_notes": {"type": "string"},
+        "budget": {"type": "string"},
+        "schema": {"type": "string"},
+        "test": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "how_to_use": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "quick_reference": {
+      "type": "object",
+      "required": ["most_impactful", "use_again", "pinnacle", "surprises", "underperformed"],
+      "additionalProperties": {
+        "type": "array",
+        "items": {"type": "string", "minLength": 1},
+        "uniqueItems": true
+      }
+    },
+    "scoreboard": {
+      "type": "object",
+      "required": ["method", "baseline", "final_first_paint", "improvement", "limits", "ladder"],
+      "properties": {
+        "method": {"type": "string"},
+        "baseline": {
+          "type": "object",
+          "required": ["label", "load_ms", "lcp_ms", "heap_mb", "transfer_kib", "requests", "longest_long_task_ms", "document_included"],
+          "properties": {
+            "document_included": {"const": false}
+          },
+          "additionalProperties": true
+        },
+        "final_first_paint": {
+          "type": "object",
+          "required": ["label", "load_ms", "lcp_ms", "heap_mb", "transfer_kib", "resources", "longest_long_task_ms", "document_included"],
+          "properties": {
+            "document_included": {"const": true},
+            "load_ms": {"type": "number"},
+            "lcp_ms": {"type": "number"},
+            "heap_mb": {"type": "number"},
+            "transfer_kib": {"type": "number"},
+            "resources": {"type": "number"},
+            "longest_long_task_ms": {"type": "number"}
+          },
+          "additionalProperties": true
+        },
+        "improvement": {"type": "object"},
+        "limits": {
+          "type": "object",
+          "required": ["load_ms", "lcp_ms", "heap_mb", "transfer_kib", "resources", "long_task_ms"],
+          "additionalProperties": {"type": "number"}
+        },
+        "ladder": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["step", "load_ms", "lcp_ms", "transfer_kib", "subresources", "document_included"]
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "principles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "rule", "evidence"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^P[0-9]+$"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "experiments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "date", "area", "title", "mechanism", "verdict", "impact", "confidence", "before", "after", "lesson"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^exp-"},
+          "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "verdict": {"enum": ["kept", "reverted", "rejected", "analysis", "partial"]},
+          "metrics": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["before", "after", "unit", "change"],
+              "properties": {
+                "before": {"type": ["number", "string"]},
+                "after": {"type": ["number", "string"]},
+                "unit": {"type": "string"},
+                "change": {"type": "string"},
+                "note": {"type": "string"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "dead_ends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "date", "area", "attempt", "outcome", "why", "lesson"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^dead-"},
+          "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "surprises": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "detail", "lesson"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^surprise-"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "principle", "title", "rule", "actions", "anti_patterns", "evidence_ids"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^rule-"},
+          "principle": {"type": "string", "pattern": "^P[0-9]+$"},
+          "actions": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "anti_patterns": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "evidence_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+        },
+        "additionalProperties": true
+      }
+    },
+    "checklists": {
+      "type": "object",
+      "required": ["new_app_audit", "perf_review", "lazy_load_guardrails", "benchmark_setup"],
+      "additionalProperties": {
+        "type": "array",
+        "items": {"type": "string", "minLength": 1},
+        "minItems": 1
+      }
+    },
+    "metric_definitions": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "role"],
+        "properties": {
+          "id": {"type": "string"},
+          "path": {"type": "string"},
+          "role": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "limits": {
+      "type": "array",
+      "items": {"type": "string"},
+      "minItems": 1
+    },
+    "glossary": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    }
+  },
+  "additionalProperties": true
+}

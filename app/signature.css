@@ -125,14 +125,18 @@ body > header .unified-nav { flex: 1 1 auto; }
 body > header .unified-more { margin-left: 1px !important; }
 body > header .unified-more > summary { list-style: none; cursor: pointer; }
 body > header .unified-more > div {
-  top: 44px !important;
-  right: 0 !important;
   padding: 8px !important;
   border: 1px solid rgba(255, 255, 255, .12) !important;
   border-radius: 13px !important;
   background: rgba(30, 21, 48, .98) !important;
   box-shadow: 0 22px 55px rgba(0, 0, 0, .5) !important;
   backdrop-filter: blur(22px);
+}
+@media (min-width: 901px) {
+  body > header .unified-more > div {
+    top: calc(100% + 14px) !important;
+    right: 0 !important;
+  }
 }
 body > header .unified-more > div a { color: #ddd2ef !important; }
 body > header .unified-more > div a:hover { background: rgba(200, 176, 255, .12) !important; }
@@ -171,10 +175,13 @@ body :focus-visible { outline: 2px solid #ffd58b !important; outline-offset: 2px
     gap: 8px !important;
     padding: 0 10px !important;
   }
-  body > header .unified-links { display: none !important; }
-  body > header .unified-more { margin-left: 0 !important; }
-  body > header .unified-nav { flex: 0 0 auto !important; }
-  body > header .brand { font-size: 17px !important; }
+  body > header .unified-links { display: flex !important; }
+  body > header .unified-more { margin-left: 4px !important; flex: none !important; }
+  body > header .unified-nav { flex: 1 1 0 !important; min-width: 0 !important; order: 1 !important; width: auto !important; }
+  body > header .sig-page-label { display: none !important; }
+  body > header .brand { font-size: 17px !important; flex: none; }
+  body > header .unified-actions { order: 2 !important; margin-left: auto; flex: none; }
+  body > header .coach-toggle { order: 3 !important; flex: none; }
 }
 @media (max-width: 540px) {
   body > header .brand { font-size: 0 !important; gap: 0 !important; }
@@ -1403,9 +1410,9 @@ html[data-sig-tier="compact"] body.playground-page .editor-panel .actions .run {
 /* Final responsive locks. These sit after every page stylesheet rule so the
    signature split wins at the exact widths where the old layouts collapsed. */
 @media (max-width: 979px) {
-  body > header .unified-nav,
+  body > header .unified-nav { min-width: 0 !important; }
   body > header .unified-nav .unified-more {
-    flex: 0 0 auto !important;
+    flex: none !important;
     width: auto !important;
     min-width: 0 !important;
   }

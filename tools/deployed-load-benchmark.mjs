@@ -35,7 +35,7 @@ const value = name => {
   return next && !next.startsWith('--') ? next : '';
 };
 
-const base = (value('base') || process.env.CODEFIELD_URL || 'https://codefield-gz63gc.freebuff.site').replace(/\/$/, '');
+const base = (value('base') || process.env.CODEFIELD_URL || 'https://codefield.freebuff.site').replace(/\/$/, '');
 const route = value('route') || '/app/';
 const sampleCount = Math.max(1, Number(value('samples')) || 5);
 const latency = Math.max(0, Number(value('latency')) || 150);

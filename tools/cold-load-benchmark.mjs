@@ -222,10 +222,11 @@ async function runSample(index, executable) {
       const resources = performance.getEntriesByType('resource');
       const serviceWorkerResource = resources.find(entry => /\\/sw\\.js(?:$|[?#])/.test(entry.name));
       const buildResource = resources.find(entry => /\\/route-index\\.[^/]+\\.bundle\\.js(?:$|[?#])/.test(entry.name));
+      const declaredBuild = document.querySelector('script[data-bundle]')?.getAttribute('data-bundle') || '';
       return {
         status: nav.responseStatus || 0,
         serviceWorkerResource: serviceWorkerResource ? serviceWorkerResource.name : '',
-        build: buildResource ? buildResource.name.split('/').pop() : '',
+        build: buildResource ? buildResource.name.split('/').pop() : declaredBuild.split('/').pop(),
         loadMs: nav.loadEventEnd > 0 ? nav.loadEventEnd - nav.startTime : 0,
         domContentLoadedMs: nav.domContentLoadedEventEnd > 0 ? nav.domContentLoadedEventEnd - nav.startTime : 0,
         ttfbMs: nav.responseStart > 0 ? nav.responseStart - nav.startTime : 0,
@@ -233,7 +234,9 @@ async function runSample(index, executable) {
         lcpElement: window.__cfCold?.lcpElement || '',
         longTasks: window.__cfCold?.longTasks || 0,
         longTaskMs: window.__cfCold?.longTaskMs || 0,
-        transferBytes: resources.reduce((total, entry) => total + (entry.transferSize || 0), 0),
+        // Include the navigation document itself: resource entries cover only
+        // subresources, so summing them alone under-reports total transfer.
+        transferBytes: resources.reduce((total, entry) => total + (entry.transferSize || 0), 0) + (nav.transferSize || 0),
         serviceWorkerInNavigator: 'serviceWorker' in navigator,
         resources: resources.length,
         domNodes: document.getElementsByTagName('*').length,

@@ -1,6 +1,6 @@
 # Wave 1 board
 
-- Public page: <https://codefield-gz63gc.freebuff.site/app/delivery-board.html#wave>
+- Public page: <https://codefield.freebuff.site/app/delivery-board.html#wave>
 - Local page: <http://127.0.0.1:8765/app/delivery-board.html#wave>
 - Contract: [parallel-delivery-wave.md](parallel-delivery-wave.md)
 

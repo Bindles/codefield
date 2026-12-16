@@ -25,6 +25,8 @@ import {
   toggleStudyStep,
   updateStudyStep
 } from './learning-board-model.js';
+import {copyText} from './clipboard.js';
+import {downloadText} from './download.js';
 
 let boardSequence = 0;
 
@@ -57,34 +59,6 @@ function slug(value) {
 function safeHref(value) {
   const href = String(value || '').trim();
   return /^(?:#|\.{0,2}\/|https?:\/\/)/i.test(href) ? href : '';
-}
-
-function copyText(text) {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  return new Promise((resolve, reject) => {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.append(area);
-    area.select();
-    const copied = document.execCommand?.('copy');
-    area.remove();
-    copied ? resolve() : reject(new Error('Clipboard unavailable'));
-  });
-}
-
-function downloadText(filename, text) {
-  const blob = new Blob([text], {type: 'text/markdown;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function surfaceLabel(surface) {
@@ -734,14 +708,9 @@ export function mountStudyBoard(host, options = {}) {
     const script = studyScript(board, context);
     if (!script.steps.length) return;
     const label = copyButton.textContent;
-    try {
-      await copyText(script.scriptText);
-      copyButton.textContent = 'Copied ✓';
-      announce('Study script copied.');
-    } catch {
-      copyButton.textContent = 'Copy unavailable';
-      announce('Clipboard access is unavailable in this browser.');
-    }
+    const copied = await copyText(script.scriptText);
+    copyButton.textContent = copied ? 'Copied ✓' : 'Copy unavailable';
+    announce(copied ? 'Study script copied.' : 'Clipboard access is unavailable in this browser.');
     setTimeout(() => {
       copyButton.textContent = label;
     }, 1600);
@@ -750,7 +719,7 @@ export function mountStudyBoard(host, options = {}) {
   function downloadScript() {
     const script = studyScript(board, context);
     if (!script.steps.length) return;
-    downloadText(`study-ritual-${slug(script.title)}.md`, script.scriptText + '\n');
+    downloadText(script.scriptText + '\n', `study-ritual-${slug(script.title)}.md`, 'text/markdown;charset=utf-8');
     announce('Study script saved as Markdown.');
   }
 

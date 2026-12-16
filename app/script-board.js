@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {
   SCRIPT_BOARD_VERSION,
   SCRIPT_LIBRARY,
@@ -181,6 +182,7 @@ function applyPaused(next) {
   renderer.setPaused(paused);
   updateLiveLabel();
   updateSceneDescription();
+  startSceneClock();
 }
 
 function togglePlay() {
@@ -629,12 +631,10 @@ function codePanel(component, script) {
   const toolbarRight = element('div', 'code-toolbar-right');
   toolbarRight.append(element('span', 'code-live', 'LIVE'));
   const copy = button('Copy', 'code-copy', async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(sourceText(view));
+    if (await copyText(sourceText(view))) {
       copy.textContent = 'Copied';
       announce('Script source copied to the clipboard.');
-    } catch {
+    } else {
       announce('Clipboard access is unavailable in this browser.');
     }
   });
@@ -827,6 +827,19 @@ function updateSceneTime() {
   if (sceneTime) sceneTime.textContent = formatSceneClock(renderer.getTime());
 }
 
+let sceneClockTimer = 0;
+function stopSceneClock() {
+  if (!sceneClockTimer) return;
+  clearInterval(sceneClockTimer);
+  sceneClockTimer = 0;
+}
+function startSceneClock() {
+  stopSceneClock();
+  updateSceneTime();
+  if (paused || document.hidden) return;
+  sceneClockTimer = setInterval(updateSceneTime, 100);
+}
+
 function resetBoard() {
   if (!confirm('Restore the sample Script Board? Your current components and values will be replaced.')) return;
   board = createSampleBoard();
@@ -922,11 +935,14 @@ window.addEventListener('resize', () => {
   updateChromeOffset();
   reposition();
 });
-window.addEventListener('pageshow', reposition);
+window.addEventListener('pageshow', () => { reposition(); startSceneClock(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) reposition();
+  if (document.hidden) stopSceneClock();
+  else { reposition(); startSceneClock(); }
 });
-window.addEventListener('beforeunload', () => {
+window.addEventListener('pagehide', event => {
+  stopSceneClock();
+  if (event.persisted) return;
   boardResize?.disconnect();
   chromeResize?.disconnect();
   cancelAnimationFrame(positionFrame);
@@ -946,8 +962,7 @@ inspectorDrawer = mountPanelDrawer({
   initialFocus: '.sb-tab'
 });
 updateLiveLabel();
-updateSceneTime();
-setInterval(updateSceneTime, 100);
+startSceneClock();
 renderer.resize();
 requestAnimationFrame(() => {
   schedulePositionCards();

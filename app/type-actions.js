@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {prefixOperations} from './prefix-operations.js';
 import {transformationChart} from './value-charts.js';
 import {textOperations} from './text-operations.js';
@@ -127,7 +128,7 @@ export function mountTypeActions(host,lang,editor,getObserved){
       }
     }else visual.textContent=item.template || item.code.includes('…')?'Choose arguments to test this call.':'Run this expression to inspect its result.';
   }
-  copy.onclick=async()=>{if(!selected)return;try{await navigator.clipboard.writeText(selected.code);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy expression',1500);}catch{copy.textContent='Select expression to copy';}};
+  copy.onclick=async()=>{if(!selected)return;const copied=await copyText(selected.code);copy.textContent=copied?'Copied':'Select expression to copy';setTimeout(()=>copy.textContent='Copy expression',1500);};
   function buttons(container,entries){
     container.replaceChildren(...entries.map(item=>{
       const b=document.createElement('button');b.type='button';b.textContent=item.label;

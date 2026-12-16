@@ -112,6 +112,17 @@ The 15 December work tightened ownership, finished the core workflow wave, and c
 
 The checks for this pass were: 1,415 unit tests with 1,411 passing, 0 failing and 4 skipped; 177 core workflow checks (including Explore at 900, 1024, 1279, 1280 and 1440 px, closed peek and marker reuse); 1,315 layout checks; a browser check across Voice, Learn and Practice; a final-build cold-load budget pass (all 6 measures inside limits); and two identical reproducible builds. These are local headless browser results, not a real-phone or hosted release run.
 
+## The 16 December pass
+
+The 16 December work made the first paint static, the typing path linear and the repeat path cheaper, then closed two findings from a Practice/Learn audit.
+
+- **Static Playground first paint.** Inline critical CSS mirrors the hydrated cockpit with one UI weight and four sizes; first paint requests 0 subresources and transfers 7.8 KiB including the document. Hidden markup moved to `app/index-deferred.tpl`, mounts through `app/index-shell.js`, and the app hydrates on first intent or a fallback timer. The route sheet and late CSS load after hydration; the service worker treats route chunks as cache-first; and Brotli sidecars serve current route/HTML first requests.
+- **Editor and cache work.** `src/editor-paint.js` paints one HTML string per line and patches changed lines, cutting the 144-key typing mean from 6.2 to 1.0 ms and the 90-line draft median from 28.4 to 5.2 ms. The final static cold-load budget passed 6/6 on build `route-index.7987C564FF.bundle.js`.
+- **Learn and Practice follow-ups.** Learn's Study tools disclosure now loads the deferred CSS (8.1 KiB Brotli) and recalls/boards only on open or `?recall=1` (which opens it): 84 → 82 resources, 427.3 → 370.8 KiB including document, 4,225 → 1,660 DOM nodes on the cold probe. Practice's local Node API reads use browser cache headers while `refresh=1` and `live=1` stay `no-store`: local Fast 3G repeat subresources fell 20.0 → 2.1 KiB and cache hits rose 78 → 80 of 87, with repeat LCP 836 → 528 ms in a 3-sample rerun.
+- **Backup and export checks.** `app/backup.js` writes v2 backups with a CRC32 checksum and excluded-data list, keeps v1 import, and damaged exports fail behind an import guard; browser round-trip and tampered-file checks pass, with cross-browser and full path/version/pin round-trips still open.
+
+The checks for this pass were: 1,456 unit tests (1,452 pass, 4 skipped, 0 fail); 28 route entries (346 JS files / 10,433 KiB; 33 CSS files / 5,162 KiB); 177 core workflow checks; 306 layout checks on Learn, Playground and Practice across 17 sizes; a passed Learn first-paint browser test; 37 Worker site checks; 11 offered runtimes with 0 registry errors; and a 6/6 final cold-load budget. The public site was redeployed to the existing Codefield target at `https://codefield.freebuff.site` after preview. These are local headless results unless a deployed check is named; the full release gate was not rerun.
+
 ## The quality loop
 
 The project uses checks that match the way the UI can break:
@@ -133,12 +144,15 @@ The public site is static. `sites/codefield/worker.js` serves the prebuilt `app/
 - `/robots.txt` and `/sitemap.xml` describe the public app.
 - Hashed route bundles receive a one-year immutable cache header.
 - HTML revalidates on each request so a new deploy is visible.
+- The live target is the existing Codefield site (`9728b7a6-4a60-4497-bd8a-2f0f389fd8fb`) at `https://codefield.freebuff.site`, with preview at `https://codefield-y3obq4-preview.freebuff.site`; `sites/codefield/site.json` and the Worker origin hold that target, and the staged sitemap uses it.
 - Security headers set `nosniff`, a strict referrer policy, and HSTS.
 - Preview hosts are marked `noindex`.
 
 The UI history gallery used to request all of its full-size screenshots on page load. The images are now lazy and carry intrinsic dimensions, so the map and timeline paint before the gallery's 2.5 MB of captures is needed.
 
 The app is a set of static modules and route bundles. The build uses esbuild for route code and PurgeCSS for route CSS. The initial route ships only what that route uses; the more specialized surfaces load through their own bundles. The goal is not a tiny demo. It is a workspace that opens quickly and stays responsive while the editor is doing real work.
+
+The reusable lessons from the December 2026 performance campaign, including the dead ends and the numbers, are in [performance-playbook.md](performance-playbook.md). A machine-readable copy is in [performance-playbook.json](performance-playbook.json).
 
 ## What was hard
 

@@ -1,3 +1,5 @@
+import { copyText } from './clipboard.js';
+import { newId } from './portable-id.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
@@ -25,6 +27,8 @@ import {tokenizeCpp} from '../src/languages/cpp.js';
 import {runProgram, tokenizers as languageTokenizers} from './languages.js';
 import {practiceData, catalogIndex, authoredQuestions} from './practice-data.js';
 import {filterCatalog} from './catalog.js';
+import {createBoundedCache} from './search-cache.js';
+import {compareText} from './search-text.js';
 import {orderedPath,roadmaps,structuredPaths,structuredPath,nextPathStep} from './roadmaps.js';
 import {variants} from './variants.js';
 import {programs} from './problem-programs.js';
@@ -509,20 +513,24 @@ function updateSprint() {
   if (!sprintDeadline) return;
   const remaining = Math.max(0, Math.ceil((sprintDeadline-Date.now())/1000));
   $('#sprint-status').textContent = remaining ? `${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')} remaining` : 'Time is up. Review your solution or try the next problem.';
-  if (!remaining) { clearInterval(sprintTimer); sprintDeadline=0; saveSprint(); $('#sprint-next').hidden=false; }
+  if (!remaining) { clearInterval(sprintTimer); sprintTimer=0; sprintDeadline=0; saveSprint(); $('#sprint-next').hidden=false; }
+}
+function syncSprintTimer() {
+  clearInterval(sprintTimer); sprintTimer=0;
+  if (!document.hidden && sprintDeadline && sprintDeadline > Date.now()) sprintTimer=setInterval(updateSprint, 1000);
 }
 $('#sprint-start').onclick = () => {
   if (!state.problem) { $('#sprint-status').textContent='Open a problem first.'; return; }
   sprintSlug=state.selected;
   sprintDeadline = Date.now() + Number($('#sprint-minutes').value)*60000;
-  clearInterval(sprintTimer); sprintTimer=setInterval(updateSprint,1000); updateSprint();
+  syncSprintTimer(); updateSprint();
   saveSprint();
   $('#sprint-next').hidden=true;
 };
 $('#sprint-next').onclick = async () => { await choosePath(); if(state.problem) $('#sprint-start').click(); };
 function sprintSolved() {
   if (!sprintDeadline) return;
-  clearInterval(sprintTimer); sprintDeadline=0;
+  clearInterval(sprintTimer); sprintTimer=0; sprintDeadline=0;
   saveSprint();
   $('#sprint-status').textContent='Examples passed! Continue with the next problem.';
   $('#sprint-next').hidden=false;
@@ -531,10 +539,14 @@ try {
   const saved=JSON.parse(localStorage.getItem(sprintKey) || 'null');
   if(saved?.deadline > Date.now() && saved.slug) {
     sprintDeadline=saved.deadline; sprintSlug=saved.slug; $('#sprint-minutes').value=saved.minutes;
-    sprintTimer=setInterval(updateSprint,1000); updateSprint();
+    syncSprintTimer(); updateSprint();
     window.__initialSlug=saved.slug;
   } else if(saved) localStorage.removeItem(sprintKey);
 } catch {}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(sprintTimer); sprintTimer=0; }
+  else if (sprintDeadline) { syncSprintTimer(); updateSprint(); }
+});
 browserPanel.open = true;
 // The library is a permanent column on wide desktops and a drawer below that.
 // Keeping the drawer mounted at every width left the 292px grid column empty
@@ -887,7 +899,7 @@ async function buildTagOptions() {
   select.setAttribute('aria-busy', 'true');
   tagOptionsPromise = catalogIndex().then(questions => {
     const topics = new Map(questions.flatMap(item => item.tags.map(tag => [tag.slug, tag.name])));
-    for (const [slug, label] of [...topics].sort((a,b) => a[1].localeCompare(b[1]))) {
+    for (const [slug, label] of [...topics].sort((a,b) => compareText(a[1], b[1]))) {
       const option = document.createElement('option');
       option.value = slug;
       option.textContent = label;
@@ -913,18 +925,45 @@ function lazyTagOptions() {
   select.addEventListener('keydown', hydrate, { once: true });
 }
 
-const bookmarkSlugs = () => {
-  try { return new Set((JSON.parse(localStorage.getItem('codefield.trails.bookmarks') || '[]') || []).map(String)); }
-  catch { return new Set(); }
-};
+let bookmarkCache = { raw: null, value: new Set() };
+function bookmarkSlugs() {
+  try {
+    const raw = localStorage.getItem('codefield.trails.bookmarks') || '[]';
+    if (raw === bookmarkCache.raw) return bookmarkCache.value;
+    const value = new Set((JSON.parse(raw) || []).map(String));
+    bookmarkCache = { raw, value };
+    return value;
+  } catch { return new Set(); }
+}
 function draftSlugs() {
   return new Set(Object.keys(store.drafts || {}).map(key => String(key).split(':')[0]));
+}
+// Sorted views are cached per immutable catalog array. Filtering a pre-sorted
+// list gives the same order as sorting each filtered result, because the
+// comparators are stable and independent of the active filters.
+const sortedItemsCache = new WeakMap();
+function sortedItems(items, sort) {
+  if (sort !== 'number' && sort !== 'title' && sort !== 'acceptance') return items;
+  let variants = sortedItemsCache.get(items);
+  if (!variants) {
+    variants = new Map();
+    sortedItemsCache.set(items, variants);
+  }
+  let sorted = variants.get(sort);
+  if (!sorted) {
+    sorted = items.slice();
+    if (sort === 'number') sorted.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+    else if (sort === 'title') sorted.sort((a, b) => compareText(a.title || '', b.title || ''));
+    else sorted.sort((a, b) => (Number(b.acceptance) || 0) - (Number(a.acceptance) || 0));
+    variants.set(sort, sorted);
+  }
+  return sorted;
 }
 function filteredItems() {
   const wantsProgress = state.progress;
   const drafts = wantsProgress === 'draft' ? draftSlugs() : null;
   const bookmarks = wantsProgress === 'bookmarked' ? bookmarkSlugs() : null;
-  const items = state.items.filter(item => {
+  return sortedItems(state.items, state.sort).filter(item => {
     if (state.scope === 'mine' && item.source !== 'authored') return false;
     if (state.scope === 'catalog' && item.source === 'authored') return false;
     if (state.free && item.paidOnly) return false;
@@ -936,10 +975,6 @@ function filteredItems() {
     if (wantsProgress === 'bookmarked') return bookmarks.has(item.slug);
     return true;
   });
-  if (state.sort === 'number') items.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
-  else if (state.sort === 'title') items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
-  else if (state.sort === 'acceptance') items.sort((a, b) => (Number(b.acceptance) || 0) - (Number(a.acceptance) || 0));
-  return items;
 }
 function visibleItems() {
   const items = filteredItems();
@@ -1085,13 +1120,17 @@ async function loadProblems({ append = false, refresh = false } = {}) {
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+const highlightCache = createBoundedCache(32);
 function highlightedTitle(value, query) {
   const text = String(value || '');
   const clean = String(query || '').trim();
   if (!clean || /^#?\d+$/.test(clean) || /leetcode\.com/i.test(clean)) return document.createTextNode(text);
-  const terms = [...new Set(clean.split(/[^A-Za-z0-9#]+/).map(term => term.replace(/^#/, '')).filter(term => term.length > 1))].slice(0, 4);
-  if (!terms.length) return document.createTextNode(text);
-  const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
+  let pattern = highlightCache.get(clean);
+  if (pattern === undefined) {
+    const terms = [...new Set(clean.split(/[^A-Za-z0-9#]+/).map(term => term.replace(/^#/, '')).filter(term => term.length > 1))].slice(0, 4);
+    pattern = highlightCache.set(clean, terms.length ? new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi') : null);
+  }
+  if (!pattern) return document.createTextNode(text);
   const fragment = document.createDocumentFragment();
   let last = 0;
   for (const match of text.matchAll(pattern)) {
@@ -1196,7 +1235,7 @@ async function openProblem(slug, preloaded = null) {
   if (browser?.dataset.modal === 'true') browser.querySelector('.space-drawer-close')?.click();
   if (!slug || (slug === state.selected && state.problem)) return;
   if(state.selected && state.selected!==slug){const url=new URL(location.href);url.searchParams.delete('variant');history.replaceState(null,'',url);}
-  if (sprintDeadline && sprintSlug !== slug) { clearInterval(sprintTimer); sprintDeadline=0; saveSprint(); $('#sprint-status').textContent='Timer stopped after changing problems.'; }
+  if (sprintDeadline && sprintSlug !== slug) { clearInterval(sprintTimer); sprintTimer=0; sprintDeadline=0; saveSprint(); $('#sprint-status').textContent='Timer stopped after changing problems.'; }
   cancelTrace();
   $('#voice-practice').href='./voice.html?problem='+encodeURIComponent(slug)+'&language='+encodeURIComponent(languageSelect.value);
   $('#playground-practice').href='./index.html?problem='+encodeURIComponent(slug)+'&language='+encodeURIComponent(languageSelect.value);
@@ -2952,7 +2991,7 @@ $('#save-approach').onclick = () => {
   const code=editor.getValue();
   const duplicate=store.solutions.find(x=>x.slug===state.problem.slug && x.language===languageSelect.value && !!x.variant===state.variant && x.code===code);
   if(duplicate){toast('This exact solution is already saved as '+duplicate.name);return}
-  const item={id:crypto.randomUUID(),slug:state.problem.slug,language:languageSelect.value,variant:state.variant,name,code,verified:!!code && state.lastVerifiedCode===code,at:new Date().toISOString()};
+  const item={id:newId(),slug:state.problem.slug,language:languageSelect.value,variant:state.variant,name,code,verified:!!code && state.lastVerifiedCode===code,at:new Date().toISOString()};
   store.solutions.unshift(item);
   try{localStorage.setItem(storageKey,JSON.stringify(store))}catch{store.solutions.shift();toast('Could not save. Browser storage may be full.');return}
   mirrorSolution(item.language, item.code, item.name);
@@ -3206,11 +3245,9 @@ $('#briefing-start').addEventListener('click', () => showStage('code', true));
 $('#briefing-skip').addEventListener('click', () => showStage('code'));
 $('#briefing-back').addEventListener('click', () => showStage('learn', true));
 $('#briefing-copy').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText($('#briefing-template').textContent || '');
-    $('#briefing-copy').textContent = 'Copied';
-    setTimeout(() => { $('#briefing-copy').textContent = 'Copy template'; }, 1500);
-  } catch {}
+  const copied = await copyText($('#briefing-template').textContent || '');
+  $('#briefing-copy').textContent = copied ? 'Copied' : 'Copy unavailable';
+  setTimeout(() => { $('#briefing-copy').textContent = 'Copy template'; }, 1500);
 });
 $('#practice-reset').addEventListener('click', () => {
   if (!state.problem || !editor) return;

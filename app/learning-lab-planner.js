@@ -1,3 +1,5 @@
+import { copyText } from './clipboard.js';
+import { downloadText } from './download.js';
 import { $, node } from './learning-lab-dom.js';
 import { clamp, isoDate, localDate, daysUntil, scheduleOffsets } from './learning-lab-model.js';
 import { state, saveState } from './learning-lab-state.js';
@@ -119,17 +121,7 @@ export function mountPlanner() {
       output.replaceChildren(node('p', 'lab-empty', 'Generate a plan first.'));
       return;
     }
-    try {
-      await navigator.clipboard.writeText(text);
-      copyButton.textContent = 'Copied';
-    } catch {
-      const area = document.createElement('textarea');
-      area.value = text;
-      document.body.append(area);
-      area.select();
-      try { document.execCommand('copy'); copyButton.textContent = 'Copied'; } catch { copyButton.textContent = 'Select the plan'; }
-      area.remove();
-    }
+    copyButton.textContent = (await copyText(text)) ? 'Copied' : 'Select the plan';
     setTimeout(() => { copyButton.textContent = 'Copy'; }, 1600);
   });
 
@@ -139,15 +131,7 @@ export function mountPlanner() {
       output.replaceChildren(node('p', 'lab-empty', 'Generate a plan first.'));
       return;
     }
-    const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'codefield-spacing-plan.md';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadText(text, 'codefield-spacing-plan.md', 'text/markdown;charset=utf-8');
   });
 
   build();

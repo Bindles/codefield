@@ -1,10 +1,11 @@
+import { newId } from './portable-id.js';
 /** One-shot transfer of a Book Studio listing into the Playground. */
 
 export const BOOK_HANDOFF_PREFIX = 'codefield.book.handoff.';
 export const BOOK_HANDOFF_LEGACY_KEY = 'codefield.book.handoff';
 
 function tokenFor() {
-  try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`; }
+  return newId();
 }
 
 export function writeBookHandoff(payload, { local, session } = {}) {

@@ -1,4 +1,5 @@
 import {inkControls} from './ink-controls.js';
+import {downloadText} from './download.js';
 const activeKey = 'codefield.editor.appearance';
 const libraryKey = activeKey + '.library';
 const midnight = {
@@ -182,7 +183,7 @@ export function themeEditor(host){
     };
     q('[data-load]').onclick=()=>{const row=library().find(row=>row.name===list.value);if(!row){message('Choose a saved theme.');return;}palette=normalize(row.palette);name.value=row.name;persist();sync();message('Loaded '+row.name+'.');};
     q('[data-delete]').onclick=()=>{if(!list.value || !confirm('Delete saved theme “'+list.value+'”?'))return;try{localStorage.setItem(libraryKey,JSON.stringify(library().filter(row=>row.name!==list.value)));refresh();message('Deleted saved copy.');}catch{message('Could not delete the saved copy.');}};
-    q('[data-export]').onclick=()=>{const title=name.value.trim() || 'Codefield theme';const file=new Blob([JSON.stringify({format:'codefield-theme',version:1,name:title,palette},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=title.replace(/[^\w -]/g,'_')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+    q('[data-export]').onclick=()=>{const title=name.value.trim() || 'Codefield theme';downloadText(JSON.stringify({format:'codefield-theme',version:1,name:title,palette},null,2),title.replace(/[^\w -]/g,'_')+'.json','application/json');};
     const upload=q('[type=file]');q('[data-import]').onclick=()=>upload.click();
     upload.onchange=async()=>{const file=upload.files[0];if(!file)return;try{if(file.size>131072)throw Error('Theme file exceeds 128 KB.');const data=JSON.parse(await file.text());if(data.format!=='codefield-theme'||data.version!==1)throw Error('Unsupported theme format.');palette=normalize(data.palette,true);name.value=String(data.name || 'Imported theme').slice(0,60);list.value='';persist();sync();message('Imported. Choose Save to keep a named copy.');}catch(error){message(error.message);}finally{upload.value='';}};
     refresh();sync();

@@ -12,7 +12,7 @@ const PAGE = (location.pathname.split('/').pop() || 'index.html').replace(/\.htm
 document.documentElement.dataset.sigPage = PAGE;
 
 // The Playground's hashed core link already contains this sheet and lyra.css.
-const preloaded = Boolean(document.querySelector('link[data-core-sources],link[data-sources*="signature.css"],[data-sources*="signature.css"]'));
+const preloaded = Boolean(document.querySelector('link[data-core-sources],link[data-sources*="signature.css"]'));
 
 if (!preloaded) {
   const signature = document.createElement('link');

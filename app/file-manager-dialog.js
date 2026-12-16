@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {indexFiles,findFiles} from './file-finder.js';
 import {createFileManagerShell} from './lazy-workspace-file-shell.js';
 import {
@@ -84,8 +85,9 @@ export function mountFileManagerDialog(host, language, getEditor, existingDialog
     if (!editor) return;
     if (entry.language && entry.language !== language) {
       setStatus(`That is a ${languageName(entry.language)} file. ${canOpenWorkspace ? 'Open the full Files workspace to switch languages without mixing code.' : 'Copy its code to use it here.'}`, 'error');
-      const copy = navigator.clipboard?.writeText?.(entry.code || '');
-      copy?.then?.(() => setStatus(`Copied ${languageName(entry.language)} code.${canOpenWorkspace ? ' Open the full Files workspace to edit it in the right language.' : ''}`)).catch?.(() => {});
+      void copyText(entry.code || '').then(copied => {
+        if (copied) setStatus(`Copied ${languageName(entry.language)} code.${canOpenWorkspace ? ' Open the full Files workspace to edit it in the right language.' : ''}`);
+      });
       return;
     }
     if (entry.kind === 'snippet') {

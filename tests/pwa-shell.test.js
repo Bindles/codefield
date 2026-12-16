@@ -55,6 +55,13 @@ test('the shell caches the installed start route, offline page, runtimes, and ma
   assert.match(sw, /request\.mode === 'navigate'/);
   assert.match(sw, /cdn\.jsdelivr\.net/);
   assert.match(sw, /runtimeResponse/);
+  assert.match(sw, /route-chunk-\[A-Z0-9\]\{8,\}/, 'route chunks are cached as hashed assets');
+  assert.match(sw, /CACHE_ROUTE_ASSETS/, 'the worker accepts a boot asset warm list');
+  assert.match(sw, /cacheRouteAssets/, 'the worker caches warm route assets');
+  assert.match(sw, /MAX_HASHED_ASSETS/, 'cached hashed assets stay bounded');
+  assert.match(sw, /WARM_CONCURRENCY/, 'boot warming limits concurrent fetches');
+  assert.match(sw, /ignoreVary: true/, 'static asset cache lookups are not lost to Vary: Accept-Encoding');
+  assert.match(sw, /request\.headers\.has\('range'\)/, 'range requests bypass the service worker cache');
 });
 
 test('the install surface has a 180 icon, phone screenshots, a More entry, and an iPhone banner', async () => {
@@ -120,4 +127,8 @@ test('the registration offers a controlled update and reload', async () => {
   assert.match(pwa, /controllerchange/);
   assert.match(pwa, /location\.reload\(\)/);
   assert.match(pwa, /cf-update-ready/);
+  assert.match(pwa, /CACHE_ROUTE_ASSETS/, 'pwa.js warms the current boot route assets');
+  assert.match(pwa, /getEntriesByType\?\.\('resource'\)/, 'pwa.js reads loaded resource URLs');
+  assert.match(pwa, /firstVisitUncontrolled/, 'only an uncontrolled first visit sends the warm list');
+  assert.match(pwa, /if \(!phone && !deferredInstallPrompt\)/, 'desktop visits without an install prompt skip the install observer');
 });

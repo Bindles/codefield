@@ -1,0 +1,2036 @@
+{
+  "schema_version": 1,
+  "id": "codefield-performance-playbook",
+  "title": "Codefield performance playbook",
+  "updated": "2026-12-16",
+  "campaign": {
+    "name": "December 2026 speed and performance campaign",
+    "window": "2026-12-11 to 2026-12-16",
+    "focus_window": "2026-12-15 to 2026-12-16",
+    "product": "Codefield-Current",
+    "primary_target": "/app/ Playground static first paint, then settled hydration and editor typing",
+    "secondary_targets": [
+      "/app/learn.html",
+      "/app/problems-v2.html",
+      "/app/problem-trails.html",
+      "/app/learning-paths.html",
+      "deployed repeat visits",
+      "first-byte server cost",
+      "editor typing hot path"
+    ],
+    "human_guide": "docs/performance-playbook.md",
+    "raw_notes": "docs/performance-notes.md",
+    "budget": "docs/perf-budget.json",
+    "schema": "docs/performance-playbook.schema.json",
+    "test": "tests/performance-playbook.test.js"
+  },
+  "how_to_use": {
+    "new_app": "Run the seven principles in order, then use checklists.new_app_audit. Stop at each step to measure.",
+    "next_optimization": "Pick a metric and an arithmetic floor first. Check dead_ends before repeating a known failed idea.",
+    "code_review": "Use checklists.perf_review and rules with principle P6.",
+    "agent_workflow": "Read the relevant rules and record the baseline, result, range and raw evidence path in docs/performance-notes.md."
+  },
+  "quick_reference": {
+    "most_impactful": [
+      "exp-static-shell-hydration",
+      "exp-editor-paint-rewrite",
+      "exp-editor-sync-10x",
+      "exp-font-diet",
+      "exp-startup-intent-split",
+      "exp-deployed-repeat-cache"
+    ],
+    "use_again": [
+      "exp-static-shell-hydration",
+      "exp-editor-paint-rewrite",
+      "exp-editor-sync-10x",
+      "exp-font-diet",
+      "exp-startup-intent-split",
+      "exp-boot-graph-split",
+      "exp-deployed-repeat-cache",
+      "exp-route-css-split",
+      "exp-purgecss",
+      "exp-cross-route-first-paint",
+      "exp-webp-ui-history",
+      "exp-wasm-runtime-cache",
+      "exp-precompressed-sidecars",
+      "exp-sw-cache-first",
+      "exp-runtime-lazy-workers",
+      "exp-standalone-index-build",
+      "exp-learn-study-tools-lazy",
+      "exp-practice-repeat-api-cache"
+    ],
+    "pinnacle": [
+      "exp-static-shell-hydration",
+      "exp-zero-request-shell",
+      "exp-deferred-template-late-css",
+      "exp-font-diet",
+      "exp-editor-paint-rewrite",
+      "exp-editor-sync-10x",
+      "exp-deployed-repeat-cache",
+      "exp-precompressed-sidecars",
+      "exp-sw-cache-first"
+    ],
+    "surprises": [
+      "surprise-font-layout-tax",
+      "surprise-zero-subresources",
+      "surprise-cpu-idle-layout-bound",
+      "surprise-one-transition-layouts",
+      "surprise-idle-scene-paints",
+      "surprise-settle-window-transfer",
+      "surprise-sync-vs-frame",
+      "surprise-hydration-layout-cost",
+      "surprise-benchmark-leak",
+      "surprise-prefix-hash-cache",
+      "surprise-fast-fcp-skeleton"
+    ],
+    "underperformed": [
+      "dead-content-visibility",
+      "dead-delay-body-watcher",
+      "dead-lazy-method-list",
+      "dead-remove-board-css",
+      "dead-static-live-preview",
+      "dead-css-dead-rule-purge",
+      "dead-reference-manual-lazy",
+      "dead-immediate-idle-import",
+      "dead-route-css-split-load-claim",
+      "dead-late-css-total-size",
+      "dead-edge-brotli-q9",
+      "exp-ceiling-analysis",
+      "dead-warm-prefetch-hydration",
+      "dead-panel-timer-load-claim",
+      "dead-learn-deferred-css-render"
+    ]
+  },
+  "scoreboard": {
+    "method": "Five cold samples, 1440x900, fresh browser profile, HTTP cache disabled, service worker API removed, local server 127.0.0.1:8765. The 15 Dec baseline transfer is resource-only from the older counter; the 16 Dec final transfer includes the HTML document. Adding the baseline document moves it by a few KiB.",
+    "baseline": {
+      "label": "15 Dec pass 3",
+      "load_ms": 437,
+      "lcp_ms": 264,
+      "heap_mb": 2.9,
+      "transfer_kib": 400.7,
+      "requests": 58,
+      "longest_long_task_ms": 135,
+      "document_included": false,
+      "transfer_note": "Resource-only from the older benchmark counter; the navigation document would add a few KiB."
+    },
+    "final_first_paint": {
+      "label": "16 Dec static shell, build route-index.7987C564FF.bundle.js",
+      "load_ms": 73,
+      "lcp_ms": 104,
+      "heap_mb": 0.6,
+      "transfer_kib": 7.8,
+      "subresources": 0,
+      "resources": 0,
+      "longest_long_task_ms": 0,
+      "document_included": true
+    },
+    "improvement": {
+      "load": "6.0x faster",
+      "lcp": "2.5x faster",
+      "heap": "4.8x lighter",
+      "transfer": "about 51x lighter by recorded values (about 50x if the baseline document is added)",
+      "requests": "58 fewer subresources",
+      "long_task": "none observed"
+    },
+    "limits": {
+      "load_ms": 130,
+      "lcp_ms": 170,
+      "heap_mb": 1,
+      "transfer_kib": 12,
+      "resources": 4,
+      "long_task_ms": 80
+    },
+    "ladder": [
+      {
+        "step": "15 Dec pass 3 baseline",
+        "load_ms": 437,
+        "lcp_ms": 264,
+        "transfer_kib": 400.7,
+        "subresources": 58,
+        "document_included": false
+      },
+      {
+        "step": "Static shell, critical CSS and intent hydration",
+        "load_ms": 73,
+        "lcp_ms": 92,
+        "transfer_kib": 14.3,
+        "subresources": 4,
+        "document_included": true
+      },
+      {
+        "step": "Static shell polish and zero-request first paint",
+        "load_ms": 173,
+        "lcp_ms": 212,
+        "transfer_kib": 11.7,
+        "subresources": 0,
+        "note": "Busier machine than the 73/92 run; not a slowdown claim. Stable fact is 0 subresources and 11.7 KiB.",
+        "document_included": true
+      },
+      {
+        "step": "Font diet and deferred template in bundle",
+        "load_ms": 70,
+        "lcp_ms": 100,
+        "transfer_kib": 9.3,
+        "subresources": 0,
+        "document_included": true
+      },
+      {
+        "step": "Deferred hidden HTML and late route CSS",
+        "load_ms": 63,
+        "lcp_ms": 96,
+        "transfer_kib": 7.8,
+        "subresources": 0,
+        "document_included": true
+      },
+      {
+        "step": "Final build recheck after route follow-ups",
+        "load_ms": 73,
+        "lcp_ms": 104,
+        "transfer_kib": 7.8,
+        "subresources": 0,
+        "note": "Build route-index.7987C564FF.bundle.js; timing moved from 63/96 ms on the earlier build, bytes and requests unchanged. 6/6 budget pass.",
+        "document_included": true
+      }
+    ],
+    "hydrated_snapshot": {
+      "final_cold_probe": {
+        "resources": 24,
+        "transfer_kib": 142.8,
+        "hydration_ms": 184,
+        "desktop_cls": 0.021,
+        "note": "Before the last HTML/CSS trim the hydrated cold probe was 26 resources and 169 KiB."
+      },
+      "earlier_forced_hydration": {
+        "load_ms": 70,
+        "lcp_ms": 388,
+        "heap_mb": 1.14,
+        "transfer_kib": 156.5,
+        "resources": 27,
+        "longest_long_task_ms": "105-132",
+        "dom_nodes": 696,
+        "note": "About 2.5x lighter heap and transfer and 2.15x fewer requests than the old cold start, but LCP was slower than the old cold start."
+      },
+      "phone_tablet_cls_during_hydration": {
+        "390px": 0.32,
+        "760px": 0.51,
+        "note": "Layout Instability API counts DOM swaps inside the View Transition; screenshots showed no visible flash because phone swaps use a 1 ms cross-fade."
+      }
+    }
+  },
+  "principles": [
+    {
+      "id": "P0",
+      "name": "Measure the real path",
+      "rule": "Clean the machine and browser processes, record the exact build and state, and trace load, layout and interaction before changing code.",
+      "evidence": "CPU profiles were 90.5-92.2% idle; fonts dominated cold layout; 2,000 leaked headless Edge processes changed the baseline from 569 ms to 287 ms load."
+    },
+    {
+      "id": "P1",
+      "name": "Skip work before it is needed",
+      "rule": "Do not ship, execute or schedule work that the first screen does not need. Prefer a static usable shell and hydrate on intent.",
+      "evidence": "Static shell plus intent hydration cut Playground first paint from 437 ms to 63 ms; hidden tab timers paused; idle scene paints fell 63%."
+    },
+    {
+      "id": "P2",
+      "name": "Shrink what must stay",
+      "rule": "Cut fonts, weights, critical CSS, CSS rules and image bytes on the critical path.",
+      "evidence": "Font diet cut first layout from about 148 ms to 42 ms; PurgeCSS cut route CSS 28.8%; WebP cut 7.9 MiB of captures to 0.55 MiB."
+    },
+    {
+      "id": "P3",
+      "name": "Split on user intent",
+      "rule": "Load optional modules, late CSS, dialogs and secondary tools on the first action that needs them, with a fallback and retry path.",
+      "evidence": "Playground boot graph fell 1.02 MB to 428 KiB to 265 KiB; lazy Files, editor actions/find, method modal, nav shell and route CSS."
+    },
+    {
+      "id": "P4",
+      "name": "Flatten hot loops",
+      "rule": "Replace repeated scans, full DOM rebuilds and layout reads with linear passes, changed-only patches, indexes, caches and one frame commit.",
+      "evidence": "Editor typing fell 6.2x then 28.5x in synchronous time; Ruby caret render 21-22x; one grid transition caused 20 of 44 Practice layouts."
+    },
+    {
+      "id": "P5",
+      "name": "Cache at every layer",
+      "rule": "Use content hashes with immutable headers, build-time precompressed sidecars, ETag revalidation, bounded cache-first workers and memoization with safe invalidation.",
+      "evidence": "Deployed repeat load 3,621 ms to 433 ms; 56/60 responses from cache; Ruby WASM 4.2 s to 18 ms; 21/21 boot chunks served from worker cache."
+    },
+    {
+      "id": "P6",
+      "name": "Keep the seams safe and prove the result",
+      "rule": "Fast paths must preserve focus, typed text, first tap, media changes, retries and cascade order. Prove with budget, layout and focused probes.",
+      "evidence": "Hydration kept typed text and focus; static Run tap replayed; resize during pending hydration chose the full sheet; blocked late CSS retried."
+    }
+  ],
+  "experiments": [
+    {
+      "id": "exp-learn-pack-preload",
+      "date": "2026-12-12",
+      "area": "route first paint",
+      "title": "Conditional Learn pack preload",
+      "mechanism": "Generate a modulepreload map for the saved path, Rust entry and every lesson track; an early inline script selects the track.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "measured under throttled profile",
+      "before": "Selected pack started at 1,298 ms; loader cleared at 1,934-1,944 ms under 150 ms / 1.2 Mbps.",
+      "after": "Pack started at 174 ms; loader cleared at 1,491-1,519 ms. Normal local lesson load 359-444 ms.",
+      "lesson": "Start the exact route pack earlier instead of waiting for the page module to choose it."
+    },
+    {
+      "id": "exp-ruby-tokenizer-cache",
+      "date": "2026-12-12",
+      "area": "editor paint",
+      "title": "Ruby tokenizer method-colour reuse",
+      "mechanism": "Reuse method colour for the same receiver/chain while the assignment line is unchanged; re-infer on reassignment. Reuse token list when only the caret moves.",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "isolated A/B, three runs with median of 50 renders",
+      "before": "Caret-only render 588-603 ms; changed-text render 599-602 ms.",
+      "after": "Caret-only render 27.6-27.8 ms (21-22x); changed-text render 106-107 ms (5.6x).",
+      "lesson": "Find repeated whole-file inference behind a token loop; cache per receiver and invalidate on assignment change."
+    },
+    {
+      "id": "exp-shell-css-bundle",
+      "date": "2026-12-12",
+      "area": "CSS delivery",
+      "title": "Fold five shell @import sheets into one hashed route-core sheet",
+      "mechanism": "Build one minified content-hashed CSS file with the same cascade layer; update detectors to read the bundled link.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "stable byte and request counts",
+      "before": "5 requests, 87 KiB shell CSS, no-cache revalidation, 63 total requests, 525.7 KiB transfer.",
+      "after": "1 request, 46 KiB shell CSS, immutable one-year cache, 58 total requests, 498.3 KiB transfer. Deployed zstd comparison: 5 requests / 85.7 KiB to 1 request / 56.7 KiB (about 34% less).",
+      "lesson": "One hashed shell sheet removes serial requests and unlocks immutable caching. No wall-time claim on localhost."
+    },
+    {
+      "id": "exp-purgecss",
+      "date": "2026-12-13",
+      "area": "CSS size",
+      "title": "PurgeCSS for route stylesheets",
+      "mechanism": "Run PurgeCSS per route with a safelist; keep layer order and hashes.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "stable byte counts",
+      "before": "5,951.5 KiB unpurged route CSS.",
+      "after": "4,237.3 KiB purged (-1,714.2 KiB, -28.8%) for about +3 s build time.",
+      "lesson": "A 29% CSS cut for a few build seconds is worth it. Measure build cost too."
+    },
+    {
+      "id": "exp-startup-intent-split",
+      "date": "2026-12-13",
+      "area": "boot graph",
+      "title": "Defer AI, practice lab, studio shelf and optional editor panels to intent",
+      "mechanism": "Dynamic imports on first intent, small lazy coach facade at boot, Playground-only optional mount rules.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "bytes stable; timing noisy",
+      "before": "Boot JS 1,023,561 bytes across 43 files; budget load 437 ms, LCP 656 ms, heap 3.5 MB, transfer 502.3 KiB, 60 resources, longest task 263 ms.",
+      "after": "Boot JS 668,874 bytes across 33 files (-34.7%); budget load 185 ms, LCP 276 ms, heap 2.7 MB, transfer 395.4 KiB, 52 resources, longest task 77 ms (long task was noisy; earlier runs 144-200 ms).",
+      "lesson": "Cutting the boot graph of optional surfaces is the largest JS structural win after the static shell.",
+      "metrics": {
+        "boot_bytes": {
+          "before": 1023561,
+          "after": 668874,
+          "unit": "bytes",
+          "change": "-34.7%"
+        },
+        "load_ms": {
+          "before": 437,
+          "after": 185,
+          "unit": "ms",
+          "change": "2.4x faster",
+          "note": "Timing noisy on this machine."
+        },
+        "lcp_ms": {
+          "before": 656,
+          "after": 276,
+          "unit": "ms",
+          "change": "2.4x faster"
+        },
+        "heap_mb": {
+          "before": 3.5,
+          "after": 2.7,
+          "unit": "MB",
+          "change": "0.8 MB lighter"
+        },
+        "transfer_kib": {
+          "before": 502.3,
+          "after": 395.4,
+          "unit": "KiB",
+          "change": "106.9 KiB lighter"
+        },
+        "resources": {
+          "before": 60,
+          "after": 52,
+          "unit": "requests",
+          "change": "8 fewer"
+        },
+        "longest_task_ms": {
+          "before": 263,
+          "after": 77,
+          "unit": "ms",
+          "change": "noisy; earlier runs 144-200 ms"
+        }
+      }
+    },
+    {
+      "id": "exp-boot-graph-split",
+      "date": "2026-12-13",
+      "area": "boot graph",
+      "title": "Three-step boot graph split and Book Studio lazy imports",
+      "mechanism": "Account sync, completion catalogue and doc reader on first use; JSZip only for EPUB; PDF.js only for PDF; Go/Elixir/C operations on language choice; run atlas after paint/first run; second display on hover/focus; Brain after load; live insight and iteration card on first trace.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "bytes stable; timing directional",
+      "before": "Playground boot 620.7 KiB / entry 139.4 KiB; Book Studio static graph 378.2 KiB; previous boot 553.6 KiB / entry 112.2 KiB; budget load 460 ms, LCP 280 ms, transfer 345.5 KiB, longest task 207 ms.",
+      "after": "Playground boot 553.6 KiB / entry 112.0 KiB; Book Studio 281.3 KiB (-25.6%) with JSZip as 95.7 KiB dynamic chunk; then boot 427.8 KiB (-22.7% from 553.6) / entry 109.8 KiB; budget load 397 ms, LCP 256 ms, heap 2.1 MB, transfer 329.7 KiB, 57 resources, longest task 142 ms. Hidden run atlas stopped loading after audit: transfer 345.2 to 329.7 KiB.",
+      "lesson": "Split by user intent; audit for hidden-at-boot work that still fetches. Counts and boot bytes beat single timing samples.",
+      "metrics": {
+        "boot_kib": {
+          "before": 553.6,
+          "after": 427.8,
+          "unit": "KiB",
+          "change": "-22.7%",
+          "note": "Second boot split; earlier steps took 620.7 to 553.6 KiB."
+        },
+        "entry_kib": {
+          "before": 112.2,
+          "after": 109.8,
+          "unit": "KiB",
+          "change": "-2.1%"
+        },
+        "load_ms": {
+          "before": 460,
+          "after": 397,
+          "unit": "ms",
+          "change": "1.2x faster",
+          "note": "Directional; machine variance exceeded the delta."
+        },
+        "lcp_ms": {
+          "before": 280,
+          "after": 256,
+          "unit": "ms",
+          "change": "1.1x faster"
+        },
+        "transfer_kib": {
+          "before": 345.5,
+          "after": 329.7,
+          "unit": "KiB",
+          "change": "-15.8 KiB"
+        },
+        "resources": {
+          "before": 55,
+          "after": 57,
+          "unit": "requests",
+          "change": "+2"
+        },
+        "longest_task_ms": {
+          "before": 207,
+          "after": 142,
+          "unit": "ms",
+          "change": "1.5x shorter"
+        }
+      }
+    },
+    {
+      "id": "exp-ceiling-analysis",
+      "date": "2026-12-13",
+      "area": "target setting",
+      "title": "Arithmetic floor for 4x lighter and 10x faster",
+      "mechanism": "Add up the minimum interactive shell, blocking CSS and browser entry cost against the requested multipliers.",
+      "verdict": "analysis",
+      "impact": "decision",
+      "confidence": "arithmetic floor",
+      "before": "Requested targets: 4x lighter boot/transfer and 10x faster load.",
+      "after": "Not reachable safely. 4x boot target 138.4 KiB baseline (107.0 KiB from build) vs 133.3 KiB interactive shell alone (app.js 85.5 + editor 25.1 + workspace editor 22.7). 4x transfer target 82.4 KiB vs 101.2 KiB blocking CSS alone. 10x load target 39.7 ms vs parse plus 109.8 KiB entry. Honest result: 22.7% lighter boot, 4.6% less transfer, 1.2x faster load on final sample, 1.5x shorter long task.",
+      "lesson": "Compute the floor before promising a multiplier. If the floor exceeds the target, say so and define the product change that would be required."
+    },
+    {
+      "id": "exp-deployed-repeat-cache",
+      "date": "2026-12-13",
+      "area": "repeat visits",
+      "title": "Immutable hashed assets on the deployed site",
+      "mechanism": "Content-hashed route assets with public, max-age=31536000, immutable; HTML revalidates; one hashed shell CSS sheet replaces five source sheets.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "five fresh profiles, deployed edge, Fast 3G shape",
+      "before": "Cold load 3,621 ms, LCP 3,816 ms, subresource transfer 548.7 KiB, 60 subresource requests, 0 of 61 cache hits.",
+      "after": "Same-session repeat load 433 ms, LCP 592 ms, transfer 0.9 KiB, 56 of 60 cache hits. Restart repeat load 456 ms, LCP 560 ms, transfer 0.9 KiB. Cold-to-repeat saves about 3.2 s load on this profile.",
+      "lesson": "Repeat visits are a different performance problem from cold loads. Hash assets, keep HTML revalidating, and test both cold and repeat.",
+      "metrics": {
+        "load_ms_repeat": {
+          "before": 3621,
+          "after": 433,
+          "unit": "ms",
+          "change": "8.4x faster",
+          "note": "Cold to same-session repeat; restart repeat 456 ms."
+        },
+        "subresource_transfer_kib": {
+          "before": 548.7,
+          "after": 0.9,
+          "unit": "KiB",
+          "change": "about 610x lighter",
+          "note": "Cold to repeat; 56 of 60 cache hits."
+        },
+        "cache_hits": {
+          "before": "0 of 61",
+          "after": "56 of 60",
+          "unit": "responses",
+          "change": "cache hits"
+        }
+      }
+    },
+    {
+      "id": "exp-route-css-split",
+      "date": "2026-12-13",
+      "area": "CSS delivery",
+      "title": "Split Playground route CSS into blocking and deferred sheets",
+      "mechanism": "Blocking sheet keeps first-paint sources; deferred sheet carries trace-atlas, studio, compact-runner and space-workspace CSS and is loaded on the first intent that needs it.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "stable transfer cut, no load claim",
+      "before": "Single route-index CSS 283,034 B raw / 44,200 B best-case Brotli; budget transfer 394.1 KiB, 52 resources.",
+      "after": "Blocking 252,279 B raw / 39,462 B Brotli plus deferred 30,756 B / 6,341 B not fetched cold; budget transfer 387.9 KiB (-6.2 KiB), 52 resources. Load 417-438 ms vs 409 ms before: no load claim. At q11 both sheets total 45,803 B, about 1.6 KiB larger than one sheet.",
+      "lesson": "Deferring CSS can cut cold transfer even when total eventual bytes rise slightly. Claim the byte cut, not a load win.",
+      "metrics": {
+        "transfer_kib": {
+          "before": 394.1,
+          "after": 387.9,
+          "unit": "KiB",
+          "change": "-6.2 KiB",
+          "note": "Cold budget transfer."
+        },
+        "blocking_css_bytes": {
+          "before": 283034,
+          "after": 252279,
+          "unit": "bytes",
+          "change": "-10.9%",
+          "note": "Deferred sheet 30,756 bytes not fetched cold."
+        }
+      }
+    },
+    {
+      "id": "exp-cross-route-first-paint",
+      "date": "2026-12-13",
+      "area": "route first paint",
+      "title": "Remove boot overlays and lazy-load route sections",
+      "mechanism": "Learn and Problems paint the shell without full-page overlays; Problem trails catalog and legacy data wait for the catalog section; Learning paths support modules mount near their section; reference-manual lazy import rejected because it was default-open.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "clear ranges for Trails and Paths; directional for Learn and Problems LCP",
+      "before": "Learn LCP 684 ms; Problems LCP 836 ms; Trails load 628 ms, LCP 428 ms, heap 5.64 MB, transfer 324.4 KiB; Paths load 700 ms, LCP 728 ms, heap 1.98 MB, transfer 378.8 KiB.",
+      "after": "Learn LCP 518 ms (-166 ms); Problems LCP 640 ms (-196 ms); Trails load 525 ms, LCP 258 ms, heap 3.31 MB (-2.33 MB), transfer 172.8 KiB (-151.6 KiB); Paths load 421 ms (-279 ms), LCP 450 ms (-278 ms), heap 1.38 MB, transfer 263.5 KiB (-115.3 KiB). Index control did not move beyond noise.",
+      "lesson": "An invisible boot overlay is a fake first paint. Lazy-loading route sections works when the trigger is visible and tested."
+    },
+    {
+      "id": "exp-core-css-purge",
+      "date": "2026-12-14",
+      "area": "CSS size",
+      "title": "Purge core shell stylesheet against Playground graph",
+      "mechanism": "Purge the Playground core sheet against markup and full static/dynamic module graph with route safelist.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "stable build bytes; timing noisy",
+      "before": "Core sheet 374 KiB minified (482 KiB raw).",
+      "after": "309 KiB minified (-65 KiB; about 8 KiB less on the wire). Budget transfer 408.1 to 400.4 KiB, load 414 to 373-389 ms, LCP 244 to 232 ms (directional).",
+      "lesson": "Purge shared shells against the real module graph; compression hides part of the raw cut."
+    },
+    {
+      "id": "exp-full-app-pass",
+      "date": "2026-12-14",
+      "area": "full app",
+      "title": "Broad safe-return pass: route preload, PWA after load, scene CPU, phone controls, layout transitions, runtime cache, paths split, WebP",
+      "mechanism": "One modulepreload per route; PWA script after load then idle; scene stops animation offscreen/hidden; mobile pad only on phone/coarse query; remove 18 grid/width/height transitions; runtime cache and compressed WASM; Learning Paths difficulty map lazy; UI captures WebP; output and drawer churn reduced.",
+      "verdict": "kept",
+      "impact": "partial",
+      "confidence": "stable targeted cuts; whole-page timing flat",
+      "before": "Budget load 414 ms, LCP 244 ms, heap 2.9 MB, transfer 408.1 KiB, 58 resources, longest task 119 ms.",
+      "after": "Budget load 383-406 ms, LCP 248-252 ms, heap 2.9 MB, transfer 408.2 KiB, 58 resources, longest task 119-195 ms. Learning Paths static graph 362 to 189 KiB (-47.8%); UI captures 7.9 to 0.55 MiB (-93%); Python WASM 9.6 to 2.5 MiB; Ruby 31.0 to 7.6 MiB.",
+      "lesson": "A bundle of real byte cuts can leave whole-page timing flat when deferred scripts still load inside the settle window. Report the stable cuts and the flat budget honestly."
+    },
+    {
+      "id": "exp-wasm-runtime-cache",
+      "date": "2026-12-14",
+      "area": "runtime assets",
+      "title": "Precompressed runtime WASM and one-day ETag cache",
+      "mechanism": "Compress WASM, cache app/vendor/runtimes/ for one day with ETag, build Brotli sidecars to avoid dynamic encode on first request.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "stable bytes; local first-request timing",
+      "before": "Python WASM 9.6 MiB; Ruby WASM 31.0 MiB; first Ruby response 4.2 s dynamic encode.",
+      "after": "Python 2.5 MiB; Ruby 7.6 MiB (74-75% smaller); first precompressed Ruby response 18 ms (about 230x faster locally).",
+      "lesson": "Large stable assets deserve build-time compression and a cache policy. A day-long cache plus ETag avoids stale glue/WASM pairing."
+    },
+    {
+      "id": "exp-profile-idle-scene",
+      "date": "2026-12-14",
+      "area": "runtime CPU",
+      "title": "Profile first, then gate observer and cap idle scene paints",
+      "mechanism": "CDP CPU profile at 250 us for 2.6 s; core observer wakes only for relevant workspace nodes; idle execution scene has no motion/outcome/playback and paints at most 30 fps; hidden/offscreen scenes stop.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "profile plus same-profile paint count",
+      "before": "Playground 90.5% idle (55 ms route JS); Practice 92.2% idle (20.2 ms); Learn 91.5% idle (50.9 ms). No single function over 3%; boot trace 0.12 s layout, 0.06 s style, 0.03 s script. Idle scene painted every animation frame (60 paints/s).",
+      "after": "Idle scene capped at 22 paints per second (60 to 22, -63%); motion, outcomes and playback stay full speed. Observer no longer runs four whole-document queries per frame during text churn.",
+      "lesson": "When the profiler is mostly idle, inspect layout/paint traces and repeated idle loops. Do not hunt for a hot JS function that is not there."
+    },
+    {
+      "id": "exp-layout-transition-removal",
+      "date": "2026-12-14",
+      "area": "layout",
+      "title": "Remove layout-changing CSS transitions",
+      "mechanism": "Remove 18 grid-template-columns, width and height transitions across Practice, core shell, Signature, Playground, Book Studio, Learning Lab, Learning Board, Language Reference, Learning Loop, Project Map and Recall; Practice rail opens in one layout.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "layout count categorical; time directional",
+      "before": "Practice with problem started: 44 layout events median, layout time 249.1 ms, task time 680.9 ms.",
+      "after": "24 layout events median (-20, -45%); layout time 238.2 ms (range overlaps 166-255 ms); task time 656.6 ms. The 30 ms problem-open layout with 1,098 dirty objects remains in both.",
+      "lesson": "A transition on grid tracks or size changes layout every frame. Remove it for categorical layout-count cuts, but do not overclaim time savings."
+    },
+    {
+      "id": "exp-paths-difficulty-split",
+      "date": "2026-12-14",
+      "area": "route bundle",
+      "title": "Lazy Learning Paths difficulty map",
+      "mechanism": "Keep 13 KiB path-problem list in boot graph; move 177 KiB difficulty map to catalog-difficulty.js loaded only for the progress chart.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "stable static graph bytes",
+      "before": "Learning Paths static graph 362 KiB.",
+      "after": "189 KiB (-173 KiB, -47.8%). catalog-summary.js remains a compatibility re-export.",
+      "lesson": "A rarely opened chart does not belong in the route boot graph."
+    },
+    {
+      "id": "exp-webp-ui-history",
+      "date": "2026-12-14",
+      "area": "images",
+      "title": "Convert UI history captures to WebP",
+      "mechanism": "20 referenced PNG captures at 7.9 MiB became 960 px WebP at 0.55 MiB; ledger and generated data point to WebP; remove orphaned frames and hide mismatched frames.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "stable byte counts",
+      "before": "20 PNG captures, 7.9 MiB.",
+      "after": "20 WebP captures, 0.55 MiB (-93%).",
+      "lesson": "Screenshots and static illustrations are usually the cheapest large byte cut."
+    },
+    {
+      "id": "exp-practice-learn-support-split",
+      "date": "2026-12-14",
+      "area": "route first paint",
+      "title": "Practice paints at once; Learn sidebar and support CSS split",
+      "mechanism": "Remove preparing-practice class and 1800 ms fallback; Learn sidebar 1,112 nodes builds on first open/search/hydrate or idle 300 ms; Learn support CSS split into blocking and deferred; insights skip hidden renders; Files uses one path map; practice-frame CSS folded into blocking group.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "route samples not controlled A/B; directional",
+      "before": "Earlier recorded Learn 457 ms load / 684 ms LCP; Practice 445 ms / 836 ms LCP. Learn shell hidden behind preparing class.",
+      "after": "Index control 393 ms load / 232 ms LCP; Learn 345 ms / 348 ms; Practice 372 ms / 584 ms; 60 problem rows and mounted editor visible. Learn blocking CSS 400,786 B plus deferred 42,881 B vs 443,667 B combined.",
+      "lesson": "Do not hide a working shell behind a fixed timer. Build long lists after first paint when they are not needed for the first screen."
+    },
+    {
+      "id": "exp-lazy-editor-files",
+      "date": "2026-12-15",
+      "area": "boot graph and CSS",
+      "title": "Lazy nav shell, Files dialog, editor actions/find, method modal and responsive index CSS split",
+      "mechanism": "Page/motion nav modules after shell; Files trigger/dialog/workspace shell on first use with disabled controls and Loading files state; editor actions/find on first action; method modal and snippets when explorer opens; desktop vs full index stylesheet behind one responsive loader; Files hydration honest on close during load.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "pass-4 bytes/heap/requests stable; final-build timing mixed",
+      "before": "Pass 3: load 437 ms, LCP 264 ms, heap 2.9 MB, transfer 400.7 KiB, 58 requests, longest task 135 ms.",
+      "after": "Pass 4: load 355 ms, LCP 256 ms, heap 1.2 MB (2.42x lighter), transfer 171.8 KiB (2.33x lighter), 27 requests (2.15x fewer), longest task 122 ms. Final build after core wave: load 467 ms, LCP 280 ms (no gain), heap 1.2 MB, transfer 161.4 KiB, 28 requests, longest task 153 ms. Boot 31 files / 301.8 KiB; 5x target not reached.",
+      "lesson": "Lazy loading optional surfaces gives large stable heap/transfer/request cuts even when load timing is dominated by the remaining shell.",
+      "metrics": {
+        "load_ms": {
+          "before": 437,
+          "after": 467,
+          "unit": "ms",
+          "change": "no gain (7% slower)",
+          "note": "Final build after core wave; pass-4 build measured 355 ms."
+        },
+        "lcp_ms": {
+          "before": 264,
+          "after": 280,
+          "unit": "ms",
+          "change": "no gain (6% slower)",
+          "note": "Final build after core wave."
+        },
+        "heap_mb": {
+          "before": 2.9,
+          "after": 1.2,
+          "unit": "MB",
+          "change": "2.42x lighter"
+        },
+        "transfer_kib": {
+          "before": 400.7,
+          "after": 161.4,
+          "unit": "KiB",
+          "change": "2.48x lighter"
+        },
+        "requests": {
+          "before": 58,
+          "after": 28,
+          "unit": "requests",
+          "change": "2.07x fewer"
+        },
+        "longest_task_ms": {
+          "before": 135,
+          "after": 153,
+          "unit": "ms",
+          "change": "no gain (longer)"
+        }
+      }
+    },
+    {
+      "id": "exp-overlooked-paths",
+      "date": "2026-12-16",
+      "area": "boot graph, server, service worker, hidden tabs",
+      "title": "Polish and overlooked-path speed pass",
+      "mechanism": "Move mountAlgorithmStage to algorithm-stage.js so Playground boot drops pseudocode and algorithm-run; build q11 Brotli sidecars for 284 files; cache-first route chunks with one-shot bounded warm; pause hidden-tab timers/polls and use pagehide where safe.",
+      "verdict": "kept",
+      "impact": "medium-high",
+      "confidence": "stable bytes and probe counts; timing noisy",
+      "before": "Boot graph 33 files / 302.8 KiB; first requests dynamic Brotli: /app/ 6,915 B, Learn HTML 5,336 B, Learn CSS 35.9 ms / 62,200 B, Learn JS 12.9 ms / 41,035 B; route chunks network-first in SW.",
+      "after": "Boot graph 32 files / 292.5 KiB (-10.3 KiB, -3.4%); 284 sidecars: /app/ 6,077 B, Learn 4,714 B, Learn CSS 1.3-2.4 ms / 57,183 B, Learn JS 1.3-2.0 ms / 37,508 B; 23 boot route chunks 103.8 KiB raw / 33.1 KiB Brotli warmed once. Script Board timer probe: one 100 ms interval while playing, none hidden, one after return. Budget stayed flat at 161.0 KiB transfer / 28 resources.",
+      "lesson": "Look outside the main bundle: first-byte compression, repeat-cache policy and hidden-tab timers are real speed work."
+    },
+    {
+      "id": "exp-editor-paint-rewrite",
+      "date": "2026-12-16",
+      "area": "editor hot path",
+      "title": "Linear HTML painter, changed-line patch, cached metrics and one-frame preview",
+      "mechanism": "src/editor-paint.js scans untyped spans once and returns one escaped HTML string per line; patch only changed lines; reuse gutter text; cache font metrics until resize/compact/theme/font change; read textarea layout once per render; quick reject completion chains; coalesce code map and value preview to one rAF.",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "browser profile plus five-run long-file benchmark",
+      "before": "144-key profile: mean 6.2 ms/key, median 6.0 ms, p95 8.5 ms, total 893 ms. 90-line draft: median 28.4 ms/key, mean 29.0 ms, p95 35.3 ms. Profile self time 315.6 ms editor render, 246.4 ms gutter.",
+      "after": "144-key: mean 1.0 ms/key (6.2x), median 1.0 ms, p95 1.3 ms (6.5x), total 143 ms. 90-line: median 5.2 ms (5.5x), mean 5.6 ms (5.2x), p95 8.0 ms (4.4x); five runs median 5.1-5.3 ms, two earlier runs 2.5 ms.",
+      "lesson": "Profile per-key work; make paint linear in changed lines, not total file size. Cache style/layout reads with explicit invalidation for root CSS changes.",
+      "metrics": {
+        "mean_ms_per_key": {
+          "before": 6.2,
+          "after": 1,
+          "unit": "ms/key",
+          "change": "about 6.2x faster",
+          "note": "144-key profile."
+        },
+        "p95_ms_per_key": {
+          "before": 8.5,
+          "after": 1.3,
+          "unit": "ms/key",
+          "change": "about 6.5x faster",
+          "note": "144-key profile."
+        },
+        "median_90line_ms_per_key": {
+          "before": 28.4,
+          "after": 5.2,
+          "unit": "ms/key",
+          "change": "about 5.5x faster",
+          "note": "90-line draft, five runs."
+        }
+      }
+    },
+    {
+      "id": "exp-editor-sync-10x",
+      "date": "2026-12-16",
+      "area": "editor hot path",
+      "title": "Coalesced repaint, indexed Ruby lookup, inference memoization and workspace rebuild skip",
+      "mechanism": "Schedule input repaint in one requestAnimationFrame; build line starts and assignment index so each dot lookup is logarithmic; persistent 512-entry method-colour cache keyed by receiver/block shape, assignment context and two rolling prefix hashes; line-only completion parsing; six-source FIFO inference caches returning copies; skip unchanged values list, variable select and method-list requests.",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "five post-change runs vs three baseline runs, same machine and harness",
+      "before": "90-line 3,761-character Ruby draft, 64-key suffix: sync median 14.25 ms per run (14.2-14.6), mean 14.42 ms, p95 22.43 ms. Frame median 16.2 ms; frame spike 58.2 ms.",
+      "after": "Sync median 0.50 ms (28.5x), mean 0.66 ms (21.8x), p95 1.18 ms (19.0x); post-change per-run medians 0.50-0.60 ms. Frame median 15.15 ms (display cadence); spikes up to 103-114 ms remained in 4 of 5 runs.",
+      "lesson": "Remove synchronous work inside the event; frame cadence bounds the frame metric separately. Cached inference must return copies and invalidate on source edits.",
+      "metrics": {
+        "sync_median_ms": {
+          "before": 14.25,
+          "after": 0.5,
+          "unit": "ms/key",
+          "change": "28.5x faster",
+          "note": "64-key suffix on 90-line 3,761-character draft."
+        },
+        "sync_mean_ms": {
+          "before": 14.42,
+          "after": 0.66,
+          "unit": "ms/key",
+          "change": "21.8x faster"
+        },
+        "sync_p95_ms": {
+          "before": 22.43,
+          "after": 1.18,
+          "unit": "ms/key",
+          "change": "19.0x faster"
+        },
+        "frame_median_ms": {
+          "before": 16.2,
+          "after": 15.15,
+          "unit": "ms",
+          "change": "display cadence; no regression",
+          "note": "Frame spikes 103-114 ms remained in 4 of 5 runs."
+        }
+      }
+    },
+    {
+      "id": "exp-static-shell-hydration",
+      "date": "2026-12-16",
+      "area": "first paint",
+      "title": "Static Playground shell, critical CSS and progressive hydration on intent",
+      "mechanism": "Generate shell from hand-written app/critical.css in @layer cf-critical; keep below-fold workspace in a template and hidden markup in app/index-deferred.tpl; boot script reveals shell and imports bundle on first trusted pointerdown, keydown, touchstart, focusin, pointermove or wheel, or load + 3500 ms fallback; editor typing visible before hydration; data-cf-hydrated set only after bundle resolves.",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "five cold samples; stable bytes/requests/heap",
+      "before": "15 Dec pass 3: load 437 ms, LCP 264 ms, heap 2.9 MB, transfer 400.7 KiB, 58 requests, longest task 135 ms.",
+      "after": "First static wave: load 73 ms (6.0x), LCP 92 ms (2.9x), heap 0.56 MB (5.2x lighter), transfer 14.3 KiB (about 28x lighter), 4 resources, 0 ms long task; 223 DOM nodes. The boot graph is 30 files / 264.9 KiB minified with a 105.2 KiB entry; 70 separate dynamic chunks total 391.4 KiB and are not requested for first paint. Later polish reached 63 ms / 96 ms / 7.8 KiB / 0 subresources.",
+      "lesson": "The largest single jump comes from showing a real static shell before loading the app. Keep the shell usable (typing, Run replay) and hydrate on intent.",
+      "metrics": {
+        "load_ms": {
+          "before": 437,
+          "after": 73,
+          "unit": "ms",
+          "change": "6.0x faster",
+          "note": "First static wave for this card; later polish reached 63 ms."
+        },
+        "lcp_ms": {
+          "before": 264,
+          "after": 92,
+          "unit": "ms",
+          "change": "2.9x faster",
+          "note": "First static wave; later polish reached 96 ms."
+        },
+        "heap_mb": {
+          "before": 2.9,
+          "after": 0.56,
+          "unit": "MB",
+          "change": "5.2x lighter"
+        },
+        "transfer_kib": {
+          "before": 400.7,
+          "after": 14.3,
+          "unit": "KiB",
+          "change": "about 28x lighter",
+          "note": "Baseline is resource-only; after includes document plus 4 subresources."
+        },
+        "requests": {
+          "before": 58,
+          "after": 4,
+          "unit": "requests",
+          "change": "54 fewer",
+          "note": "After counts document plus 4 subresources; later polish reached 0 subresources."
+        },
+        "longest_task_ms": {
+          "before": 135,
+          "after": 0,
+          "unit": "ms",
+          "change": "none observed"
+        }
+      }
+    },
+    {
+      "id": "exp-zero-request-shell",
+      "date": "2026-12-16",
+      "area": "first paint and hydration",
+      "title": "Zero-subresource static shell polish and flicker control",
+      "mechanism": "Inline SVG favicon; delay manifest and studio-layout until after hydration; mirror hydrated cockpit header, rail, grid, editor bar and result panel in critical CSS; route CSS link uses media=print then switches to all; hydration inside document.startViewTransition (150 ms desktop/tablet, 1 ms at <=699 px or reduced motion); data-core-sources avoids duplicate core CSS fetch; static Run tap replays after hydration; resize during pending hydration waits for right sheet.",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "stable request/transfer counts; timing noisy; screenshot review",
+      "before": "Static wave: 4 subresources, 14.3 KiB transfer, load 73 ms / LCP 92 ms on earlier run; duplicate core CSS fetch after hydration in first draft; first draft removed old link on media change and broke 1024 px layout.",
+      "after": "0 subresources, 11.7 KiB including document; load 173 ms / LCP 212 ms on busier machine (no speedup claim); 0 CLS before hydration; 0.021 CLS across desktop hydration; one route CSS request after hydration; 26 post-hydration resources. Earlier probe at 390 with no-preference: one view transition, no double-exposure ghost.",
+      "lesson": "A static shell that mirrors the app can need zero subresources. Keep cascade layer order stable and preserve first tap, focus and pending-hydration resizes.",
+      "metrics": {
+        "subresources": {
+          "before": 4,
+          "after": 0,
+          "unit": "requests",
+          "change": "4 fewer"
+        },
+        "transfer_kib": {
+          "before": 14.3,
+          "after": 11.7,
+          "unit": "KiB",
+          "change": "2.6 KiB less",
+          "note": "Both include the navigation document."
+        }
+      }
+    },
+    {
+      "id": "exp-font-diet",
+      "date": "2026-12-16",
+      "area": "fonts and layout",
+      "title": "Simplify critical typography to one weight, four sizes and two families",
+      "mechanism": "Cold-cache layout/font probe compared typography variants; critical CSS uses weight 400, sizes 11/14/16/20 px, Segoe UI/Arial UI stack and Consolas code stack; labels get fake bold via text-shadow; deferred template moves into bundle module (11,424 B) and duplicate runtime source metadata removed (441 B).",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "one-run probe plus five-sample budget; stable layout trace",
+      "before": "Many families/weights/sizes: layout about 143-153 ms, load about 174-185 ms in probe; budget 173 ms load / 212 ms LCP / 11.7 KiB; index.html 52,355 B raw / 12,953 B Brotli q5.",
+      "after": "One weight/four sizes/two families: layout 41-49 ms in probe, 42.2 ms median in budget; style 2.5 ms median; load 70 ms, LCP 100 ms, transfer 9.3 KiB, 0.56 MB heap, 0 subresources, 0 ms long task; index.html 39,597 B raw / 9,200 B Brotli sidecar. Single-font floor probe 23-34 ms; no critical CSS probe 33-37 ms.",
+      "lesson": "Font setup can dominate cold first layout while byte counts look fine. Simplify fonts before chasing another JS chunk.",
+      "metrics": {
+        "layout_ms": {
+          "before": "143-153",
+          "after": 42.2,
+          "unit": "ms",
+          "change": "about 3.5x shorter",
+          "note": "Probe layout 41-49 ms; budget median 42.2 ms."
+        },
+        "load_ms": {
+          "before": 173,
+          "after": 70,
+          "unit": "ms",
+          "change": "2.5x faster"
+        },
+        "lcp_ms": {
+          "before": 212,
+          "after": 100,
+          "unit": "ms",
+          "change": "2.1x faster"
+        },
+        "transfer_kib": {
+          "before": 11.7,
+          "after": 9.3,
+          "unit": "KiB",
+          "change": "2.4 KiB less"
+        }
+      }
+    },
+    {
+      "id": "exp-deferred-template-late-css",
+      "date": "2026-12-16",
+      "area": "first paint and CSS",
+      "title": "Move hidden HTML out of index and split late route CSS",
+      "mechanism": "Move pre-hydration dialogs, shortcuts, problem picker, hidden tools/find, output panel, live note, learning shortcuts, offline links and static highlight into app/index-deferred.tpl (16,451 B); trim critical CSS to 16,812 B; split purged route CSS by module closure into initial and late desktop/full sheets; loader activates late sheet with media=print then all; manifest link delayed 1500 ms after hydration.",
+      "verdict": "kept",
+      "impact": "pinnacle",
+      "confidence": "five-sample budget plus cold hydration probe",
+      "before": "Index 39,529 B raw / 9,200 B Brotli q11; critical CSS 19,864 B; route CSS single desktop 452,473 B raw / 62,713 B Brotli; budget 70 ms load / 100 ms LCP / 9.3 KiB; hydrated cold probe 26 resources / 169 KiB.",
+      "after": "Index 32,233 B raw / 7,642 B Brotli q11; critical CSS 16,812 B (about 3.4 KB Brotli inline); initial route CSS 350,032 B / 48,060 B Brotli q11; late sheet 106,162 B / 18,794 B (not fetched at first paint or cold hydration; combined 66.9 KB vs 62.7 KB single, +4.1 KB when fetched); budget 63 ms load / 96 ms LCP / 7.8 KiB; hydrated probe 24 resources / 142.8 KiB, 14,653 B less CSS, 1,558 B less HTML, JS +1,553 B, hydration 184 ms vs 182 ms.",
+      "lesson": "After the static shell exists, trim the document and keep gated/idle CSS off both first paint and cold hydration. Document the eventual-size cost of splitting.",
+      "metrics": {
+        "load_ms": {
+          "before": 70,
+          "after": 63,
+          "unit": "ms",
+          "change": "7 ms faster"
+        },
+        "lcp_ms": {
+          "before": 100,
+          "after": 96,
+          "unit": "ms",
+          "change": "4 ms faster"
+        },
+        "transfer_kib": {
+          "before": 9.3,
+          "after": 7.8,
+          "unit": "KiB",
+          "change": "1.5 KiB less",
+          "note": "Document only; 0 subresources."
+        },
+        "hydrated_resources": {
+          "before": 26,
+          "after": 24,
+          "unit": "resources",
+          "change": "2 fewer"
+        },
+        "hydrated_transfer_kib": {
+          "before": 169,
+          "after": 142.8,
+          "unit": "KiB",
+          "change": "26.2 KiB less",
+          "note": "Cold hydration probe."
+        },
+        "hydration_ms": {
+          "before": 182,
+          "after": 184,
+          "unit": "ms",
+          "change": "within noise"
+        }
+      }
+    },
+    {
+      "id": "exp-precompressed-sidecars",
+      "date": "2026-12-16",
+      "area": "server first byte",
+      "title": "Build-time Brotli q11 sidecars for route and HTML files",
+      "mechanism": "Build writes .br sidecars for current route JS/CSS and HTML files 2,048+ bytes (284 files) and prunes stale sidecars; server resolves clean/directory URLs to same sidecars; cache headers unchanged.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "fresh-server probe plus byte counts",
+      "before": "Dynamic Brotli: /app/ 6,915 B, /app/learn 5,336 B; Learn CSS 35.9 ms / 62,200 B; Learn JS 12.9 ms / 41,035 B; /app/learn.html 18.2 ms.",
+      "after": "/app/ 6,077 B (about 7.6 ms first request); /app/learn 4,714 B (1.7-1.8 ms clean URL); Learn CSS 1.3-2.4 ms / 57,183 B; Learn JS 1.3-2.0 ms / 37,508 B; repeat 1-3 ms.",
+      "lesson": "Pay compression once at build time instead of per server process and per first request. Resolve clean URLs before looking up sidecars."
+    },
+    {
+      "id": "exp-sw-cache-first",
+      "date": "2026-12-16",
+      "area": "repeat visits and offline",
+      "title": "Service worker cache-first route chunks with bounded one-shot warm",
+      "mechanism": "Treat route-chunk-*.js as content-hashed cache-first assets; pwa.js sends current boot asset URLs to worker once after activation; warm limits to 4 concurrent fetches, dedupes URLs and keeps at most 256 hashed entries; cache version codefield-shell-v9 then v10.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "real browser probe with HTTP cache disabled",
+      "before": "Only entry bundle and CSS matched hashed-asset rule; boot route chunks used network-first on repeat visits.",
+      "after": "23 boot route chunks 103.8 KiB raw / 33.1 KiB Brotli; fresh browser probe cached 35 route chunks (37 hashed assets); reload with HTTP cache disabled served all 21 requested boot chunks from worker cache (transferSize 0, 0 non-cached, 0 console errors).",
+      "lesson": "Cache-first for hashed chunks turns repeat visits into worker-cache reads. Bound the warm and prune oldest entries."
+    },
+    {
+      "id": "exp-hydration-tradeoff",
+      "date": "2026-12-16",
+      "area": "measurement",
+      "title": "Measure hydrated state separately from static first paint",
+      "mechanism": "Force hydration at load in a separate probe and record full resource, heap, LCP and long-task values; trace hydration layout/style phases.",
+      "verdict": "analysis",
+      "impact": "decision",
+      "confidence": "single local probe; trace adds overhead",
+      "before": "Old cold baseline: 2.9 MB heap, 400.7 KiB transfer, 58 requests, 264 ms LCP.",
+      "after": "Forced hydration: 70 ms load, 388 ms LCP, 1.14 MB heap, 156.5 KiB transfer, 27 resources, 105-132 ms long task, 696 DOM nodes (about 2.5x lighter heap/transfer and 2.15x fewer requests than old, but LCP slower than old). Hydration trace: UpdateLayoutTree about 226 ms across 24 recalculations, Layout about 163 ms across 13 layouts. Warm prefetch showed no hydration gain.",
+      "lesson": "Report first paint and settled app separately. The next hydration optimization target is repeated style/layout work, not download size."
+    },
+    {
+      "id": "exp-runtime-lazy-workers",
+      "date": "2026-12-12",
+      "area": "runtime workers and palette",
+      "title": "Lazy workspace palette, lazy language workers and service worker after paint",
+      "mechanism": "Load workspace-palette.js only when Appearance opens or a saved light/custom workspace needs it; do not warm Ruby/JS session workers two frames after paint; start the session worker on first editor keydown, editor focus or Run focus; close the Python method-reference worker after 60 s with no pending lookup and clear its cache; register the service worker after first paint and an idle window.",
+      "verdict": "kept",
+      "impact": "medium",
+      "confidence": "stable requests and heap; no timing claim",
+      "before": "15 app pages eagerly loaded the 37,803-byte minified workspace palette (41,417-byte source); Playground cold resource entries 64; palette request 1; language worker before intent yes; JS heap 3.47 MB.",
+      "after": "Palette request 0 on first load; 15 pages dropped the same 37,803 bytes and one request; Playground cold resources 60; no worker resource before intent (zero workers until the first editor keydown/focus, then ruby-worker.js starts); heap 3.29-3.34 MB; service worker registration no longer competes with the first route and still caches the palette for offline Appearance. LCP samples ranged 204-364 ms on a busy machine, so no timing claim.",
+      "lesson": "Do not load palettes or warm language workers before intent. Close idle workers and register the service worker after first paint.",
+      "metrics": {
+        "playground_resources": {
+          "before": 64,
+          "after": 60,
+          "unit": "resources",
+          "change": "4 fewer"
+        },
+        "palette_request": {
+          "before": 1,
+          "after": 0,
+          "unit": "requests",
+          "change": "1 fewer",
+          "note": "37,803 bytes minified removed from 15 pages."
+        },
+        "language_worker_before_intent": {
+          "before": "yes",
+          "after": "no",
+          "unit": "state",
+          "change": "no worker before intent"
+        },
+        "heap_mb": {
+          "before": 3.47,
+          "after": 3.29,
+          "unit": "MB",
+          "change": "0.18 MB lighter",
+          "note": "After range 3.29-3.34 MB."
+        }
+      }
+    },
+    {
+      "id": "exp-practice-learn-audit",
+      "date": "2026-12-16",
+      "area": "route audit",
+      "title": "Ten-step audit of the Practice and Learn routes",
+      "mechanism": "Run the playbook audit on /app/learn.html and /app/problems-v2.html?mode=problem: 5-sample cold first paint, 5-sample visibility/readiness probe, 3-sample blocked route JS, 5-sample Fast 3G local repeat visits, build boot graph, font inventory and focused interactions.",
+      "verdict": "analysis",
+      "impact": "high",
+      "confidence": "bytes, counts and resources stable; timings directional; local headless Edge 159 at 1440x900",
+      "before": "Playground final cold first paint: 63 ms load, 96 ms LCP, 7.8 KiB transfer, 0 subresources, 0.56 MB heap, 0 ms long task; no budget gate for other routes.",
+      "after": "Learn cold first paint: 206 ms load (198-228), 152 ms LCP (144-172), 427.2 KiB transfer, 84 resources, 2.69 MB heap; probe FCP 148 ms, lesson text 167 ms, checkpoint editor 391 ms; boot graph 652.6 KiB minified (46 files, entry 126.7 KiB); blocked route JS leaves 1 visible control and 106 DOM nodes. Practice: 157 ms load (154-162), 268 ms LCP (252-288), 488.5 KiB, 89 resources, 2.88 MB heap; probe FCP 104 ms, rows 206 ms, problem plus editor 264 ms; boot graph 819.6 KiB (60 files, entry 190.1 KiB); blocked route JS leaves 0 rows and no editor. Repeat visits (Fast 3G local): Learn cold 2,763 ms, repeat 400 ms, restart 481 ms; transfer 421.8 to 1.7 KiB subresources; 79 of 89 cache hits. Practice cold 3,364 ms, repeat 543 ms, restart 546 ms; transfer 480.8 to 20 KiB; 78 of 87 hits because two no-store API responses send 18.0 KiB. Learn deferred CSS (8,244 B Brotli) loads in every run. Fonts: Learn 7 family stacks, 11 weights, 28 sizes, 83 combinations; Practice 7 stacks, 10 weights, 17 sizes, 51 combinations. Interactions: Learn path modal 37 ms, next lesson 32-39 ms, run 93 ms, typing 0.1 ms/key; Practice problem switch 58-81 ms, run 27 ms, typing 2.0 ms/key.",
+      "lesson": "The static-shell win did not reach these routes: they boot eagerly, leave a skeleton when route JS is blocked, delay usable content behind eager boot, block on 56-68 KiB Brotli CSS and 330-347 KiB route JS, carry 51-83 font combinations and keep 18.0 KiB of no-store API data in 20 KiB of Practice repeat traffic. Audit each route separately and keep per-route budgets.",
+      "metrics": {
+        "learn_transfer_kib": {
+          "before": 7.8,
+          "after": 427.2,
+          "unit": "KiB",
+          "change": "54.8x heavier than Playground static shell",
+          "note": "Document included; 84 resources."
+        },
+        "practice_transfer_kib": {
+          "before": 7.8,
+          "after": 488.5,
+          "unit": "KiB",
+          "change": "62.6x heavier than Playground static shell",
+          "note": "Document included; 89 resources."
+        },
+        "learn_boot_graph_kib": {
+          "before": 265,
+          "after": 652.6,
+          "unit": "KiB",
+          "change": "2.5x Playground boot graph",
+          "note": "Minified static graph, 46 files, entry 126.7 KiB."
+        },
+        "practice_boot_graph_kib": {
+          "before": 265,
+          "after": 819.6,
+          "unit": "KiB",
+          "change": "3.1x Playground boot graph",
+          "note": "Minified static graph, 60 files, entry 190.1 KiB."
+        },
+        "learn_repeat_transfer_kib": {
+          "before": 421.8,
+          "after": 1.7,
+          "unit": "KiB",
+          "change": "79 of 89 cache hits",
+          "note": "Subresource transfer cold to same-session repeat; local Fast 3G shape."
+        },
+        "practice_repeat_transfer_kib": {
+          "before": 480.8,
+          "after": 20,
+          "unit": "KiB",
+          "change": "repeat still sends 20 KiB",
+          "note": "18.0 KiB from two no-store API responses; 78 of 87 cache hits."
+        }
+      }
+    },
+    {
+      "id": "exp-standalone-index-build",
+      "date": "2026-12-14",
+      "area": "build and first paint",
+      "title": "Standalone Playground index, deferred chrome and parallel build passes",
+      "mechanism": "Build the Playground entry without sharing its static chunks with 27 other routes; generated modulepreload for the entry; pwa.js waits for idle; account sync waits 2.4 s or a draft change; editor mounts before the lower toolbar and method explorer; optional panels mount immediately after the editor and only retry on failed import; side-panel height observer writes once per frame. Build route graph and CSS/PurgeCSS passes together so the graph runs under CSS; compare repeated build output for identical bytes.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "request/transfer cuts stable; timing directional; build A/B six runs each",
+      "before": "Cold load 434 ms, DOMContentLoaded 401 ms, LCP 248 ms, longest task 130 ms, 78 requests, transfer 437.5 KiB; entry 116.4 KiB minified. Build graph-before-CSS median 3.45 s (range 3.17-3.63 s); route graph 143-162 ms; route CSS 2.26-2.34 s after graph.",
+      "after": "Load 404 ms (-30 ms, -6.9%), DOMContentLoaded 364 ms (-37 ms, -9.3%), LCP 244 ms (-4 ms), longest task 125 ms (-5 ms), 59 requests (-19, -24%), transfer 412.3 KiB (-25.2 KiB, -5.8%). Third run 188 ms load, 124 ms LCP, 2.72 MB heap, 407.4 KiB, 58 requests, 66 ms longest task. Entry grew 116.4 to 169.8 KiB minified; isolated index pass 99-205 ms with about 10 ms marginal wall cost. Overlap build median 3.34 s (range 3.26-3.41); route graph 211-249 ms under CSS; route CSS 2.34-2.42 s with graph; net full-build cut 110 ms; route output byte-identical.",
+      "lesson": "Separate the index entry graph to cut requests and transfer, then defer optional chrome. At build time, run the route graph under CSS and verify byte-identical output; timing moved more than the 30 ms load delta, so treat load as directional.",
+      "metrics": {
+        "requests": {
+          "before": 78,
+          "after": 59,
+          "unit": "requests",
+          "change": "-24%"
+        },
+        "transfer_kib": {
+          "before": 437.5,
+          "after": 412.3,
+          "unit": "KiB",
+          "change": "-5.8%"
+        },
+        "load_ms": {
+          "before": 434,
+          "after": 404,
+          "unit": "ms",
+          "change": "-6.9%",
+          "note": "Directional; third run 188 ms."
+        },
+        "entry_kib": {
+          "before": 116.4,
+          "after": 169.8,
+          "unit": "KiB",
+          "change": "grew; index carries its own graph"
+        },
+        "build_median_s": {
+          "before": 3.45,
+          "after": 3.34,
+          "unit": "s",
+          "change": "net 110 ms build cut",
+          "note": "Graph under CSS pass; output byte-identical."
+        }
+      }
+    },
+    {
+      "id": "exp-learn-study-tools-lazy",
+      "date": "2026-12-16",
+      "area": "route audit follow-up",
+      "title": "Mount Learn study tools only when the disclosure opens",
+      "mechanism": "Remove the renderLesson() deferred CSS preload and mount the recall deck, learning loop and study board from a toggle listener on .core-study-tools, or immediately for ?recall=1 (which now opens the disclosure). core-foundation wraps the placeholder hosts so the disclosure always exists. Failure states stay retryable.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "resources, bytes and DOM counts stable across 3 samples; local headless Edge 159 at 1440x900",
+      "before": "Learn visibility probe: 84 resources, 427.2 KiB incl. document (432,426 B subresources), 4,225 DOM nodes; route-learn-deferred CSS (8,244 B br11) fetched on every load; the recall deck and support boards mounted inside the closed Study tools disclosure.",
+      "after": "Same probe: 82 resources, 370.8 KiB incl. document (374,689 B subresources), 1,660 DOM nodes; no deferred CSS request, no recall-index chunk request and no board DOM on default load. Opening Study tools loads the sheet (8,244 B br11) and mounts all boards; ?recall=1 opens the disclosure and mounts the recall deck. Page errors 0.",
+      "lesson": "The deferred Learn sheet was split off the blocking path but still fetched and mounted into a closed disclosure. Gate it on the user opening that disclosure (or an explicit recall URL), verify open-state mounting, and check both bytes and DOM nodes.",
+      "metrics": {
+        "learn_resources": {
+          "before": 84,
+          "after": 82,
+          "unit": "requests",
+          "change": "2 fewer requests",
+          "note": "Local visibility probe, 3 samples, cache off."
+        },
+        "learn_cold_transfer_kib": {
+          "before": 427.2,
+          "after": 370.8,
+          "unit": "KiB",
+          "change": "56.4 KiB lighter (13.2%)",
+          "note": "Includes HTML document; subresources 432,426 to 374,689 B."
+        },
+        "learn_dom_nodes": {
+          "before": 4225,
+          "after": 1660,
+          "unit": "nodes",
+          "change": "60.7% fewer",
+          "note": "Default lesson load with Study tools closed."
+        },
+        "learn_deferred_css_on_load_b": {
+          "before": 8244,
+          "after": 0,
+          "unit": "B",
+          "change": "fetched only on open",
+          "note": "route-learn-deferred.B383DDB744.css; encoded body 7,944 B in the open-state probe."
+        }
+      }
+    },
+    {
+      "id": "exp-practice-repeat-api-cache",
+      "date": "2026-12-16",
+      "area": "cache layer",
+      "title": "Browser-cache normal Practice LeetCode read APIs",
+      "mechanism": "server/api.js json() accepts a cache header. GET /api/leetcode/problems uses private, max-age=300, stale-while-revalidate=600; GET /api/leetcode/problem uses private, max-age=900, stale-while-revalidate=1800. refresh=1 and live=1 keep no-store. The server already cached upstream LeetCode data for 6 h / 7 d.",
+      "verdict": "kept",
+      "impact": "high",
+      "confidence": "transfer bytes, cache hits and headers stable; repeat timings directional; local Fast 3G",
+      "before": "Local Fast 3G 5-sample audit: repeat subresources 20.0 KiB / 87 requests, 78 of 87 cache hits; two no-store API responses sent 18.0 KiB; repeat LCP 836 ms, restart LCP 888 ms.",
+      "after": "3-sample rerun: repeat and restart subresources 2.1 KiB / 87 requests, 80 of 87 cache hits; API URLs gone from repeat network; repeat LCP 528 ms, restart LCP 512 ms; cold stays 480.8 KiB / 88 requests. Local Node server only; the static host returns 404 for /api and uses the bundled catalog.",
+      "lesson": "A high cache-hit ratio can still hide large no-store API bodies. Cache read-only API data with a bounded TTL and explicit refresh/live bypasses, then verify the repeat URL list.",
+      "metrics": {
+        "practice_repeat_transfer_kib": {
+          "before": 20,
+          "after": 2.1,
+          "unit": "KiB",
+          "change": "89.5% lighter (-17.9 KiB)",
+          "note": "Same-session and browser-restart repeat; 3-sample rerun."
+        },
+        "practice_repeat_cache_hits": {
+          "before": "78 of 87",
+          "after": "80 of 87",
+          "unit": "requests",
+          "change": "both API reads moved to cache",
+          "note": "CDP cache hits; API absent from repeat network."
+        },
+        "practice_repeat_lcp_ms": {
+          "before": 836,
+          "after": 528,
+          "unit": "ms",
+          "change": "directional",
+          "note": "Baseline 5 samples, rerun 3 samples; restart 888 to 512 ms."
+        },
+        "practice_repeat_api_kib": {
+          "before": 18,
+          "after": 0,
+          "unit": "KiB",
+          "change": "no API response on repeat",
+          "note": "Two read-only API requests."
+        }
+      }
+    }
+  ],
+  "dead_ends": [
+    {
+      "id": "dead-content-visibility",
+      "date": "2026-12-12",
+      "area": "CSS paint",
+      "attempt": "content-visibility: auto on below-fold rails and result panes.",
+      "outcome": "Flat paint and layout in a seven-sample A/B; rules removed (-501 B core CSS, -342 B Learn CSS).",
+      "why": "Targets were on screen, 0x0 or hidden in every sample, so they were not eligible to skip paint.",
+      "lesson": "Check eligibility and measure paint/layout before adding containment."
+    },
+    {
+      "id": "dead-delay-body-watcher",
+      "date": "2026-12-12",
+      "area": "startup JS",
+      "attempt": "Delay body-wide MutationObserver until load.",
+      "outcome": "Load 287 to 324 ms, LCP 396 to 460 ms; reverted.",
+      "why": "Work still ran later and landed on a worse part of load.",
+      "lesson": "Replace the mechanism with named mount hooks instead of postponing it."
+    },
+    {
+      "id": "dead-lazy-method-list",
+      "date": "2026-12-12",
+      "area": "method rail",
+      "attempt": "Lazy method list with no 180 ms first-binding pass.",
+      "outcome": "Heap 3.27 to 2.88 MB, but 3 code-map layout checks failed; reverted.",
+      "why": "The code map depended on the first-binding pass layout.",
+      "lesson": "A memory win that breaks layout is not a win."
+    },
+    {
+      "id": "dead-remove-board-css",
+      "date": "2026-12-12",
+      "area": "CSS",
+      "attempt": "Remove board CSS from Playground bundle.",
+      "outcome": "3 code-map layout checks failed; reverted.",
+      "why": "The board rules were not optional for that layout.",
+      "lesson": "Check layout coverage before splitting shared CSS."
+    },
+    {
+      "id": "dead-static-live-preview",
+      "date": "2026-12-12",
+      "area": "preview markup",
+      "attempt": "Static live-preview markup.",
+      "outcome": "No clean gain; reverted.",
+      "why": "Saved work was too small for the added complexity.",
+      "lesson": "Revert neutral experiments."
+    },
+    {
+      "id": "dead-css-dead-rule-purge",
+      "date": "2026-12-12",
+      "area": "CSS size",
+      "attempt": "Remove 61 dead selectors from 15 shared source sheets.",
+      "outcome": "4,788 raw bytes cut but only 74 minified route-index bytes; reverted.",
+      "why": "The same rules also shipped from the core shell sheet.",
+      "lesson": "Measure purged/minified output, not source bytes."
+    },
+    {
+      "id": "dead-reference-manual-lazy",
+      "date": "2026-12-13",
+      "area": "route lazy loading",
+      "attempt": "Make the reference manual a lazy module.",
+      "outcome": "Rejected during integration; file restored to HEAD.",
+      "why": "boot() opens the field guide by default, so the manual is first-paint content.",
+      "lesson": "Never lazy-load what the first screen shows."
+    },
+    {
+      "id": "dead-immediate-idle-import",
+      "date": "2026-12-14",
+      "area": "idle scheduling",
+      "attempt": "Import optional panels immediately instead of on idle.",
+      "outcome": "Panel 68 ms sooner (280 to 212 ms) and load 10 ms sooner (193 to 183 ms), but first pointerdown handling went 6.4 to 14.6 ms. Idle start stayed.",
+      "why": "Immediate import competed with the first click.",
+      "lesson": "Measure the first interaction, not only load."
+    },
+    {
+      "id": "dead-no-idle-fallback",
+      "date": "2026-12-14",
+      "area": "idle fallback",
+      "attempt": "Fixed 1800 ms fallback for browsers without requestIdleCallback replaced by 0 ms start.",
+      "outcome": "Interleaved A/B: load +2.1 ms (inside noise), LCP and long task inside range, first optional panel -1,575 ms (2,073 to 491 ms). Kept for visible gain, not load claim.",
+      "why": "The fallback was a visible-panel fix, not a load-time win.",
+      "lesson": "Label the metric a change actually moves."
+    },
+    {
+      "id": "dead-route-css-split-load-claim",
+      "date": "2026-12-13",
+      "area": "CSS delivery",
+      "attempt": "Claim a load-time win from splitting route-index CSS.",
+      "outcome": "Transfer -6.2 KiB, resources 52, but load 417-438 ms against 409 ms before; no load claim.",
+      "why": "The blocking sheet is still 252 KB raw; the deferred sheet is not fetched cold.",
+      "lesson": "Claim the byte cut, not a load-time win."
+    },
+    {
+      "id": "dead-late-css-total-size",
+      "date": "2026-12-16",
+      "area": "CSS splitting",
+      "attempt": "Expect the late route CSS split to reduce total eventual bytes.",
+      "outcome": "Combined desktop Brotli 66.9 KB vs 62.7 KB single (+4.1 KB) once the late sheet loads; cold first paint and cold hydration still drop.",
+      "why": "Splitting loses shared Brotli compression.",
+      "lesson": "Use a late split when early bytes matter more than total eventual bytes; state the trade."
+    },
+    {
+      "id": "dead-edge-brotli-q9",
+      "date": "2026-12-13",
+      "area": "hosting compression",
+      "attempt": "Expect local Brotli q9 encoding to cut deployed bytes and time.",
+      "outcome": "Cloudflare edge served zstd to the browser and its brotli behaved like q4; q9 local encode saved nothing on the edge. Local q9 is not the deployed path.",
+      "why": "The local server encoder is not in the Cloudflare Worker ASSETS path.",
+      "lesson": "Measure the real edge; to get q9 bytes there, deploy precompressed q9 assets."
+    },
+    {
+      "id": "dead-learn-deferred-css-render",
+      "date": "2026-12-16",
+      "area": "CSS delivery",
+      "attempt": "Count Learn's deferred stylesheet split as a cold-transfer win.",
+      "outcome": "The deferred Learn sheet (route-learn-deferred.B383DDB744.css, 42,881 B raw / 8,244 B Brotli) loaded in all 5 Learn samples inside the 2 s settle window; blocking Learn CSS stayed at 409,547 B raw / 57,711 B Brotli and Practice blocking CSS at 553,975 B raw / 69,934 B Brotli. Fixed 16 December in exp-learn-study-tools-lazy: gated on opening Study tools or ?recall=1.",
+      "why": "renderLesson() calls loadDeferredLearnCss() immediately, so the deferred sheet is not gated by intent; it only stays off the render-blocking path.",
+      "lesson": "A deferred sheet helps only when the route does not fetch it during the measured load. Check fetched CSS in every run and remove unconditional calls."
+    },
+    {
+      "id": "dead-warm-prefetch-hydration",
+      "date": "2026-12-16",
+      "area": "hydration",
+      "attempt": "Warm prefetch to speed hydration.",
+      "outcome": "No hydration gain; hydration was about 182-184 ms.",
+      "why": "Repeated style recalculation and layout work dominated, not download.",
+      "lesson": "Trace hydration phases before adding prefetch."
+    },
+    {
+      "id": "dead-4x-10x-targets",
+      "date": "2026-12-13",
+      "area": "target setting",
+      "attempt": "Reach 4x lighter boot and 10x faster load with safe code splits.",
+      "outcome": "Not reached; see exp-ceiling-analysis.",
+      "why": "Interactive shell and blocking CSS arithmetic floor exceeds the target before data.",
+      "lesson": "Compute the floor first; a larger multiplier needs a product change."
+    },
+    {
+      "id": "dead-panel-timer-load-claim",
+      "date": "2026-12-14",
+      "area": "idle panel timer",
+      "attempt": "Remove the 1.8 s optional-panel timer and expect a load-time win.",
+      "outcome": "Fresh Playground at 1440x900 and 390x844 showed every optional panel about 125-315 ms after navigation instead of 1.8 s, and the deferred stylesheet loaded. Load did not move; the same four small-width toolbar failures existed with and without the timer.",
+      "why": "The timer hid panel latency; it did not cause load work.",
+      "lesson": "Keep the removal for visible panel speed; do not claim a load win."
+    }
+  ],
+  "surprises": [
+    {
+      "id": "surprise-font-layout-tax",
+      "title": "Fonts dominated cold first layout",
+      "detail": "With browser cache cleared, many families/weights/sizes cost about 143-153 ms layout. One weight, four sizes and two families cost about 41-49 ms layout and cut load from 173 ms to 70 ms while transfer barely changed.",
+      "lesson": "Measure layout and fonts under a cold cache, not only network bytes."
+    },
+    {
+      "id": "surprise-zero-subresources",
+      "title": "A usable editor shell can paint with zero subresources",
+      "detail": "Inline SVG favicon, delayed manifest and studio layout, deferred template and inline critical CSS left the document as the only request: 7.8 KiB transfer, 0 subresources, 0 ms long task.",
+      "lesson": "Challenge every pre-hydration request. Some can move after intent."
+    },
+    {
+      "id": "surprise-cpu-idle-layout-bound",
+      "title": "CPU was mostly idle before the final jump",
+      "detail": "Profiles on Playground, Practice and Learn were 90.5-92.2% idle with no JS function over 3%. Boot trace: 0.12 s layout, 0.06 s style, 0.03 s script.",
+      "lesson": "When the CPU profile is idle, inspect layout, paint and scheduling."
+    },
+    {
+      "id": "surprise-one-transition-layouts",
+      "title": "One grid transition caused 20 of 44 Practice layouts",
+      "detail": "A transition on grid-template-columns animated layout for 260 ms; removing it cut layout count 45%.",
+      "lesson": "Audit transitions on grid, width and height."
+    },
+    {
+      "id": "surprise-idle-scene-paints",
+      "title": "A hidden scene painted 60 fps with nothing to animate",
+      "detail": "Capping idle execution scene paints to 30 fps cut measured paints from 60 to 22 per second (-63%).",
+      "lesson": "Animation loops need an active reason and visibility gate."
+    },
+    {
+      "id": "surprise-settle-window-transfer",
+      "title": "Deferred code still counted in transfer",
+      "detail": "The 14 Dec full-app pass moved PWA and route chunks after load, but five-sample transfer stayed flat at 408.1 to 408.2 KiB because they still loaded inside the settle window.",
+      "lesson": "Lazy only helps the measured window if the work leaves that window."
+    },
+    {
+      "id": "surprise-sync-vs-frame",
+      "title": "Sync typing improved 28.5x while frame median stayed near 16 ms",
+      "detail": "Input blocking fell from 14.25 ms to 0.50 ms median, but display cadence bounds frame time and 103-114 ms spikes remained in 4 of 5 runs.",
+      "lesson": "Report input-path time and paint/frame time separately."
+    },
+    {
+      "id": "surprise-hydration-layout-cost",
+      "title": "Hydration cost is style and layout, not download",
+      "detail": "Hydration trace: UpdateLayoutTree about 226 ms across 24 recalculations; Layout about 163 ms across 13 layouts. Warm prefetch gave no hydration gain.",
+      "lesson": "Profile hydration phases before adding prefetch; next target is repeated style/layout."
+    },
+    {
+      "id": "surprise-benchmark-leak",
+      "title": "Leaked browsers distorted early numbers",
+      "detail": "About 2,000 old headless Edge processes made early runs slow. After cleanup, the unchanged build measured 287 ms load instead of 569 ms.",
+      "lesson": "Clean process trees per sample and check the machine before trusting a baseline."
+    },
+    {
+      "id": "surprise-fast-fcp-skeleton",
+      "title": "Fast first paint can still be a loading skeleton",
+      "detail": "Learn FCP median 148 ms and Practice FCP median 104 ms looked fast, but usable content came later: Learn's interactive snapshot was a 105-node loading lesson skeleton and lesson text was ready at 167 ms; Practice's interactive snapshot had 355 nodes, 0 rows and no editor, with rows ready at 206 ms and problem plus editor at 264 ms. With route JS blocked, Learn kept 1 visible control and Practice kept 30 visible controls, 0 rows and no editor. Boot graphs were 652.6 KiB and 819.6 KiB minified, 2.5-3.1x the Playground.",
+      "lesson": "Check what is visible at first paint and when route JS fails, not only the FCP timestamp."
+    },
+    {
+      "id": "surprise-prefix-hash-cache",
+      "title": "Prefix-hash cache made Ruby method colour both fast and safe",
+      "detail": "Assignment index plus two 32-bit rolling hashes of the exact prefix let typing below the caret reuse cache; editing above changed the hash. Outputs matched old tokenizer on 19 fixtures and 300 generated sources.",
+      "lesson": "Use a complete, cheap cache key and test invalidation on edits above the caret."
+    }
+  ],
+  "rules": [
+    {
+      "id": "rule-clean-baseline",
+      "principle": "P0",
+      "title": "Start from a clean, recorded baseline",
+      "rule": "Record build hash, browser, viewport, sample count, cache and service worker state, settle window and machine load. Close leaked browsers.",
+      "actions": [
+        "Use a fresh browser profile per sample and stop its full process tree.",
+        "Record before and after in docs/performance-notes.md with raw evidence paths.",
+        "Use interleaved A/B order for noisy timing."
+      ],
+      "anti_patterns": [
+        "Comparing a single run on a busy desktop against an old number.",
+        "Leaving previous headless browsers running."
+      ],
+      "evidence_ids": [
+        "exp-static-shell-hydration",
+        "exp-ceiling-analysis"
+      ]
+    },
+    {
+      "id": "rule-separate-states",
+      "principle": "P0",
+      "title": "Measure first paint and settled app separately",
+      "rule": "Report static first paint before intent and hydrated/settled state as two rows. Include the navigation document in transfer.",
+      "actions": [
+        "Run a cold probe with no intent and a separate probe after hydration.",
+        "State CLI, local server, edge or real device for each table.",
+        "Report range and sample count for timing."
+      ],
+      "anti_patterns": [
+        "Calling static first paint 'the app' when hydration is heavier.",
+        "Counting only subresource entries and omitting the HTML document."
+      ],
+      "evidence_ids": [
+        "exp-static-shell-hydration",
+        "exp-hydration-tradeoff"
+      ]
+    },
+    {
+      "id": "rule-stable-counts",
+      "principle": "P0",
+      "title": "Trust bytes, requests and counts when timing is noisy",
+      "rule": "Keep stable byte/request/resource/node wins even when timing ranges overlap, and do not claim a speedup from noise.",
+      "actions": [
+        "Report both stable counts and timing ranges.",
+        "Use timing claims only when ranges separate or an interleaved A/B supports them.",
+        "Tighten budgets only after a measured run with margin."
+      ],
+      "anti_patterns": [
+        "A headline multiplier from two noisy runs.",
+        "Raising a budget limit without a recorded measured reason."
+      ],
+      "evidence_ids": [
+        "exp-font-diet",
+        "exp-zero-request-shell",
+        "exp-lazy-editor-files"
+      ]
+    },
+    {
+      "id": "rule-arithmetic-floor",
+      "principle": "P0",
+      "title": "Compute the arithmetic floor before promising a target",
+      "rule": "Add up the minimum first-paint shell, CSS and browser startup work. If the floor exceeds the target, say so and name the product change required.",
+      "actions": [
+        "List mandatory first-paint modules and blocking CSS.",
+        "Compare the sum with 1/N of the current measure.",
+        "State what would have to move after first paint to reach the target."
+      ],
+      "anti_patterns": [
+        "Promising 4x or 10x from another safe lazy import.",
+        "Measuring only the optional code and ignoring the editor shell."
+      ],
+      "evidence_ids": [
+        "exp-ceiling-analysis"
+      ]
+    },
+    {
+      "id": "rule-static-shell",
+      "principle": "P1",
+      "title": "Paint a real static shell first",
+      "rule": "First paint is static HTML and small critical CSS that looks like the app and can accept typing. Load the app bundle and full stylesheet on first intent or a fallback.",
+      "actions": [
+        "Generate the shell from a hand-written critical CSS file.",
+        "Keep the first screen visually complete and usable before JavaScript.",
+        "Hydrate on pointer, key, touch, focus, wheel or a fallback timer."
+      ],
+      "anti_patterns": [
+        "Blank page, spinner or full-page loading overlay.",
+        "Blocking first paint on a large route CSS sheet or app bundle."
+      ],
+      "evidence_ids": [
+        "exp-static-shell-hydration",
+        "exp-zero-request-shell",
+        "exp-cross-route-first-paint"
+      ]
+    },
+    {
+      "id": "rule-font-diet",
+      "principle": "P2",
+      "title": "Cut font families, weights and sizes on the critical path",
+      "rule": "Use one UI family, one code family, one body weight and a short size scale. Use text-shadow or another cheap style for fake bold instead of another font weight.",
+      "actions": [
+        "Inventory every family, weight and size in the first screen.",
+        "Test 2-3 typography variants with a cold cache layout probe.",
+        "Measure layout duration, not only transfer."
+      ],
+      "anti_patterns": [
+        "Loading a second weight for a few bold labels.",
+        "Checking fonts only in a warm browser."
+      ],
+      "evidence_ids": [
+        "exp-font-diet"
+      ]
+    },
+    {
+      "id": "rule-purge-split-css",
+      "principle": "P2",
+      "title": "Purge CSS per route and split late CSS away from first paint",
+      "rule": "Purge each route against its real module graph; keep only shell/hydration/eager rules in the initial sheet; put gated and idle module rules in a late sheet loaded on intent.",
+      "actions": [
+        "Measure minified/compressed output, not raw source bytes.",
+        "Keep cascade layer order stable across media changes.",
+        "Keep old loaded sheets in place when switching variants."
+      ],
+      "anti_patterns": [
+        "Purging rules that still ship from another shared sheet.",
+        "Removing an old stylesheet during a media switch and flipping layer order.",
+        "Lazy-loading CSS needed by the first screen."
+      ],
+      "evidence_ids": [
+        "exp-purgecss",
+        "exp-route-css-split",
+        "exp-deferred-template-late-css",
+        "exp-learn-study-tools-lazy"
+      ]
+    },
+    {
+      "id": "rule-defer-markup",
+      "principle": "P2",
+      "title": "Keep hidden markup out of the first HTML document",
+      "rule": "Move dialogs, shortcuts, hidden tools, secondary output and static highlight into a template mounted by the bundle.",
+      "actions": [
+        "List every element in the HTML document that is hidden before intent.",
+        "Move hidden nodes to a template module included in the index PurgeCSS content.",
+        "Keep critical CSS small and inline."
+      ],
+      "anti_patterns": [
+        "Shipping all dialogs and hidden panels in the initial HTML for every visitor.",
+        "Trimming HTML by removing the visible static shell."
+      ],
+      "evidence_ids": [
+        "exp-font-diet",
+        "exp-deferred-template-late-css"
+      ]
+    },
+    {
+      "id": "rule-compress-assets",
+      "principle": "P2",
+      "title": "Compress and convert images and runtime assets",
+      "rule": "Convert screenshots to WebP at display size; compress large runtime WASM and precompress it at build time.",
+      "actions": [
+        "Measure total bytes for each asset class.",
+        "Use 960 px WebP for gallery captures with intrinsic dimensions.",
+        "Serve runtime files with ETag and a bounded cache lifetime."
+      ],
+      "anti_patterns": [
+        "Shipping full-size PNG screenshots on demand.",
+        "Letting stable WASM names cache forever without revalidation."
+      ],
+      "evidence_ids": [
+        "exp-webp-ui-history",
+        "exp-wasm-runtime-cache"
+      ]
+    },
+    {
+      "id": "rule-lazy-intent",
+      "principle": "P3",
+      "title": "Lazy-load optional surfaces on the first real intent",
+      "rule": "Dynamic import optional panels, dialogs, editor actions, AI, accounts, long lists and secondary tools only when the user asks for them.",
+      "actions": [
+        "Split by surface or language choice, not by arbitrary file size.",
+        "Keep loading, failure, retry and cleanup states.",
+        "Use a fallback timer/idle for visitors who do not interact."
+      ],
+      "anti_patterns": [
+        "Lazy-loading default-open content or above-fold content.",
+        "Permanent Loading rows after a failed import.",
+        "Deferring work only into the same settle window."
+      ],
+      "evidence_ids": [
+        "exp-startup-intent-split",
+        "exp-boot-graph-split",
+        "exp-lazy-editor-files",
+        "exp-practice-learn-support-split",
+        "exp-learn-study-tools-lazy"
+      ]
+    },
+    {
+      "id": "rule-linear-hot-loop",
+      "principle": "P4",
+      "title": "Make hot interactions linear in changed work",
+      "rule": "Profile the interaction, then replace full scans, full DOM rebuilds and repeated layout reads with single passes, changed-row patches, indexes and cached metrics.",
+      "actions": [
+        "Measure per-key/per-frame self time and frame time separately.",
+        "Patch only changed lines or rows; reuse unchanged nodes and gutter text.",
+        "Cache font metrics until resize, theme, font load or compact-mode change; refresh after two frames for root CSS variable changes."
+      ],
+      "anti_patterns": [
+        "Rebuilding all highlighted lines on every key.",
+        "Reading computed style or layout once per token/overlay.",
+        "Claiming 28x faster paint when only sync input work fell."
+      ],
+      "evidence_ids": [
+        "exp-editor-paint-rewrite",
+        "exp-editor-sync-10x",
+        "exp-ruby-tokenizer-cache"
+      ]
+    },
+    {
+      "id": "rule-cache-invalidation",
+      "principle": "P4",
+      "title": "Memoize with complete keys and safe copies",
+      "rule": "Cache inference and editor lookups using a key that includes all meaning-changing context; return copies; clear on source, context, theme or selection change.",
+      "actions": [
+        "Include receiver/block shape, assignment context and exact prefix hash for Ruby method colour.",
+        "Return copies of Maps and element objects so callers cannot poison the cache.",
+        "Test cache hit, edit-above-caret invalidation and unusual carets."
+      ],
+      "anti_patterns": [
+        "Caching by receiver name only when assignment can change.",
+        "Returning a mutable cached object by reference."
+      ],
+      "evidence_ids": [
+        "exp-editor-sync-10x",
+        "exp-ruby-tokenizer-cache",
+        "exp-practice-repeat-api-cache"
+      ]
+    },
+    {
+      "id": "rule-coalesce-frame",
+      "principle": "P4",
+      "title": "Coalesce DOM and preview updates to one frame",
+      "rule": "Schedule repaint, code map, value preview and method binding to one requestAnimationFrame; keep direct run/language calls immediate.",
+      "actions": [
+        "Merge duplicate calls from input, caret and microtasks.",
+        "Skip unchanged lists and selects.",
+        "Keep the latest data and cancel stale scheduled work."
+      ],
+      "anti_patterns": [
+        "Updating the same preview from input, caret and microtask separately.",
+        "Rebuilding a select or method list when its key is unchanged."
+      ],
+      "evidence_ids": [
+        "exp-editor-paint-rewrite",
+        "exp-editor-sync-10x"
+      ]
+    },
+    {
+      "id": "rule-remove-layout-animation",
+      "principle": "P4",
+      "title": "Remove layout-changing transitions and idle loops",
+      "rule": "Do not animate grid tracks, width or height for a panel open. Stop animation, polls and clocks when hidden or offscreen; cap idle scene paints.",
+      "actions": [
+        "Search CSS for transitions on grid-template-columns, width and height.",
+        "Use visibility/hidden state to pause timers and animation loops.",
+        "Use pagehide with persisted check for bfcache-safe cleanup."
+      ],
+      "anti_patterns": [
+        "A 260 ms grid transition that dirties layout objects every frame.",
+        "Always-on 100 ms clock interval while a board is paused.",
+        "Animation loop painting a static scene at 60 fps."
+      ],
+      "evidence_ids": [
+        "exp-layout-transition-removal",
+        "exp-profile-idle-scene",
+        "exp-overlooked-paths"
+      ]
+    },
+    {
+      "id": "rule-immutable-cache",
+      "principle": "P5",
+      "title": "Hash assets and cache immutable forever; revalidate HTML",
+      "rule": "Content-hash route JS/CSS, serve one-year immutable cache, keep HTML revalidating so deploys are visible, and bundle serial shell CSS imports into one hashed sheet.",
+      "actions": [
+        "Verify headers and cache hits on the deployed edge.",
+        "Test cold, same-session repeat and repeat after browser restart.",
+        "Keep a safe cache lifetime with ETag for stable runtime file names."
+      ],
+      "anti_patterns": [
+        "Serving non-hashed CSS with no-cache while revalidating five requests.",
+        "Caching HTML forever and hiding deploys."
+      ],
+      "evidence_ids": [
+        "exp-deployed-repeat-cache",
+        "exp-shell-css-bundle",
+        "exp-wasm-runtime-cache"
+      ]
+    },
+    {
+      "id": "rule-precompressed-sidecars",
+      "principle": "P5",
+      "title": "Precompress at build time and serve the sidecar",
+      "rule": "Build Brotli q11 sidecars for current route JS/CSS/HTML 2,048+ bytes, prune stale ones, and resolve clean/directory URLs before sidecar lookup.",
+      "actions": [
+        "Verify a fresh server process uses the sidecar.",
+        "Check /app/, /app/index.html, /app/learn and /app/learn.html.",
+        "Keep cache headers unchanged."
+      ],
+      "anti_patterns": [
+        "Recomputing q11 compression per request.",
+        "Assuming local q9 output equals the deployed edge encoding."
+      ],
+      "evidence_ids": [
+        "exp-precompressed-sidecars",
+        "exp-wasm-runtime-cache"
+      ]
+    },
+    {
+      "id": "rule-worker-cache",
+      "principle": "P5",
+      "title": "Cache-first for hashed route chunks in the service worker",
+      "rule": "Treat route-chunk-*.js as hashed assets; warm current boot chunks once after activation with bounded concurrency and entry count; keep non-hashed/API traffic out of the cache.",
+      "actions": [
+        "Dedupe URLs, limit warm to 4 concurrent fetches and 256 hashed entries.",
+        "Test a reload with HTTP cache disabled and confirm zero transfer.",
+        "Version the cache when policy changes."
+      ],
+      "anti_patterns": [
+        "Network-first for hashed boot chunks on repeat visits.",
+        "Unbounded cache growth or caching API responses."
+      ],
+      "evidence_ids": [
+        "exp-sw-cache-first",
+        "exp-overlooked-paths"
+      ]
+    },
+    {
+      "id": "rule-hydration-seams",
+      "principle": "P6",
+      "title": "Make hydration seamless and recoverable",
+      "rule": "Preserve focus, selection and typed text; replay first tap on static Run; use media=print then all for route CSS; keep layer order; handle resize during hydration; retry failed lazy CSS/imports.",
+      "actions": [
+        "Test typing before hydration and after swap; test first tap on primary action.",
+        "Test media change during a held pending stylesheet request.",
+        "Show loading/disabled states for lazy dialogs and remember close during load."
+      ],
+      "anti_patterns": [
+        "Losing the first click when the static button disappears.",
+        "View Transition double-exposure ghost on phone (use 1 ms at <=699 px).",
+        "Dropping the old stylesheet on media change and breaking cascade layers."
+      ],
+      "evidence_ids": [
+        "exp-zero-request-shell",
+        "exp-lazy-editor-files",
+        "exp-deferred-template-late-css"
+      ]
+    },
+    {
+      "id": "rule-budget-gate",
+      "principle": "P6",
+      "title": "Keep a budget gate and tighten it with evidence",
+      "rule": "Use a cold-load budget for load, LCP, heap, transfer, resources and longest long task. Raise limits only with a measured reason; tighten after a run with margin.",
+      "actions": [
+        "Run npm run perf:budget for first-paint changes.",
+        "Run layout audit, core workflow, route-build tests and focused probes.",
+        "Record dead ends and waivers with evidence."
+      ],
+      "anti_patterns": [
+        "A green build with no budget check after a first-paint change.",
+        "Ignoring layout failures caused by a speed experiment."
+      ],
+      "evidence_ids": [
+        "exp-static-shell-hydration",
+        "exp-font-diet",
+        "exp-deferred-template-late-css"
+      ]
+    },
+    {
+      "id": "rule-route-baseline",
+      "principle": "P0",
+      "title": "Baseline and budget each user route, not only the landing page",
+      "rule": "Every route that users open directly needs its own cold first-paint, boot-ready, blocked-JS and repeat-visit baseline. Put those limits in the gate before optimizing one route.",
+      "actions": [
+        "Record entry bundle, blocking CSS, boot graph, fonts, resource count and document-inclusive transfer per route.",
+        "Measure what is visible before boot and after route JavaScript is blocked.",
+        "Add per-route budget limits; a passing Playground gate is not coverage."
+      ],
+      "anti_patterns": [
+        "One budget for the landing page and no numbers for Practice, Learn or other entry routes.",
+        "Calling a fast FCP or a loading skeleton a usable static shell."
+      ],
+      "evidence_ids": [
+        "exp-practice-learn-audit",
+        "exp-practice-learn-support-split",
+        "exp-cross-route-first-paint"
+      ]
+    },
+    {
+      "id": "rule-repeat-network",
+      "principle": "P5",
+      "title": "Inspect non-cached network responses on repeat visits",
+      "rule": "A high cache-hit ratio is not enough. List every repeat network response; remove no-store API data and unhashed no-cache support assets from the critical repeat path, or cache them with explicit invalidation.",
+      "actions": [
+        "Record same-session and browser-restart repeat transfer with the request URLs that missed cache.",
+        "Check Cache-Control on API data and shared support files, not only hashed route assets.",
+        "Prefer bundled or local data first with background refresh, and hash or version shared assets."
+      ],
+      "anti_patterns": [
+        "Calling repeat visits cached from the hit count while kilobytes still cross the network.",
+        "Serving the same no-store catalog on every load when a bundled catalog already exists."
+      ],
+      "evidence_ids": [
+        "exp-practice-learn-audit",
+        "exp-deployed-repeat-cache",
+        "exp-sw-cache-first",
+        "exp-practice-repeat-api-cache"
+      ]
+    },
+    {
+      "id": "rule-parallel-build",
+      "principle": "P6",
+      "title": "Parallelize independent build passes and keep output byte-identical",
+      "rule": "Start route bundling and CSS purging together so the route graph runs under CSS; expect CPU contention, then compare repeated build output before keeping the change.",
+      "actions": [
+        "Run the two passes in parallel and log phase timings.",
+        "Compare every route output byte for byte against the serial build.",
+        "Report the net build cut and the contention cost separately."
+      ],
+      "anti_patterns": [
+        "Keeping the route graph after the CSS pass on the serial critical path.",
+        "Keeping a build speedup that changes hashed output."
+      ],
+      "evidence_ids": [
+        "exp-standalone-index-build"
+      ]
+    }
+  ],
+  "checklists": {
+    "new_app_audit": [
+      "Record baseline: build hash, viewport, browser, 5 samples, fresh profile, cache and service worker off, settle window, document included in transfer. Save raw JSON.",
+      "List every request before first meaningful paint. Can any request be zero?",
+      "Inventory every font family, weight and size on the first screen. Cut to one UI family, one code family, one weight, short scale. Measure cold layout.",
+      "Build a static shell with inline critical CSS. Keep the first screen visibly usable. Defer hidden markup.",
+      "Hydrate on first intent or fallback. Preserve focus, selection and typed text. Replay first tap on primary action.",
+      "Split boot graph on real intent with loading, error, retry and cleanup states. Do not defer above-fold content.",
+      "Purge CSS per route. Split late/gated CSS. Keep layer order stable across media changes.",
+      "Profile typing and panel opening. Remove full scans, per-key DOM rebuilds and repeated layout reads. Coalesce to one frame. Add invalidation tests.",
+      "Add cache layer: content hashes, immutable headers, build-time Brotli sidecars, ETag/304 HTML, bounded cache-first worker for hashed chunks, WebP/WASM compression.",
+      "Parallelize the build (route graph and PurgeCSS together; compare output hashes) and prove it with the budget gate, layout audit, core workflow, unit tests and focused probes. Record dead ends too."
+    ],
+    "perf_review": [
+      "Does the claim name the metric and state: first paint or settled app, local/deployed/real device?",
+      "Are bytes, requests and counts reported beside timing with range and sample count?",
+      "Does the change add any request, font, stylesheet or script before first paint?",
+      "Does it remove work, or only move it into the same measurement window?",
+      "Does the first screen stay usable before hydration? Is typed text preserved? Does first tap work?",
+      "Does every lazy path have loading, failure, retry and cleanup states?",
+      "Does every cache key invalidate on meaning-changing input? Are returned values copied?",
+      "Does route CSS/cascade layer order stay stable across hydration and media changes?",
+      "Are hidden tabs, offscreen scenes and closed panels idle?",
+      "Did the budget pass? Is any limit change justified and recorded?",
+      "Did build convergence, layout audit, core workflow and focused tests pass?",
+      "Was the result added to docs/performance-notes.md with raw evidence paths?"
+    ],
+    "lazy_load_guardrails": [
+      "Defer on a real intent signal plus fallback timer or idle callback.",
+      "Use one shared promise to prevent duplicate loads. Retry failed imports.",
+      "Disable or explain controls while loading. Remember a close during hydration so it does not reopen.",
+      "Wait for lazy CSS before mounting a panel. A failed sheet shows retry, not unstyled content.",
+      "Preserve user activation for popups. Do not lose the first click when replacing static controls.",
+      "Attach early capture handlers before deferred scripts for events like beforeinstallprompt.",
+      "Clean up timers, listeners and observers on close, route change and pagehide when safe.",
+      "Pause polls and countdowns while hidden; recompute from deadlines on return."
+    ],
+    "benchmark_setup": [
+      "Use a fresh browser profile per sample and stop the full process tree on Windows.",
+      "Disable HTTP cache and remove/disable service worker API for cold runs.",
+      "Include the navigation document in transfer and count subresources separately.",
+      "Use at least five samples and report median plus range for timing.",
+      "Measure first paint with no intent and settled state in a separate probe.",
+      "Interleave A/B orders when timing is noisy.",
+      "Record build hash, viewport, browser, server, machine load and settle window.",
+      "Save raw output under .cache/perf/ and summarize in docs/performance-notes.md."
+    ]
+  },
+  "metric_definitions": {
+    "load_ms": "Navigation start to load event.",
+    "lcp_ms": "Largest Contentful Paint.",
+    "heap_mb": "JS heap after forced GC.",
+    "transfer_kib": "Encoded bytes including the navigation document plus subresources.",
+    "resources": "Subresource requests after navigation; 0 means document-only first paint.",
+    "longest_long_task_ms": "Maximum long task duration in the measured window.",
+    "boot_graph": "Minified bytes statically reachable from the route entry bundle, including dynamic chunk references only when the boot graph calculator counts them; report file count and entry size separately.",
+    "first_paint": "Static shell before any user intent or hydration fallback.",
+    "hydrated": "App state after hydration on intent or forced at load for a probe.",
+    "sync_input_ms": "Synchronous work per key before the next animation frame.",
+    "frame_ms": "Time between animation frames; often bounded by display cadence.",
+    "layout_count": "Number of layout events in the measured window.",
+    "cls": "Cumulative Layout Shift; during a View Transition the Layout Instability API counts intermediate DOM swaps on phone/tablet."
+  },
+  "evidence": [
+    {
+      "id": "docs-performance-notes",
+      "path": "docs/performance-notes.md",
+      "role": "Chronological pass notes, tables, checks, audit fixes and waivers."
+    },
+    {
+      "id": "docs-perf-budget",
+      "path": "docs/perf-budget.json",
+      "role": "Current cold-load limits and latest measured run."
+    },
+    {
+      "id": "docs-performance-ranking",
+      "path": "docs/performance-ranking.md",
+      "role": "Early ranked next steps and follow-up status."
+    },
+    {
+      "id": "docs-perf-tasks",
+      "path": "docs/perf-tasks.md",
+      "role": "Parallel delivery cards and outcomes."
+    },
+    {
+      "id": "docs-startup-baseline",
+      "path": "docs/startup-baseline.md",
+      "role": "Cold and warm baseline notes."
+    },
+    {
+      "id": "docs-hot-reload-playbook",
+      "path": "docs/hot-reload-playbook.md",
+      "role": "Transferable static-shell and swap rules for hot reload."
+    },
+    {
+      "id": "tool-perf-budget",
+      "path": "tools/perf-budget.mjs",
+      "role": "Budget gate runner; npm run perf:budget."
+    },
+    {
+      "id": "tool-cold-load-benchmark",
+      "path": "tools/cold-load-benchmark.mjs",
+      "role": "Cold-load sample harness."
+    },
+    {
+      "id": "tool-boot-graph",
+      "path": "tools/boot-graph.mjs",
+      "role": "Boot graph size calculator; npm run perf:boot."
+    },
+    {
+      "id": "tool-layout-audit",
+      "path": "tools/layout-audit.js",
+      "role": "Responsive layout regression gate."
+    },
+    {
+      "id": "tool-core-workflow",
+      "path": "tools/core-workflow.js",
+      "role": "Core browser workflow gate."
+    },
+    {
+      "id": "docs-performance-playbook-schema",
+      "path": "docs/performance-playbook.schema.json",
+      "role": "JSON Schema contract for the machine-readable playbook."
+    },
+    {
+      "id": "tests-performance-playbook",
+      "path": "tests/performance-playbook.test.js",
+      "role": "Consistency and reference test for the playbook JSON, schema presence and budget scoreboard drift."
+    }
+  ],
+  "limits": [
+    "Most numbers are local Windows headless Edge or Chrome at 1440x900, with some 390x844 and 320x568 probes. Most passes had no real phone, hosted deployment or cross-browser run.",
+    "Local load timing moved by more than 300 ms on the same graph under machine load. Bytes, requests, resource counts and DOM node counts are the stable comparison.",
+    "The 15 Dec pass 3 baseline and the 16 Dec final build are different builds. The ladder uses the same budget method, not a same-tree A/B.",
+    "63 ms load / 7.8 KiB transfer / 0 subresources measures static first paint before intent. Hydrated state is heavier: final cold probe 24 resources / 142.8 KiB; earlier forced hydration 1.14 MB heap, 388 ms LCP, 156.5 KiB, 27 resources.",
+    "Phone and tablet CLS during hydration (0.32 at 390, 0.51 at 760) counts intermediate DOM swaps inside the View Transition; screenshots showed no visible flash.",
+    "Some probes were one-off local scripts in .cache/perf and are not committed benchmark commands. Recreate them before relying on exact numbers.",
+    "The deployed cache numbers measure this machine's route to the Cloudflare edge under a Fast 3G network shape, not a global claim.",
+    "The 4x/10x target analysis is an arithmetic floor, not a benchmark result.",
+    "The 15 Dec baseline transfer row is resource-only because the old benchmark omitted the navigation document; final rows include it. The difference is a few KiB.",
+    "The 16 Dec Practice and Learn audit ran locally on headless Edge 159 at 1440x900 with 5 cold samples per route. Probe timings differed from the cold benchmark on the same build (Learn 285 ms vs 206 ms load; Practice 177 ms vs 157 ms), so use bytes and counts as stable and timing as directional. No real phone or hosted deployment was measured.",
+    "The Practice and Learn repeat benchmarks ran against the local server under a Fast 3G network shape with the service worker off. The two no-store API responses were verified from response headers; revalidation bytes are from performance entries."
+  ],
+  "glossary": {
+    "LCP": "Largest Contentful Paint, the time the largest visible element paints.",
+    "CLS": "Cumulative Layout Shift, a measure of unexpected visual movement.",
+    "first paint": "The static shell shown before hydration intent.",
+    "hydration": "Attaching the full app behavior and DOM to the static shell.",
+    "boot graph": "The JavaScript statically reachable from the route entry at startup.",
+    "sidecar": "A precompressed .br file built next to an asset so the server can send it without compressing again.",
+    "content hash": "A hash in the filename that changes when file bytes change, allowing immutable caching.",
+    "cache-first": "A service worker policy that serves a cached asset before using the network.",
+    "PurgeCSS": "A build tool that removes CSS selectors that the scanned content does not use.",
+    "View Transition": "A browser API that cross-fades between old and new DOM snapshots.",
+    "rAF": "requestAnimationFrame, the browser callback that runs before the next repaint.",
+    "Brotli": "A compression format; q11 is its highest quality setting.",
+    "q11": "Brotli quality 11, the slowest and smallest local encode setting.",
+    "zstd": "Zstandard, a compression format the Cloudflare edge served to the browser in the deployed tests.",
+    "ETag": "A response validator that lets a cache revalidate a file and receive 304 Not Modified.",
+    "service worker": "A browser background script that can intercept requests and cache assets.",
+    "edge": "The hosting network in front of the origin, here Cloudflare.",
+    "immutable cache": "A cache policy for content-hashed files that never change, so the file can be cached for a year.",
+    "subresource": "A request other than the HTML document: script, style, image, font or manifest.",
+    "critical CSS": "The small inline stylesheet that styles the first screen before route CSS loads."
+  }
+}

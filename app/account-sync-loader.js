@@ -11,7 +11,7 @@ let retryTimer = 0;
 
 function load() {
   if (!modulePromise) {
-    modulePromise = import('./account-sync.js').catch(error => {
+    modulePromise = (window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve()).then(() => import('./account-sync.js')).catch(error => {
       modulePromise = null;
       throw error;
     });

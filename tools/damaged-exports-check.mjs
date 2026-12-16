@@ -130,11 +130,11 @@ try {
       status = await session.evaluate('document.querySelector(' + JSON.stringify(STATUS) + ')?.textContent || ""');
       if (!samples.includes(status)) samples.push(status);
       statusLog = await session.evaluate('window.__statusLog || []');
-      if (statusLog.some(value => /Imported \d+ item|not valid JSON/i.test(value))) break;
+      if (statusLog.some(value => /Imported \d+ item|not valid JSON|uses files format|damaged files export/i.test(value))) break;
       if (status && status !== statusBefore) break;
       await sleep(100);
     }
-    const observed = statusLog.find(value => /not valid JSON|Imported \d+ item/i.test(value)) || samples.find(value => value && value !== statusBefore) || status;
+    const observed = statusLog.find(value => /not valid JSON|Imported \d+ item|uses files format|damaged files export/i.test(value)) || samples.find(value => value && value !== statusBefore) || status;
     await sleep(300);
     const afterRaw = await session.evaluate('localStorage.getItem(' + JSON.stringify(LIBRARY_KEY) + ')');
     const after = summarise(afterRaw, seed.ids);
@@ -155,7 +155,7 @@ try {
       pageUrl,
       statusHtml: statusHtml.slice(0, 160),
       accepted: /Imported \d+ item/.test(observed),
-      rejected: /not valid JSON/i.test(observed),
+      rejected: /not valid JSON|uses files format|damaged files export/i.test(observed),
       existingIntact,
       oldCodeKept: item.kind === 'collision' ? oldCodeKept : null,
       controlAdded: item.kind === 'control' ? controlAdded : null,

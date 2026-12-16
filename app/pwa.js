@@ -501,13 +501,12 @@ function showInstallHelp() {
     copy.className = 'cf-install-copy';
     copy.textContent = 'Copy link';
     copy.addEventListener('click', async () => {
+      let copied = false;
       try {
-        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-        await navigator.clipboard.writeText(location.href);
-        copy.textContent = 'Link copied';
-      } catch {
-        copy.textContent = 'Copy the address above';
-      }
+        const {copyText} = await import('./clipboard.js');
+        copied = await copyText(location.href);
+      } catch {}
+      copy.textContent = copied ? 'Link copied' : 'Copy the address above';
     });
     actions.append(copy);
   }
@@ -579,6 +578,7 @@ window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   deferredInstallPrompt = event;
   mountInstallEntry();
+  watchInstallEntry();
 });
 
 // index.html captures this one-shot event before the deferred PWA script runs.
@@ -595,24 +595,53 @@ window.addEventListener('appinstalled', () => {
 // The shared header mounts after the route module runs. Wait for its More
 // menu, then add the install action in normal menu flow instead of covering
 // the editor or the result.
+let installObserver = null;
+let installObserverTimer = 0;
+function stopInstallWatch() {
+  installObserver?.disconnect();
+  installObserver = null;
+  if (installObserverTimer) {
+    window.clearTimeout(installObserverTimer);
+    installObserverTimer = 0;
+  }
+}
 function watchInstallEntry() {
   if (isStandalone()) return;
-  if (isApplePhone() || isAndroidPhone() || deferredInstallPrompt) mountInstallEntry();
+  const phone = isApplePhone() || isAndroidPhone();
+  if (phone || deferredInstallPrompt) mountInstallEntry();
   mountInstallBanner();
-  if (installEntry) return;
-  const observer = new MutationObserver(() => {
+  if (installEntry) { stopInstallWatch(); return; }
+  // Desktop browsers without an install prompt have nothing to mount. Skip the
+  // document-wide observer and its ten-second timer on the common desktop visit.
+  if (!phone && !deferredInstallPrompt) { stopInstallWatch(); return; }
+  if (installObserver) return;
+  installObserver = new MutationObserver(() => {
     mountInstallEntry();
     mountInstallBanner();
-    if (installEntry) observer.disconnect();
+    if (installEntry) stopInstallWatch();
   });
-  observer.observe(document.documentElement, {childList: true, subtree: true});
-  window.setTimeout(() => observer.disconnect(), 10000);
+  installObserver.observe(document.documentElement, {childList: true, subtree: true});
+  installObserverTimer = window.setTimeout(stopInstallWatch, 10000);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchInstallEntry, {once: true});
 else watchInstallEntry();
 
 // A new service worker waits until the learner chooses "Update ready — Reload".
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const bootAssetUrls = () => {
+    const urls = new Set();
+    const add = value => {
+      try {
+        const url = new URL(value, location.href);
+        if (url.origin === location.origin && /\/(?:route-chunk-[A-Z0-9]{8,}\.js|route-[\w-]+\.[A-Z0-9]+\.(?:bundle\.)?(?:js|css))$/.test(url.pathname)) urls.add(url.href);
+      } catch {}
+    };
+    for (const entry of performance.getEntriesByType?.('resource') || []) add(entry.name);
+    for (const node of document.querySelectorAll('link[rel="stylesheet"][href]:not([data-deferred]),link[rel="modulepreload"][href],script[src]')) {
+      add(node.getAttribute('href') || node.getAttribute('src'));
+    }
+    return [...urls].slice(0, 64);
+  };
   const showUpdate = registration => {
     if (!registration?.waiting || document.getElementById('cf-update-ready')) return;
     const button = document.createElement('button');
@@ -629,6 +658,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     document.body.append(button);
   };
 
+  // Warming is only for the first visit, before a worker controls the page.
+  // Later pages fetch hashed assets through assetResponse, which caches them.
+  const firstVisitUncontrolled = !navigator.serviceWorker.controller;
   const register = () => navigator.serviceWorker.register('./sw.js').then(registration => {
     showUpdate(registration);
     registration.addEventListener('updatefound', () => {
@@ -637,6 +669,14 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdate(registration);
       });
     });
+    // The first visit loads route chunks before the worker exists. Store those
+    // current boot assets once after activation so the next visit and offline
+    // reload can serve them cache-first.
+    if (!firstVisitUncontrolled) return;
+    navigator.serviceWorker.ready.then(ready => {
+      const urls = bootAssetUrls();
+      if (urls.length) ready.active?.postMessage({type: 'CACHE_ROUTE_ASSETS', urls});
+    }).catch(() => {});
   }).catch(() => {});
   // The app is usable before the offline shell exists. Register after first
   // paint so shell caching never competes with the initial route.

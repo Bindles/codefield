@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import {
   MAX_COMPONENTS,
   PRESETS,
@@ -545,12 +546,10 @@ function codePanel(component, script) {
   const toolbarRight = element('div', 'code-toolbar-right');
   toolbarRight.append(element('span', 'code-live', 'LIVE'));
   const copy = button('Copy', 'code-copy', async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(sourceText(view));
+    if (await copyText(sourceText(view))) {
       copy.textContent = 'Copied';
       announce('Step source copied to the clipboard.');
-    } catch {
+    } else {
       announce('Clipboard access is unavailable in this browser.');
     }
   });
@@ -826,13 +825,8 @@ function updateChromeOffset() {
 }
 
 async function copyPipeline() {
-  try {
-    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-    await navigator.clipboard.writeText(buildPipelineSource(board, result));
-    announce('Pipeline pseudocode copied to the clipboard.');
-  } catch {
-    announce('Clipboard access is unavailable in this browser.');
-  }
+  if (await copyText(buildPipelineSource(board, result))) announce('Pipeline pseudocode copied to the clipboard.');
+  else announce('Clipboard access is unavailable in this browser.');
 }
 
 if (presetSelect) {
@@ -939,7 +933,8 @@ inspectorTrigger?.addEventListener('pointerenter', prefetchInspector);
 inspectorTrigger?.addEventListener('focus', prefetchInspector);
 save();
 
-window.addEventListener('beforeunload', () => {
+window.addEventListener('pagehide', event => {
+  if (event.persisted) { flushSave(); return; }
   boardResize?.disconnect();
   cancelAnimationFrame(liveFrame);
   flushSave();

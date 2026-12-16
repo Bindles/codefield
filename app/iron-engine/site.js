@@ -1,4 +1,5 @@
 import {mountWorkspaceRail} from '../workspace-rail.js';
+import {copyText} from '../clipboard.js';
 mountWorkspaceRail(document.querySelector('body > header'), '../');
 const $=q=>document.querySelector(q);
 const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -109,8 +110,8 @@ $('#apply').onclick=()=>{
 };
 $('#undo').onclick=()=>{source.value=undo;$('#undo').hidden=true;render();};
 $('#copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText(source.value);$('#copy').textContent='Copied';}
-  catch{source.select();$('#copy').textContent='Selected';}
+  if(await copyText(source.value))$('#copy').textContent='Copied';
+  else{source.select();$('#copy').textContent='Selected';}
   setTimeout(()=>$('#copy').textContent='Copy source',1200);
 };
 function explore(i){

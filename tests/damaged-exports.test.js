@@ -48,23 +48,30 @@ test('truncated JSON throws before the target changes', () => {
   assert.equal(exportLibrary(target), before);
 });
 
-test('a future schema is accepted by importLibrary: the UI guard is the only version check', () => {
-  // projects.js:1196 checks `version === 2 && Array.isArray(entries)` before it
-  // calls this function. A new caller that skips that check gets this behavior.
+test('a future schema is rejected before it can change the library', () => {
   const target = seeded().library;
+  const before = exportLibrary(target);
   const future = JSON.stringify({
     version: LIBRARY_VERSION + 1,
     entries: [{id: 'future', type: 'file', parentId: 'root', name: 'future.txt', code: 'future'}]
   });
-  importLibrary(target, future, {mode: 'replace'});
-  assert.equal(target.version, LIBRARY_VERSION);
-  assert.deepEqual(target.entries.map(entry => entry.name), ['future.txt']);
+  assert.throws(() => importLibrary(target, future, {mode: 'replace'}), /format 3|Update Codefield/);
+  assert.equal(exportLibrary(target), before);
 });
 
-test('a non-array entries field normalizes to an empty library', () => {
+test('a non-array entries field is rejected before it can change the library', () => {
   const target = seeded().library;
-  importLibrary(target, JSON.stringify({version: LIBRARY_VERSION, entries: 'not-an-array'}), {mode: 'replace'});
-  assert.equal(target.entries.length, 0);
+  const before = exportLibrary(target);
+  assert.throws(() => importLibrary(target, JSON.stringify({version: LIBRARY_VERSION, entries: 'not-an-array'}), {mode: 'replace'}), /damaged|incomplete/);
+  assert.equal(exportLibrary(target), before);
+});
+
+test('malformed entries are rejected before they can change the library', () => {
+  const target = seeded().library;
+  const before = exportLibrary(target);
+  assert.throws(() => importLibrary(target, JSON.stringify({version: LIBRARY_VERSION, entries: [null, 5, 'bad']}), {mode: 'replace'}), /damaged|incomplete/);
+  assert.throws(() => importLibrary(target, JSON.stringify({version: LIBRARY_VERSION, entries: [{type: 'unknown', name: 'x'}]}), {mode: 'merge'}), /damaged|incomplete/);
+  assert.equal(exportLibrary(target), before);
 });
 
 test('a cyclic parent loop is repaired to the root', () => {

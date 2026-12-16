@@ -2,6 +2,16 @@
 
 This release is about the moment after the code runs. The workspace had the features; this pass made the run, the method explorer, and the surrounding controls agree.
 
+## 16 December update
+
+- **The Playground paints a static shell first.** Inline critical CSS mirrors the hydrated cockpit with one UI weight and four sizes (19,864 B raw); first paint requests 0 subresources and transfers 7.8 KiB including the document. Hidden markup lives in `app/index-deferred.tpl` and `app/index-shell.js`, the app hydrates on first intent or a fallback timer, and the full route sheet plus late CSS load after hydration. The final cold-load budget on build `route-index.7987C564FF.bundle.js` passed 6/6: 73 ms load, 104 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 resources and 0 ms longest long task. See [the performance notes](./performance-notes.md).
+- **Typing and editor checks are faster.** The linear line painter in `src/editor-paint.js`, cached gutter/layout reads, completion fast rejects and one-frame value/preview coalescing cut the 144-key mean from 6.2 to 1.0 ms per key and the 90-line draft median from 28.4 to 5.2 ms per key. See [the performance notes](./performance-notes.md).
+- **More repeat work is cached.** The service worker treats `route-chunk-*.js` as cache-first assets and warms current boot chunks once; Brotli sidecars serve current route/HTML first requests; and normal Practice LeetCode API reads now use `private, max-age=300` (list) and `private, max-age=900` (problem) while `refresh=1` and `live=1` stay `no-store`. On local Fast 3G, Practice repeat subresources fell 20.0 → 2.1 KiB and repeat LCP 836 → 528 ms in a 3-sample rerun.
+- **Learn's deferred Study tools load on open.** The deferred CSS (8.1 KiB Brotli) and the recall deck, learning loop and study board mount when Study tools opens, or immediately for `?recall=1` (which now opens the disclosure). The Learn cold probe fell from 84 → 82 resources, 427.3 → 370.8 KiB including the document and 4,225 → 1,660 DOM nodes. The ten-step audit and follow-up records are in [the performance playbook](./performance-playbook.md).
+- **Portable backup and damaged-export checks.** `app/backup.js` writes v2 backups with a CRC32 checksum and excluded-data list, keeps v1 import, and damaged exports fail behind an import guard with clearer rejection messages. Browser round-trip and tampered-file checks pass; cross-browser and full path/version/pin round-trips remain open.
+
+Checks on the final build: 28 route entries (346 JS files / 10,433 KiB; 33 CSS files / 5,162 KiB); full unit suite 1,456 tests (1,452 passed, 4 skipped, 0 failed); `check:core` 177/177; Learn first-paint browser test passed; layout audit 306/306 on Learn, Playground and Practice across 17 sizes; `sites:check` 37/37; runtime registry 11 offered / 0 errors; and the final static cold-load budget 6/6. The stale runtime-registry parser now reads `app/index-deferred.tpl`; the live site target is `https://codefield.freebuff.site` (existing Codefield site `9728b7a6-4a60-4497-bd8a-2f0f389fd8fb`, preview `https://codefield-y3obq4-preview.freebuff.site`). Local headless results unless a deployed-site check is named; the full release gate was not rerun.
+
 ## 15 December update
 
 - **Explore keeps values and methods visible.** The Playground keeps value history and method peek in Explore at 900 px and wider: 900–1279 px places history and peek side by side under the full-width code editor; 1280 px and wider uses history | code | peek. Write, closed peek (`[hidden]`) and widths below 900 px stay hidden. The frame layer in `app/workspace-frame.css` is the one owner; dead hide rules were removed from the older stylesheets. Five profiled stylesheets dropped from 451,274 to 444,941 bytes; built CSS dropped 5,153 bytes (`route-index-full`), 3,604 bytes (`route-index` split), 87 bytes (`route-index-deferred`) and 4,160 bytes (`route-learn`).
@@ -70,6 +80,17 @@ Checks on this pass: the account test files pass 15/15; the full unit suite pass
 
 Measurements and limits are in [the performance notes](./performance-notes.md).
 
+## Checks (16 December update)
+
+- Full unit suite: **1,456 tests, 1,452 pass, 4 skipped, 0 fail**.
+- Build: **28 route entries, 346 JS files (10,433 KiB), 33 CSS files (5,162 KiB)**.
+- `check:core`: **177/177**; Learn first-paint browser test: passed at 1440×900 and 320×568.
+- Layout audit on Learn, Playground and Practice: **306/306** across 17 viewport sizes.
+- Final static cold-load budget: **6/6** on `route-index.7987C564FF.bundle.js` (73 ms load, 104 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 resources, 0 ms long task).
+- `sites:check`: **37/37**; runtime registry: **11 offered, 0 errors**; `tests/performance-playbook.test.js`: **7/7**.
+- Learn follow-up probe: 84 → 82 resources, 427.3 → 370.8 KiB including document, 4,225 → 1,660 DOM nodes; Study tools open loads CSS and mounts the decks with 0 page errors.
+- Practice local Fast 3G repeat: 20.0 → 2.1 KiB subresources, 78 → 80 of 87 cache hits, repeat LCP 836 → 528 ms (3-sample rerun; timings directional).
+
 ## Checks (12 December update)
 
 - Release gate: **100/100 READY**, exit 0.
@@ -88,4 +109,4 @@ These results are from local headless browsers. They do not prove real-phone, sc
 
 ## Try it
 
-<https://codefield-gz63gc.freebuff.site/app/> · [Program Board](https://codefield-gz63gc.freebuff.site/app/program-board) · [Launch story](../app/blog.html) · [Creation process](./creation-process.md)
+<https://codefield.freebuff.site/app/> · [Program Board](https://codefield.freebuff.site/app/program-board) · [Launch story](../app/blog.html) · [Creation process](./creation-process.md)

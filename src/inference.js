@@ -629,7 +629,41 @@ function restoreScope(vars,state){
  }
  vars.delete(name);vars.elements.delete(name);vars.keyElements.delete(name);vars.valueElements.delete(name);vars.tentative.delete(name);
 }
+// Keep a few recent sources side by side: inferCurrent asks inferVariables for
+// the prefix before the current line, so nested lookups must not evict the
+// outer source's cache entry.
+const inferenceSources=new Map();
+const INFERENCE_MEMO_LIMIT=128;
+const INFERENCE_SOURCE_LIMIT=6;
+function memoFor(kind,source){
+ let entry=inferenceSources.get(source);
+ if(!entry){
+  entry={variables:new Map(),context:new Map(),current:new Map()};
+  inferenceSources.set(source,entry);
+  if(inferenceSources.size>INFERENCE_SOURCE_LIMIT)inferenceSources.delete(inferenceSources.keys().next().value);
+ }
+ const cache=entry[kind];
+ if(cache.size>INFERENCE_MEMO_LIMIT)cache.clear();
+ return cache;
+}
+function copyVariables(vars){
+ const copy=new Map(vars);
+ Object.defineProperty(copy,'elements',{value:new Map(vars.elements)});
+ Object.defineProperty(copy,'keyElements',{value:new Map(vars.keyElements)});
+ Object.defineProperty(copy,'valueElements',{value:new Map(vars.valueElements)});
+ Object.defineProperty(copy,'tentative',{value:new Set(vars.tentative)});
+ return copy;
+}
 export function inferVariables(source,caret=source.length,language='ruby',bindings={}){
+ const cacheable=!bindings||typeof bindings!=='object'||Object.keys(bindings).length===0;
+ const cache=cacheable?memoFor('variables',source):null;
+ const memoKey=cacheable?`${language}\u0000${caret}`:'';
+ if(cache&&cache.has(memoKey))return copyVariables(cache.get(memoKey));
+ const result=computeInferVariables(source,caret,language,bindings);
+ if(cache)cache.set(memoKey,copyVariables(result));
+ return result;
+}
+function computeInferVariables(source,caret=source.length,language='ruby',bindings={}){
  const vars=new Map(Object.entries(bindings));
  Object.defineProperty(vars,'elements',{value:new Map()});
  Object.defineProperty(vars,'keyElements',{value:new Map()});
@@ -771,6 +805,15 @@ export function inferVariables(source,caret=source.length,language='ruby',bindin
  return vars;
 }
 export function inferContext(source,caret,language,receiver,chain=[],bindings={}){
+ const cacheable=!bindings||typeof bindings!=='object'||Object.keys(bindings).length===0;
+ const cache=cacheable?memoFor('context',source):null;
+ const memoKey=cacheable?`${language}\u0000${caret}\u0000${receiver}\u0000${chain.join('\u0001')}`:'';
+ if(cache&&cache.has(memoKey)){const hit=cache.get(memoKey);return hit&&typeof hit==='object'?{...hit}:hit;}
+ const result=computeInferContext(source,caret,language,receiver,chain,bindings);
+ if(cache)cache.set(memoKey,result&&typeof result==='object'?{...result}:result);
+ return result;
+}
+function computeInferContext(source,caret,language,receiver,chain=[],bindings={}){
  const vars=inferVariables(source,caret,language,bindings);
  const expr=receiver+chain.map(name=>name.startsWith('[')?name:'.'+name).join('');
  return inferExpression(expr,vars,language);
@@ -857,6 +900,14 @@ function inferInlineExpression(line,vars,language,depth=0){
  return result&&!result.unknown?result:null;
 }
 export function inferCurrent(source,caret,language){
+ const cache=memoFor('current',source);
+ const memoKey=`${language}\u0000${caret}`;
+ if(cache.has(memoKey)){const hit=cache.get(memoKey);return hit&&typeof hit==='object'?{...hit}:hit;}
+ const result=computeInferCurrent(source,caret,language);
+ cache.set(memoKey,result&&typeof result==='object'?{...result}:result);
+ return result;
+}
+function computeInferCurrent(source,caret,language){
  const before=source.slice(0,caret);let start=0,quote='',escaped=false;
  for(let i=0;i<before.length;i++){
   const char=before[i];

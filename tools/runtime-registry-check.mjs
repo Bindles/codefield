@@ -1,8 +1,8 @@
 // Check the runtime registry against the app.
 //
 // The registry is only useful if it matches the languages the editor offers and
-// the routes the code can actually take. This check reads app/index.html,
-// app/languages.js and server/execution.js, then reports a missing language, an
+// the routes the code can actually take. This check reads app/index.html and
+// app/index-deferred.tpl, app/languages.js and server/execution.js, then reports a missing language, an
 // extra record, a missing field, a bad docs link or a route that the source does
 // not support. It makes no network calls.
 //
@@ -138,12 +138,13 @@ export async function checkSources(records, root = ROOT) {
 }
 
 export async function run() {
-  const [html, languagesSource, executionSource] = await Promise.all([
+  const [html, deferred, languagesSource, executionSource] = await Promise.all([
     readFile(resolve(ROOT, 'app/index.html'), 'utf8'),
+    readFile(resolve(ROOT, 'app/index-deferred.tpl'), 'utf8'),
     readFile(resolve(ROOT, 'app/languages.js'), 'utf8'),
     readFile(resolve(ROOT, 'server/execution.js'), 'utf8')
   ]);
-  const offered = parseOffered(html);
+  const offered = parseOffered(html + deferred);
   const errors = [
     ...validateRecords(RUNTIMES),
     ...Object.entries(compareLists(offered, RUNTIMES))

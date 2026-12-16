@@ -139,6 +139,10 @@ async function goto(url) {
   events.length = 0;
   await page('Page.navigate', { url });
   for (let i = 0; i < 150; i += 1) { if (await ev('document.readyState === "complete"')) break; await sleep(100); }
+  // The Playground paints its static shell first and hydrates on the first
+  // trusted intent. Send the pointer movement a user makes on arrival so
+  // checks of the mounted app wait for the booted runtime, not the shell.
+  await page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 });
   await sleep(1200);
 }
 

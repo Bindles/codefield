@@ -104,10 +104,19 @@ const rows=[
  [ridgeChoir,'Ridge Choir','Binary Search','Choose a strictly increasing subsequence of pitches, preserving their order. Return its maximum length.',[5,1,4,2,3],3,'Keep the smallest possible final pitch for each length. Replacing a tail opens future choices while preserving that length.','Tails evolve from [1,4] to [1,2]. Now pitch three can extend length two.','Try duplicate pitches. Which binary-search boundary prevents false growth?',[4,4,4],1],
  [mergeKilns,'Merge Kilns','Interval DP','Merge adjacent nonnegative clay batches until one remains. Each merge costs the sum of its two inputs. Return the minimum total cost. At most 100 batches.',[4,1,3,2],20,'Imagine the final merge first. It splits an interval into two independently completed intervals. Try every split and add the interval weight once.','Pairing 4+1 and 3+2 costs five each, then ten for the final merge. Starting with 1+3 costs four but the best continuation costs sixteen more.','Try [1,9,1]. Why is joining the two lightest illegal?',[1,9,1],21]
 ];
+// Keep readable solver names when the bundler minifies function declarations.
+const solverNames=new Map([
+  [reserveFloor,'reserveFloor'],[lostAltitude,'lostAltitude'],[silentCircuits,'silentCircuits'],
+  [longestTruce,'longestTruce'],[radioDiversity,'radioDiversity'],[echoDistance,'echoDistance'],
+  [mirrorDust,'mirrorDust'],[warmerRelay,'warmerRelay'],[skylineBlocks,'skylineBlocks'],
+  [relaySpan,'relaySpan'],[twinFreight,'twinFreight'],[stairWaiver,'stairWaiver'],
+  [cooldownHarvest,'cooldownHarvest'],[ridgeChoir,'ridgeChoir'],[mergeKilns,'mergeKilns']
+]);
 export const fieldProblems=rows.map(([fn,title,tag,statement,sample,expected,idea,worked,experiment,edge,edgeAnswer])=>{
   const id='cf-'+title.toLowerCase().replaceAll(' ','-');
+  const name=solverNames.get(fn)||fn.name;
   const cases=[[sample,expected],[edge,edgeAnswer],[[],fn===echoDistance?-1:0]];
-  return {id,title,statement,functionName:fn.name,params:[{name:'values',type:'integer[]'}],returns:{type:'integer'},difficulty:fn===mergeKilns?'Hard':'Medium',tags:['Array',tag],starter:'function '+fn.name+'(values) {\n  \n}',solution:fn.toString(),tests:cases.map(([values,expected])=>({args:[values],expected})),examples:cases.slice(0,2).map(([values,result])=>({input:JSON.stringify([values]),output:String(result)})),hints:[idea,worked],guide:{idea,trace:worked,check:experiment,hints:[idea,worked]},sample,experiment,worked,idea};
+  return {id,title,statement,functionName:name,params:[{name:'values',type:'integer[]'}],returns:{type:'integer'},difficulty:fn===mergeKilns?'Hard':'Medium',tags:['Array',tag],starter:'function '+name+'(values) {\n  \n}',solution:fn.toString(),tests:cases.map(([values,expected])=>({args:[values],expected})),examples:cases.slice(0,2).map(([values,result])=>({input:JSON.stringify([values]),output:String(result)})),hints:[idea,worked],guide:{idea,trace:worked,check:experiment,hints:[idea,worked]},sample,experiment,worked,idea};
 });
 export const fieldLessons=Object.fromEntries(fieldProblems.map(p=>[p.id.slice(3),[p.tags[1],p.title,p.idea,p.worked,p.sample,p.experiment,p.guide.idea]]));
 export function fieldTrace(id,values){

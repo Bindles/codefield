@@ -4,6 +4,7 @@ import { functionSuggestions } from './function-calls.js';
 import { matchingBrackets, nextOccurrence, wordOccurrences, replaceAllRanges } from './brackets.js';
 import {createEditJournal} from './edit-journal.js';
 import {onRubyInferenceReady} from './languages/ruby.js';
+import {countLines, lineNumberAt, paintEditorLines, paintGutter} from './editor-paint.js';
 
 let actionsModule = null;
 let actionsPromise = null;
@@ -64,6 +65,14 @@ export function activeEditor() {
 export function createEditor(target, options = {}) {
   const container = typeof target === 'string' ? document.querySelector(target) : target;
   if (!(container instanceof HTMLElement)) throw new Error('Editor target not found');
+  // The static shell renders a native textarea before hydration. Keep any
+  // text or selection typed before the app booted, then replace the placeholder.
+  const staticEditor = container.querySelector(':scope > .code-editor[data-static-editor]');
+  const staticInput = staticEditor?.querySelector('textarea.code-input') || null;
+  const typedBeforeBoot = staticInput && staticInput.value !== staticInput.defaultValue ? staticInput.value : null;
+  const staticHadFocus = Boolean(staticInput && document.activeElement === staticInput);
+  const staticSelection = staticInput && staticHadFocus ? [staticInput.selectionStart, staticInput.selectionEnd] : null;
+  staticEditor?.remove();
   const language = options.language || '';
   let destroyed = false;
   const ensureActions = () => loadActions();
@@ -106,7 +115,7 @@ export function createEditor(target, options = {}) {
   input.autocapitalize = 'off';
   input.autocomplete = 'off';
   input.wrap = 'off';
-  input.value = options.value ?? '';
+  input.value = typedBeforeBoot ?? options.value ?? '';
   const commandJournal=createEditJournal();
   let restoringCommand=false;
   let typingCheckpoint=null;
@@ -118,20 +127,30 @@ export function createEditor(target, options = {}) {
     display.setAttribute('aria-hidden', 'true');
     root.append(display);
   }
-  let cachedTokenValue = null, cachedTokens = null;
+  let cachedTokenValue = null, cachedTokens = null, paintedHtml = [], paintedRows = [];
+  let cachedStyle = null, syncedScrollTop = -1, syncedScrollLeft = -1, metricsFrame = 0;
   // At phone widths the editor shares the screen with the live runner. Keep
   // only odd line numbers so the gutter needs a fraction of its usual width;
   // blank lines preserve the line height for every row.
   const compactGutter = options.playground && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(max-width: 430px)')
     : null;
-  const renderGutter = () => {
-    const lineCount = input.value.split('\n').length;
-    const hideEven = !!compactGutter?.matches;
-    gutter.textContent = Array.from({ length: lineCount }, (_, index) => hideEven && (index + 1) % 2 === 0 ? '' : index + 1).join('\n');
-    gutter.scrollTop = input.scrollTop;
+  let paintedLineCount = 0, paintedCompact = null, compactMode = !!compactGutter?.matches;
+  const renderGutter = (lineCount = null, scrollTop = null) => {
+    const count = lineCount ?? countLines(input.value);
+    if (count !== paintedLineCount || compactMode !== paintedCompact) {
+      paintedLineCount = count;
+      paintedCompact = compactMode;
+      gutter.textContent = paintGutter(count, compactMode);
+    }
+    const nextScrollTop = scrollTop ?? input.scrollTop;
+    if (syncedGutterScrollTop !== nextScrollTop) {
+      gutter.scrollTop = nextScrollTop;
+      syncedGutterScrollTop = nextScrollTop;
+    }
+    return count;
   };
-  const onGutterModeChange = () => { renderGutter(); positionOverlays(); };
+  const onGutterModeChange = () => { compactMode = !!compactGutter?.matches; cachedStyle = null; renderGutter(); positionOverlays(); };
   compactGutter?.addEventListener?.('change', onGutterModeChange);
   const tokensFor = value => {
     if (value !== cachedTokenValue) {
@@ -143,11 +162,17 @@ export function createEditor(target, options = {}) {
   };
   root.append(input);
   container.append(root);
+  if (staticHadFocus && staticSelection) {
+    try {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(staticSelection[0], staticSelection[1]);
+    } catch {}
+  }
   let completion, completionItems = [], completionIndex = 0, completionRequest = 0, completionTimer, selectionTimer;
   let autoIndent = !!options.autoIndent;
   let formatOnEnter = options.formatOnEnter ?? !!language;
   let tabEscape = false, tabEscapeTimer;
-  let hintFrame, renderedValue = null, renderedCaret = -1;
+  let renderFrame = 0, renderedValue = null, renderedCaret = -1, syncedGutterScrollTop = -1;
   let traceLineNumber = null;
   if (options.complete) {
     completion = document.createElement('div');
@@ -183,25 +208,42 @@ export function createEditor(target, options = {}) {
     completion.style.top = (spaceBelow >= height ? below : Math.max(4, y - height - 4)) + 'px';
     mirror.remove();
   };
-  const measureInput = () => {
-    const style = getComputedStyle(input);
-    return {
-      lineHeight: parseFloat(style.lineHeight) || 26,
-      paddingTop: parseFloat(style.paddingTop) || 16,
-      paddingLeft: parseFloat(style.paddingLeft) || 0
-    };
+  const styleMetrics = () => {
+    if (!cachedStyle) {
+      const style = getComputedStyle(input);
+      cachedStyle = {
+        lineHeight: parseFloat(style.lineHeight) || 26,
+        paddingTop: parseFloat(style.paddingTop) || 16,
+        paddingLeft: parseFloat(style.paddingLeft) || 0
+      };
+    }
+    return cachedStyle;
   };
+  const measureInput = () => ({ ...styleMetrics(), scrollTop: input.scrollTop, scrollLeft: input.scrollLeft, clientHeight: input.clientHeight });
+  const placedLines = new WeakMap();
   const placeLine = (node, line, metrics, {clip = false, left = false} = {}) => {
-    if (!line) { node.hidden = true; return; }
-    const top = metrics.paddingTop + (line - 1) * metrics.lineHeight - input.scrollTop;
-    const outside = top + metrics.lineHeight < 0 || top > input.clientHeight;
-    if (clip && outside) { node.hidden = true; return; }
+    const previous = placedLines.get(node);
+    if (!line) {
+      if (node.hidden !== true) node.hidden = true;
+      placedLines.delete(node);
+      return;
+    }
+    const top = metrics.paddingTop + (line - 1) * metrics.lineHeight - metrics.scrollTop;
+    const outside = top + metrics.lineHeight < 0 || top > metrics.clientHeight;
+    if (clip && outside) {
+      if (node.hidden !== true) node.hidden = true;
+      placedLines.delete(node);
+      return;
+    }
+    const leftValue = left ? metrics.paddingLeft : null;
+    if (previous && node.hidden === false && previous.line === line && previous.top === top && previous.height === metrics.lineHeight && previous.left === leftValue) return;
     node.hidden = false;
     node.style.top = top + 'px';
     node.style.height = metrics.lineHeight + 'px';
     if (left) node.style.left = metrics.paddingLeft + 'px';
+    placedLines.set(node, {line, top, height: metrics.lineHeight, left: leftValue});
   };
-  const positionOverlays = (metrics = null) => {
+  const positionOverlays = (metrics = null, currentLineNumber = null) => {
     if (options.highlightCurrentLine === false && !errorLineNumbers.length && !traceLineNumber && !reviewNodes.size) {
       currentLine.hidden = true;
       traceLine.hidden = true;
@@ -210,13 +252,26 @@ export function createEditor(target, options = {}) {
     }
     metrics ||= measureInput();
     if (options.highlightCurrentLine === false) currentLine.hidden = true;
-    else placeLine(currentLine, input.value.slice(0, input.selectionStart).split('\n').length, metrics, {left: true});
+    else placeLine(currentLine, currentLineNumber ?? lineNumberAt(input.value, input.selectionStart), metrics, {left: true});
     for (const [line, node] of errorNodes) placeLine(node, line, metrics, {clip: true});
     placeLine(traceLine, traceLineNumber, metrics, {clip: true});
     for (const [line, node] of reviewNodes) placeLine(node, line, metrics, {clip: true});
   };
-  const onWindowResize = () => positionOverlays();
+  const refreshMetrics = () => { cachedStyle = null; positionOverlays(); };
+  const refreshMetricsNextFrame = () => {
+    cachedStyle = null;
+    if (metricsFrame) return;
+    metricsFrame = requestAnimationFrame(() => {
+      metricsFrame = requestAnimationFrame(() => { metricsFrame = 0; cachedStyle = null; positionOverlays(); });
+    });
+  };
+  const onWindowResize = refreshMetrics;
   window.addEventListener('resize', onWindowResize);
+  // Appearance and theme controls update editor CSS variables on the root.
+  // Invalidate now; measure on the next frame after the browser applies them.
+  const styleObserver = typeof MutationObserver === 'function' ? new MutationObserver(refreshMetricsNextFrame) : null;
+  styleObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-editor-theme', 'data-editor-mode'] });
+  if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => { if (!destroyed) refreshMetrics(); });
   // Escape followed by Tab lets keyboard users leave an editor that traps Tab.
   const allowTabOut = () => {
     tabEscape = true;
@@ -349,43 +404,6 @@ export function createEditor(target, options = {}) {
       } catch { if (request === completionRequest) closeCompletion(); }
     }, 120);
   };
-  const appendToken = (fragment, text, type, decoration) => {
-    // Add structure to otherwise unclassified source while preserving every
-    // character. Language tokenizers still own strings, comments and keywords.
-    if (!type && !decoration) {
-      // One visual map for the whole app: data types, calls, fields, constants
-      // and structure each get a stable class, so the palette can colour them
-      // everywhere the same way.
-      const pattern = /([A-Za-z_$][\w$]*)|([+*/%=!<>|&^~?:-]+)|([(){}\[\],.;])/g;
-      let cursor = 0;
-      for (const match of text.matchAll(pattern)) {
-        if (match.index > cursor) fragment.append(document.createTextNode(text.slice(cursor, match.index)));
-        const part = match[0];
-        const before = text.slice(0, match.index).match(/(\S)\s*$/)?.[1] || '';
-        const after = text.slice(match.index + part.length).match(/^\s*(\S)/)?.[1] || '';
-        let kind = '';
-        if (/^[A-Za-z_$]/.test(part)) {
-          if (part.length > 1 && /^[A-Z][A-Z0-9_]*$/.test(part)) kind = 'constant';
-          else if (before === '.' && after === '(') kind = 'function';
-          else if (before === '.') kind = 'property';
-          else if (after === '(') kind = 'function';
-          else if (/^[A-Z]/.test(part)) kind = 'type';
-          else kind = 'identifier';
-        } else if (/^[+*/%=!<>|&^~?:-]+$/.test(part)) kind = 'operator';
-        else if (/^[(){}\[\],.;]$/.test(part)) kind = 'punctuation';
-        if (!kind) fragment.append(document.createTextNode(part));
-        else { const token = document.createElement('span'); token.className = 'code-token-' + kind; token.textContent = part; fragment.append(token); }
-        cursor = match.index + part.length;
-      }
-      if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
-      return;
-    }
-    if (!decoration && !(type && /^[a-z-]+$/.test(type))) { fragment.append(document.createTextNode(text)); return; }
-    const span = document.createElement('span');
-    span.className = [type && /^[a-z-]+$/.test(type) ? `code-token-${type}` : '', decoration].filter(Boolean).join(' ');
-    span.textContent = text;
-    fragment.append(span);
-  };
   let linked=null;
   function finishLinked(){
     if(!linked)return;
@@ -454,37 +472,48 @@ export function createEditor(target, options = {}) {
     return ranges;
   };
   const render = () => {
-    renderGutter();
-    positionOverlays();
-    renderedValue = input.value;
+    if (destroyed) return;
+    if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
+    const source = input.value;
+    const metrics = measureInput();
+    renderGutter(null, metrics.scrollTop);
+    positionOverlays(metrics, lineNumberAt(source, input.selectionStart));
+    renderedValue = source;
     renderedCaret = input.selectionStart;
     if (!display) return;
     const ranges = decorations().sort((a, b) => a.start - b.start);
-    const fragment = document.createDocumentFragment();
-    let offset = 0;
-    for (const token of tokensFor(input.value)) {
-      const text = token.text;
-      if (!text) continue;
-      const start = offset, end = offset + text.length;
-      const hits = ranges.filter(range => range.start < end && range.end > start);
-      if (!hits.length) appendToken(fragment, text, token.type);
-      else {
-        let cursor = start;
-        for (const hit of hits) {
-          const from = Math.max(start, hit.start), to = Math.min(end, hit.end);
-          if (from > cursor) appendToken(fragment, input.value.slice(cursor, from), token.type);
-          if (to > from) appendToken(fragment, input.value.slice(from, to), token.type, hit.className);
-          cursor = Math.max(cursor, to);
-        }
-        if (cursor < end) appendToken(fragment, input.value.slice(cursor, end), token.type);
-      }
-      offset = end;
+    const nextHtml = paintEditorLines(source, tokensFor(source), ranges);
+    if (nextHtml.length !== paintedRows.length) {
+      const fragment = document.createDocumentFragment();
+      paintedRows = nextHtml.map(html => {
+        const row = document.createElement('span');
+        row.className = 'code-highlight-row';
+        row.innerHTML = html;
+        fragment.append(row, document.createTextNode('\n'));
+        return row;
+      });
+      paintedHtml = nextHtml;
+      display.replaceChildren(fragment);
+      display.scrollTop = metrics.scrollTop;
+      display.scrollLeft = metrics.scrollLeft;
+      syncedScrollTop = metrics.scrollTop;
+      syncedScrollLeft = metrics.scrollLeft;
+      return;
     }
-    // Preserve the final empty line in the visual layer.
-    fragment.append(document.createTextNode('\n'));
-    display.replaceChildren(fragment);
-    display.scrollTop = input.scrollTop;
-    display.scrollLeft = input.scrollLeft;
+    for (let index = 0; index < nextHtml.length; index += 1) {
+      if (nextHtml[index] !== paintedHtml[index]) {
+        paintedHtml[index] = nextHtml[index];
+        paintedRows[index].innerHTML = nextHtml[index];
+      }
+    }
+    if (syncedScrollTop !== metrics.scrollTop) {
+      display.scrollTop = metrics.scrollTop;
+      syncedScrollTop = metrics.scrollTop;
+    }
+    if (syncedScrollLeft !== metrics.scrollLeft) {
+      display.scrollLeft = metrics.scrollLeft;
+      syncedScrollLeft = metrics.scrollLeft;
+    }
   };
   // insertText uses the browser's editing history when supported, preserving undo.
   const insertText = text => {
@@ -499,12 +528,20 @@ export function createEditor(target, options = {}) {
     input.setSelectionRange(from, to);
     insertText(text);
   };
-  const scheduleHints = () => {
-    cancelAnimationFrame(hintFrame);
-    hintFrame = requestAnimationFrame(() => {
+  // Coalesce highlight, gutter and overlay updates into one animation frame.
+  // Several input events in the same frame (fast typing or synthetic edits)
+  // share one repaint, and onChange still runs synchronously below.
+  const scheduleRender = () => {
+    if (destroyed || renderFrame) return;
+    renderFrame = requestAnimationFrame(() => {
+      renderFrame = 0;
+      if (destroyed) return;
       if (renderedValue === input.value && renderedCaret === input.selectionStart) return;
       render();
     });
+  };
+  const scheduleHints = () => {
+    scheduleRender();
   };
   const onInput = (event) => {
     // Old review marks describe the previous text. Clear them immediately;
@@ -526,10 +563,21 @@ export function createEditor(target, options = {}) {
         input.setSelectionRange(closer.caret, closer.caret);
       }
     }
-    render(); options.onChange?.(input.value, { caret: input.selectionStart }); if(!linked)requestCompletion();
+    scheduleRender(); options.onChange?.(input.value, { caret: input.selectionStart }); if(!linked)requestCompletion();
     options.onCaret?.(input.value, input.selectionStart);
   };
-  const onScroll = () => { gutter.scrollTop = input.scrollTop; if (display) { display.scrollTop = input.scrollTop; display.scrollLeft = input.scrollLeft; } positionOverlays(); positionCompletion(); };
+  const onScroll = () => {
+    const scrollTop = input.scrollTop, scrollLeft = input.scrollLeft;
+    gutter.scrollTop = scrollTop;
+    if (display) {
+      display.scrollTop = scrollTop;
+      display.scrollLeft = scrollLeft;
+      syncedScrollTop = scrollTop;
+      syncedScrollLeft = scrollLeft;
+    }
+    positionOverlays({ ...styleMetrics(), scrollTop, scrollLeft, clientHeight: input.clientHeight });
+    positionCompletion();
+  };
   const notifySelection = (value, start) => {
     // The learner may have replaced or moved the selection before the short
     // selection delay elapsed. Never inspect stale text after the caret moved.
@@ -786,7 +834,6 @@ export function createEditor(target, options = {}) {
   input.addEventListener('keyup', scheduleHints);
   input.addEventListener('mouseup', scheduleHints);
   input.addEventListener('focus', scheduleHints);
-  input.addEventListener('focus', () => { if (!actionsModule) void loadActions().catch(() => {}); });
   document.addEventListener('selectionchange', onSelectionChange);
   root.addEventListener('focusout', event => {
     if (!root.contains(event.relatedTarget)) closeReplace({focus: false});
@@ -828,6 +875,15 @@ export function createEditor(target, options = {}) {
       } else if (absoluteTop + metrics.lineHeight > input.scrollTop + input.clientHeight) {
         input.scrollTop = Math.max(0, absoluteTop - input.clientHeight + metrics.lineHeight * 2);
       }
+      metrics.scrollTop = input.scrollTop;
+      metrics.scrollLeft = input.scrollLeft;
+      gutter.scrollTop = metrics.scrollTop;
+      if (display) {
+        display.scrollTop = metrics.scrollTop;
+        display.scrollLeft = metrics.scrollLeft;
+        syncedScrollTop = metrics.scrollTop;
+        syncedScrollLeft = metrics.scrollLeft;
+      }
     }
     positionOverlays(metrics);
     return errorLineNumbers;
@@ -861,8 +917,15 @@ export function createEditor(target, options = {}) {
       const top = metrics.paddingTop + (value - 1) * metrics.lineHeight;
       if (top < input.scrollTop + metrics.lineHeight) input.scrollTop = Math.max(0, top - metrics.lineHeight * 2);
       else if (top + metrics.lineHeight * 2 > input.scrollTop + input.clientHeight) input.scrollTop = top - input.clientHeight + metrics.lineHeight * 3;
-      if (display) display.scrollTop = input.scrollTop;
-      gutter.scrollTop = input.scrollTop;
+      metrics.scrollTop = input.scrollTop;
+      metrics.scrollLeft = input.scrollLeft;
+      if (display) {
+        display.scrollTop = metrics.scrollTop;
+        display.scrollLeft = metrics.scrollLeft;
+        syncedScrollTop = metrics.scrollTop;
+        syncedScrollLeft = metrics.scrollLeft;
+      }
+      gutter.scrollTop = metrics.scrollTop;
     }
     positionOverlays(metrics);
     return true;
@@ -892,12 +955,22 @@ export function createEditor(target, options = {}) {
     positionOverlays();
   }
   function clearReviewLines() {
+    if (!reviewMarkers.length) return;
     reviewMarkers = [];
     reviewNodes = new Map();
     reviewLines.replaceChildren();
   }
   render();
-  if (options.tokenize) onRubyInferenceReady(() => { cachedTokenValue = null; render(); });
+  // Only the Ruby/Crystal tokenizers depend on Ruby inference. Keep the
+  // unsubscribe handle so destroyed editors leave no listener or closure behind.
+  let stopRubyInferenceWatch = null;
+  if (options.tokenize && (language === 'ruby' || language === 'crystal')) {
+    stopRubyInferenceWatch = onRubyInferenceReady(() => {
+      if (destroyed) return;
+      cachedTokenValue = null;
+      render();
+    });
+  }
   const announceValueChange = () => {
     try { window.dispatchEvent(new CustomEvent('codefield:editor-value', {detail: {input}})); } catch {}
   };
@@ -984,7 +1057,9 @@ export function createEditor(target, options = {}) {
       closeCompletion();
       clearTimeout(selectionTimer);
       clearTimeout(tabEscapeTimer);
-      cancelAnimationFrame(hintFrame);
+      cancelAnimationFrame(renderFrame);
+      renderFrame = 0;
+      cancelAnimationFrame(metricsFrame);
       input.removeEventListener('keydown', onKeyDown);
       input.removeEventListener('pointerdown',finishLinked);
       input.removeEventListener('blur',finishLinked);
@@ -1000,6 +1075,9 @@ export function createEditor(target, options = {}) {
       compactGutter?.removeEventListener?.('change', onGutterModeChange);
       document.removeEventListener('selectionchange', onSelectionChange);
       window.removeEventListener('resize', onWindowResize);
+      stopRubyInferenceWatch?.();
+      stopRubyInferenceWatch = null;
+      styleObserver?.disconnect();
       root.remove(); completion?.remove();
     }
   };

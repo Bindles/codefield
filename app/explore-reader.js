@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {manualFor} from './language-manuals.js';
 import {REFERENCE_LANGUAGES} from './reference-docs.js';
 

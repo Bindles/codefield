@@ -1,5 +1,7 @@
 # Performance work — ranked next steps
 
+For the completed campaign retrospective, rules and dead ends, read [performance-playbook.md](performance-playbook.md) and [performance-playbook.json](performance-playbook.json).
+
 Status: **analysis only**. No application code changed for this ranking.
 
 Follow-up (12 December 2026): rank 5 is partly done. The Playground's five

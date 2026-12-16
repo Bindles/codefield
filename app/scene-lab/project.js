@@ -1,4 +1,6 @@
 import {mountWorkspaceRail} from '../workspace-rail.js';
+import {downloadText} from '../download.js';
+import {sha256Bytes} from '../portable-hash.js';
 mountWorkspaceRail(document.querySelector('body > header'), './');
 import {createEditor} from '../workspace-editor.js';
 import {compile,extensions} from '../iron-engine/core.js';
@@ -11,8 +13,7 @@ function button(text,fn,title=text){
   const b=el('button',text);b.onclick=fn;b.title=title;return b;
 }
 function download(name,s){
-  const a=el('a','');a.href=URL.createObjectURL(new Blob([s],{type:'text/plain'}));a.download=name;a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  downloadText(s,name,'text/plain;charset=utf-8');
 }
 const changes=()=>[...files.keys()].filter(p=>files.get(p).source!==files.get(p).base);
 const message=s=>$('feedback').textContent=s;
@@ -161,8 +162,8 @@ async function load(items,root,demo=false){
       if(next.size===500)break;
     }
     if(!next.size)throw Error('No supported source found. Choose a smaller source folder.');
-    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(root+'\n'+[...next.keys()].sort().join('\n')));
-    key='iron.tasks.'+Array.from(new Uint8Array(hash)).join('-');
+    const hash=await sha256Bytes(new TextEncoder().encode(root+'\n'+[...next.keys()].sort().join('\n')));
+    key='iron.tasks.'+Array.from(hash).join('-');
     files=next;project=root;$('project').textContent=root;
     $('limits').textContent=next.size+' indexed · '+(items.length-next.size)+' skipped · local only';
     index=new Map([...files].map(([p,v])=>[p,analyze(p,v.source,files)]));

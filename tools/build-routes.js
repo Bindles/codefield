@@ -1,6 +1,6 @@
 import { build, transform } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile as readFileRaw, readdir, rm as rmRaw, writeFile as writeFileRaw } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile as readFileRaw, readdir, rm as rmRaw, stat as statRaw, writeFile as writeFileRaw } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -8,7 +8,11 @@ import { brotliCompress, constants as zlibConstants } from 'node:zlib';
 import { PurgeCSS } from 'purgecss';
 import { routes } from './route-catalog.js';
 import { desktopCss, RESPONSIVE_QUERY } from './css-split.js';
+import { splitCssForLazyLoad } from './css-lazy-split.js';
 import { buildUiHistory } from './build-ui-history.js';
+import { content as staticContent } from '../app/content-core.js';
+import { docs as rubyReferenceDocs } from '../app/content/reference/ruby.js';
+import { paintGutter } from '../src/editor-paint.js';
 
 // OneDrive and antivirus scanners can briefly lock a generated file on
 // Windows. Retry the transient sharing errors instead of failing the build.
@@ -26,6 +30,7 @@ async function fileOperation(operation, ...args) {
 const readFile = (...args) => fileOperation(readFileRaw, ...args);
 const writeFile = (...args) => fileOperation(writeFileRaw, ...args);
 const rm = (...args) => fileOperation(rmRaw, ...args);
+const stat = (...args) => fileOperation(statRaw, ...args);
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const appDirectory = join(root, 'app');
@@ -40,7 +45,17 @@ const purgeSafelist = {
     /data-focus/, /focus-toggle/, /data-editor-theme/, /data-transform/, /data-sig-active/, /data-sig-pane/, /tok-/, /code-color/, /p-(?:keyword|string|number|symbol|comment|type|function|property|constant|identifier|operator|punctuation|method)/
   ]
 };
-async function routeSources(modules) {
+// Modules whose cream and feature panels sit behind a user gesture or an
+// idle callback. Their CSS moves to a separate late sheet that is loaded only
+// when one of these modules is actually imported.
+const lazyCssModules = [
+  'insights-panel.js', 'ai.js', 'motion-mode.js', 'ai-studio.js', 'explore-reader.js',
+  'playground-problem.js', 'lazy-app-method-modal.js', 'doc-reader.js', 'studio.js',
+  'panel-drawer.js', 'trace-atlas.js', 'value-explorer.js', 'model-panel.js', 'type-actions.js',
+  'nav-lazy-pages.js', 'core-foundation.js', 'brain.js', 'app-attributes.js', 'free-ai-nudge.js',
+  'account-sync.js', 'nav-lazy-motion.js', 'value-history-panel.js', 'iteration-card.js'
+];
+async function routeSources(modules, { stopAt = null } = {}) {
   const seen = new Set();
   const contents = [];
   const importPattern = /(?:from\s*|import\s*\(\s*|import\s*)['"]([^'"]+)['"]/g;
@@ -62,7 +77,13 @@ async function routeSources(modules) {
       const specifier = match[1];
       if (!specifier.startsWith('.')) continue;
       const base = resolve(dirname(resolved), specifier);
-      if (base.startsWith(root + sep)) await visit(base);
+      if (!base.startsWith(root + sep)) continue;
+      const dynamic = /^import\s*\(/.test(match[0]);
+      if (dynamic && stopAt) {
+        const candidates = [base, base + '.js', join(base, 'index.js')];
+        if (candidates.some(candidate => stopAt.has(resolve(candidate)))) continue;
+      }
+      await visit(base);
     }
   }
   for (const module of modules) await visit(join(appDirectory, module));
@@ -83,39 +104,105 @@ function sourceOf(tag) {
   return tag.match(sourcePattern)?.[1]?.replace(/^\.\//, '') || null;
 }
 
-function responsiveStyleScript(sourceList, desktopName, fullName) {
-  const config = JSON.stringify({ desktop: './' + desktopName, full: './' + fullName, query: RESPONSIVE_QUERY });
-  return `<script data-sources="${sourceList}" data-style-split>(()=>{const c=${config},m=matchMedia(c.query),links=()=>[...document.querySelectorAll('link[data-cf-route-style]')],add=h=>{const l=document.createElement('link');l.rel='stylesheet';l.href=h;l.dataset.cfRouteStyle='';document.head.append(l);return l};if(m.matches){document.write('<link rel="stylesheet" href="'+c.full+'" data-cf-route-style>')}else{document.write('<link rel="stylesheet" href="'+c.desktop+'" data-cf-route-style>')}const sync=()=>{const current=links();if(m.matches){if(!current.some(l=>l.getAttribute('href')===c.full))add(c.full)}else{for(const l of current)if(l.getAttribute('href')===c.full)l.remove();if(!document.querySelector('link[href="'+c.desktop+'"]'))add(c.desktop)}};m.addEventListener?.('change',sync)})()</script>`;
+function responsiveStyleScript(sourceList, desktopName, fullName, criticalCss = '', lateNames = null) {
+  const config = JSON.stringify({ desktop: './' + desktopName, full: './' + fullName, ...(lateNames ? { lazy: './' + lateNames.desktop, lazyFull: './' + lateNames.full } : {}), query: RESPONSIVE_QUERY });
+  const hasCore = sourceList.split(',').some(entry => entry.split(':')[0].replace(/^\.\//, '') === 'core-foundation.css');
+  const coreFlag = hasCore ? "l.dataset.coreSources='';" : '';
+  const script = `<script data-sources="${sourceList}" data-style-split>(()=>{const c=${config},m=matchMedia(c.query),links=()=>[...document.querySelectorAll('link[data-cf-route-style]')],wait=l=>new Promise(r=>{if(l.sheet)return r();l.addEventListener('load',r,{once:true});l.addEventListener('error',r,{once:true});setTimeout(r,1500)}),add=(h,late)=>{const l=document.createElement('link');l.rel='stylesheet';l.media='print';l.href=h;if(late)l.dataset.cfLateStyle='';else{${coreFlag}l.dataset.cfRouteStyle=''}document.head.append(l);return l},target=()=>m.matches?c.full:c.desktop,ensure=()=>{const h=target(),found=links().find(l=>l.getAttribute('href')===h);return wait(found||add(h))},activate=()=>{const h=target(),l=links().find(l=>l.getAttribute('href')===h);if(l){l.media='all';return Promise.resolve()}return ensure().then(()=>activate())};let lazyRequested=false,lazyHref='',lazyReady=null;const lateLinks=()=>[...document.querySelectorAll('link[data-cf-late-style]')],targetLazy=()=>m.matches?(c.lazyFull||c.lazy):c.lazy,activateLazy=()=>{const h=targetLazy();if(!h)return Promise.resolve();let l=lateLinks().find(x=>x.getAttribute('href')===h);if(l&&l.dataset.cfLateReady==='1'){for(const old of lateLinks())if(old!==l)old.media='print';l.media='all';lazyHref=h;return lazyReady=Promise.resolve()}if(lazyHref===h&&lazyReady)return lazyReady;if(!l)l=add(h,true);lazyHref=h;return lazyReady=new Promise(r=>{let settled=false;const fail=()=>{if(settled)return;settled=true;l.removeEventListener('load',onLoad);l.removeEventListener('error',fail);if(l.parentNode)l.remove();if(lazyHref===h){lazyHref='';lazyReady=null;}r()};const onLoad=()=>{if(settled)return;settled=true;l.dataset.cfLateReady='1';if(lazyHref!==h){r(activateLazy());return}for(const old of lateLinks())if(old!==l)old.media='print';l.media='all';r()};l.addEventListener('load',onLoad,{once:true});l.addEventListener('error',fail,{once:true});setTimeout(()=>{if(!settled)r()},3000)})},lazy=()=>{lazyRequested=true;return activateLazy()};window.__cfRouteStyles={desktop:c.desktop,full:c.full,ensure,activate,ensureLazy:lazy};const sync=()=>{if(document.documentElement.dataset.cfHydrated==='1')activate();if(lazyRequested)activateLazy()};m.addEventListener?.('change',sync)})()</script>`;
+  // The critical sheet styles the static shell without waiting for a request.
+  // The complete desktop sheet loads only when hydration starts (or when a
+  // responsive media change needs the full sheet). No document.write, so no
+  // viewport blocks first paint on the large sheet.
+  return `<style data-critical>${criticalCss}</style>${script}`;
+}
+
+const staticEditorStart = '<!-- cf-static-editor:start -->';
+const staticEditorEnd = '<!-- cf-static-editor:end -->';
+const staticReferenceStart = '<!-- cf-static-reference:start -->';
+const staticReferenceEnd = '<!-- cf-static-reference:end -->';
+const bootScriptPattern = /<script\b[^>]*\bdata-bundle\s*=\s*["']\.\/route-index\.[A-Z0-9]+\.bundle\.js["'][^>]*>[\s\S]*?<\/script>/i;
+const escapeHtml = text => String(text ?? '').replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char]));
+const stripCriticalStyle = markup => markup.replace(/<style\b[^>]*\bdata-critical\b[^>]*>[\s\S]*?<\/style>/gi, '');
+
+function renderIndexEditor() {
+  const data = staticContent?.ruby;
+  if (!data?.starter) return '';
+  const source = data.starter;
+  const gutter = escapeHtml(paintGutter(source.split('\n').length));
+  // The static editor paints the plain textarea. The hydrated editor builds
+  // its own highlight layer, so shipping a hidden tokenised copy here would
+  // add markup the learner never sees.
+  return `<div class="code-editor code-editor--highlighted" data-static-editor><pre class="code-gutter" aria-hidden="true">${gutter}</pre><textarea class="code-input" aria-label="ruby code editor" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${escapeHtml(source)}</textarea></div>`;
+}
+
+function renderIndexReference() {
+  return (rubyReferenceDocs || []).map(doc => `<article class="reference-card"><button class="selected-method" type="button">${escapeHtml(doc.name)}</button></article>`).join('');
+}
+
+async function syncIndexStaticShell() {
+  const htmlPath = join(appDirectory, 'index.html');
+  let markup = await readFile(htmlPath, 'utf8');
+  let next = markup;
+  const replaceBlock = (start, end, html) => {
+    if (!next.includes(start) || !next.includes(end)) return;
+    next = next.replace(new RegExp(start.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?' + end.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), () => start + html + end);
+  };
+  if (!next.includes(staticEditorStart)) {
+    next = next.replace('<div id="editor"></div>', `<div id="editor">${staticEditorStart}${staticEditorEnd}</div>`);
+  }
+  if (!next.includes(staticReferenceStart)) {
+    next = next.replace('<div id="reference-list" class="reference-list"></div>', `<div id="reference-list" class="reference-list">${staticReferenceStart}${staticReferenceEnd}</div>`);
+  }
+  replaceBlock(staticEditorStart, staticEditorEnd, renderIndexEditor());
+  replaceBlock(staticReferenceStart, staticReferenceEnd, renderIndexReference());
+  if (next === markup) return false;
+  await writeFile(htmlPath, next);
+  return true;
+}
+
+async function criticalCssFor() {
+  // The static shell uses a compact, hand-written first-paint sheet. Purged
+  // copies of the full design sheet are 20x larger and make the first style
+  // and layout pass uneconomical. The full sheet still loads on hydration.
+  const critical = await readFile(join(appDirectory, 'critical.css'), 'utf8');
+  return (await transform(critical, { loader: 'css', minify: true })).code;
+}
+
+function indexBootScript(bundle, modules) {
+  // Hydrate on first intent. The static shell is complete without JavaScript;
+  // a quiet reader gets the full app after a short fallback, and no route
+  // bundle competes with the first paint. Below-the-fold panels live in a
+  // template so the browser does not style or lay them out before then.
+  return `<script data-bundle="./${bundle}" data-modules="${modules.join(',')}">(()=>{let started=false,pendingRun=false,runUp=false,ran=false;const root=document.documentElement,events=['pointerdown','keydown','touchstart','focusin','pointermove','wheel','click'];const cleanup=()=>events.forEach(t=>removeEventListener(t,start,true));const runNow=()=>{if(ran)return;ran=true;const button=document.getElementById('run');if(button)button.click()};const release=()=>{if(!pendingRun)return;runUp=true;if(root.dataset.cfHydrated==='1')runNow()};const cancel=()=>{pendingRun=false};function start(event){if(started)return;const target=event&&event.target;if(target&&typeof target.closest==='function'&&target.closest('[data-static-run]')){pendingRun=true;if(event.type==='keydown'||event.type==='click')runUp=true;else{addEventListener('pointerup',release,{capture:true,once:true});addEventListener('touchend',release,{capture:true,once:true});addEventListener('pointercancel',cancel,{capture:true,once:true});addEventListener('touchcancel',cancel,{capture:true,once:true})}}started=true;cleanup();const styles=window.__cfRouteStyles&&window.__cfRouteStyles.ensure?window.__cfRouteStyles.ensure():Promise.resolve();const extras=()=>{if(!document.querySelector('script[data-cf-studio]')){const s=document.createElement('script');s.src='./studio-layout.js';s.dataset.cfStudio='';document.head.append(s)}setTimeout(()=>{if(!document.querySelector('link[rel=manifest]')){const l=document.createElement('link');l.rel='manifest';l.href='./manifest.webmanifest';document.head.append(l)}},1500)};const finish=()=>Promise.resolve().then(()=>window.__cfRouteStyles?.activate?.()).then(()=>{root.dataset.cfHydrated='1'}).then(extras).then(()=>{if(pendingRun&&runUp)runNow()});Promise.resolve(styles).catch(()=>{}).then(()=>{const run=()=>Promise.resolve(window.__cfRouteStyles?.activate?.()).then(()=>{root.dataset.cfBoot='1';return import('./${bundle}').then(finish)});if(document.startViewTransition){document.startViewTransition(run).updateCallbackDone.catch(error=>console.error('Codefield boot failed',error));return}return run().catch(error=>console.error('Codefield boot failed',error))})}events.forEach(t=>addEventListener(t,start,{capture:true,passive:true}));addEventListener('load',()=>setTimeout(start,3500),{once:true});window.__cfHydrate=start})()</script>`;
 }
 
 const brotli = promisify(brotliCompress);
-async function writePrecompressedSidecars(styleNames, indexBundle) {
-  const files = new Set();
-  for (const name of styleNames) {
-    if (/^route-index(-full)?\.[A-Z0-9]+\.css$/.test(name) || /^route-index-deferred\.[A-Z0-9]+\.css$/.test(name)) files.add(name);
-  }
-  if (indexBundle) {
-    const seen = new Set();
-    const queue = [indexBundle];
-    while (queue.length) {
-      const name = queue.shift();
-      if (seen.has(name)) continue;
-      seen.add(name);
-      files.add(name);
-      let source;
-      try { source = await readFile(join(appDirectory, name), 'utf8'); } catch { continue; }
-      for (const match of source.matchAll(/route-chunk-[A-Z0-9]+\.js/g)) {
-        if (!seen.has(match[0])) queue.push(match[0]);
-      }
-    }
-  }
-  const options = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_LGWIN]: 22 } };
-  await Promise.all([...files].map(async name => {
+async function writePrecompressedSidecars(names) {
+  const targetDirectory = join(root, '.cache', 'precompressed', 'app');
+  await mkdir(targetDirectory, { recursive: true });
+  const sources = (await Promise.all(names.map(async name => {
+    // Match server.js: only compressible files of 2048 bytes or more use a sidecar.
+    if (!/\.(?:css|html|js|mjs|json|svg|wasm)$/.test(name)) return null;
     const sourcePath = join(appDirectory, name);
+    try {
+      const info = await stat(sourcePath);
+      return info.size >= 2048 ? { name, sourcePath, info } : null;
+    } catch {
+      return null;
+    }
+  }))).filter(Boolean);
+  const wanted = new Set(sources.map(source => source.name + '.br'));
+  const existing = await readdir(targetDirectory).catch(() => []);
+  await Promise.all(existing.filter(file => file.endsWith('.br') && !wanted.has(file)).map(file => rm(join(targetDirectory, file), { force: true })));
+  const options = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_LGWIN]: 22 } };
+  await Promise.all(sources.map(async ({ name, sourcePath, info: sourceInfo }) => {
+    const target = join(targetDirectory, name + '.br');
+    try {
+      const sidecarInfo = await stat(target);
+      if (sidecarInfo.mtimeMs >= sourceInfo.mtimeMs) return;
+    } catch {}
     const raw = await readFile(sourcePath);
     const packed = await brotli(raw, options);
-    const target = join(root, '.cache', 'precompressed', 'app', name + '.br');
-    await mkdir(dirname(target), { recursive: true });
     await writeFile(target, packed);
   }));
 }
@@ -123,6 +210,7 @@ async function writePrecompressedSidecars(styleNames, indexBundle) {
 async function syncStyles(route, modules) {
   const htmlPath = join(appDirectory, route + '.html');
   const markup = await readFile(htmlPath, 'utf8');
+  const purgeMarkup = stripCriticalStyle(markup);
   // The shared shell stylesheet is bundled by syncCoreStyles. It is not a
   // source for this route, or the build would fold its own output back in.
   const tags = [
@@ -151,6 +239,7 @@ async function syncStyles(route, modules) {
   }
   if (!groups.length) return { changed: false, names: [], bytes: 0 };
   const purgeModules = markup.includes('studio-layout.js') ? [...modules, 'studio-layout.js'] : modules;
+  const deferredShellMarkup = route === 'index' ? await readFile(join(appDirectory, 'index-deferred.tpl'), 'utf8') : '';
 
   const replacements = new Map();
   const names = [];
@@ -165,13 +254,32 @@ async function syncStyles(route, modules) {
       sheets.push(source.layer ? `@layer ${source.layer}{${sheet}}` : sheet);
     }
     let css = sheets.join('\n');
+    let lateCss = '';
     if (process.env.CODEFIELD_PURGE_CSS !== '0' && !route.startsWith('scene-')) {
-      const purged = await new PurgeCSS().purge({
-        content: [{ raw: markup, extension: 'html' }, ...await routeSources(purgeModules)],
-        css: [{ raw: css }],
-        safelist: purgeSafelist
-      });
-      css = purged[0]?.css || css;
+      const contentBase = [{ raw: purgeMarkup, extension: 'html' }, ...(deferredShellMarkup ? [{ raw: deferredShellMarkup, extension: 'html' }] : [])];
+      if (route === 'index' && group.responsive) {
+        const gated = new Set([
+          ...lazyCssModules.map(module => resolve(appDirectory, module)),
+          resolve(root, 'src', 'editor-lazy-find.js')
+        ]);
+        const purge = async content => (await new PurgeCSS().purge({
+          content: [...contentBase, ...content],
+          css: [{ raw: css }],
+          safelist: purgeSafelist
+        }))[0]?.css || css;
+        const fullPurged = await purge(await routeSources(purgeModules));
+        const initialPurged = await purge(await routeSources(purgeModules, { stopAt: gated }));
+        const split = splitCssForLazyLoad(fullPurged, initialPurged);
+        css = split.initialCss;
+        lateCss = split.lateCss;
+      } else {
+        const purged = await new PurgeCSS().purge({
+          content: [...contentBase, ...await routeSources(purgeModules)],
+          css: [{ raw: css }],
+          safelist: purgeSafelist
+        });
+        css = purged[0]?.css || css;
+      }
     }
     const output = await transform(group.responsive ? desktopCss(css) : css, { loader: 'css', minify: true });
     const digest = createHash('sha256').update(output.code).digest('hex').slice(0, 10).toUpperCase();
@@ -188,14 +296,34 @@ async function syncStyles(route, modules) {
       await writeFile(join(appDirectory, fullName), full.code);
       names.push(fullName);
       totalBytes += full.code.length;
-      bundled = responsiveStyleScript(sourceList, name, fullName);
+      let lateNames = null;
+      if (lateCss) {
+        const lateDesktop = await transform(desktopCss(lateCss), { loader: 'css', minify: true });
+        const lateDigest = createHash('sha256').update(lateDesktop.code).digest('hex').slice(0, 10).toUpperCase();
+        const lateName = `route-${route}-late.${lateDigest}.css`;
+        await writeFile(join(appDirectory, lateName), lateDesktop.code);
+        names.push(lateName);
+        totalBytes += lateDesktop.code.length;
+        const lateFull = await transform(lateCss, { loader: 'css', minify: true });
+        const lateFullDigest = createHash('sha256').update(lateFull.code).digest('hex').slice(0, 10).toUpperCase();
+        const lateFullName = `route-${route}-late-full.${lateFullDigest}.css`;
+        await writeFile(join(appDirectory, lateFullName), lateFull.code);
+        names.push(lateFullName);
+        totalBytes += lateFull.code.length;
+        lateNames = { desktop: lateName, full: lateFullName };
+      }
+      const criticalCss = await criticalCssFor(output.code, purgeMarkup);
+      bundled = responsiveStyleScript(sourceList, name, fullName, criticalCss, lateNames);
     } else {
       bundled = `<link rel="stylesheet" href="./${name}" data-sources="${sourceList}"${group.deferred ? ' data-deferred disabled' : ''}>`;
     }
     replacements.set(group.tag, bundled);
   }
 
-  const next = markup.replace(stylePattern, tag => replacements.get(tag) ?? tag).replace(splitStylePattern, tag => replacements.get(tag) ?? tag);
+  const next = markup
+    .replace(/<style\b[^>]*\bdata-critical\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(stylePattern, tag => replacements.get(tag) ?? tag)
+    .replace(splitStylePattern, tag => replacements.get(tag) ?? tag);
   if (next !== markup) await writeFile(htmlPath, next);
   return { changed: next !== markup, names, bytes: totalBytes };
 }
@@ -203,6 +331,25 @@ async function syncStyles(route, modules) {
 async function syncMarkup(route, modules, bundle) {
   const htmlPath = join(appDirectory, route + '.html');
   const markup = await readFile(htmlPath, 'utf8');
+  if (route === 'index') {
+    const loader = indexBootScript(bundle, modules);
+    let next;
+    if (bootScriptPattern.test(markup)) {
+      next = markup.replace(bootScriptPattern, () => loader);
+    } else {
+      const tag = markup.match(moduleScriptPattern())?.[0];
+      if (!tag) throw new Error('Could not find the Playground module script or boot loader in index.html');
+      const recorded = tag.match(dataModulesPattern)?.[1];
+      if (recorded && recorded !== modules.join(',')) {
+        throw new Error(`index.html module scripts do not match tools/build-routes.js.\nExpected: ${modules.join(', ')}\nFound:    ${recorded}`);
+      }
+      next = markup.replace(tag, () => loader);
+      next = next.replace(routePreloadPattern, '');
+    }
+    if (next === markup) return false;
+    await writeFile(htmlPath, next);
+    return true;
+  }
   const tags = [...markup.matchAll(moduleScriptPattern())].map(match => match[0]);
 
   const preloaded = markup.includes(`<link rel="modulepreload" href="./${bundle}">`);
@@ -271,7 +418,7 @@ async function syncCoreStyles() {
   if (process.env.CODEFIELD_PURGE_CSS !== '0') {
     const purged = await new PurgeCSS().purge({
       content: [
-        { raw: markup, extension: 'html' },
+        { raw: stripCriticalStyle(markup), extension: 'html' },
         ...await routeSources([...(routes.index || []), 'studio-layout.js'])
       ],
       css: [{ raw: coreCss }],
@@ -300,13 +447,12 @@ async function syncIndexPreloads(bundle){
   const from=markup.indexOf(start);
   const to=markup.indexOf(end,from+start.length);
   if(from<0||to<0)return {changed:false};
-  // Preload the entry only. Preloading every shared chunk on HTTP/1.1 made
-  // them compete with the render-blocking CSS and delayed the first paint.
-  const tags=[bundle].map(name=>`<link rel="modulepreload" href="./${name}">`).join('\n  ');
-  const next=markup.slice(0,from+start.length)+'\n  '+tags+'\n  '+markup.slice(to);
+  // The Playground hydrates on first intent. Keep the entry out of the
+  // initial request waterfall; the inline boot loader imports it on demand.
+  const next=markup.slice(0,from+start.length)+'\n  '+markup.slice(to);
   if(next===markup)return {changed:false};
   await writeFile(htmlPath,next);
-  return {changed:true,count:1};
+  return {changed:true,count:0};
 }
 
 const packPreloadStart = '<!-- cf-learn-pack-preload:start -->';
@@ -455,16 +601,24 @@ async function buildRouteTree() {
   const bundleByRoute = new Map();
   const changedMarkup = new Set();
   const styleNames = [];
+  const shellChanged = await syncIndexStaticShell();
+  if (shellChanged) changedMarkup.add('index.html');
   const buildsStarted = performance.now();
   let builds;
   let buildsSettled;
   try {
-    await Promise.all(Object.entries(routes).map(([route, modules]) =>
-      writeFile(
-        join(temporaryDirectory, route + '.js'),
-        modules.map(module => `import ${JSON.stringify('../../app/' + module)};`).join('\n') + '\n'
-      )
-    ));
+    const deferredShell = routes.index ? await readFile(join(appDirectory, 'index-deferred.tpl'), 'utf8') : '';
+    await Promise.all(Object.entries(routes).map(async ([route, modules]) => {
+      let entry = modules.map(module => `import ${JSON.stringify('../../app/' + module)};`).join('\n') + '\n';
+      if (route === 'index') {
+        if (!deferredShell.includes('<!-- cf-deferred-shell -->')) throw new Error('app/index-deferred.tpl is missing its marker');
+        await writeFile(join(temporaryDirectory, 'index-shell.js'),
+          `import {mountShell} from '../../app/index-shell.js';mountShell(${JSON.stringify(deferredShell)});\n`
+        );
+        entry = `import './index-shell.js';\n` + entry;
+      }
+      await writeFile(join(temporaryDirectory, route + '.js'), entry);
+    }));
 
     const buildRoutes = routeNames => build({
       absWorkingDir: root,
@@ -584,8 +738,6 @@ async function buildRouteTree() {
       if (await syncLearnPackPreload(source)) changedMarkup.add('learn.html');
     }
   }
-  await writePrecompressedSidecars(styleNames, bundleByRoute.get('index'));
-
   if (timing) console.log(`  route markup: ${(performance.now() - markupStarted).toFixed(0)} ms`);
   const generated = new Set(outputs.map(output => output.path.slice(appDirectory.length + 1)));
   const scenes = await buildScenes();
@@ -595,6 +747,9 @@ async function buildRouteTree() {
   for (const name of aiWorkflow.names) generated.add(name);
   if (aiWorkflow.changedMarkup) changedMarkup.add('ai-workflow.html');
   for (const name of styleNames) generated.add(name);
+  const precompressNames = new Set([...generated].filter(name => /^route-[\w.-]+\.(?:js|css)$/.test(name)));
+  for (const name of await readdir(appDirectory)) if (name.endsWith('.html')) precompressNames.add(name);
+  await writePrecompressedSidecars([...precompressNames]);
   const scripts = outputs.filter(output => /\.js$/.test(output.path));
   const stylesheets = await Promise.all(styleNames.map(name => readFile(join(appDirectory, name), 'utf8').then(text => text.length, () => 0)));
   console.log(`Built ${Object.keys(routes).length} route entries (${scripts.length} JS files, ${(scripts.reduce((total, output) => total + output.contents.length, 0) / 1024).toFixed(0)} KiB; ${stylesheets.length} CSS files, ${(stylesheets.reduce((total, bytes) => total + bytes, 0) / 1024).toFixed(0)} KiB).`);

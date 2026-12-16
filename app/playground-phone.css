@@ -178,13 +178,14 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
 
   #playground-editor-area > .editor-panel > .panel-bar { min-height: 46px !important; }
   #playground-editor-area > .editor-panel > .editor-tools {
-    height: 44px !important;
-    min-height: 44px !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    flex-wrap: wrap !important;
   }
   #playground-editor-area > .editor-panel > .editor-tools > button,
-  #playground-editor-area > .editor-panel > .editor-tools > label { min-height: 38px !important; }
+  #playground-editor-area > .editor-panel > .editor-tools > label { min-height: 30px !important; }
   #playground-editor-area > .editor-panel > .editor-tools :is(.file-manager-trigger, .sig-docs-button) { display: none !important; }
 
   body.playground-page .mobile-pad-row { gap: 5px !important; overflow-x: auto !important; scrollbar-width: none !important; }
@@ -376,6 +377,8 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
 
   #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview-tabs {
     flex: 0 0 32px !important;
+    align-self: stretch !important;
+    width: 100% !important;
     height: 32px !important;
     min-height: 32px !important;
     max-height: 32px !important;
@@ -461,7 +464,7 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
     min-width: 0 !important;
     margin: 1px 0 0 !important;
     overflow: hidden !important;
-    font-size: 9px !important;
+    font-size: 10px !important;
     line-height: 1.2 !important;
     text-overflow: ellipsis !important;
     white-space: nowrap !important;

@@ -11,9 +11,10 @@ import {whenIdleAfterPaint} from './first-intent.js';
 
 // Brain adds a button, a stylesheet and a nudge watcher. None of it is needed
 // to paint or navigate; load it after the page is interactive.
+const routeLateCss = () => window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve();
 let brainPromise = null;
 function loadBrain() {
-  if (!brainPromise) brainPromise = import('./brain.js').catch(() => { brainPromise = null; });
+  if (!brainPromise) brainPromise = routeLateCss().then(() => import('./brain.js')).catch(() => { brainPromise = null; });
   return brainPromise;
 }
 // Brain adds a floating launcher and tooltips. Load it on the first gesture
@@ -32,7 +33,7 @@ let motionLoaded = false;
 const loadMotionMode = () => (motionPromise ??= import('./motion-mode.js'));
 let enhancementPromise;
 function loadEnhancements() {
-  enhancementPromise ??= import('./core-foundation.js').catch(() => {});
+  enhancementPromise ??= routeLateCss().then(() => import('./core-foundation.js')).catch(() => {});
   return enhancementPromise;
 }
 // The visual Program Board has no code editor, lesson tools, or editor review
@@ -43,6 +44,8 @@ if (document.body.dataset.core !== 'off') {
 }
 
 const path = location.pathname.split('/').pop() || 'index.html';
+
+const MORE_ONLY = new Set(['Books', 'Web Lab', 'Program Board', 'Voice']);
 
 const GROUPS = [
   ['Playground', './index.html', ['index.html']],
@@ -92,11 +95,20 @@ function buildNav() {
   nav.setAttribute('aria-label', 'Main navigation');
   const links = document.createElement('div');
   links.className = 'unified-links';
+  // These four destinations live in More; the rail keeps the six primary routes.
+  const moreLinks = [];
   for (const [name, href, pages] of GROUPS) {
-    links.append(link(name, href, pages.includes(path)));
+    const item = link(name, href, pages.includes(path));
+    if (MORE_ONLY.has(name)) {
+      moreLinks.push(item);
+      continue;
+    }
+    item.dataset.navPrimary = 'true';
+    links.append(item);
   }
   const scene = link('Scene Lab', './scene-lab.html', path === 'scene-lab.html');
   scene.className = 'scene-link';
+  scene.dataset.navPrimary = 'true';
   links.append(scene);
   nav.append(links);
   const more = document.createElement('details');
@@ -105,8 +117,8 @@ function buildNav() {
   summary.textContent = 'More';
   more.append(summary);
   const menu = document.createElement('div');
-  // On a narrow rail the group links can overflow. Repeat them in More so no
-  // primary destination is reachable only by discovering a horizontal swipe.
+  // On a narrow rail some group links move into More. Repeat them here so
+  // every primary destination stays reachable from the menu.
   const menuGroups = document.createElement('div');
   menuGroups.className = 'unified-more-groups';
   for (const [name, href, pages] of GROUPS) {
@@ -130,11 +142,7 @@ function buildNav() {
   display.addEventListener('pointerenter', warm, {once: true});
   display.addEventListener('focus', warm, {once: true});
   menu.append(display);
-  for (const item of Array.from(links.children)) {
-    if (['Books','Web Lab','Program Board','Voice'].includes(item.textContent) && !item.hasAttribute('aria-current')) {
-      menu.append(item);
-    }
-  }
+  for (const item of moreLinks) menu.append(item);
   // Only repeat destinations which remain on the primary rail.
   for (const item of Array.from(menuGroups.children)) {
     if (menu.querySelector('a[href="' + item.getAttribute('href') + '"]')) item.remove();
@@ -150,10 +158,6 @@ function buildNav() {
   }
   menu.append(menuGroups);
   addMenuSearch(more, menu);
-  if (DESTINATIONS.some(([, href]) => href.replace('./', '') === path)) {
-    summary.classList.add('is-current');
-    summary.setAttribute('aria-label', 'More, current page');
-  }
   more.append(menu);
   nav.append(more);
   return nav;
@@ -263,95 +267,119 @@ function mount() {
   if (previous) previous.replaceWith(nav);
   else header.append(nav);
 
-  // On a narrow header the nav scrolls. Bring the current destination into
-  // view instead of always parking the rail at "More". Re-run on resize so a
-  // phone rotation or a narrowed window does not hide the active page.
+  // Keep as many primary links as fit in the free header space, and move the
+  // rest into More. This avoids a lone "More" button beside a large empty gap.
   const rail = nav.querySelector('.unified-links');
-  const revealLink = (item) => {
-    if (!item || rail.scrollWidth <= rail.clientWidth) return;
-    const railRect = rail.getBoundingClientRect();
-    const itemRect = item.getBoundingClientRect();
-    // getBoundingClientRect includes body zoom, while scrollWidth/clientWidth
-    // stay in layout pixels. Normalise before comparing the two.
-    const scale = rail.clientWidth ? railRect.width / rail.clientWidth : 1;
-    const left = (itemRect.left - railRect.left) / scale + rail.scrollLeft;
-    const right = left + itemRect.width / scale;
-    if (right > rail.clientWidth - 4) {
-      rail.scrollLeft = Math.min(rail.scrollWidth - rail.clientWidth, right - rail.clientWidth + 8);
-    } else if (left < rail.scrollLeft) {
-      rail.scrollLeft = Math.max(0, left - 8);
-    }
-  };
-  const revealCurrent = () => {
-    const current = rail.querySelector('[aria-current="page"]');
-    if (!current || rail.scrollWidth <= rail.clientWidth) {
-      rail.scrollLeft = 0;
-      return;
-    }
-    revealLink(current);
-  };
-  rail.addEventListener('focusin', (event) => {
-    const item = event.target.closest('a');
-    if (item) revealLink(item);
-  });
-
-  const updateNavOverflow = () => {
-    const max = rail.scrollWidth - rail.clientWidth;
-    const overflowing = max > 2;
-    header.classList.toggle('nav-overflow-left', overflowing && rail.scrollLeft > 2);
-    header.classList.toggle('nav-overflow-right', overflowing && rail.scrollLeft < max - 2);
-  };
-
   const more = nav.querySelector('.unified-more');
+  const summary = more?.querySelector('summary');
   const menu = more?.querySelector(':scope > div');
+  const menuGroups = menu?.querySelector('.unified-more-groups');
+  const primaryLinks = Array.from(rail.querySelectorAll('a[data-nav-primary]'));
+  const summaryDestinationCurrent = GROUPS.some(([name, , pages]) => MORE_ONLY.has(name) && pages.includes(path))
+    || DESTINATIONS.some(([, href]) => href.replace('./', '') === path);
+  const layoutNavLinks = () => {
+    if (!primaryLinks.length) return;
+    for (const item of primaryLinks) item.style.removeProperty('display');
+    const railStyle = getComputedStyle(rail);
+    const gap = parseFloat(railStyle.columnGap || railStyle.gap) || 0;
+    const padding = (parseFloat(railStyle.paddingLeft) || 0) + (parseFloat(railStyle.paddingRight) || 0);
+    const available = Math.max(0, rail.clientWidth - padding - 2);
+    let used = 0;
+    let visible = 0;
+    for (const item of primaryLinks) {
+      const next = used + (visible ? gap : 0) + item.offsetWidth;
+      if (next <= available + 0.5) {
+        used = next;
+        visible += 1;
+      } else {
+        break;
+      }
+    }
+    primaryLinks.forEach((item, index) => {
+      if (index < visible) item.style.removeProperty('display');
+      else item.style.setProperty('display', 'none', 'important');
+    });
+    const shownHrefs = new Set(primaryLinks.slice(0, visible).map(item => item.getAttribute('href')));
+    let groupCount = 0;
+    if (menuGroups) {
+      for (const item of menuGroups.querySelectorAll('a')) {
+        const inRail = shownHrefs.has(item.getAttribute('href'));
+        item.classList.toggle('nav-in-rail', inRail);
+        if (!inRail) groupCount += 1;
+      }
+      menuGroups.style.display = groupCount ? 'grid' : 'none';
+    }
+    const currentRail = rail.querySelector('[aria-current="page"]');
+    const currentHidden = Boolean(currentRail && currentRail.style.getPropertyValue('display') === 'none');
+    if (summary) {
+      const active = summaryDestinationCurrent || currentHidden;
+      summary.classList.toggle('is-current', active);
+      if (active) summary.setAttribute('aria-label', 'More, current page');
+      else summary.removeAttribute('aria-label');
+    }
+  };
   const placeMenu = () => {
     if (!more?.open || !menu) return;
+    if (document.documentElement.classList.contains('cf-app-shell')) {
+      for (const property of ['top', 'left', 'right', 'width']) menu.style.removeProperty(property);
+      return;
+    }
+    const zoom = Number.parseFloat(getComputedStyle(document.body).zoom) || 1;
     if (window.innerWidth > 900) {
       menu.style.removeProperty('top');
-      menu.style.removeProperty('left');
-      const edge = more.getBoundingClientRect().right;
-      menu.style.right = Math.min(0, edge - menu.offsetWidth - 12) + 'px';
+      menu.style.removeProperty('width');
+      const rect = more.getBoundingClientRect();
+      const viewport = document.documentElement.clientWidth / zoom;
+      const width = Math.min(menu.offsetWidth || 510, Math.max(200, viewport - 20));
+      const desired = Math.max(10, Math.min(rect.right / zoom - width, viewport - width - 10));
+      menu.style.setProperty('left', `${Math.round(desired - rect.left / zoom)}px`, 'important');
+      menu.style.setProperty('right', 'auto', 'important');
+      return;
+    }
+    // Phones use a full-width sheet that is positioned by the stylesheet.
+    if (window.innerWidth <= 599) {
+      for (const property of ['top', 'left', 'right', 'width']) menu.style.removeProperty(property);
       return;
     }
     // The app zooms the body to .88, so viewport measurements are physical
     // pixels while fixed offsets are CSS pixels. Convert before anchoring.
-    const zoom = Number.parseFloat(getComputedStyle(document.body).zoom) || 1;
     const trigger = more.querySelector('summary').getBoundingClientRect();
-    const width = Math.min(260, Math.max(200, menu.offsetWidth || 200));
-    const height = menu.offsetHeight || 0;
     const viewport = document.documentElement.clientWidth / zoom;
     const viewportHeight = window.innerHeight / zoom;
+    const width = Math.min(260, Math.max(200, viewport - 20));
+    menu.style.setProperty('width', `${width}px`, 'important');
+    const height = menu.offsetHeight || 0;
     const left = Math.max(10, Math.min(trigger.right / zoom - width, viewport - width - 10));
     const headerBottom = header.getBoundingClientRect().bottom / zoom;
-    let top = Math.max(trigger.bottom / zoom + 6, headerBottom + 6);
+    const minTop = headerBottom + 8;
+    let top = minTop;
     if (height && top + height > viewportHeight - 10) {
-      top = Math.max(10, viewportHeight - height - 10);
+      top = Math.max(minTop, viewportHeight - height - 10);
     }
-    menu.style.left = `${Math.round(left)}px`;
-    menu.style.right = 'auto';
-    menu.style.top = `${Math.round(top)}px`;
+    menu.style.setProperty('left', `${Math.round(left)}px`, 'important');
+    menu.style.setProperty('right', 'auto', 'important');
+    menu.style.setProperty('top', `${Math.round(top)}px`, 'important');
   };
 
-  revealCurrent();
-  updateNavOverflow();
+  const relayoutNav = () => layoutNavLinks();
+  relayoutNav();
   if ('ResizeObserver' in window) {
+    let lastNavWidth = 0;
     new ResizeObserver(() => {
-      updateNavOverflow();
-      // Fonts and wrapping can settle after the first paint and change how
-      // much room the rail has, so re-reveal the current link then too.
-      revealCurrent();
-    }).observe(rail);
+      const width = Math.round(nav.getBoundingClientRect().width * 100);
+      if (width === lastNavWidth) return;
+      lastNavWidth = width;
+      relayoutNav();
+    }).observe(nav);
   }
-  rail.addEventListener('scroll', () => {
-    updateNavOverflow();
-    if (more?.open) placeMenu();
-  }, {passive: true});
   more?.addEventListener('toggle', () => {
     if (more.open) placeMenu();
   });
+  more?.addEventListener('click', (event) => {
+    if (event.target.closest('summary')) setTimeout(placeMenu, 0);
+  });
   window.addEventListener('resize', () => {
-    revealCurrent();
-    updateNavOverflow();
+    relayoutNav();
     placeMenu();
   }, {passive: true});
   window.addEventListener('scroll', () => {
@@ -395,7 +423,7 @@ function mount() {
   let attributes = header.querySelector('.attr-toggle');
   if (!document.body.classList.contains('board-page')) {
     whenIdleAfterPaint(() => {
-      import('./app-attributes.js').then(({mountAppAttributes}) => {
+      routeLateCss().then(() => import('./app-attributes.js')).then(({mountAppAttributes}) => {
         mountAppAttributes(header);
         attributes = header.querySelector('.attr-toggle');
         if (!attributes) return;
@@ -498,6 +526,8 @@ function mount() {
     motionButton.click();
   });
 
+  requestAnimationFrame(relayoutNav);
+  document.fonts?.ready?.then(relayoutNav).catch(() => {});
   installShellLauncher();
 }
 

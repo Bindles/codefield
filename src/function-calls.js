@@ -12,18 +12,40 @@ const signatures={
   crystal:'puts(value) print(value) Math.sqrt(number)',
   elixir:'length(values) byte_size(binary) map_size(mapping) tuple_size(tuple) Enum.sum(values) String.split(text,separator)'
 };
+const callCache=new Map();
 export function callsFor(lang){
-  return (signatures[lang] || '').split(' ').filter(Boolean).map(signature=>{
+  if(!callCache.has(lang))callCache.set(lang,Object.freeze((signatures[lang] || '').split(' ').filter(Boolean).map(signature=>{
     const [name,params]=signature.slice(0,-1).split('(');
-    return {name,signature,inputs:params.split(',')};
+    return Object.freeze({name,signature,inputs:Object.freeze(params.split(','))});
+  })));
+  return callCache.get(lang);
+}
+function suggestionsFor(lang,source,before,rest){
+  let start=before.length;
+  while(start>0&&/[\w.:]/.test(before[start-1]))start-=1;
+  if(start===before.length)return [];
+  const match=before.slice(start).match(/^([A-Za-z_]\w*(?:(?:\.|::)\w*)*)$/);
+  if(!match)return [];
+  const typed=match[1],prefix=typed.split(/\.|::/).at(-1),qualifier=typed.slice(0,typed.length-prefix.length);
+  const parens=!/^\s*\(/.test(rest);
+  return callsFor(lang).filter(c=>c.name.startsWith(typed)&&!/[.:]/.test(c.name.slice(qualifier.length))).map(c=>{
+    const label=c.name.slice(qualifier.length);
+    return {label,prefix,insert:label+(parens?'()':''),cursorOffset:label.length+(parens?1:0),detail:c.signature};
   });
 }
 export function functionSuggestions(lang,source,caret){
-  const match=source.slice(0,caret).match(/(?:^|[^\w.:])([A-Za-z_]\w*(?:(?:\.|::)\w*)*)$/);
+  if(!Number.isInteger(caret)||caret<0||caret>source.length)return suggestionsFor(lang,source,source.slice(0,caret),source.slice(caret));
+  let start=caret;
+  while(start>0&&/[\w.:]/.test(source[start-1]))start-=1;
+  if(start===caret)return [];
+  const match=source.slice(start,caret).match(/^([A-Za-z_]\w*(?:(?:\.|::)\w*)*)$/);
   if(!match)return [];
   const typed=match[1],prefix=typed.split(/\.|::/).at(-1),qualifier=typed.slice(0,typed.length-prefix.length);
+  let at=caret;
+  while(at<source.length&&/\s/.test(source[at]))at+=1;
+  const parens=source[at]!=='(';
   return callsFor(lang).filter(c=>c.name.startsWith(typed)&&!/[.:]/.test(c.name.slice(qualifier.length))).map(c=>{
-    const label=c.name.slice(qualifier.length),parens=!/^\s*\(/.test(source.slice(caret));
+    const label=c.name.slice(qualifier.length);
     return {label,prefix,insert:label+(parens?'()':''),cursorOffset:label.length+(parens?1:0),detail:c.signature};
   });
 }

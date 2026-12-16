@@ -112,7 +112,7 @@ else {
   else {
     const response = await call('/app/ui-history/' + day + '/' + shot);
     expect('screenshot status', response.status, 200);
-    expect('screenshot cache', response.headers.get('cache-control'), 'public, max-age=86400');
+    expect('screenshot cache', response.headers.get('cache-control'), 'public, max-age=86400, stale-while-revalidate=604800');
   }
 }
 

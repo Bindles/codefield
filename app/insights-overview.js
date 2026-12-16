@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import { indentUnit } from '../src/indent.js';
 import { codeMask } from '../src/lexical.js';
 
@@ -343,11 +344,10 @@ export function signalsView({ editor, analysis }) {
   const copy = make('button', 'Copy summary', 'io-copy');
   copy.type = 'button';
   copy.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(overviewSummary(analysis));
+    if (await copyText(overviewSummary(analysis))) {
       copy.textContent = 'Copied';
       setTimeout(() => { copy.textContent = 'Copy summary'; }, 1200);
-    } catch {
+    } else {
       copy.textContent = 'Copy failed';
     }
   };

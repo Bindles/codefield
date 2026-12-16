@@ -2,6 +2,8 @@
 
 > For the current, testable core workflow backlog, start with [core-ready-tasks.md](core-ready-tasks.md). This file keeps the longer-term research list.
 
+Portability and stability pass (16 December 2026): plain-HTTP LAN origins now get UUID-shaped IDs and a clipboard fallback; backups use format v2 with a CRC32 checksum, an excluded-data list and all-or-nothing import rollback; Files exports reject future or damaged schemas with a clear message; Playground shows a small run-success cheer. Verified with focused unit tests, the core workflow, the Files check and a browser round-trip. Cross-browser backup transfer and full path/version/pin round-trips remain open under DB06.
+
 Implemented since this list was written: the shared method picker is no longer Ruby-only; deterministic voice statement templates cover eight languages; the method explorer now previews a bounded set of pure literal transformations; and Algorithm Studio now provides plan-first dual coding plus deterministic code → plan → code translation across eight languages for its narrow grammar. See `method-previews.md`, `voice-coding.md`, and `algorithm-studio.md` for exact coverage. These changes do not complete the language adapters, tracing, execution isolation, or physical-device validation below.
 
 The workspace and LeetCode extension now share Ruby and Python adapters for linked lists and binary trees, and the workspace uses the extension's JavaScript statement, condition and return tracing. Voice file commands use the shared Files collection, and voice templates include Go and Elixir. Signed-in LeetCode editor transfer and physical phone/microphone testing still need verification.

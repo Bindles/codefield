@@ -1,6 +1,7 @@
 import { contentPackStats, parseContentPackDraft, STARTER_CONTENT_PACK } from './content-pack-editor.js';
 import { defineLearningPack, exportLearningPack, fromContentPack, readLearningPack } from './learning-pack.js';
 import { sanitizeHtml } from './sanitize.js';
+import { downloadBlob } from './download.js';
 
 const $ = selector => document.querySelector(selector);
 const source = $('#pack-source');
@@ -290,13 +291,7 @@ function validatePack() {
 function downloadPack() {
   const pack = currentPack || validatePack();
   if (!pack) return;
-  const blob = new Blob([JSON.stringify(pack, null, 2)], {type: 'application/json'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `codefield-${pack.id}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([JSON.stringify(pack, null, 2)], {type: 'application/json'}), `codefield-${pack.id}.json`);
   setStatus(`Downloaded normalized ${pack.title}.`, 'ok');
 }
 
@@ -304,13 +299,7 @@ function downloadUniversal() {
   const pack = currentPack || validatePack();
   if (!pack) return;
   const universal = currentUniversal || fromContentPack(pack);
-  const blob = new Blob([exportLearningPack(universal)], {type: 'application/json'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${pack.id}.learning-pack.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([exportLearningPack(universal)], {type: 'application/json'}), `${pack.id}.learning-pack.json`);
   setStatus(`Downloaded ${universal.title} as an Open Learning Pack.`, 'ok');
 }
 

@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {REFERENCE_LANGUAGES} from './reference-docs.js';
 /**
  * Readable official-documentation reader.

@@ -33,8 +33,8 @@ Run the migration again after a schema change. The statements are safe to repeat
 
 In Authentication → URL Configuration:
 
-- **Site URL:** `https://codefield-gz63gc.freebuff.site/app/`
-- **Redirect URLs:** add `https://codefield-gz63gc.freebuff.site/app/`, `http://127.0.0.1:8765/app/`, and `http://localhost:8765/app/`.
+- **Site URL:** `https://codefield.freebuff.site/app/`
+- **Redirect URLs:** add `https://codefield.freebuff.site/app/`, `https://codefield-y3obq4-preview.freebuff.site/app/`, `http://127.0.0.1:8765/app/`, and `http://localhost:8765/app/`.
 
 The client calls `/auth/v1/otp` with `redirect_to` set to the current app path (query and hash removed; `/app/index.html` becomes `/app/`). A return URL that is not on the allow list will be rejected by Supabase.
 

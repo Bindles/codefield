@@ -1,3 +1,5 @@
+import { copyText } from './clipboard.js';
+import { newId } from './portable-id.js';
 import {blockLibrary,compileBlocks,instantiate} from './block-language.js';
 import {languages,languageOptions,runProgram} from './languages.js';
 import {renderRunOutput} from './run-output.js';
@@ -189,7 +191,7 @@ function persistPrograms(){
 function saveProgram(name){
   const label=String(name||'').trim();
   if(!label){say('Name the program before saving.');return;}
-  const item={id:(globalThis.crypto?.randomUUID?.()||String(Date.now())),name:label,language:picker.value,mode:mode.value,nodes:JSON.parse(JSON.stringify(nodes)),updatedAt:new Date().toISOString()};
+  const item={id:newId(),name:label,language:picker.value,mode:mode.value,nodes:JSON.parse(JSON.stringify(nodes)),updatedAt:new Date().toISOString()};
   programs=programs.filter(entry=>entry.name!==label);
   programs.unshift(item);
   if(!persistPrograms())return;
@@ -327,8 +329,8 @@ for(const [tab,name] of [[$('code-tab'),'code'],[$('output-tab'),'output']]){
 }
 $('copy-code')?.addEventListener('click',async()=>{
   const text=$('code').textContent;
-  try{await navigator.clipboard.writeText(text);say('Generated code copied.');}
-  catch{say('Copy is unavailable in this browser. Select the code and copy it manually.');}
+  if(await copyText(text))say('Generated code copied.');
+  else say('Copy is unavailable in this browser. Select the code and copy it manually.');
 });
 showPanel('code');
 updateProgramSummary();

@@ -8,7 +8,8 @@ function scheduleFreeAiNudge() {
   if (nudgeScheduled) return;
   nudgeScheduled = true;
   whenIdleAfterPaint(() => {
-    import('./free-ai-nudge.js')
+    (window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve())
+      .then(() => import('./free-ai-nudge.js'))
       .then(module => module.mountFreeAiNudge())
       .catch(() => { nudgeScheduled = false; });
   });

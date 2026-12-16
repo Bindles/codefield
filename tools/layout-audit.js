@@ -276,16 +276,32 @@ const probe = (route) => ev(`(() => {
 
 async function goto(url, noStart = false) {
   events.length = 0;
+  const target = new URL(url);
   await page('Page.navigate', { url });
-  for (let i = 0; i < 150; i += 1) { if (await ev('document.readyState === "complete"')) break; await sleep(100); }
+  // Wait for the new document, not an old readyState that can still be
+  // "complete" while Page.navigate is committing the next route.
+  for (let i = 0; i < 150; i += 1) {
+    const state = await ev('({ready:document.readyState,path:location.pathname+location.search})');
+    if (state?.ready === 'complete' && state.path === target.pathname + target.search) break;
+    await sleep(100);
+  }
+  // Start the Playground's intent-gated hydration before measuring layouts.
+  await page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 });
   await sleep(1000);
-  // Learn mounts its workbench after the route bundle. Under a busy test run
-  // that can be later than the generic settle time; wait for the real surface.
+  // Learn mounts its workbench and lesson after the route bundle. Under a busy
+  // test run that can be later than the generic settle time; wait for the real
+  // rendered lesson so an empty static skeleton is never measured.
   if (url.includes('/learn.html')) {
-    for (let i = 0; i < 60; i += 1) { if (await ev('!!document.querySelector(".learn-workbench")')) break; await sleep(100); }
-    // The Learn loader hides the shell until the content pack and first
-    // sections settle. Measure the visible page, not the loader.
-    for (let i = 0; i < 40; i += 1) { if (await ev('!document.documentElement.classList.contains("cf-learn-booting")')) break; await sleep(100); }
+    for (let i = 0; i < 100; i += 1) {
+      const ready = await ev(`(() => {
+        if (document.documentElement.classList.contains('cf-learn-booting')) return false;
+        const lesson = document.querySelector('.lesson-main');
+        const p = lesson?.querySelector('p');
+        return Boolean(document.querySelector('.learn-workbench') && lesson && p && (p.textContent || '').trim());
+      })()`);
+      if (ready) break;
+      await sleep(100);
+    }
     await sleep(250);
   }
   if (!noStart) await ev(`(() => { const start = document.querySelector('#briefing-start'); if (start && document.querySelector('#briefing') && !document.querySelector('#briefing').hidden) start.click(); return true; })()`);
@@ -297,7 +313,7 @@ for (const [width, height] of sizes) {
   await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   for (const route of routes) {
     await goto(`${base}${route.url}`, route.noStart === true);
-    if (route.id === 'practice') {
+    if (route.id === 'practice' || route.id === 'leetcode') {
       for (let i = 0; i < 40; i += 1) {
         const loaded = await ev(`(() => {
           const title = document.querySelector('#problem-title')?.textContent?.trim() || '';

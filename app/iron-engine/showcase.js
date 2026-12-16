@@ -1,6 +1,8 @@
+import {downloadText} from '../download.js';
+import {sha256Hex} from '../portable-hash.js';
 const get=id=>document.getElementById(id);
 const put=(id,value)=>{get(id).textContent=value;};
-const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+const digest=bytes=>sha256Hex(bytes);
 const local=location.origin==='http://127.0.0.1:8793';
 const version=new URL(import.meta.url).search;
 const tips=[
@@ -16,9 +18,7 @@ async function loadProof(report){
   return (await WebAssembly.instantiate(bytes)).instance.exports;
 }
 function download(name,text){
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
-  a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  downloadText(text,name,'text/plain;charset=utf-8');
 }
 export async function start(engine,labels,debug){
   const report=await (await fetch('programs.json'+version)).json();

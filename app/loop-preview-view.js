@@ -9,13 +9,26 @@ function startLoop(wrap,tokens,{paint,order}){
   let stepIndex=0;
   paint(stepIndex);
   if(tokens.length<2)return;
-  const timer=setInterval(()=>{
-    if(!wrap.isConnected){clearInterval(timer);return;}
-    if(document.hidden||!motionOn()||wrap.closest('[hidden]')||!wrap.offsetParent)return;
+  let timer=0;
+  const stop=()=>{
+    if(timer){clearInterval(timer);timer=0;}
+    document.removeEventListener('visibilitychange',onVisibility);
+    wrap.stopLoop=()=>{};
+  };
+  const tick=()=>{
+    if(!wrap.isConnected){stop();return;}
+    if(!motionOn()||wrap.closest('[hidden]')||!wrap.offsetParent)return;
     stepIndex=(stepIndex+1)%order.length;
     paint(stepIndex);
-  },LOOP_INTERVAL);
-  wrap.stopLoop=()=>{clearInterval(timer);wrap.stopLoop=()=>{};};
+  };
+  const onVisibility=()=>{
+    if(!wrap.isConnected){stop();return;}
+    if(document.hidden){if(timer){clearInterval(timer);timer=0;}return;}
+    if(!timer)timer=setInterval(tick,LOOP_INTERVAL);
+  };
+  if(!document.hidden)timer=setInterval(tick,LOOP_INTERVAL);
+  document.addEventListener('visibilitychange',onVisibility);
+  wrap.stopLoop=stop;
 }
 function paintFull({loop,tokens,current,extra,step,wrap,order,stepIndex}){
   const arrayIndex=order[stepIndex];

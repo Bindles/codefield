@@ -1,8 +1,10 @@
+import { downloadText } from './download.js';
 import {createEditor as mountInput} from '../src/editor.js';
 import {inferVariables,inferContext,previewText,expressionPreview,visibleBindings,previewKnownValue,transformText,buildMethodPreview,loadAnalysis,isAnalysisLoaded,onAnalysisReady} from './analysis-facade.js';
 import {completeWithRuntimeLazy} from './shared-completion-loader.js';
-import {content} from './content.js';
-import {methodGuide} from './method-guides.js';
+import {content} from './content-core.js';
+import {loadDocs,loadedDocs,docsReady} from './content-docs.js';
+import {methodGuide,ensureMethodGuides} from './method-guides-lite.js';
 import {loadMethodInfo, loadedMethodInfo} from './method-info-loader.js';
 
 const genericMethodCopy = /^(?:Performs the .* operation on this .* value|Tests the .* value:|Returns the .* form of this .* value|Reads .* from this .* value|Updates this .* by |Removes .* from this .* value)/i;
@@ -18,7 +20,7 @@ import {whenIdleAfterPaint} from './first-intent.js';
 import {mountFileManagerTrigger} from './file-manager-trigger.js';
 let valueHistoryFactoryPromise=null;
 function loadValueHistoryFactory(){
-  if(!valueHistoryFactoryPromise)valueHistoryFactoryPromise=import('./value-history-panel.js').then(module=>module.createValueHistoryPanel).catch(error=>{valueHistoryFactoryPromise=null;throw error});
+  if(!valueHistoryFactoryPromise)valueHistoryFactoryPromise=(window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve()).then(()=>import('./value-history-panel.js')).then(module=>module.createValueHistoryPanel).catch(error=>{valueHistoryFactoryPromise=null;throw error});
   return valueHistoryFactoryPromise;
 }
 let mobilePadPromise=null;
@@ -38,7 +40,7 @@ function loadPythonDocs(){
 }
 let focusForStepPromise=null;
 function loadFocusForStep(){
- if(!focusForStepPromise)focusForStepPromise=import('./iteration-card.js').then(module=>module.focusForStep).catch(error=>{focusForStepPromise=null;throw error});
+ if(!focusForStepPromise)focusForStepPromise=(window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve()).then(()=>import('./iteration-card.js')).then(module=>module.focusForStep).catch(error=>{focusForStepPromise=null;throw error});
  return focusForStepPromise;
 }
 import {createEditorModel} from './editor-model.js';
@@ -51,7 +53,7 @@ export function createEditor(target,options) {
   const plan=session.plan;
   const has=layer=>plan.has(layer);
   host.classList.add('editor-host');
-  const docs=content[language]?.docs || [];
+  let docs=loadedDocs(language);
   const tools=document.createElement('details');
   tools.className='shared-editor-tools';
   tools.innerHTML='<summary>Editor tools</summary><div class="edit-actions"><input type="search" aria-label="Find code" placeholder="Find in code"><button type="button">Find next</button><button type="button">Indent</button><button type="button">Undo</button><button type="button">Redo</button><button type="button">Download</button><button type="button" class="format-code">Format</button></div><label class="auto-indent-toggle"><input type="checkbox"> Auto-indent</label><label class="format-on-enter-toggle"><input type="checkbox"> Format on Enter</label><p class="editor-symbols"></p><div class="editor-reference"><select aria-label="Quick reference"></select><pre aria-live="polite"></pre><a target="_blank" rel="noopener noreferrer">Official reference ↗</a></div>';
@@ -111,7 +113,7 @@ export function createEditor(target,options) {
   const currentOrigin=document.createElement('small');
   currentValue.append(currentLabel,currentText,currentOrigin);
   let snapshot, latestBindings=new Map(), browseItems=[], browseContext=null, observedSnapshot;
-  let lastMethodWord='', lastMethodType='';
+  let lastMethodWord='', lastMethodType='', lastAllKey='', lastNamesKey='', lastBrowseKey='', browseLoadedKey='', browsePendingKey='';
   function observation(){return options.getObservedValues?.() || observedSnapshot}
   function showValue(target,value){
     target.replaceChildren();
@@ -125,7 +127,11 @@ export function createEditor(target,options) {
     if(cells.length>32)target.append('… '+(cells.length-32)+' more');
     target.title=JSON.stringify(value)??'';
   }
-  let userEngaged=false;
+  let userEngaged=false, previewFrame=0;
+  function schedulePreview(){
+    if(previewFrame)return;
+    previewFrame=requestAnimationFrame(()=>{previewFrame=0;updateExpression();});
+  }
   const runObserves=['ruby','c'].includes(language);
   function valueTypeName(value){
     if(Array.isArray(value))return'Array';
@@ -161,6 +167,8 @@ export function createEditor(target,options) {
     const preview=linePreview===undefined?expressionPreview(source,caret,language,observation()):linePreview;
     const barePreview=!force&&preview&&preview.assignment===false?preview:null;
     const names=[...values.keys()];
+    const allKey=JSON.stringify([...all]);
+    const namesKey=JSON.stringify(names);
     const lineStart=source.lastIndexOf('\n',Math.max(0,caret-1))+1,lineEnd=source.indexOf('\n',caret);
     const currentLine=source.slice(lineStart,lineEnd<0?source.length:lineEnd);
     // At the end of an assignment, show the variable being written even when
@@ -168,26 +176,31 @@ export function createEditor(target,options) {
     const assignment=caret>=(lineEnd<0?source.length:lineEnd)?currentLine.match(/^\s*(?:(?:let|const|var|auto|final|int|long|short|byte|double|float|bool|boolean|string|String|char)\s+)?(?:mut\s+)?([A-Za-z_$][\w$]*)\b[^=]*?(?<![<>!])=(?!=|>)/)?.[1]:'';
     const bareWord=currentLine.match(/([A-Za-z_$][\w$]*)\s*$/)?.[1];
     const name=force && values.has(valueName.value)?valueName.value:assignment && values.has(assignment)?assignment:current?.receiver && values.has(current.receiver)?current.receiver:bareWord && values.has(bareWord)?bareWord:names.at(-1);
-    const next=JSON.stringify([name,names,[...all],values.get(name),current?.chain,currentLine,preview?.expression,preview?.after,preview?.assignment]);
+    const next=JSON.stringify([name,namesKey,allKey,values.get(name),current?.chain,currentLine,preview?.expression,preview?.after,preview?.assignment]);
     if(next===snapshot&&!force)return;
     snapshot=next;latestBindings=values;
-    allList.replaceChildren();
-    if(!all.size)allList.textContent='Values appear as you write or run code.';
-    for(const [itemName,item] of all){
-      const row=document.createElement('button');row.type='button';row.className='editor-value-row';
-      const key=document.createElement('strong');key.textContent=itemName;
-      const value=document.createElement('code');value.textContent=item.known?(JSON.stringify(item.value) ?? String(item.value)):(item.inferredType?'unknown · '+item.inferredType:'Awaiting observation');
-      const origin=document.createElement('small');origin.textContent=item.known?item.origin:(item.inferredType?'Inferred from context':(runObserves?'Run to observe':'Typing preview only'));
-      row.append(key,value,origin);
-      row.onclick=()=>{editor.find(itemName);editor.exploreValue(itemName)};
-      allList.append(row);
+    if(force || allKey!==lastAllKey){
+      lastAllKey=allKey;
+      allList.replaceChildren();
+      if(!all.size)allList.textContent='Values appear as you write or run code.';
+      for(const [itemName,item] of all){
+        const row=document.createElement('button');row.type='button';row.className='editor-value-row';
+        const key=document.createElement('strong');key.textContent=itemName;
+        const value=document.createElement('code');value.textContent=item.known?(JSON.stringify(item.value) ?? String(item.value)):(item.inferredType?'unknown · '+item.inferredType:'Awaiting observation');
+        const origin=document.createElement('small');origin.textContent=item.known?item.origin:(item.inferredType?'Inferred from context':(runObserves?'Run to observe':'Typing preview only'));
+        row.append(key,value,origin);
+        row.onclick=()=>{editor.find(itemName);editor.exploreValue(itemName)};
+        allList.append(row);
+      }
     }
     detailRevision++;
     peekValues.replaceChildren();peekPreview.textContent='';peekTitle.textContent='Method preview';
     peekDescription.textContent='Browse an operation to inspect its effect.';
     peekDocs.hidden=true;peekDocs.onclick=null;
-    methodList.replaceChildren(new Option('Loading operations…',''));
-    valueName.replaceChildren(...names.map(n=>new Option(n,n)));
+    if(force || namesKey!==lastNamesKey){
+      lastNamesKey=namesKey;
+      valueName.replaceChildren(...names.map(n=>new Option(n,n)));
+    }
     peekClose.hidden=false;
     valueArea.hidden=!name;
     if(!name){
@@ -217,8 +230,21 @@ export function createEditor(target,options) {
     valueCaption.textContent=binding.known?binding.origin+(Array.isArray(binding.value)?' · '+binding.value.length+' items':''):(runObserves?'Value available after execution':'No certain value yet');
     if(binding.known)showValue(valueDisplay,binding.value);else valueDisplay.replaceChildren();
     browseContext=current?.receiver===name?current:{receiver:name,chain:[],prefix:''};
-    if(userEngaged || force)listMethods(name,browseContext);
-    else methodList.replaceChildren(new Option('Run or click to browse methods',''));
+    if(userEngaged || force){
+      const browseKey=`${language}\u0000${name}\u0000${browseContext.receiver}\u0000${(browseContext.chain||[]).join('.')}\u0000${type}\u0000${showOperatorsNow()?1:0}`;
+      if(force || browseKey!==lastBrowseKey || (browseLoadedKey!==browseKey && browsePendingKey!==browseKey)){
+        lastBrowseKey=browseKey;
+        browsePendingKey=browseKey;
+        browseLoadedKey='';
+        methodList.replaceChildren(new Option('Loading operations…',''));
+        listMethods(name,browseContext,browseKey);
+      }
+    }else{
+      lastBrowseKey='';
+      browseLoadedKey='';
+      browsePendingKey='';
+      methodList.replaceChildren(new Option('Run or click to browse methods',''));
+    }
   }
   valueName.onchange=()=>{userEngaged=true;refreshBinding(true);};
   document.querySelector('#show-operators')?.addEventListener('change',()=>{if(userEngaged)refreshBinding(true);});
@@ -227,13 +253,34 @@ export function createEditor(target,options) {
   peekClose.onclick=closePeek;
   peek.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePeek();}});
   let previewContext=null;
-  picker.add(new Option('Method reference',''));
-  for(const doc of docs) picker.add(new Option(doc.name,doc.name));
+  function fillReferencePicker(){
+    picker.replaceChildren(new Option('Method reference',''));
+    for(const doc of docs) picker.add(new Option(doc.name,doc.name));
+    picker.dataset.docsList='1';
+  }
+  let docsPromise=null;
+  function ensureDocs(){
+    if(docsReady(language)){
+      docs=loadedDocs(language);
+      if(picker.dataset.docsList==='1' && picker.options.length<=1) fillReferencePicker();
+      return Promise.resolve(docs);
+    }
+    docsPromise ??= loadDocs(language).then(list=>{
+      docs=list;
+      if(picker.dataset.docsList==='1' && picker.options.length<=1) fillReferencePicker();
+      return docs;
+    }).catch(()=>{docsPromise=null;return docs});
+    return docsPromise;
+  }
+  fillReferencePicker();
+  void ensureDocs();
   let referenceType='';
   let detailRevision=0;
   async function inspect(name,completionItem,explicitContext) {
     if(typeof name!=='string' || /\s/.test(name) || name.length>80)return;
     await loadAnalysis();
+    await ensureDocs();
+    await ensureMethodGuides().catch(()=>{});
     const doc=docs.find(d=>d.name===name || d.name.split(/[.#]/).at(-1)===name);
     const method=doc?.name.split(/[.#]/).at(-1) || name;
     if(!method)return;
@@ -302,10 +349,13 @@ export function createEditor(target,options) {
     if(language==='python' && referenceType)loadPythonDocs().then(loadDocs=>loadDocs(referenceType)).then(docs=>{if(docs[method] && currentDetail===detailRevision && detail.isConnected){description=docs[method];detail.textContent=method+'\n'+description+'\nPython built-in documentation';publish();}}).catch(()=>{});
   }
   let selectionRevision=0;
-  async function listMethods(name,parent) {
+  async function listMethods(name,parent,requestKey=null) {
     const revision=++selectionRevision;
     await loadAnalysis();
-    if(revision!==selectionRevision || editorDestroyed)return;
+    if(revision!==selectionRevision || editorDestroyed){
+      if(revision===selectionRevision && requestKey && requestKey===browsePendingKey)browsePendingKey='';
+      return;
+    }
     const code=editor.getValue(),caret=editor.getCaret();
     const context=parent || selectionContext(name) || {receiver:name,chain:[]};
     const receiver=context.receiver;
@@ -315,15 +365,31 @@ export function createEditor(target,options) {
       const completions=await completeWithRuntimeLazy(language,code,caret,{receiver,chain:context.chain || [],prefix:''},bindings);
       const visible=completions.filter(item=>visibleMethodName(item.label,showOperatorsNow()));
       const methods=visible.map(item=>item.label);
-      if(revision!==selectionRevision || code!==editor.getValue() || !host.isConnected)return;
+      if(revision!==selectionRevision || editorDestroyed)return;
+      if(requestKey && requestKey!==browsePendingKey)return;
+      if(code!==editor.getValue() || !host.isConnected){
+        if(requestKey && requestKey===browsePendingKey){
+          browsePendingKey='';
+          if(host.isConnected && !editorDestroyed)schedulePreview();
+        }
+        return;
+      }
+      if(requestKey){browsePendingKey='';browseLoadedKey=requestKey;}
       browseItems=visible;
       methodList.replaceChildren(new Option('Browse '+methods.length+' operations',''),...methods.map((n,i)=>new Option(n,String(i))));
-      if(!methods.length){picker.replaceChildren(new Option('No known methods',''));detail.textContent='No methods could be inferred for this selection. Try a known value or consult the language reference.';options.onReferenceMethods?.([],{receiver,chain:context.chain || []});return;}
+      if(!methods.length){delete picker.dataset.docsList;picker.replaceChildren(new Option('No known methods',''));detail.textContent='No methods could be inferred for this selection. Try a known value or consult the language reference.';options.onReferenceMethods?.([],{receiver,chain:context.chain || []});return;}
       referenceType=visible[0]?.receiverType || inferred?.type || bindings[receiver] || '';
-      picker.replaceChildren(new Option((referenceType || 'Available')+' methods',''),...methods.filter(n=>/^[a-zA-Z_]/.test(n)).map(n=>new Option(n,n)));
+      delete picker.dataset.docsList;picker.replaceChildren(new Option((referenceType || 'Available')+' methods',''),...methods.filter(n=>/^[a-zA-Z_]/.test(n)).map(n=>new Option(n,n)));
       detail.textContent='Select a '+(referenceType || 'matching')+' method to explore it.';
       options.onReferenceMethods?.(visible,{receiver,chain:context.chain || []});
-    } catch { /* Keep the local reference available if Ruby cannot load. */ }
+    } catch {
+      /* Keep the local reference available if Ruby cannot load. */
+      if(revision===selectionRevision && requestKey && requestKey===browsePendingKey){
+        browsePendingKey='';
+        browseLoadedKey=requestKey;
+        methodList.replaceChildren(new Option('Run or click to browse methods',''));
+      }
+    }
   }
   picker.onchange=()=>inspect(picker.value);
   let model,typeActions,displayBridge=null,activateDisplay=null,displayOptions=null,displayPromise=null,displayModule=null;
@@ -336,15 +402,16 @@ export function createEditor(target,options) {
       let methodInfo=null;
       try{methodInfo=await loadMethodInfo()}catch{}
       const pythonGuideFn=language==='python'?await loadPythonGuide().catch(()=>null):null;
+      await ensureDocs();
       return items.map(item=>{
-        const doc=(content[language]?.docs || []).find(entry=>entry.name.split(/[.#]/).at(-1)===item.label);
+        const doc=docs.find(entry=>entry.name.split(/[.#]/).at(-1)===item.label);
         const guide=language==='python'?pythonGuideFn?.(item.label,item.receiverType || referenceType || ''):methodGuide(language,item.label,doc);
         const info=methodInfo ? methodInfo(language,item.receiverType || (language === 'c' ? 'String' : referenceType || ''),item.label,doc) : {};
         return {...item,signature:info.signature,returns:info.returns,detail:item.preview?.description || usefulMethodCopy(info.description) || doc?.description || item.detail || guide?.description};
       });
     }),
     describeFunction:fn => {
-      const doc=(content[language]?.docs || []).find(entry=>entry.name.split(/[.#]/).at(-1)===fn.label);
+      const doc=docs.find(entry=>entry.name.split(/[.#]/).at(-1)===fn.label);
       const info=loadedMethodInfo()?.(language,language === 'c' ? 'String' : '',fn.label,doc);
       return usefulMethodCopy(info?.description) || doc?.description || '';
     },
@@ -352,7 +419,7 @@ export function createEditor(target,options) {
     onCompletionClose:data=>{options.onCompletionClose?.(data);},
     onEscape:()=>{closePeek();options.onEscape?.();},
     onCaret:(value,caret)=>{
-      userEngaged=true;if(has('values'))refreshBinding();if(has('preview'))updateExpression();
+      userEngaged=true;if(has('values')||has('preview'))schedulePreview();
       // The persistent Methods pane follows the caret's live binding too. A
       // click already selects a word; this makes moving into a Ruby block (or
       // any other local) update the same pane without a second click.
@@ -366,9 +433,9 @@ export function createEditor(target,options) {
         lastMethodWord=word;lastMethodType=type;options.onSelection(word,null,type);
       }
     },
-    onSelection:(name,parent)=>{const context=parent || selectionContext(name) || {receiver:name,chain:[]};previewContext=context;const selected=parent?name:(context.chain?.at(-1) || name);inspect(selected);listMethods(name,context);model?.select(name);options.onSelection?.(name,parent);},
-    onChange:(value,info)=>{session.setSource(value,info);observedSnapshot=null;model?.clearObserved();typeActions?.schedule();previewContext=null;preview.textContent='Highlight a method to preview the updated code.';options.onChange?.(value,info);model?.schedule();if(tools.open) renderMap();displayBridge?.sync();if(has('preview')||has('values')) queueMicrotask(updateExpression);},
-    onSetValue:value=>{session.setSource(value);observedSnapshot=null;model?.clearObserved();queueMicrotask(updateExpression);typeActions?.schedule();previewContext=null;preview.textContent='Highlight a method to preview the updated code.';options.onSetValue?.(value);model?.schedule();displayBridge?.sync();}
+    onSelection:(name,parent)=>{const context=parent || selectionContext(name) || {receiver:name,chain:[]};previewContext=context;const selected=parent?name:(context.chain?.at(-1) || name);lastBrowseKey='';browseLoadedKey='';browsePendingKey='';inspect(selected);listMethods(name,context);model?.select(name);options.onSelection?.(name,parent);},
+    onChange:(value,info)=>{session.setSource(value,info);observedSnapshot=null;model?.clearObserved();typeActions?.schedule();previewContext=null;preview.textContent='Highlight a method to preview the updated code.';options.onChange?.(value,info);model?.schedule();if(tools.open) renderMap();displayBridge?.sync();if(has('preview')||has('values')) schedulePreview();},
+    onSetValue:value=>{session.setSource(value);observedSnapshot=null;model?.clearObserved();schedulePreview();typeActions?.schedule();previewContext=null;preview.textContent='Highlight a method to preview the updated code.';options.onSetValue?.(value);model?.schedule();displayBridge?.sync();}
   });
   if(options.surface!=='popout'){
     displayOptions={
@@ -412,7 +479,7 @@ export function createEditor(target,options) {
   let previewLayout;
   if(has('values')){
     const codeArea=host.querySelector('.code-editor');
-    if(codeArea){previewLayout=document.createElement('div');previewLayout.className='editor-preview-layout';codeArea.before(previewLayout);previewLayout.append(currentValue,codeArea,peek);}
+    if(codeArea){const focusedBeforeMove=codeArea.contains(document.activeElement)?document.activeElement:null;const selectionBeforeMove=focusedBeforeMove&&'selectionStart' in focusedBeforeMove?[focusedBeforeMove.selectionStart,focusedBeforeMove.selectionEnd]:null;previewLayout=document.createElement('div');previewLayout.className='editor-preview-layout';codeArea.before(previewLayout);previewLayout.append(currentValue,codeArea,peek);if(focusedBeforeMove?.isConnected){try{focusedBeforeMove.focus({preventScroll:true});if(selectionBeforeMove)focusedBeforeMove.setSelectionRange(selectionBeforeMove[0],selectionBeforeMove[1])}catch{}}}
   }
   let history=null;
   if(options.playground && ['ruby','c'].includes(language) && has('history') && previewLayout){
@@ -491,7 +558,7 @@ export function createEditor(target,options) {
     expressionCard.append(live,expression,arrow,value);
     expressionCard.title=result.label+' · updates as you type';
   }
-  const wakeExpression=()=>{userEngaged=true;updateExpression();};
+  const wakeExpression=()=>{userEngaged=true;schedulePreview();};
   if(has('preview')||has('values')){
     if(has('preview')){
     expressionCard=document.createElement('div');expressionCard.className='expression-preview';expressionCard.setAttribute('aria-live','off');expressionCard.hidden=true;host.append(expressionCard);
@@ -608,9 +675,7 @@ export function createEditor(target,options) {
   find.onclick=()=>editor.find(tools.querySelector('input').value);
   indent.onclick=()=>editor.insert('  '); undo.onclick=()=>editor.undo();redo.onclick=()=>editor.redo();
   download.onclick=()=>{
-    const url=URL.createObjectURL(new Blob([editor.getValue()],{type:'text/plain'}));
-    const link=document.createElement('a');link.href=url;link.download=content[language]?.filename||'solution.txt';link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadText(editor.getValue(),content[language]?.filename||'solution.txt');
   };
   // The touch pad is phone UI. Mount it only at the phone breakpoint so a
   // desktop page does not build and lay out its hidden controls.
@@ -810,7 +875,7 @@ export function createEditor(target,options) {
   }
   editor.valueHistory = history;
   editor.inspectMethod=(name,type,item)=>{referenceType=type || referenceType;inspect(name,item);};
-  editor.exploreValue=name=>{if(typeof name==='string' && /^[A-Za-z_$][\w$]*$/.test(name)){userEngaged=true;previewContext={receiver:name,chain:[]};listMethods(name,previewContext);}};
+  editor.exploreValue=name=>{if(typeof name==='string' && /^[A-Za-z_$][\w$]*$/.test(name)){userEngaged=true;previewContext={receiver:name,chain:[]};lastBrowseKey='';browseLoadedKey='';browsePendingKey='';listMethods(name,previewContext);}};
   editor.getObservedValues=()=>observedSnapshot;
   editor.setObservedValues=(values,label)=>{
     session.observe(values,label);
@@ -842,6 +907,6 @@ export function createEditor(target,options) {
   editor.openAtlas=()=>ensureAtlas(true);
   editor.openScene=()=>ensureScene(true);
   editor.mountViewControls=mountViewControls;
-  editor.destroy=()=>{editorDestroyed=true;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.destroy=()=>{editorDestroyed=true;cancelAnimationFrame(previewFrame);previewFrame=0;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

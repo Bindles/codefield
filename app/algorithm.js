@@ -1,4 +1,5 @@
 import {createEditor} from './workspace-editor.js';
+import {copyText as writeClipboard} from './clipboard.js';
 import {parseAlgorithm, generateAlgorithm, sample} from './pseudocode.js';
 import {
   translatableLanguages,
@@ -7,7 +8,7 @@ import {
 import {algorithmExamples, exampleById, matchExample} from './algorithm-examples.js';
 import {translateCode, translationSummary} from './algorithm-translate.js';
 import {algorithmSignature} from './algorithm-run.js';
-import {mountAlgorithmStage} from './run-stage-adapters.js';
+import {mountAlgorithmStage} from './algorithm-stage.js';
 import {bridgeHeadline, clearStudioBridge, countBridgeBlocks, readStudioBridge, saveStudioBridge} from './studio-bridge.js';
 import {planToBlocks} from './blocks-to-plan.js';
 
@@ -187,19 +188,8 @@ function flashButton(button, text) {
 }
 
 async function copyText(text, button, label = 'Copied') {
-  try {
-    await navigator.clipboard.writeText(String(text ?? ''));
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = String(text ?? '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.append(area);
-    area.select();
-    try { document.execCommand('copy'); } catch {}
-    area.remove();
-  }
-  flashButton(button, label);
+  const copied = await writeClipboard(String(text ?? ''));
+  flashButton(button, copied ? label : 'Copy unavailable');
 }
 
 function destroyPanes() {

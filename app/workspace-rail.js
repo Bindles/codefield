@@ -93,6 +93,8 @@ export function mountWorkspaceRail(header, base='./'){
   // Tab travel and close animations are decorative. Keep them out of the
   // first-paint graph and install them after a gesture or a quiet page.
   whenIdleAfterPaint(() => {
-    import("./nav-lazy-motion.js").then(module => module.installWorkspaceRailMotion()).catch(() => {});
+    (window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve())
+      .then(() => import("./nav-lazy-motion.js"))
+      .then(module => module.installWorkspaceRailMotion()).catch(() => {});
   });
 }

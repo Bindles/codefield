@@ -1,3 +1,4 @@
+if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import { methodExample } from './lazy-app-snippets.js';
 
 export async function openMethodExplorerModal(ctx, trigger=null){

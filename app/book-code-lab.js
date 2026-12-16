@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 import { CODE_LANGUAGES } from './code-languages.js';
 import { writeBookHandoff } from './book-handoff.js';
 import { documentationUrl } from './documentation.js';
@@ -732,12 +733,8 @@ export function createBookCodeLab(root, callbacks = {}) {
 
   async function copyCurrent() {
     if (!state.editor) return;
-    try {
-      await navigator.clipboard.writeText(state.editor.getValue());
-      showStatus('Code copied.');
-    } catch {
-      showStatus('Clipboard access is unavailable; select the code instead.');
-    }
+    if (await copyText(state.editor.getValue())) showStatus('Code copied.');
+    else showStatus('Clipboard access is unavailable; select the code instead.');
   }
 
   function mountEditor() {

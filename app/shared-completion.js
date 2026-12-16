@@ -13,6 +13,8 @@ import {pythonDocs} from './python-catalog.js';
 import {csharpMethods,csharpProperties,csharpTypeAliases} from './csharp-methods.js';
 import {javaMethods,javaTypeAliases} from './java-methods.js';
 import {crystalMethods,crystalTypeAliases} from './crystal-methods.js';
+import {createBoundedCache} from './search-cache.js';
+import {compareText} from './search-text.js';
 
 const operationNames = operations => [...new Set(operations.map(item => item.label))];
 const cNames = type => operationNames(cOperations(type, 'value'));
@@ -78,6 +80,10 @@ const docOwners = {
   ruby: {String:['String'],Array:['Array'],Hash:['Hash']}
 };
 const genericNames = {string:'String',array:'Array',list:'List',hash:'Hash',map:'Map',dict:'Dictionary',integer:'Integer',int:'Integer',float:'Float',double:'Double',boolean:'Boolean',number:'Number',object:'Object'};
+const memberCache = createBoundedCache(256);
+const instanceCache = createBoundedCache(256);
+const unknownDocsCache = new Map();
+const unknownCandidateCache = new Map();
 
 function catalogKeyFor(language,type){
   const map = catalogs[language] || {};
@@ -89,7 +95,7 @@ function catalogKeyFor(language,type){
 
 /** Alphabetical method order used by the explorer and completion list. */
 export function sortMethodNames(names) {
-  return [...names].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return [...names].filter(Boolean).sort(compareText);
 }
 
 /**
@@ -98,6 +104,9 @@ export function sortMethodNames(names) {
  */
 export function memberMethods(language, type, {docs=true} = {}) {
   if (!type) return [];
+  const cacheKey = `${language}\u0000${type}\u0000${docs ? 'docs' : 'plain'}`;
+  const cached = memberCache.get(cacheKey);
+  if (cached) return cached;
   const map = catalogs[language] || {};
   const key = catalogKeyFor(language, type);
   const names = new Set(map[key] || []);
@@ -115,14 +124,21 @@ export function memberMethods(language, type, {docs=true} = {}) {
       if (name) names.add(name);
     }
   }
-  return sortMethodNames([...names]);
+  const ordered = sortMethodNames([...names]);
+  memberCache.set(cacheKey, ordered);
+  return ordered;
 }
 
 /** Members that are callable on an instance, excluding static helpers. */
 export function instanceMembers(language, type, options = {}) {
+  const cacheKey = `${language}\u0000${type}\u0000${options?.docs === false ? 'plain' : 'docs'}`;
+  const cached = instanceCache.get(cacheKey);
+  if (cached) return cached;
   const key = catalogKeyFor(language, type);
   const hidden = staticMembers[language]?.[key];
-  return memberMethods(language, type, options).filter(name => !hidden?.has(name));
+  const members = memberMethods(language, type, options).filter(name => !hidden?.has(name));
+  instanceCache.set(cacheKey, members);
+  return members;
 }
 
 const callLanguages = new Set(['rust', 'cpp', 'csharp', 'java', 'python', 'javascript']);
@@ -159,10 +175,14 @@ export function sharedCompletion(language, source, caret, context, bindings = {}
   const inferred = resolveContext(language,source,caret,context,bindings);
   const type = inferred?.type || bindings[context.receiver];
   if (!type || inferred?.unknown) {
-    const docs=(content[language]?.docs || []).filter(doc=>{
-      const parts=doc.name.split(/[.#]/);
-      return !(parts.length>1 && staticMembers[language]?.[parts.at(-2)]?.has(parts.at(-1)));
-    });
+    let docs=unknownDocsCache.get(language);
+    if(!docs){
+      docs=(content[language]?.docs || []).filter(doc=>{
+        const parts=doc.name.split(/[.#]/);
+        return !(parts.length>1 && staticMembers[language]?.[parts.at(-2)]?.has(parts.at(-1)));
+      });
+      unknownDocsCache.set(language,docs);
+    }
     if(['c','go','elixir'].includes(language)){
       const receiver=context.receiver||'value';
       const suggestions=docs.map(doc=>{
@@ -176,14 +196,22 @@ export function sharedCompletion(language, source, caret, context, bindings = {}
       if(language==='c')suggestions.push({label:'sizeof',insert:'sizeof('+receiver+')',replaceReceiver:true,detail:'Reference suggestion · receiver type unknown'});
       return [...new Map(suggestions.filter(item=>item.label && item.label.startsWith(context.prefix||'')).map(item=>[item.label,item])).values()];
     }
-    const names=new Set(docs.map(doc=>doc.name.split(/[.#]/).at(-1).replace(/\(\)$/,'')));
-    if(language==='ruby')for(const name of ['keys','values','fetch','key?','has_key?','merge','delete','each','map','select','size','empty?','include?','push','chars','split','tally'])names.add(name);
-    const docFor=new Map(docs.map(doc=>[doc.name.split(/[.#]/).at(-1).replace(/\(\)$/,''),doc]));
-    return [...names].filter(name=>name && name.startsWith(context.prefix || '')).sort().map(label=>{
-      const owner=docFor.get(label)?.name.split(/[.#]/).at(-2) || '';
-      const call=methodInsert(language,owner,label);
-      return {label,insert:call?.insert || label,cursorOffset:call?.cursorOffset,detail:'Reference suggestion · receiver type unknown'};
-    });
+    let candidates=unknownCandidateCache.get(language);
+    if(!candidates){
+      const names=new Set(docs.map(doc=>doc.name.split(/[.#]/).at(-1).replace(/\(\)$/,'')));
+      if(language==='ruby')for(const name of ['keys','values','fetch','key?','has_key?','merge','delete','each','map','select','size','empty?','include?','push','chars','split','tally'])names.add(name);
+      const docFor=new Map(docs.map(doc=>[doc.name.split(/[.#]/).at(-1).replace(/\(\)$/,''),doc]));
+      candidates=[...names].filter(Boolean).sort().map(label=>{
+        const owner=docFor.get(label)?.name.split(/[.#]/).at(-2) || '';
+        const call=methodInsert(language,owner,label);
+        return {label,insert:call?.insert || label,cursorOffset:call?.cursorOffset};
+      });
+      unknownCandidateCache.set(language,candidates);
+    }
+    return candidates.filter(item=>item.label.startsWith(context.prefix || '')).map(item=>({
+      ...item,
+      detail:'Reference suggestion · receiver type unknown'
+    }));
   }
   const prefixCalls=(context.chain || []).length ? [] : prefixOperations(language,type,context.receiver).filter(item=>item.label.toLowerCase().startsWith((context.prefix || '').toLowerCase())).map(item=>({label:item.label,insert:item.code,replaceReceiver:true,detail:item.description?item.code+' · '+item.description:item.code+' · function',receiverType:type}));
   if(language==='javascript'){

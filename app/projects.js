@@ -1,3 +1,4 @@
+import { downloadBlob } from './download.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {addProject,previewProject,readProject,setIncluded,REASONS} from './folder-import.js';
 import {findFiles,indexFiles} from './file-finder.js';
@@ -20,6 +21,7 @@ import {
   findEntry,
   hasExtension,
   importLibrary,
+  libraryExportStatus,
   isDescendant,
   languageFromFileName,
   LANGUAGE_EXTENSIONS,
@@ -1426,11 +1428,25 @@ async function handleImport(files, targetParentId = null) {
       setStatus(`${file.name} is not valid JSON.`, 'error');
       continue;
     }
-    if (parsed?.version === 2 && Array.isArray(parsed.entries)) {
+    const libraryStatus = libraryExportStatus(parsed);
+    if (libraryStatus === 'future') {
+      setStatus(`${file.name} uses files format ${parsed.version}. Update Codefield, then import it again.`, 'error');
+      continue;
+    }
+    if (libraryStatus === 'damaged') {
+      setStatus(`${file.name} is a damaged files export.`, 'error');
+      continue;
+    }
+    if (libraryStatus === 'ok') {
       const decision=prompt('Type merge to add these files or replace to overwrite this library and its Trash. Cancel leaves it unchanged.','merge');
       if(!['merge','replace'].includes(decision))continue;
       const replace=decision==='replace';
-      importLibrary(library, parsed, {mode: replace ? 'replace' : 'merge'});
+      try {
+        importLibrary(library, parsed, {mode: replace ? 'replace' : 'merge'});
+      } catch (error) {
+        setStatus(error?.message || 'That files export could not be imported.', 'error');
+        continue;
+      }
       if (replace) {
         firstFile=null;
         activeId = library.ui.activeFileId || library.entries.find(entry => entry.type === 'file')?.id || '';
@@ -1504,11 +1520,7 @@ function togglePreview() {
 
 function exportFiles() {
   flushEditor();
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([exportLibrary(library)], {type: 'application/json'}));
-  link.download = 'codefield-files.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadBlob(new Blob([exportLibrary(library)], {type: 'application/json'}), 'codefield-files.json');
   setStatus('Exported codefield-files.json.', 'success');
 }
 

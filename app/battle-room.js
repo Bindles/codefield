@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 export function battleRoom(context) {
   const root = document.querySelector('#battle');
   if (!root) return { report() {} };
@@ -264,12 +265,11 @@ export function battleRoom(context) {
   copyButton?.addEventListener('click', async () => {
     if (!room?.room) return;
     statusHoldUntil = Date.now() + 1800;
-    try {
-      await navigator.clipboard.writeText(room.room);
+    if (await copyText(room.room)) {
       setStatus(`Room code ${room.room} copied.`, 'ok');
       copyButton.textContent = 'Copied';
       setTimeout(() => { copyButton.textContent = 'Copy invite'; }, 1600);
-    } catch {
+    } else {
       setStatus(`Room code: ${room.room}`, 'warn');
     }
   });
@@ -283,7 +283,8 @@ export function battleRoom(context) {
   }
   if (auth) {
     sync();
-    setInterval(() => sync(), 900);
+    let pollTimer = setInterval(() => { if (!document.hidden) sync(); }, 900);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(pollTimer); pollTimer = 0; } else { sync(); if (!pollTimer) pollTimer = setInterval(() => { if (!document.hidden) sync(); }, 900); } });
   }
 
   return {

@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.js';
 // The Codefield shell. It is loaded only when the terminal is opened, so it
 // stays out of the way until it is needed.
 //
@@ -885,16 +886,15 @@ export function mountTerminal(options = {}) {
     const copy = element('button', '', 'Copy value');
     copy.type = 'button';
     copy.addEventListener('click', async () => {
-      try {
-        const source = entry?.language !== 'javascript' && entry?.result?.value
-          ? entry.result.value
-          : visual.raw || visual.preview || '';
-        await navigator.clipboard.writeText(source);
+      const source = entry?.language !== 'javascript' && entry?.result?.value
+        ? entry.result.value
+        : visual.raw || visual.preview || '';
+      if (await copyText(source)) {
         copy.textContent = 'Copied';
         setTimeout(() => {
           copy.textContent = 'Copy value';
         }, 1200);
-      } catch {
+      } else {
         copy.textContent = 'Copy blocked';
       }
     });

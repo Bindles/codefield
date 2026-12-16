@@ -1,3 +1,8 @@
+import { cheerRun, resetCheer } from './playground-cheer.js';
+import { buildBackup, parseBackup, applyBackup } from './backup.js';
+import { downloadBlob, downloadText } from './download.js';
+import { copyText } from './clipboard.js';
+import { newId } from './portable-id.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {buildStatusNode} from './build-status.js';
 import {errorLinesFor} from './error-lines.js';
@@ -42,7 +47,8 @@ import { createEditor } from './workspace-editor.js';
 import { setRubyInferContext } from '../src/languages/ruby.js';
 import { selectionContext } from '../src/completion.js';
 import { mountMethodDock } from './method-dock.js';
-import { content } from './content.js';
+import { content } from './content-core.js';
+import { loadDocs, loadedDocs, docsReady } from './content-docs.js';
 import { documentationUrl } from './documentation.js';
 import { cppProgram } from './cpp-snippet.js';
 import { registerCoreCommand } from './core-commands.js';
@@ -52,7 +58,7 @@ import { visibleMethodName } from './method-filter.js';
 import { lazyCoach } from './lazy-coach.js';
 import { mountPlaygroundStage } from './run-stage-adapters.js';
 import {createRunOwner} from './run-owner.js';
-import {methodGuide} from './method-guides.js';
+import {methodGuide,ensureMethodGuides} from './method-guides-lite.js';
 import {loadMethodInfo} from './method-info-loader.js';
 import {startPlaygroundSync, playgroundDraftChanged, playgroundVersionsChanged} from './account-sync-loader.js';
 import {openDocReader} from './doc-reader-loader.js';
@@ -86,6 +92,19 @@ function localMethodInfo(language,type,name,doc,owner=''){
   url: '',
   source: doc?.source || 'Local reference'
  };
+}
+let methodGuidesLoaded=false;
+function warmMethodGuides(){
+ if(methodGuidesLoaded)return;
+ ensureMethodGuides().then(()=>{
+  if(methodGuidesLoaded)return;
+  methodGuidesLoaded=true;
+  try{
+   refreshMethodPreview();
+   if($('#selected-methods')?.childElementCount)renderSelectedMethods();
+   if(selectedMethodName && methodReaderBody?.isConnected && $('#selected-detail')?.hidden===false)void showMethodDetail(selectedMethodName,documentationFor(selectedMethodName,selectedType),false,selectedType);
+  }catch{}
+ }).catch(()=>{});
 }
 let traceRecorderPromise;
 const recordExecution = async (...args) => {
@@ -361,7 +380,15 @@ $('#editor').addEventListener('selectionchange',()=>{
     document.dispatchEvent(new CustomEvent('codefield:selection-change',{detail:{text:editor?.getSelection?.()||'',range:editor?.getSelectionRange?.()||null,language:state.language}}));
   }catch{}
 },true);
+let codeMapFrame=0;
+function scheduleCodeMap(){
+ // Coalesce typing updates into one map pass per frame so the input handler
+ // stays short; direct calls below still refresh immediately.
+ if(codeMapFrame)return;
+ codeMapFrame=requestAnimationFrame(()=>{codeMapFrame=0;updateCodeMap();});
+}
 function updateCodeMap(){
+ if(codeMapFrame){cancelAnimationFrame(codeMapFrame);codeMapFrame=0;}
  // The map describes the program, not the caret position: reading bindings only
  // up to the caret left a freshly loaded starter showing "Variables appear as
  // you write" while the file already declared a variable.
@@ -521,12 +548,23 @@ const BOOLEAN_METHODS=new Set(['all?','any?','none?','one?','include?','empty?',
 let snippetsModule=null,snippetsPromise=null;
 function loadSnippets(){return snippetsModule?Promise.resolve(snippetsModule):(snippetsPromise??=import('./lazy-app-snippets.js').then(module=>{snippetsModule=module;return module;}).catch(error=>{snippetsPromise=null;throw error;}))}
 function documentationFor(label,type){
- const doc=content[state.language].docs.find(d=>{
+ const language=state.language;
+ if(!docsReady(language)){
+  void loadDocs(language).then(()=>{
+   if(state.language!==language)return;
+   try{
+    if($('#selected-methods')?.childElementCount)renderSelectedMethods();
+    refreshMethodPreview();
+    if(selectedMethodName && methodReaderBody?.isConnected && $('#selected-detail')?.hidden===false)void showMethodDetail(selectedMethodName,documentationFor(selectedMethodName,selectedType),false,selectedType);
+   }catch{}
+  }).catch(()=>{});
+ }
+ const doc=loadedDocs(language).find(d=>{
   const parts=d.name.split(/[.#]/), owner=parts[0], method=parts.at(-1).replace(/\(\)$/,'');
-  return method===label && !!type && (owner===type || (state.language==='rust' && owner==='str' && ['&str','String'].includes(type)) || (state.language==='ruby' && owner==='Enumerable' && ['Array','Hash','Range'].includes(type)));
+  return method===label && !!type && (owner===type || (language==='rust' && owner==='str' && ['&str','String'].includes(type)) || (language==='ruby' && owner==='Enumerable' && ['Array','Hash','Range'].includes(type)));
  });
  if(doc || !type)return doc;
- if(!['c','elixir','go'].includes(state.language))return undefined;
+ if(!['c','elixir','go'].includes(language))return undefined;
  if(languageOperations)return operationDocumentation(label,type);
  // Warm the fallback for the method list; this render stays sync and shows
  // the local catalogue until the small language-operations chunk arrives.
@@ -876,6 +914,7 @@ async function inspectSelection(value,parent=null,overrideType=null,{reveal=true
   // An open completion list already owns the method preview. A delayed
   // selection/inference pass must not close the card the learner is reading.
   if (completionOwnsPreview())return;
+  warmMethodGuides();
   clearTimeout(inferTimer);
   await loadAnalysis();
   if (completionOwnsPreview())return;
@@ -1181,7 +1220,9 @@ document.documentElement.addEventListener('pointerleave',()=>{
  if(methodCard.pointer)setMethodReaderOpen(false);
 });
 async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
+ warmMethodGuides();
  await loadAnalysis();
+ await ensureMethodGuides().catch(()=>{});
  try{await mountMethodReaderOnce()}catch{}
  const revision=++methodDetailRevision;
  const skipScroll=suppressMethodScroll;
@@ -1473,6 +1514,7 @@ function appendEntry(code,result,announce=true){
   if(announce){
     markRunError(result,code);
     showLastRunInLive(code,result);
+    cheerRun(runButton,{ok:result.ok});
   }
   const atEnd = followOutput;
   outputView.append(div);
@@ -1496,11 +1538,24 @@ function appendEntry(code,result,announce=true){
 }
 function inspect(result){currentMethods=result.methods||[];$('#inspection').hidden=false;$('#inspect-type').textContent=result.type;$('#inspect-value').textContent=result.value;renderMethods();}
 function renderMethods(){const query=$('#method-search').value.toLowerCase();const methods=currentMethods.filter(m=>m.toLowerCase().includes(query));const list=$('#methods');list.replaceChildren();for(const name of methods){const button=document.createElement('button');button.type='button';button.className='method-pill';button.textContent=name;button.onclick=()=>inspectSelection(name);list.append(button)}if(!methods.length)list.textContent='No matching methods.'}
+let referenceRevision=0;
 function showReference(){
- const query=$('#search').value.trim().toLowerCase(),list=$('#reference-list');list.replaceChildren();
- const docs=content[state.language].docs.filter(item=>`${item.name} ${item.description}`.toLowerCase().includes(query));
- if(!docs.length){const p=document.createElement('p');p.className='empty';p.textContent='No matches. Try another search.';list.append(p);return}
- for(const doc of docs){const article=document.createElement('article');article.className='reference-card';const title=document.createElement('button');title.className='selected-method';title.type='button';title.textContent=doc.name;title.onclick=()=>{const parts=doc.name.split(/[.#]/);selectedType=parts.length>1?parts[0]:'';showMethodDetail(parts.at(-1).replace(/\(\)$/,''),doc)};article.append(title);list.append(article)}
+ const revision=++referenceRevision,language=state.language,list=$('#reference-list');
+ const render=()=>{
+  if(revision!==referenceRevision || language!==state.language)return;
+  const query=$('#search').value.trim().toLowerCase();
+  const docs=loadedDocs(language).filter(item=>`${item.name} ${item.description}`.toLowerCase().includes(query));
+  list.replaceChildren();
+  if(!docs.length){const p=document.createElement('p');p.className='empty';p.textContent='No matches. Try another search.';list.append(p);return}
+  for(const doc of docs){const article=document.createElement('article');article.className='reference-card';const title=document.createElement('button');title.className='selected-method';title.type='button';title.textContent=doc.name;title.onclick=()=>{const parts=doc.name.split(/[.#]/);selectedType=parts.length>1?parts[0]:'';showMethodDetail(parts.at(-1).replace(/\(\)$/,''),doc)};article.append(title);list.append(article)}
+ };
+ if(docsReady(language)){render();return}
+ if(!list.childElementCount){const p=document.createElement('p');p.className='empty';p.textContent='Loading reference…';list.append(p)}
+ void loadDocs(language).then(render).catch(()=>{
+  if(revision!==referenceRevision || language!==state.language)return;
+  list.replaceChildren();
+  const p=document.createElement('p');p.className='empty';p.textContent='Reference could not load.';list.append(p);
+ });
 }
 function startQueuedRun(){
  if(!queuedRun)return;
@@ -2014,7 +2069,7 @@ function timeoutRun(id){
  emitRunState('error',{language:run.language,source:'manual'});
  emitRunComplete(result,{language:run.language,source:'manual',startedAt:run.startedAt});
 }
-function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();updateCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();updateCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(async()=>{if(await latestCompilerFailure(language))await revealCompilerOutput();},0);
+function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();resetCheer();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();scheduleCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();scheduleCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(async()=>{if(await latestCompilerFailure(language))await revealCompilerOutput();},0);
  const previewHint=probePreview(editor.getValue());
  const previewOutput=$('#live-preview-output');
  if(previewOutput) {
@@ -2038,7 +2093,7 @@ $('#show-operators').onchange=()=>{renderSelectedMethods();editor?.focus?.()};
 $('#selected-clear').onclick=()=>{selectionId++;selectedItems=null;selectedReceiver='';selectedType='';selectedMethodName='';$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#search').value='';$('#selected-search').value='';$('#method-list-empty').hidden=false;setMethodReaderOpen(false);showReference()};
 $('#starter').onclick=()=>{const text=activeProblem?.language===state.language?activeProblem.starter:content[state.language].exercise.starter;editor.setValue(text);state.code[state.language]=text;const saved=save();setCodeSource(activeProblem?.language===state.language?'Problem starter':'Starter',saved);editor.focus()};
 $('#hint').onclick=()=>{const el=$('#hint-text');el.hidden=!el.hidden;$('#hint').textContent=el.hidden?'Show hint':'Hide hint'};
-$('#reset').onclick=()=>{if(editor.getValue()!==content[state.language].starter)captureVersion('Before reset');activeProblem=null;stop();playgroundStage?.reset();editor.setValue(content[state.language].starter);state.code[state.language]=content[state.language].starter;const saved=save();setCodeSource('Starter',saved);$('#inspection').hidden=true;status('IDLE');$('#execution-note').textContent='Session reset. Press Run to start a fresh runtime.'};
+$('#reset').onclick=()=>{if(editor.getValue()!==content[state.language].starter)captureVersion('Before reset');activeProblem=null;stop();resetCheer();playgroundStage?.reset();editor.setValue(content[state.language].starter);state.code[state.language]=content[state.language].starter;const saved=save();setCodeSource('Starter',saved);$('#inspection').hidden=true;status('IDLE');$('#execution-note').textContent='Session reset. Press Run to start a fresh runtime.'};
 $('#clear').onclick=()=>{$('#output').replaceChildren();displayHistory();state.history=state.history.filter(h=>h.language!==state.language);save()};
 $('#notes').value=state.notes||'';$('#notes').oninput=e=>{state.notes=e.target.value;save()};
 $('#find-toggle').onclick=()=>{ $('#find-bar').hidden=false; $('#find-input').focus(); };
@@ -2057,8 +2112,8 @@ if(formatOnEnterToggle){formatOnEnterToggle.checked=formatOnEnterPreference();fo
 $('#indent').onclick=()=>editor.insert('  ');
 $('#format-code').onclick=()=>{editor?.format();editor?.focus()};
 $('#download').title='Download source';$('#copy').title='Copy source';
-$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(editor.getValue());$('#copy').textContent='Copied';setTimeout(()=>$('#copy').textContent='Copy',1800)}catch{$('#copy').textContent='Copy unavailable';setTimeout(()=>$('#copy').textContent='Copy',2200)}};
-$('#download').onclick=()=>{const blob=new Blob([editor.getValue()],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=content[state.language].filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('#copy').onclick=async()=>{const ok=await copyText(editor.getValue());$('#copy').textContent=ok?'Copied':'Copy unavailable';setTimeout(()=>$('#copy').textContent='Copy',ok?1800:2200)};
+$('#download').onclick=()=>{downloadText(editor.getValue(),content[state.language].filename)};
 // Problems are local drafts. Checking compares printed output from the last run;
 // it is deliberately not represented as a hidden-test judging system.
 function refreshVersions(){const select=$('#version-select'),selected=select.value;select.replaceChildren(new Option('Choose a version',''));for(const v of state.versions)select.add(new Option(`${v.name} · ${v.language} · ${new Date(v.createdAt).toLocaleString()}`,v.id));select.value=selected}
@@ -2079,32 +2134,21 @@ function applyAccountSyncState({drafts={},versions}={}){
   save();
  }finally{applyingAccountSync=false}
 }
-function captureVersion(name){const version={id:crypto.randomUUID(),language:state.language,code:editor.getValue(),name,createdAt:new Date().toISOString()};state.versions.unshift(version);state.versions=state.versions.slice(0,50);save();refreshVersions();if(accountSyncReady&&!applyingAccountSync)playgroundVersionsChanged(state.versions);return version}
+function captureVersion(name){const version={id:newId(),language:state.language,code:editor.getValue(),name,createdAt:new Date().toISOString()};state.versions.unshift(version);state.versions=state.versions.slice(0,50);save();refreshVersions();if(accountSyncReady&&!applyingAccountSync)playgroundVersionsChanged(state.versions);return version}
 $('#version-save').onclick=()=>{const version=captureVersion($('#version-name').value.trim()||'Saved version');$('#version-select').value=version.id;$('#version-status').textContent='Version saved in this browser.'};
 $('#version-restore').onclick=()=>{const version=state.versions.find(v=>v.id===$('#version-select').value);if(!version){$('#version-status').textContent='Choose a version first.';return}if(editor.getValue()!==version.code)captureVersion('Before restore');if(state.language!==version.language)selectLanguage(version.language);editor.setValue(version.code);state.code[state.language]=version.code;save();$('#version-status').textContent=`Restored ${version.name}.`;editor.focus()};
 $('#version-delete').onclick=()=>{const id=$('#version-select').value;if(!id){$('#version-status').textContent='Choose a version first.';return}state.versions=state.versions.filter(v=>v.id!==id);save();refreshVersions();if(accountSyncReady&&!applyingAccountSync)playgroundVersionsChanged(state.versions);$('#version-status').textContent='Version deleted.'};
 refreshVersions();
 // One portable file for the learner's local work: drafts, versions, Learn
-// progress, practice attempts, custom problems and preferences. Import replaces
-// only Codefield keys after an explicit confirmation, then reloads once.
-function backupKeyAllowed(key){
- return Boolean(key) && (key.startsWith('codefield.')||key==='iron.mastery.1') && !/(?:^|[._-])(?:session|token|secret|api[._-]?key|connection|password|credential|auth)(?:[._-]|$)/i.test(key);
-}
-function backupEntries(){
- const entries={};
- for(let index=0;index<localStorage.length;index++){
-  const key=localStorage.key(index);
-  if(backupKeyAllowed(key))entries[key]=localStorage.getItem(key);
- }
- return entries;
-}
+// progress, practice attempts, custom problems and preferences. The backup
+// carries a checksum and an explicit list of excluded data. Import replaces
+// only Codefield keys after an explicit confirmation, rolls back on a storage
+// failure, then reloads once.
 $('#backup-export').onclick=()=>{
  try{
-  const blob=new Blob([JSON.stringify({format:'codefield-backup',version:1,exportedAt:new Date().toISOString(),entries:backupEntries()},null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob),link=document.createElement('a');
-  link.href=url;link.download='codefield-backup-'+new Date().toISOString().slice(0,10)+'.json';link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-  $('#backup-status').textContent='Backup exported.';
+  const backup=buildBackup(localStorage);
+  downloadBlob(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}),'codefield-backup-'+new Date().toISOString().slice(0,10)+'.json');
+  $('#backup-status').textContent=`Backup exported: ${backup.counts.entries} items · checksum ${backup.checksum.slice(0,14)}…`;
  }catch(error){$('#backup-status').textContent='Could not export: '+String(error?.message||error)}
 };
 $('#backup-import').onclick=()=>$('#backup-file').click();
@@ -2112,16 +2156,12 @@ $('#backup-file').onchange=async()=>{
  const file=$('#backup-file').files?.[0];
  if(!file)return;
  try{
-  const data=JSON.parse(await file.text());
-  if(data?.format!=='codefield-backup'||!data.entries||typeof data.entries!=='object')throw Error('This is not a Codefield backup.');
-  const keys=Object.keys(data.entries).filter(backupKeyAllowed);
-  if(!keys.length)throw Error('The backup has no Codefield work.');
-  for(const key of keys){const value=data.entries[key];if(typeof value!=='string'||value.length>2_000_000)throw Error('The backup contains an unreadable entry.');}
-  if(!confirm(`Replace this browser's Codefield work with the backup (${keys.length} saved items)?`))return;
-  // Replace local work, but never touch sign-in/session or AI credential keys.
-  for(let index=localStorage.length-1;index>=0;index--){const key=localStorage.key(index);if(backupKeyAllowed(key)&&!Object.hasOwn(data.entries,key))localStorage.removeItem(key);}
-  for(const key of keys)localStorage.setItem(key,data.entries[key]);
-  $('#backup-status').textContent='Backup imported. Reloading…';
+  const backup=parseBackup(await file.text());
+  const count=backup.keys.length;
+  const excluded=backup.excluded.length?`\n\nNot included: ${backup.excluded.join('; ')}.`:'';
+  if(!confirm(`Replace this browser's Codefield work with the backup (${count} saved items)?${excluded}`))return;
+  applyBackup(localStorage,backup.entries);
+  $('#backup-status').textContent=`Backup imported (${count} items). Reloading…`;
   setTimeout(()=>location.reload(),400);
  }catch(error){$('#backup-status').textContent=String(error?.message||error)}
  finally{$('#backup-file').value=''}
@@ -2175,7 +2215,7 @@ function refreshProblems(){const select=$('#problem-select'), selected=select.va
 refreshProblemLanguages();
 $("#problem-starter").addEventListener("input",()=>{const select=$("#problem-language");if(!select||select.dataset.touched)return;const guessed=problemLanguageFor($("#problem-starter").value);if([...select.options].some(option=>option.value===guessed))select.value=guessed});
 $('#problem-language').addEventListener('change',event=>{event.target.dataset.touched='1'});
-$('#problem-save').onclick=()=>{const title=$('#problem-title').value.trim(),description=$('#problem-description').value.trim();if(!title||!description){$('#problem-status').textContent='Add a title and instructions first.';return}state.problems=Array.isArray(state.problems)?state.problems:[];const original=state.problems.find(p=>p.id===editingProblemId);const problem={id:original?.id||crypto.randomUUID(),title,description,hint:$('#problem-hint').value.trim(),language:original?.language||(document.querySelector('#problem-language')?.value||state.language),starter:$('#problem-starter').value,expected:$('#problem-expected').value};const previous=state.problems;state.problems=original?previous.map(p=>p.id===problem.id?problem:p):[...previous,problem];if(!save()){state.problems=previous;$('#problem-status').textContent='Could not save this problem in browser storage.';return}if(activeProblem?.id===problem.id)activeProblem=null;editingProblemId=null;$('#problem-save').textContent='Save problem';refreshProblems();$('#problem-select').value=problem.id;$('#problem-status').textContent='Problem saved in this browser.'};
+$('#problem-save').onclick=()=>{const title=$('#problem-title').value.trim(),description=$('#problem-description').value.trim();if(!title||!description){$('#problem-status').textContent='Add a title and instructions first.';return}state.problems=Array.isArray(state.problems)?state.problems:[];const original=state.problems.find(p=>p.id===editingProblemId);const problem={id:original?.id||newId(),title,description,hint:$('#problem-hint').value.trim(),language:original?.language||(document.querySelector('#problem-language')?.value||state.language),starter:$('#problem-starter').value,expected:$('#problem-expected').value};const previous=state.problems;state.problems=original?previous.map(p=>p.id===problem.id?problem:p):[...previous,problem];if(!save()){state.problems=previous;$('#problem-status').textContent='Could not save this problem in browser storage.';return}if(activeProblem?.id===problem.id)activeProblem=null;editingProblemId=null;$('#problem-save').textContent='Save problem';refreshProblems();$('#problem-select').value=problem.id;$('#problem-status').textContent='Problem saved in this browser.'};
 $('#problem-load').onclick=()=>{const problem=(state.problems||[]).find(p=>p.id===$('#problem-select').value);if(!problem){$('#problem-status').textContent='Choose a saved problem first.';return}if(state.language!==problem.language)selectLanguage(problem.language);activeProblem=problem;editor.setValue(problem.starter);state.code[state.language]=problem.starter;const saved=save();setCodeSource('Problem starter',saved);$('#challenge-title').textContent=problem.title;$('#challenge-text').textContent=problem.description;$('#hint-text').textContent=problem.hint||'No hint was provided for this task.';$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#problem-status').textContent='Problem loaded. Run your solution, then check the last run.';editor.focus()};
 $('#problem-check').onclick=()=>{
  const problem=(state.problems||[]).find(p=>p.id===$('#problem-select').value);
@@ -2202,7 +2242,7 @@ function ensureAI(){
    context:aiContext,
    saveProblems: drafts=>{
     const previous=state.problems;
-    const problems=drafts.map(d=>({...d,id:crypto.randomUUID()}));
+    const problems=drafts.map(d=>({...d,id:newId()}));
     state.problems=[...(previous||[]),...problems];
     if(!save()){state.problems=previous;return false}
     refreshProblems();$('#problem-select').value=problems[0].id;return true;
@@ -2226,14 +2266,7 @@ function aiIntent(event){
 }
 document.addEventListener('click',aiIntent,true);
 refreshProblems();
-async function copyShareLink(text){
- try{await navigator.clipboard.writeText(text);return true}catch{}
- const area=document.createElement('textarea');
- area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';
- document.body.append(area);area.select();
- let ok=false;try{ok=document.execCommand('copy')}catch{}
- area.remove();return ok;
-}
+async function copyShareLink(text){return copyText(text)}
 async function shareSnapshotAction(){
  const button=$('#share-snapshot');if(!button||!editor)return;
  const note=$('#share-status'),field=$('#share-url');
@@ -2528,9 +2561,11 @@ let referenceMounted = false;
 let referencePromise = null;
 function loadDeferredWorkspaceCss(){
  const link=document.querySelector('link[data-deferred]');
- if(!link)return Promise.resolve();
- if(deferredCssPromise)return deferredCssPromise;
- if(!link.disabled)return Promise.resolve();
+ const late=window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve();
+ const both=promise=>Promise.all([promise,late]).then(()=>{});
+ if(!link)return both(Promise.resolve());
+ if(deferredCssPromise)return both(deferredCssPromise);
+ if(!link.disabled)return both(Promise.resolve());
  deferredCssPromise=new Promise(resolve=>{
   const done=event=>{
    link.removeEventListener('load',done);
@@ -2543,7 +2578,7 @@ function loadDeferredWorkspaceCss(){
   link.addEventListener('error',done);
   link.disabled=false;
  });
- return deferredCssPromise;
+ return both(deferredCssPromise);
 }
 function mountMethodReaderOnce(){
  if(methodReaderMounted)return methodReaderPromise || Promise.resolve();

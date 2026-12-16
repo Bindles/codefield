@@ -1,3 +1,5 @@
+import { copyText } from './clipboard.js';
+import { downloadBlob } from './download.js';
 import {
   bookPackFileName,
   bookPackStats,
@@ -1618,12 +1620,8 @@ function renderSection(section) {
     actions.append(open);
     const copy = button('Copy code', 'book-quiet-button');
     copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(section.code);
-        showToast('Code copied.');
-      } catch {
-        showToast('Clipboard access is unavailable; select the code instead.', true);
-      }
+      if (await copyText(section.code)) showToast('Code copied.');
+      else showToast('Clipboard access is unavailable; select the code instead.', true);
     });
     actions.append(copy);
     if (!section.runnable) actions.append(element('span', 'book-code-note', 'Shell transcript — edit before running.'));
@@ -2055,15 +2053,7 @@ function cssEscape(value) {
 function downloadBook(book) {
   try {
     const pack = normalizeBookPack(book);
-    const blob = new Blob([exportBookPack(pack)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = bookPackFileName(pack);
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([exportBookPack(pack)], { type: 'application/json' }), bookPackFileName(pack));
     showToast('Book Pack export created. The source file is not included.');
   } catch (caught) {
     showToast(caught?.message || 'Could not export this book.', true);
