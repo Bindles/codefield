@@ -127,11 +127,11 @@ Open <http://127.0.0.1:8765/>. The per-page bundles under `app/` ship with the a
 
 The public site is static. [`sites/codefield/worker.js`](sites/codefield/worker.js) adds canonical redirects, `/robots.txt`, security headers, and one-year immutable caching for content-hashed route assets. `/sitemap.xml` is generated from the route catalog at stage time, so it cannot drift from the pages. HTML revalidates so a new deploy is visible. The UI history gallery lazy-loads its screenshots. Account sync is a browser feature: when configured, it talks directly to Supabase with a publishable key, so no Node account service runs on the public site. Setup and limits are in [the account sync guide](docs/account-sync.md).
 
-This checkout is the source of truth. `sites/codefield/public/` is generated and git-ignored; `npm run sites:stage` rebuilds it from `app/`, `src/` and `tools/route-catalog.js` every time. `sites:check` compares the staged tree with the checkout byte for byte, so an edited public file fails the gate instead of shipping. The Worker, manifest and site id stay in `sites/codefield/`, next to the app they serve.
+This checkout is the source of truth. `sites/codefield/public/` is generated and git-ignored; `npm run sites:stage` rebuilds it from `app/`, `src/` and `tools/route-catalog.js` every time. It skips the git-ignored `app/vendor/runtimes/` local runtime cache: that cache includes a 32 MiB Ruby WASM file over the Sites 25 MiB per-file cap, and the hosted Python and Ruby workers use their CDN runtime fallback when it is absent, as the earlier live site did. `sites:check` compares the staged tree with the checkout byte for byte (except that skipped cache), so an edited public file fails the gate instead of shipping. The Worker, manifest and site id stay in `sites/codefield/`, next to the app they serve.
 
 ```bash
 npm run build            # routes, UI history, book assets
-npm run sites:stage      # app/ + src/ -> sites/codefield/public/ + sitemap.xml
+npm run sites:stage      # app/ (except local runtime cache) + src/ -> sites/codefield/public/ + sitemap.xml
 npm run sites:check      # byte compare, then run the Worker against the result
 ```
 

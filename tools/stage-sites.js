@@ -18,6 +18,14 @@ const site = path.join(root, 'sites', 'codefield');
 const publicDir = path.join(site, 'public');
 const sources = ['app', 'src'];
 const check = process.argv.includes('--check');
+// Local runtimes are a git-ignored developer cache (tools/copy-runtimes.mjs).
+// They include a 32 MiB Ruby WASM file, above the Sites 25 MiB per-file cap;
+// hosted workers fall back to their CDN runtime when these files are absent.
+const skip = ['app/vendor/runtimes'];
+function excluded(rel) {
+  const file = rel.split(path.sep).join('/');
+  return skip.some((prefix) => file === prefix || file.startsWith(prefix + '/'));
+}
 
 function fail(message) {
   console.error('stage-sites: ' + message);
@@ -74,7 +82,11 @@ if (check) {
 
   const expected = new Map();
   for (const dir of sources) {
-    for (const [rel, file] of listFiles(path.join(root, dir))) expected.set(dir + '/' + rel, digest(file));
+    for (const [rel, file] of listFiles(path.join(root, dir))) {
+      const stagedPath = dir + '/' + rel;
+      if (excluded(stagedPath)) continue;
+      expected.set(stagedPath, digest(file));
+    }
   }
   expected.set('sitemap.xml', crypto.createHash('sha256').update(buildSitemap()).digest('hex'));
 
@@ -101,7 +113,10 @@ fs.mkdirSync(publicDir, { recursive: true });
 const report = [];
 for (const dir of sources) {
   const to = path.join(publicDir, dir);
-  fs.cpSync(path.join(root, dir), to, { recursive: true });
+  fs.cpSync(path.join(root, dir), to, {
+    recursive: true,
+    filter: (source) => !excluded(path.relative(root, source))
+  });
   report.push(dir + '/ (' + listFiles(to).size + ' files)');
 }
 fs.writeFileSync(path.join(publicDir, 'sitemap.xml'), buildSitemap());
