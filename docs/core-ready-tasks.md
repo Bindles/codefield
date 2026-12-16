@@ -4,7 +4,7 @@
 **Scope:** the shared editor, Playground, Learn, LeetCode practice, and the voice drop-in surface  
 **Goal:** a learner can use the core for hours without a dead end, a hidden result, a broken link, or a lost draft. The editor and Playground are ready for a drop-in voice client.
 
-> The five P0 IDs are unchanged. Every file and line below was checked against the current tree on 14 December 2026. Cards that shipped or did not serve a core loop were removed from the backlog; section 7 records them.
+> The five P0 IDs are unchanged. Every file and line below was checked against the current tree on 15 December 2026. Cards that shipped or did not serve a core loop were removed from the backlog; section 7 records them.
 
 Related: [next pass](next-pass.md) · [first-demo gate](demo-readiness.md) · [release notes](release-0.6.2-alpha.md) · [voice coding](voice-coding.md) · [Lyra handoff](lyra-integration-handoff.md)
 
@@ -350,7 +350,8 @@ Last run: 15 December 2026 on `http://127.0.0.1:8765`.
 | `npm run check:core -- http://127.0.0.1:8765` | 177 of 177 checks passed (`--core-only`), including Explore panel checks at 900, 1024, 1279, 1280 and 1440 px and the editor marker reuse check. |
 | `node tests/voice-core-browser.check.mjs http://127.0.0.1:8765` | Passed: Playground CORE-02 contract, voice page (manual run, auto preview lifecycle, and stale-run cancellation with 1 start and 0 completes), Learn checkpoint and Practice example run each emitted one start, one settle/error and one complete; selection events observed; no console errors. |
 | `node tools/layout-audit.js http://127.0.0.1:8765` | 1315 passed, 0 failed. |
-| Explore boundary probe after CSS cleanup | Passed 11 states: 390, 760 and 899 px hidden; 900, 1024, 1100, 1279, 1280, 1440 and 1920 px shown with no overlap or page overflow; closed peek hidden; Write hides and Explore restores; 1100 px JavaScript keeps the method peek visible (history is not mounted for JavaScript); no console errors. |
+| `npm run perf:budget` | Passed all 6 measures on final build `route-index.068C0FADFF.bundle.js` (five cold samples): load 467 ms median, LCP 280 ms, heap 1.2 MB, transfer 161.4 KiB, 28 requests, longest task 153 ms. |
+| Ad-hoc Explore boundary probe after CSS cleanup | Passed 11 states: 390, 760 and 899 px hidden; 900, 1024, 1100, 1279, 1280, 1440 and 1920 px shown with no overlap or page overflow; closed peek hidden; Write hides and Explore restores; 1100 px JavaScript keeps the method peek visible (history is not mounted for JavaScript); no console errors. |
 | `tools/playground-preview-check.mjs`, `tools/collapse-tabs-check.mjs` | Preview passed; collapse tabs 21/21. |
 | `npm run check:rail`, `npm run check:playground-rail -- http://127.0.0.1:8765` | Practice rail passed; playground rail 19/19. |
 | `node tools/check-files.mjs` | Passed. |

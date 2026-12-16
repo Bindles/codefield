@@ -1181,14 +1181,17 @@ browser.
 
 This pass continues the `parallel-delivery` work: the nav shell, Files dialog,
 editor actions/find, method modal/snippets and the Playground CSS split are
-separate cards; one integrator built and measured the combined tree. Build
-`route-index.A00A5074DA.bundle.js`.
+separate cards; one integrator built and measured the combined tree. The
+pass-4 measurement build was `route-index.A00A5074DA.bundle.js`; the final
+build after the core wave and CSS cleanup is
+`route-index.068C0FADFF.bundle.js`.
 
 Method: `npm run perf:budget` (five cold samples, 1440×900, service worker and
-HTTP cache disabled, 2,000 ms settle) on the final build. The previous recorded
+HTTP cache disabled, 2,000 ms settle). The table below is the pass-4 build; the
+final-build re-measure is under "Final-build re-measure". The previous recorded
 pass-3 budget is the comparison; it is not a same-build A/B.
 
-| Measure | Pass 3 | 15 Dec | Change | Limit |
+| Measure | Pass 3 | 15 Dec (pass 4) | Change | Limit |
 | --- | ---: | ---: | ---: | ---: |
 | Load | 437 ms | 355 ms | 1.23× faster | 520 ms |
 | LCP | 264 ms | 256 ms | 1.03× faster | 700 ms |
@@ -1198,11 +1201,30 @@ pass-3 budget is the comparison; it is not a same-build A/B.
 | Longest long task | 135 ms | 122 ms | 1.11× shorter | 320 ms |
 
 The boot graph is 31 files / 301.8 KiB minified (entry 105.2 KiB; 59 dynamic
-chunks / 364.2 KiB), against the previous recorded 427.8 KiB. The 5× target was
-not reached: transfer, heap and requests roughly halve again, while load and
-LCP improve modestly (1.23× and 1.03× in the final five-sample run). The
+chunks / 364.2 KiB), against the previous recorded 427.8 KiB. In the pass-4
+five-sample run load and LCP improved modestly (1.23× and 1.03×), while
+transfer, heap and requests roughly halved. The 5× target was not reached. The
 remaining cost is the static editor entry and the full CSS payload on narrow or
 wider screens.
+
+### Final-build re-measure
+
+After the core wave and CSS cleanup, `npm run perf:budget` ran five cold
+samples on commit `3084d7d`, build `route-index.068C0FADFF.bundle.js`. All six
+measures passed the recorded limits.
+
+| Measure | Pass 3 | Final build | Change | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| Load | 437 ms | 467 ms | no gain (7% slower) | 520 ms |
+| LCP | 264 ms | 280 ms | no gain (6% slower) | 700 ms |
+| JS heap | 2.9 MB | 1.2 MB | 2.42× lighter | 4.2 MB |
+| Transfer | 400.7 KiB | 161.4 KiB | 2.48× lighter | 560 KiB |
+| Requests | 58 | 28 | 2.07× fewer | 62 |
+| Longest long task | 135 ms | 153 ms | 0.88× (longer) | 320 ms |
+
+Final-build load and LCP stayed near pass 3 rather than repeating the pass-4
+improvement; every measure is inside budget. Transfer, heap and requests are
+roughly 2–2.5× better than pass 3. The 5× target was not reached.
 
 ### Kept changes
 
@@ -1230,7 +1252,7 @@ wider screens.
    module hydrates. A close during that load is remembered, so the dialog does
    not reopen when the module resolves. The Files browser check covers both.
 
-### Checks
+### Checks (pass-4 build)
 
 - `npm test`: 1,392 passed, 0 failed, 4 skipped (1,396 tests), plus Book Code
   Lab 1/1.
@@ -1289,8 +1311,12 @@ files); `npm run test:unit` passed 1,415 tests with 1,411 passing, 0 failing
 and 4 skipped; `node tools/core-workflow.js http://127.0.0.1:8765 --core-only`
 passed 177/177 (Explore at 900, 1024, 1279, 1280 and 1440 px, closed peek and
 marker reuse); `node tools/layout-audit.js http://127.0.0.1:8765` passed
-1,315/1,315; the Voice/Learn/Practice browser check passed; the Explore
-boundary probe passed 11 states; Playground preview, collapse tabs, Playground
-rail 19/19 and practice rail passed; `node tools/check-files.mjs` passed; and
+1,315/1,315; `npm run perf:budget` passed all 6 measures on the final build
+(five cold samples: 467 ms load median, 280 ms LCP, 1.2 MB heap, 161.4 KiB
+transfer, 28 requests, 153 ms longest task); the Voice/Learn/Practice browser
+check passed; Playground preview, collapse tabs, Playground rail 19/19 and
+practice rail passed; `node tools/check-files.mjs` passed; and
 `node tools/build-repro-check.mjs` produced two identical builds (40 routes,
-119 files). These are local headless results, not a real-phone or hosted run.
+119 files). An ad-hoc Explore boundary probe also passed 11 states; its
+temporary script was not kept, and the durable core gate covers the same
+widths. These are local headless results, not a real-phone or hosted run.
