@@ -727,6 +727,7 @@ textarea { color: var(--text); }
 .library-item small { font-size: 11px; color: var(--cf-8d9ab0,#8d9ab0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-lesson strong { font-family: system-ui, sans-serif; font-size: 12.5px; color: var(--cf-dfe8f4,#dfe8f4); }
 .library-empty { padding: 18px 8px; color: var(--cf-8d9ab0,#8d9ab0); font-size: 12.5px; }
+.library-load-status { margin-left: 8px; color: var(--cf-ffb38a,#ffb38a); font-size: 11px; }
 .library-detail { padding: 10px 8px; }
 .library-detail h3 { margin: 4px 0 8px; font: 700 15px ui-monospace, monospace; color: var(--cf-e3d8ff,#e3d8ff); }
 .library-signature { display: block; margin-bottom: 8px; padding: 7px 9px; border-radius: 6px; background: var(--cf-0c131d,#0c131d); color: var(--cf-a9d8bd,#a9d8bd); font: 11.5px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }

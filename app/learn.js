@@ -214,12 +214,20 @@ function markComplete(id, silent = false) {
 // Lesson labs and snippets predate the Playground's diagnostic card. Give a
 // failed run the same source frame and class here. Rust compiler diagnostics
 // are deliberately left as the compiler's own text, with no card on top.
+const failureCardTokens = new WeakMap();
+function beginFailureCardRun(output) {
+  if (!output) return 0;
+  const token = (failureCardTokens.get(output) || 0) + 1;
+  failureCardTokens.set(output, token);
+  return token;
+}
 function appendFailureCard(output, result, code, language) {
   if (!output || !result || result.ok || !code) return;
   // The lab rendered the compiler's own message already. For Rust compiler
   // diagnostics, that is the complete error treatment; the guided card would
   // only repeat it in weaker words.
   if (rustCompilerBaseline(result, language)) return;
+  const token = beginFailureCardRun(output);
   const context = {
     error: displayErrorText(result) || 'The snippet failed.',
     code,
@@ -229,7 +237,7 @@ function appendFailureCard(output, result, code, language) {
     errorInfo: result.errorInfo
   };
   import('./error-guidance.js').then(({ renderNextMoveCard }) => {
-    if (!output.isConnected) return;
+    if (failureCardTokens.get(output) !== token || !output.isConnected) return;
     try {
       const card = renderNextMoveCard(context, {onStrictReview: () => window.codefieldStrictReview?.open?.()});
       if (card) output.append(card);
@@ -1125,6 +1133,7 @@ function labNode(section, lesson, sectionIndex) {
   };
   run.onclick = async () => {
     if (!editor) return;
+    beginFailureCardRun(output);
     run.disabled = true;
     clearCompilerBaseline(output);
     output.className = 'book-lab-output';
@@ -1146,6 +1155,7 @@ function labNode(section, lesson, sectionIndex) {
   };
   check.onclick = async () => {
     if (!editor) return;
+    beginFailureCardRun(output);
     check.disabled = true;
     clearCompilerBaseline(output);
     output.className = 'book-lab-output';
@@ -1347,6 +1357,7 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
     output.setAttribute('role', 'status');
     figure.append(bar, pre, caption, output);
     run.onclick = async () => {
+      beginFailureCardRun(output);
       run.disabled = true;
       clearCompilerBaseline(output);
       output.textContent = 'Running…';
@@ -2022,7 +2033,17 @@ function checkpointNode(lesson) {
       const { mountCheckpointReplay } = await replayModulePromise;
       if (!checkpointReplay && replayHost.isConnected) checkpointReplay = mountCheckpointReplay(replayHost);
       return checkpointReplay;
-    } catch { return null; }
+    } catch {
+      if (replayHost.isConnected) {
+        replayHost.replaceChildren();
+        const note = document.createElement('p');
+        note.className = 'checkpoint-replay-error';
+        note.setAttribute('role', 'status');
+        note.textContent = 'Checkpoint replay could not load. Run again to retry.';
+        replayHost.append(note);
+      }
+      return null;
+    }
   };
   const showCheckpointReplay = options => {
     const seq = replaySeq;

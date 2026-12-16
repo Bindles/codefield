@@ -6,14 +6,17 @@
 // dialog is where the teaching lives.
 let smartErrors = null;
 let smartErrorsPromise = null;
+let loadError = '';
 function loadSmartErrors() {
   if (smartErrors) return Promise.resolve(smartErrors);
   if (!smartErrorsPromise) {
     smartErrorsPromise = import('../src/smart-errors.js').then(module => {
       smartErrors = module;
+      loadError = '';
       return module;
     }).catch(error => {
       smartErrorsPromise = null;
+      loadError = 'Strict review could not load. Close and reopen Strict to retry.';
       throw error;
     });
   }
@@ -420,10 +423,18 @@ function renderDialog() {
   if (!dialogCard) return;
   dialogCard.replaceChildren();
   dialogCard.append(dialogHeader(), dialogIntro());
-  const counts = countChips();
-  dialogCard.append(counts);
+  if (smartErrors || !loadError) dialogCard.append(countChips());
 
-  if (!findings.length) {
+  if (!smartErrors && loadError) {
+    const empty = document.createElement('div');
+    empty.className = 'strict-dialog-empty';
+    const title = document.createElement('h3');
+    title.textContent = 'Strict review could not load';
+    const body = document.createElement('p');
+    body.textContent = loadError;
+    empty.append(title, body);
+    dialogCard.append(empty);
+  } else if (!findings.length) {
     const empty = document.createElement('div');
     empty.className = 'strict-dialog-empty';
     const mark = document.createElement('span');
@@ -600,7 +611,11 @@ function hideEverything() {
 
 async function scan(force = false) {
   if (!smartErrors && readSurface().code.trim()) {
-    try { await loadSmartErrors(); } catch { return; }
+    try { await loadSmartErrors(); } catch {
+      hasScanned = false;
+      updateTrigger();
+      return;
+    }
     return scan(force);
   }
   const surface = readSurface();

@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { briefings, briefingFor } from '../app/briefings.js';
 import { curriculum } from '../app/curriculum.js';
+import { lessonMeta, lessonForTag } from '../app/lesson-map.js';
+import { content } from '../app/content.js';
+import { solutionFilename } from '../app/language-filenames.js';
 
 const lessonIds = new Set(curriculum.lessons.map(lesson => lesson.id));
 
@@ -28,4 +31,16 @@ test('briefingFor picks a specific topic before the general fallback', () => {
   assert.equal(briefingFor([{ slug: 'memoization' }]).key, 'dynamic-programming');
   assert.equal(briefingFor([{ slug: 'unknown-topic' }]).key, 'general');
   assert.equal(briefingFor([]).key, 'general');
+});
+
+test('compact practice metadata matches curriculum and content', () => {
+  for (const id of Object.values(lessonForTag)) {
+    const lesson = curriculum.lessons.find(item => item.id === id);
+    assert.ok(lesson, `lesson ${id}`);
+    assert.deepEqual(lessonMeta(id), { id, title: lesson.title, minutes: lesson.minutes });
+  }
+  for (const [language, entry] of Object.entries(content)) {
+    assert.equal(solutionFilename(language), entry.filename.replace(/^playground/, 'solution'));
+  }
+  assert.equal(solutionFilename('unknown'), 'solution.js');
 });

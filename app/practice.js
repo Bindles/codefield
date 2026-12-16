@@ -156,6 +156,7 @@ const statusNodes = {
   run: $('#practice-status-run')
 };
 let strictEnabled = false;
+let strictReviewToken = 0;
 let strictLanguageModule = null;
 let strictLanguagePromise = null;
 function loadStrictLanguage() {
@@ -736,6 +737,40 @@ function showSolutionCompare({passed = false} = {}) {
   host.hidden = false;
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-label', 'Compare valid approaches');
+  const closeCompare = () => {
+    host.hidden = true;
+    document.querySelector('.practice-output-panel .results-head .sig-compare-open')?.focus({preventScroll: true});
+  };
+  const ensureClose = () => {
+    let close = host.querySelector('.sig-compare-close');
+    if (!close) {
+      close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'sig-compare-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', 'Close approach comparison');
+      host.append(close);
+    }
+    close.onclick = closeCompare;
+    return close;
+  };
+  if (host.dataset.sigCompareKey !== 'on') {
+    host.dataset.sigCompareKey = 'on';
+    host.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeCompare();
+    });
+  }
+  if (!solutionCompare) {
+    host.replaceChildren();
+    const loading = document.createElement('p');
+    loading.className = 'sc-empty';
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Loading approach comparison…';
+    host.append(loading);
+  }
+  ensureClose().focus({preventScroll: true});
   const loadCompare = async () => {
     if (solutionCompare) return solutionCompare;
     if (!solutionCompareLoad) {
@@ -774,34 +809,23 @@ function showSolutionCompare({passed = false} = {}) {
       saved,
       passed
     });
-    const closeCompare = () => {
-      host.hidden = true;
-      document.querySelector('.practice-output-panel .results-head .sig-compare-open')?.focus({preventScroll: true});
-    };
-    let close = host.querySelector('.sig-compare-close');
-    if (!close) {
-      close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'sig-compare-close';
-      close.textContent = '×';
-      close.setAttribute('aria-label', 'Close approach comparison');
-      close.onclick = closeCompare;
-      host.append(close);
-    }
-    if (host.dataset.sigCompareKey !== 'on') {
-      host.dataset.sigCompareKey = 'on';
-      host.addEventListener('keydown', event => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        closeCompare();
-      });
-    }
-    close.focus({preventScroll: true});
+    ensureClose().focus({preventScroll: true});
   }).catch(() => {
-    if (token === solutionCompareToken) host.hidden = true;
+    if (token !== solutionCompareToken || host.hidden) return;
+    host.replaceChildren();
+    const error = document.createElement('p');
+    error.className = 'sc-empty';
+    error.setAttribute('role', 'status');
+    error.textContent = 'Approach comparison could not load. Select Try again to retry.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'pill-button';
+    retry.textContent = 'Try again';
+    retry.onclick = () => showSolutionCompare({passed});
+    host.append(error, retry);
+    ensureClose().focus({preventScroll: true});
   });
 }
-
 window.addEventListener('codefield:compare-approaches', () => showSolutionCompare());
 
 function hideSolutionCompare() {
@@ -2576,14 +2600,26 @@ resultHeader.setAttribute('aria-live','polite');
 showResultPane('output');
 async function renderStrictReview() {
   if (!strictEnabled) { strictPanel.hidden=true; strictPanel.replaceChildren(); return; }
+  const token = ++strictReviewToken;
   let strictLanguage;
   try {
     strictLanguage = strictLanguageModule || await loadStrictLanguage();
   } catch {
-    if (strictEnabled) { strictPanel.hidden=true; strictPanel.replaceChildren(); }
+    if (!strictEnabled || token !== strictReviewToken) return;
+    strictPanel.replaceChildren();
+    const head=document.createElement('div');
+    head.className='practice-strict-head';
+    const title=document.createElement('strong');
+    title.textContent='Strict review';
+    head.append(title);
+    const note=document.createElement('p');
+    note.className='practice-strict-note';
+    note.textContent='Strict review could not load. Select Strict review to retry.';
+    strictPanel.append(head,note);
+    strictPanel.hidden=false;
     return;
   }
-  if (!strictEnabled) return;
+  if (!strictEnabled || token !== strictReviewToken) return;
   const review=strictLanguage.analyzeStrictLanguage({code:editor?.getValue?.() || '',language:languageSelect.value});
   const findings=Array.isArray(review.findings)?review.findings:[];
   strictPanel.replaceChildren();
@@ -2638,6 +2674,7 @@ function setStrictReview(on) {
     strictToggle.textContent=strictEnabled?'Strict on':'Strict review';
   }
   if (!strictEnabled) {
+    strictReviewToken += 1;
     strictPanel.hidden=true;
     strictPanel.replaceChildren();
     return;

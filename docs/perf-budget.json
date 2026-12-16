@@ -1,16 +1,16 @@
 {
-  "note": "Cold-load budget for /app/ at 1440x900 with the service worker disabled. Load, LCP, heap and transfer are medians of five samples; resources and the longest long task are maxima. This measures the static first paint before hydration (hydration starts on first trusted intent, or at load + 3500 ms). Transfer includes the navigation document plus subresources. Raise a limit only with a measured reason in docs/performance-notes.md. Timings move with machine state; requests and bytes are the stable comparison. Limits were tightened on 16 December 2026 after the font-cost and deferred-template pass (measured 70 ms load, 100 ms LCP, 0.56 MB heap, 9.3 KiB transfer, 0 subresources, 0 ms long task). The later lazy-CSS and HTML-trim pass on the same day measured 63 ms load, 96 ms LCP, 0.56 MB heap, 7.8 KiB transfer, 0 subresources and 0 ms long task. Final follow-up recheck on build route-index.7987C564FF.bundle.js after the Learn and Practice fixes measured 73 ms load, 104 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 subresources and 0 ms long task (6/6 pass; 5 cold samples). Second lazy-import wave recheck on build route-index.0F323DAA72.bundle.js measured 74 ms load, 116 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 subresources and 51 ms longest long task (5 cold samples, 6/6 pass; the 51 ms task occurred in one sample, the other four were 0 ms).",
+  "note": "Cold-load budget for /app/ at 1440x900 with the service worker disabled. Load, LCP, heap and transfer are medians of five samples; resources and the longest long task are maxima. This measures the static first paint before hydration (hydration starts on first trusted intent, or at load + 3500 ms). Transfer includes the navigation document plus subresources. Raise a limit only with a measured reason in docs/performance-notes.md. Timings move with machine state; requests and bytes are the stable comparison. Limits were tightened on 16 December 2026 after the font-cost and deferred-template pass (measured 70 ms load, 100 ms LCP, 0.56 MB heap, 9.3 KiB transfer, 0 subresources, 0 ms long task). The later lazy-CSS and HTML-trim pass on the same day measured 63 ms load, 96 ms LCP, 0.56 MB heap, 7.8 KiB transfer, 0 subresources and 0 ms long task. Final follow-up recheck on build route-index.7987C564FF.bundle.js after the Learn and Practice fixes measured 73 ms load, 104 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 subresources and 0 ms long task (6/6 pass; 5 cold samples). Second lazy-import wave recheck on build route-index.0F323DAA72.bundle.js measured 74 ms load, 116 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 subresources and 51 ms longest long task (5 cold samples, 6/6 pass; the 51 ms task occurred in one sample, the other four were 0 ms). Post-audit-build recheck on build route-index.94BB4E7749.bundle.js measured 73 ms load, 108 ms LCP, 0.6 MB heap, 7.7 KiB transfer, 0 subresources and 0 ms longest long task (5 cold samples, 6/6 pass).",
   "measured": {
     "at": "2026-12-16",
-    "build": "route-index.0F323DAA72.bundle.js",
+    "build": "route-index.94BB4E7749.bundle.js",
     "viewport": "1440x900",
     "samples": 5,
-    "loadMs": 74,
-    "lcpMs": 116,
+    "loadMs": 73,
+    "lcpMs": 108,
     "heapUsedMB": 0.6,
-    "transferKiB": 7.8,
+    "transferKiB": 7.7,
     "resources": 0,
-    "longTaskMs": 51
+    "longTaskMs": 0
   },
   "limits": {
     "loadMs": 130,

@@ -1889,10 +1889,11 @@ This pass removes modules that both routes parsed before first paint but only us
 
 - **Shared active-editor registry.** `src/active-editor.js` now owns the focused-editor map and lookup. `app/app.js`, `app/core-commands.js`, `app/voice-core-bridge.js`, `app/ai.js` and `app/brain.js` import that small module; `src/editor.js` re-exports `activeEditor` for existing callers. Learn no longer pulls the editor engine through command and voice wiring.
 - **Library drawer and catalogue load on intent.** `app/library-loader.js` wires the existing triggers, hover/focus warmup and `Ctrl+Shift+K`; it imports `app/library.js`, `app/js-methods.js` and `inference.js` only when the drawer opens or is warm. `app/type-for-param.js` is a small leaf shared by the catalogue and editor UI. The Library button still opens the same 100-item drawer and keyboard open/close still works.
-- **Compact lesson metadata and filenames.** Learn and Practice read `lessonMeta` from `app/lesson-map.js` for briefing and linked-lesson labels instead of eagerly importing `app/curriculum.js` and its 104.8 KiB index. `app/language-filenames.js` replaces the full Practice content catalogue for `solutionFilename`; unknown languages keep the previous fallback filename.
+- **Compact lesson metadata and filenames.** Practice reads `lessonMeta` from `app/lesson-map.js` for briefing and linked-lesson labels instead of eagerly importing `app/curriculum.js` and its 104.8 KiB index; Learn still imports both for its full lesson catalogue. `app/language-filenames.js` replaces the full Practice content catalogue for `solutionFilename`; unknown languages keep the previous fallback filename.
 - **Learn actions load their panels.** Study tools (`learning-board`, `learning-loop`, `recall-deck`) load on open, checkpoint replay loads on the first run that has a replay, and `error-guidance.js` loads only after a failed lab run. `?recall=1` still opens Study tools.
 - **Practice actions load their tools.** The solution-compare module (`solution-compare-data.js`) loads when Compare opens; the strict-review adapter loads only when strict review is enabled or persisted on. Changing lesson or closing Compare uses tokens and guards so a late import cannot write into a closed or replaced panel.
 - **Strict review engine loads on first scan.** `app/friction-strip.js` imports `src/smart-errors.js` only on the first real scan/open. Before that, the strip keeps the trigger and copy behavior with local labels and constants. A failed import clears the pending promise so the next scan can retry.
+- **Lazy-load error states and stale-result guards (audit follow-up).** `app/library-loader.js` keeps its click and keyboard listeners until `app/library.js` initializes, shares one import promise, removes a partial Library panel if initialization fails and shows a status with Retry. Compare attaches its close button and Escape handler before the module load, shows a loading message and Try again on failure, and ignores late imports after close or problem change. Practice strict review uses a render token, shows a Load again row on failure and keeps stale results out; checkpoint replay reports a load failure in its status region; failed-run guidance uses a run token so an older error card cannot append after a newer run.
 
 ### Boot graph
 
@@ -1901,13 +1902,13 @@ Measured with the same esbuild boot-target script against the working tree (the 
 | Route | Static files | Static JS | Entry JS |
 | --- | --- | --- | --- |
 | Learn before | 27 | 645.3 KiB | 384.7 KiB |
-| Learn after | 19 | 411.9 KiB | 253.7 KiB |
-| Change | -8 files | -233.4 KiB (-36.2%) | -131.0 KiB (-34.1%) |
+| Learn after | 19 | 413.2 KiB | 254.6 KiB |
+| Change | -8 files | -232.1 KiB (-36.0%) | -130.1 KiB (-33.8%) |
 | Practice before | 31 | 790.2 KiB | 452.1 KiB |
-| Practice after | 28 | 608.0 KiB | 413.7 KiB |
-| Change | -3 files | -182.2 KiB (-23.1%) | -38.4 KiB (-8.5%) |
+| Practice after | 28 | 609.9 KiB | 415.2 KiB |
+| Change | -3 files | -180.3 KiB (-22.8%) | -36.9 KiB (-8.2%) |
 
-The strict-review wave alone (same tool) moved Learn from 468.3 KiB / 21 files to 411.9 KiB / 19 files, and Practice from 640.0 KiB / 29 files to 608.0 KiB / 28 files.
+The strict-review wave alone (same tool) moved Learn from 468.3 KiB / 21 files to 413.2 KiB / 19 files, and Practice from 640.0 KiB / 29 files to 609.9 KiB / 28 files. The audit-hardening follow-up added 1.3 KiB to Learn and 1.9 KiB to Practice while keeping the same boot file counts.
 
 ### Cold load
 
@@ -1915,33 +1916,36 @@ Local headless Edge 159, 1440x900, fresh profile per sample, HTTP cache and serv
 
 | Measure | Learn final | Practice final |
 | --- | --- | --- |
-| Transfer | 326.8 KiB | 462.2 KiB |
+| Transfer | 327.6 KiB | 462.9 KiB |
 | Resources | 78 | 89 |
-| Load (median) | 308 ms | 367 ms |
-| LCP (median) | 344 ms | 572 ms |
+| Load (median) | 344 ms | 468 ms |
+| LCP (median) | 384 ms | 688 ms |
 | JS heap after GC | 2.14 MB | 2.77 MB |
-| Longest long task (max) | 124 ms | 164 ms |
+| Longest long task (max) | 125 ms | 158 ms |
 | DOM nodes | 1,632 | 1,485 |
 
-Same-tool comparison against the first lazy wave: Learn transfer 345.8 → 326.8 KiB and resources 80 → 78; Practice transfer 472.8 → 462.2 KiB and resources 90 → 89. Load and LCP moved up on these runs while machine state varied (Learn 281 → 308 ms load, 328 → 344 ms LCP; Practice 342 → 367 ms load, 532 → 572 ms LCP), so this pass claims bytes and resource counts, not timing.
+Same-tool comparison against the first lazy wave: Learn transfer 345.8 → 327.6 KiB (-18.2 KiB, -5.3%) and resources 80 → 78; Practice transfer 472.8 → 462.9 KiB (-9.9 KiB, -2.1%) and resources 90 → 89. Load and LCP moved up on these runs while machine state varied (Learn 281 → 344 ms load, 328 → 384 ms LCP; Practice 342 → 468 ms load, 532 → 688 ms LCP), so this pass claims bytes and resource counts, not timing.
 
-The earlier audit follow-up used different probes and a different build: Learn 370.8 KiB / 82 resources and Practice 480.8 KiB / 88 requests. Final cold bytes are lower on both routes (Learn -44.0 KiB, Practice -18.6 KiB); Practice shows one more resource because the split chunks add a request, so compare bytes and boot files rather than request count across probes.
+The earlier audit follow-up used different probes and a different build: Learn 370.8 KiB / 82 resources and Practice 480.8 KiB / 88 requests. Final cold bytes are lower on both routes (Learn -43.2 KiB, Practice -17.9 KiB); Practice shows one more resource because the split chunks add a request, so compare bytes and boot files rather than request count across probes.
 
 ### Lazy behavior check
 
-The workspace headless probe (`lazy-wave-after2.json`) reported 0 page errors in each section:
+The workspace headless probe (`lazy-wave-final2.json`) reported 0 page errors in each section:
 
 - Learn: Library absent before the click, opens with 100 items ("Methods and lessons"), reopens with `Ctrl+Shift+K` and closes with `Escape`; Study boards stay absent on first load.
-- Practice: Two Sum renders briefing title "Arrays: one pass, one piece of state", meta "Arrays and loops without fear · 15 min" and filename `solution.js`; Compare opens 2 cards and closes; Strict review opens a panel with 2 rows and closes.
+- Practice: Two Sum renders the briefing title, meta "Arrays and loops without fear · 15 min" and filename `solution.js`; Compare opens 2 cards and closes; Strict review opens a panel with 2 rows and closes.
 - Learn replay: a checkpoint run mounts the replay with 5 traced steps and `.has-replay`.
 
-### Final build and checks (16 December, second wave)
+The probe exercises the open/close happy paths. The new error and retry branches were checked with syntax/tests, not by forcing a dynamic import failure in the browser.
 
-- Build: 28 route entries, 349 JS files (10,407 KiB), 33 CSS files (5,135 KiB). Hashes: `route-index.0F323DAA72.bundle.js`, `route-learn.68BC7DF865.bundle.js`, `route-problems-v2.E48C779315.bundle.js`.
-- Unit suite: 1,456 tests, 1,452 pass, 4 skipped, 0 failed (`UNIT_EXIT=0`).
-- `node tools/core-workflow.js http://127.0.0.1:8790 --core-only`: 177/177 passed.
+### Final build and checks (16 December, second wave, post-audit)
+
+- Build: 28 route entries, 349 JS files (10,409 KiB), 33 CSS files (5,135 KiB). Hashes: `route-index.94BB4E7749.bundle.js`, `route-learn.4DD89FA574.bundle.js`, `route-problems-v2.757F630AE9.bundle.js`. CSS hashes include `route-learn.92D20BA472.css` and `route-problems-v2.25AC6B0C7E.css`.
+- Unit suite: 1,457 tests, 1,453 pass, 4 skipped, 0 failed (`UNIT_EXIT=0`).
+- `node tools/core-workflow.js http://127.0.0.1:8790 --core-only`: 177/177 passed on a clean rerun (an earlier run hit the slow-catalog timing checks at 175/177).
 - `node tools/layout-audit.js http://127.0.0.1:8790 --routes=learn,problems-v2`: 306/306 passed.
-- Targeted tests: 57/57 pass; `tests/learn-first-paint-browser.test.js` passes on an isolated rerun.
-- `node tools/perf-budget.mjs`: 6/6 pass on build `route-index.0F323DAA72.bundle.js` (5 cold samples: 74 ms load, 116 ms LCP, 0.6 MB heap, 7.8 KiB transfer, 0 resources, 51 ms longest long task; the 51 ms task occurred in one sample, the other four were 0 ms).
-- Playbook tests: 7/7 pass after the doc update.
-- Limits: local headless Edge 159 only; Learn and Practice cold runs use 3 samples (the Playground budget uses 5); the machine was busy so route timings are directional; hosted deploy performance for this wave was not measured.
+- Targeted tests: 48/48 pass (briefings, library, solution-compare, strict-language, smart-errors, performance-playbook); `tests/learn-first-paint-browser.test.js` passes on an isolated rerun.
+- `node tools/perf-budget.mjs`: 6/6 pass on build `route-index.94BB4E7749.bundle.js` (5 cold samples: 73 ms load, 108 ms LCP, 0.6 MB heap, 7.7 KiB transfer, 0 resources, 0 ms longest long task).
+- `node --test tests/performance-playbook.test.js`: 7/7 pass.
+- `npm run sites:stage` / `npm run sites:check`: staged 1,114 public files (34.4 MiB, local runtime cache excluded); 37/37 Worker checks passed.
+- Limits: local headless Edge 159 only; Learn and Practice cold runs use 3 samples (the Playground budget uses 5); the machine was busy so route timings are directional; lazy error/retry branches were not exercised with a forced network failure in the browser; hosted deploy performance for this wave was not measured.
