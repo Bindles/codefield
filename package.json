@@ -16,6 +16,7 @@
     "perf:budget": "node tools/perf-budget.mjs --run --samples 5",
     "perf:deployed": "node tools/deployed-load-benchmark.mjs --samples 5 --out .cache/perf/deployed-load.json",
     "perf:encodings": "node tools/encoding-compare.mjs --samples 3 --out .cache/perf/encodings.json",
+    "perf:typing": "node tools/typing-benchmark.mjs --rounds 3",
     "build": "node tools/copy-runtimes.mjs && node tools/precompress-runtimes.mjs && node tools/copy-book-assets.js && node tools/build-routes.js",
     "ui:capture": "node tools/capture-ui-history.js",
     "sites:stage": "node tools/stage-sites.js",

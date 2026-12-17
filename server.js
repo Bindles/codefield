@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
+import { redactSensitiveText } from './app/redact.js';
 const compressGzip=promisify(gzip);
 const compressBrotli=promisify(brotliCompress);
 const compressed=new Map();
@@ -200,7 +201,7 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       if (!res.headersSent) res.writeHead(500, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
       res.end(JSON.stringify({error:'The API could not start.'}));
-      console.error(error);
+      console.error(redactSensitiveText(error?.stack || error?.message || String(error)));
     }
     return;
   }

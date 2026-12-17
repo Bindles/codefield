@@ -3,7 +3,8 @@ import { completionContext } from './completion.js';
 import { functionSuggestions } from './function-calls.js';
 import { matchingBrackets, nextOccurrence, wordOccurrences, replaceAllRanges } from './brackets.js';
 import {createEditJournal} from './edit-journal.js';
-import {onRubyInferenceReady} from './languages/ruby.js';
+import {onRubyInferenceReady} from './languages/ruby-inference.js';
+import {onTokenizerChange} from './languages/lazy-tokenizers.js';
 import {countLines, lineNumberAt, paintEditorLines, paintGutter} from './editor-paint.js';
 import { activeEditor, registerActiveEditor, focusActiveEditor, unregisterActiveEditor } from './active-editor.js';
 export { activeEditor };
@@ -966,6 +967,16 @@ export function createEditor(target, options = {}) {
       render();
     });
   }
+  // Deferred language tokenizers arrive after first paint; repaint once with
+  // the loaded highlighter instead of waiting for the next keystroke.
+  let stopTokenizerWatch = null;
+  if (options.tokenize && language !== 'javascript') {
+    stopTokenizerWatch = onTokenizerChange(() => {
+      if (destroyed) return;
+      cachedTokenValue = null;
+      render();
+    });
+  }
   const announceValueChange = () => {
     try { window.dispatchEvent(new CustomEvent('codefield:editor-value', {detail: {input}})); } catch {}
   };
@@ -1071,6 +1082,8 @@ export function createEditor(target, options = {}) {
       window.removeEventListener('resize', onWindowResize);
       stopRubyInferenceWatch?.();
       stopRubyInferenceWatch = null;
+      stopTokenizerWatch?.();
+      stopTokenizerWatch = null;
       styleObserver?.disconnect();
       root.remove(); completion?.remove();
     }

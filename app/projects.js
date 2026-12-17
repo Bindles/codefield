@@ -21,6 +21,7 @@ import {
   findEntry,
   hasExtension,
   importLibrary,
+  isConflictVersion,
   libraryExportStatus,
   isDescendant,
   languageFromFileName,
@@ -34,6 +35,7 @@ import {
   pathSegments,
   prettyProblemName,
   renameEntry,
+  resolveConflict,
   restoreVersion,
   safeSlug,
   saveLibraryAtomic,
@@ -872,6 +874,79 @@ function openVersionCompare(file, version) {
   dialog.showModal();
 }
 
+function versionWhen(version) {
+  return version.createdAt ? new Date(version.createdAt).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : 'Unknown time';
+}
+
+function resolveConflictDraft(file, version, choice) {
+  if (dirty && !flushEditor()) return;
+  const result = resolveConflict(library, file.id, version.id, choice);
+  if (!result) {
+    setStatus('That draft is no longer available.', 'error');
+    return;
+  }
+  lastRestore = null;
+  if (choice === 'draft') {
+    editor?.setValue(file.code);
+    dirty = false;
+  }
+  persist();
+  renderAll();
+  setSaveState('Saved locally');
+  const messages = {
+    current: 'Kept the current draft. The other draft was removed.',
+    draft: 'Kept the other draft. The previous text is in version history.',
+    both: 'Saved both drafts. The other draft stays in version history.'
+  };
+  setStatus(messages[choice] || 'Conflict resolved.', 'success');
+}
+
+// A merge keeps the other window's text as a version. Show that draft on its
+// own so the learner can compare both, keep one, or keep both.
+function conflictPanel(file, conflicts) {
+  const box = document.createElement('div');
+  box.className = 'file-conflict';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', 'Resolve conflicting edits');
+  const head = document.createElement('div');
+  head.className = 'file-conflict-head';
+  const title = document.createElement('strong');
+  title.textContent = conflicts.length === 1 ? 'Another window changed this file' : `Another window changed this file · ${conflicts.length} drafts`;
+  const hint = document.createElement('small');
+  hint.textContent = 'Both drafts are saved. Compare them, keep one, or keep both.';
+  head.append(title, hint);
+  box.append(head);
+  for (const version of conflicts) {
+    const item = document.createElement('div');
+    item.className = 'file-conflict-item';
+    const info = document.createElement('div');
+    const label = document.createElement('strong');
+    label.textContent = 'Other draft';
+    const when = document.createElement('small');
+    when.textContent = versionWhen(version);
+    info.append(label, when);
+    const actions = document.createElement('div');
+    actions.className = 'file-version-actions';
+    const choices = [
+      ['Compare', () => openVersionCompare(file, version)],
+      ['Keep current', () => resolveConflictDraft(file, version, 'current')],
+      ['Keep this draft', () => resolveConflictDraft(file, version, 'draft')],
+      ['Save both', () => resolveConflictDraft(file, version, 'both')]
+    ];
+    for (const [text, run] of choices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'files-button' + (text === 'Keep this draft' ? ' primary' : '');
+      button.textContent = text;
+      button.onclick = run;
+      actions.append(button);
+    }
+    item.append(info, actions);
+    box.append(item);
+  }
+  return box;
+}
+
 function renderVersions() {
   const file = validFile(activeId);
   versionsEl.replaceChildren();
@@ -881,6 +956,8 @@ function renderVersions() {
   }
   historyEl.hidden = false;
   const versions = file.versions || [];
+  const conflicts = versions.filter(isConflictVersion);
+  const saved = versions.filter(version => !isConflictVersion(version));
   $('#version-count').textContent = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
   if (lastRestore?.fileId === file.id && versions.some(item => item.id === lastRestore.versionId)) {
     const row = document.createElement('div');
@@ -906,7 +983,8 @@ function renderVersions() {
     versionsEl.append(empty);
     return;
   }
-  for (const version of versions) {
+  if (conflicts.length) versionsEl.append(conflictPanel(file, conflicts));
+  for (const version of saved) {
     const row = document.createElement('div');
     row.className = 'file-version';
     const details = document.createElement('div');

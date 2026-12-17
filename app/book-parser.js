@@ -266,10 +266,11 @@ export async function parseBookFile(file, options = {}) {
     const source=await file.text();
     let sections;
     if(['htm','html'].includes(extension)){
-      const template=document.createElement('template');
-      template.innerHTML=source;
-      const wrapper=document.createElement('div');wrapper.append(template.content);
-      sections=[{title,blocks:blocksFromHtml(wrapper)}];
+      // DOMParser documents have no browsing context: scripts, event handlers
+      // and remote resources in imported HTML stay inert. Appending template
+      // content into a div would adopt and run its scripts.
+      const parsed=new DOMParser().parseFromString(source,'text/html');
+      sections=[{title,blocks:parsed.body?blocksFromHtml(parsed.body):[]}];
     }else sections=parseLessonText(source,title);
     const doc=buildDocumentFromEpubSections(sections,{title,fileName:file.name,format:extension});
     if(!doc.blocks.length)throw Error('No readable lessons found. Add headings and text or fenced code.');

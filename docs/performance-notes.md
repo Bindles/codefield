@@ -1695,6 +1695,30 @@ appeared in four of the five runs (the baseline reached 58.2 ms); the rAF frame
 metric is still display-cadence-bound at the median, so this pass removes
 input-path blocking rather than making paint itself faster.
 
+### Re-run on the 16 December final build
+
+After the later 16 December passes (static shell, lazy route CSS, Learn and
+Practice lazy imports), the same harness was run again on the final build
+`route-index.94BB4E7749.bundle.js`, served at `http://127.0.0.1:8899/app/`.
+Three runs, same 90-line Ruby draft (3,761 chars) and 64-character suffix, 8 ms
+gaps, fresh Edge profile, HTTP cache and service worker disabled. Raw log:
+`.cache/perf/typing-current-16dec.log`.
+
+| Measure | Baseline (3 runs) | 10x pass final (5 runs) | 16 Dec re-run (3 runs) |
+| --- | ---: | ---: | ---: |
+| Sync median per run | 14.25 ms | 0.50 ms | 0.30 ms |
+| Sync mean (all keys) | 14.42 ms | 0.66 ms | 0.35 ms |
+| Sync p95 (all keys) | 22.43 ms | 1.18 ms | 0.57 ms |
+| Frame median | 16.20 ms | 15.15 ms | 16.70 ms |
+| Frame max per run | 52.8–58.2 ms | 44.9–114 ms | 66.7–83.2 ms |
+| Exceptions / value length | 0 / 3825 | 0 / 3825 | 0 / 3825 |
+
+The three re-run medians were all 0.30 ms (means 0.33–0.38 ms, p95 0.50–0.60
+ms). The frame median stays at display cadence. Frame spikes of 66.7–83.2 ms
+remain, so typing no longer blocks the main thread, but paint and layout still
+cost time. The harness now lives at `tools/typing-benchmark.mjs` and runs with
+`npm run perf:typing` (default base `http://127.0.0.1:8765`, 3 rounds).
+
 ### Checks
 
 - `npm run build`: 28 route entries, 343 JS files (10,426 KiB), 33 CSS files
@@ -1949,3 +1973,27 @@ The probe exercises the open/close happy paths. The new error and retry branches
 - `node --test tests/performance-playbook.test.js`: 7/7 pass.
 - `npm run sites:stage` / `npm run sites:check`: staged 1,114 public files (34.4 MiB, local runtime cache excluded); 37/37 Worker checks passed.
 - Limits: local headless Edge 159 only; Learn and Practice cold runs use 3 samples (the Playground budget uses 5); the machine was busy so route timings are directional; lazy error/retry branches were not exercised with a forced network failure in the browser; hosted deploy performance for this wave was not measured.
+
+## PF02 trim critical assets — 17 December 2026
+
+Card **PF02 · Trim critical assets.** Defer unused languages and rare inspectors, record the transfer diff, and keep the first action. Full record: [`docs/critical-assets.md`](critical-assets.md). Builds: before `route-index.B47AB9CBB2.bundle.js`, after `route-index.80D69E7745.bundle.js`. Method: `node tools/boot-graph.mjs`, `node tools/cold-load-benchmark.mjs --samples 5` (service worker off, 1440×900, headless Edge 159, local server), `npm run perf:budget`.
+
+| Moved off the Playground boot path | Minified | Change |
+| --- | ---: | --- |
+| `src/languages/ruby.js` | 2.8 KiB | Dynamic import on first Ruby/Crystal use; inference hook split into `src/languages/ruby-inference.js` |
+| `src/languages/go-elixir.js` | 0.8 KiB | Dynamic import on first Go/Elixir use |
+| `src/languages/cpp.js` | 0.7 KiB | Dynamic import on first C, C++, C# or Java use |
+| `src/languages/python.js` | 0.6 KiB | Dynamic import on first Python use |
+| `src/languages/rust.js` | 0.5 KiB | Dynamic import on first Rust use |
+| `app/backup.js` | 3.7 KiB | Dynamic import in the backup export and import handlers |
+| `app/playground-cheer.js` | 1.7 KiB | Dynamic import on the first successful run |
+
+| Measure | Before | After | Diff |
+| --- | ---: | ---: | ---: |
+| Boot graph | 34 files, 274.5 KiB | 34 files, 265.6 KiB | −8.9 KiB (−3.2%) |
+| Entry bundle | 109.6 KiB | 104.5 KiB | −5.1 KiB (−4.6%) |
+| Dynamic chunks | 70, 391.7 KiB | 77, 398.7 KiB | +7 chunks, +7.0 KiB moved |
+| Cold-load transfer | 7,944 B, 0 subresources | 7,952 B, 0 subresources | +8 B |
+| Cold-load median | 74 ms load, 104 ms LCP, 0.56 MB heap | 73 ms load, 104 ms LCP, 0.56 MB heap | timing within noise |
+
+`node --test tests/lazy-tokenizers.test.js` plus `ruby`, `ruby-lazy`, `editor-tools`, `editor-paint`, `backup`, `portable-helpers`: 54/54 pass. `node tools/asset-trim-check.mjs`: 33/33 browser checks pass (`.cache/perf/asset-trim.json`). `npm run perf:budget`: 6/6 pass on build `route-index.80D69E7745.bundle.js` (load 77 ms, LCP 128 ms, heap 0.6 MB, transfer 7.8 KiB, 0 resources, 0 ms longest long task). The cold load stops at the static shell, so the deferred chunks load only after hydration or first use; Ruby is the default language and fetches its tokenizer right after hydration. Limits: local headless Edge only, 5 samples, timing changes are directional; `app/practice.js`, `app/studio.js` and `app/languages.js` still import tokenizers directly and are outside this boot graph.

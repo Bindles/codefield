@@ -6,10 +6,10 @@ export const uiHistory = Object.freeze({
   "current": {
     "routes": 30,
     "surfaces": 11,
-    "sourceFiles": 442,
-    "bytes": 6849603,
-    "fingerprint": "ee27835eeb7e239ef40ede3820a7b1448523bd08ff597d14c592679d83bbbe6d",
-    "capturedAt": "2026-12-16"
+    "sourceFiles": 445,
+    "bytes": 6888528,
+    "fingerprint": "24eb102223c8cae99e65c4147f91007113bda72bf31b8a41c90013613257a912",
+    "capturedAt": "2026-12-17"
   },
   "surfaces": [
     {
@@ -1032,6 +1032,15 @@ export const uiHistory = Object.freeze({
       "sourceFiles": 442,
       "bytes": 6849603,
       "fingerprint": "ee27835eeb7e239ef40ede3820a7b1448523bd08ff597d14c592679d83bbbe6d"
+    },
+    {
+      "id": "24eb102223c8",
+      "capturedAt": "2026-12-17",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 445,
+      "bytes": 6888528,
+      "fingerprint": "24eb102223c8cae99e65c4147f91007113bda72bf31b8a41c90013613257a912"
     }
   ]
 });

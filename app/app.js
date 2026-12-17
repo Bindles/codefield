@@ -1,5 +1,15 @@
-import { cheerRun, resetCheer } from './playground-cheer.js';
-import { buildBackup, parseBackup, applyBackup } from './backup.js';
+// Rare Playground actions load on demand: the run cheer and the backup panel
+// stay out of the critical boot graph (PF02).
+let cheerModule = null, cheerPromise = null;
+function loadCheer() {
+  if (!cheerPromise) cheerPromise = import('./playground-cheer.js').then(module => { cheerModule = module; return module; }).catch(error => { cheerPromise = null; throw error; });
+  return cheerPromise;
+}
+function resetCheer() { cheerModule?.resetCheer(); }
+function cheerRun(button, result) {
+  if (cheerModule) return cheerModule.cheerRun(button, result);
+  void loadCheer().then(module => module.cheerRun(button, result)).catch(() => {});
+}
 import { downloadBlob, downloadText } from './download.js';
 import { copyText } from './clipboard.js';
 import { newId } from './portable-id.js';
@@ -44,7 +54,7 @@ async function runProgram(...args){
  return (await programRunnerPromise)(...args);
 }
 import { createEditor } from './workspace-editor.js';
-import { setRubyInferContext } from '../src/languages/ruby.js';
+import { setRubyInferContext } from '../src/languages/ruby-inference.js';
 import { selectionContext } from '../src/completion.js';
 import { mountMethodDock } from './method-dock.js';
 import { content } from './content-core.js';
@@ -2144,8 +2154,9 @@ refreshVersions();
 // carries a checksum and an explicit list of excluded data. Import replaces
 // only Codefield keys after an explicit confirmation, rolls back on a storage
 // failure, then reloads once.
-$('#backup-export').onclick=()=>{
+$('#backup-export').onclick=async()=>{
  try{
+  const {buildBackup}=await import('./backup.js');
   const backup=buildBackup(localStorage);
   downloadBlob(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}),'codefield-backup-'+new Date().toISOString().slice(0,10)+'.json');
   $('#backup-status').textContent=`Backup exported: ${backup.counts.entries} items · checksum ${backup.checksum.slice(0,14)}…`;
@@ -2156,6 +2167,7 @@ $('#backup-file').onchange=async()=>{
  const file=$('#backup-file').files?.[0];
  if(!file)return;
  try{
+  const {parseBackup,applyBackup}=await import('./backup.js');
   const backup=parseBackup(await file.text());
   const count=backup.keys.length;
   const excluded=backup.excluded.length?`\n\nNot included: ${backup.excluded.join('; ')}.`:'';

@@ -1,0 +1,5 @@
+var o=/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|if|else|for|while|of|in|new|class|this|true|false|null|undefined|async|await|throw|try|catch|import|export)\b|\b\d+(?:\.\d+)?\b/g;function a(t){let e=[],n=0;for(let s of t.matchAll(o)){s.index>n&&e.push({text:t.slice(n,s.index)});let i=s[0],r=i.startsWith("/")?"comment":/["'`]/.test(i[0])?"string":/\d/.test(i[0])?"number":"keyword";e.push({text:i,type:r}),n=s.index+i.length}return n<t.length&&e.push({text:t.slice(n)}),e}function p(t,e=!0){let n=e&&!/^\s*(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(/m.test(t);return{wrapped:n,lineOffset:n?1:0,code:n?`fn main() {
+${t}
+}`:t}}function l(t){if(/\bmain\s*\(/.test(t))return{code:t,wrapped:!1};let e=[],n=[];for(let s of t.split(`
+`))(/^\s*(?:#|using\s+namespace\b)/.test(s)?e:n).push(s);return{wrapped:!0,code:[...e,"#include <iostream>","#include <string>","#include <vector>","int main() {",...n,"}"].join(`
+`)}}export{a,p as b,l as c};

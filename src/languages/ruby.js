@@ -1,33 +1,27 @@
 // Lightweight, best-effort highlighting; never evaluates the user's code.
 import {completionContext} from '../completion.js';
-let rubyInferContext=null;
+import {currentRubyInferContext, onRubyInferenceChange, onRubyInferenceReady, setRubyInferContext as setSharedRubyInferContext} from './ruby-inference.js';
+export {onRubyInferenceReady};
 let rubyInferPromise=null;
-const rubyInferListeners=new Set();
-// Registered by the workspace once the lazy analysis graph is available, or
-// by this tokenizer's own on-demand import on surfaces outside the Playground.
+const methodColourCache=new Map();
+// Process-wide cache: clear it whenever an inference graph arrives, whether it
+// came from this tokenizer's on-demand import or from the workspace facade.
+onRubyInferenceChange(()=>methodColourCache.clear());
+// Kept for callers that still import it from the tokenizer; new callers use
+// ruby-inference.js so they do not load this module.
 export function setRubyInferContext(infer){
-  if(typeof infer!=='function')return;
-  rubyInferContext=infer;
   methodColourCache.clear();
-  for(const listener of [...rubyInferListeners]){try{listener()}catch{}}
-  rubyInferListeners.clear();
-}
-export function onRubyInferenceReady(listener){
-  if(typeof listener!=='function')return ()=>{};
-  if(rubyInferContext){queueMicrotask(listener);return ()=>{};}
-  rubyInferListeners.add(listener);
-  return ()=>rubyInferListeners.delete(listener);
+  setSharedRubyInferContext(infer);
 }
 function requestRubyInference(){
-  if(rubyInferContext||rubyInferPromise)return;
-  rubyInferPromise=import('../inference.js').then(module=>setRubyInferContext(module.inferContext)).catch(()=>{rubyInferPromise=null;});
+  if(currentRubyInferContext()||rubyInferPromise)return;
+  rubyInferPromise=import('../inference.js').then(module=>setSharedRubyInferContext(module.inferContext)).catch(()=>{rubyInferPromise=null;});
 }
 const tokenPattern = /#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:class|module|def|end|do|if|else|elsif|unless|while|until|for|in|return|yield|require|begin|rescue|ensure|case|when|then|true|false|nil|self|and|or|not)\b|\b\d+(?:\.\d+)?\b|:[a-zA-Z_]\w*[!?]?|\.[a-zA-Z_]\w*[!?]?/g;
 // Method colours are a pure function of the source prefix before the dot and
 // the receiver/chain shape. Reuse them across keystrokes when that prefix is
 // unchanged instead of running full inference for every dot in the file on
 // each key. Two independent 32-bit rolling hashes fingerprint the prefix.
-const methodColourCache=new Map();
 const METHOD_COLOUR_LIMIT=512;
 const assignmentIdentifier=/[A-Za-z_]\w*/g;
 const assignmentTail=/\s*(?:(?:[+\-*/%]|\|\||&&)?=)(?!=)/y;
@@ -108,7 +102,8 @@ export function tokenizeRuby(source,{autoInfer=true}={}) {
     hashedTo=limit;
   };
   let cursor = 0;
-  if(!rubyInferContext && autoInfer && source.includes('.'))requestRubyInference();
+  const infer = currentRubyInferContext();
+  if(!infer && autoInfer && source.includes('.'))requestRubyInference();
   for (const match of source.matchAll(tokenPattern)) {
     if (match.index > cursor) tokens.push({ text: source.slice(cursor, match.index) });
     const text = match[0];
@@ -117,7 +112,7 @@ export function tokenizeRuby(source,{autoInfer=true}={}) {
       let kind='generic';
       if(context){
         if(!starts){starts=lineStartsOf(source);assignments=indexAssignments(source,starts);}
-        if(rubyInferContext)hashPrefixTo(match.index);
+        if(infer)hashPrefixTo(match.index);
         const receiver=context.receiver;
         const shapeKey=`${context.blockResult?1:0}:${receiver}:${context.chain?.join('.')||''}`;
         const contextText=receiverContext(source,match.index,receiver,starts,assignments);
@@ -126,7 +121,7 @@ export function tokenizeRuby(source,{autoInfer=true}={}) {
           kind=cached.kind;
         }else{
           let lookupKey=null, reused=false;
-          if(rubyInferContext){
+          if(infer){
             lookupKey=`${hashA.toString(36)}.${hashB.toString(36)}:${shapeKey}:${contextText}`;
             const remembered=methodColourCache.get(lookupKey);
             if(remembered!==undefined){
@@ -136,7 +131,7 @@ export function tokenizeRuby(source,{autoInfer=true}={}) {
             }
           }
           if(!reused){
-            const inferred=rubyInferContext?rubyInferContext(source,match.index,'ruby',receiver,context.chain):null;
+            const inferred=infer?infer(source,match.index,'ruby',receiver,context.chain):null;
             kind=inferred?(context.blockResult?'array':(RUBY_METHOD_TYPES[inferred.type]||'generic')):'generic';
             if(lookupKey){
               if(methodColourCache.size>=METHOD_COLOUR_LIMIT)methodColourCache.delete(methodColourCache.keys().next().value);

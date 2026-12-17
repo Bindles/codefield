@@ -11,6 +11,12 @@ import { newId } from './portable-id.js';
 export const LIBRARY_KEY = 'codefield.workspace.library.v2';
 export const LIBRARY_VERSION = 2;
 export const MAX_VERSIONS = 24;
+export const CONFLICT_LABEL = 'Conflicting edit from another window';
+
+/** True when a version is a draft kept by a merge because two windows changed the same file. */
+export function isConflictVersion(version) {
+  return Boolean(version) && (version.conflict === true || version.label === CONFLICT_LABEL);
+}
 
 export const LANGUAGE_EXTENSIONS = {
   javascript: 'js',
@@ -170,14 +176,21 @@ export function normalizeLibrary(raw) {
         ? source.versions
           .filter(version => version && typeof version.code === 'string')
           .slice(0, MAX_VERSIONS)
-          .map(version => ({
-            id: typeof version.id === 'string' ? version.id : newId(),
-            code: version.code,
-            // The name at save time lets the compare view explain a rename.
-            name: typeof version.name === 'string' ? version.name : undefined,
-            label: typeof version.label === 'string' ? version.label : 'Version',
-            createdAt: version.createdAt || now()
-          }))
+          .map(version => {
+            const label = typeof version.label === 'string' ? version.label : 'Version';
+            // A draft kept by an earlier merge has only its label. Flag it once
+            // so the resolver still finds it after a reload.
+            const conflict = version.conflict === true || (version.conflict === undefined && label === CONFLICT_LABEL);
+            return {
+              id: typeof version.id === 'string' ? version.id : newId(),
+              code: version.code,
+              // The name at save time lets the compare view explain a rename.
+              name: typeof version.name === 'string' ? version.name : undefined,
+              label,
+              createdAt: version.createdAt || now(),
+              ...(conflict ? {conflict: true} : {})
+            };
+          })
         : [];
       if (typeof source.verified === 'boolean') entry.verified = source.verified;
       if (source.problem && typeof source.problem === 'object') entry.problem = normalizeProblem(source.problem);
@@ -412,8 +425,6 @@ export function saveLibrary(library,storage=globalThis.localStorage){
   }
 }
 
-const MERGE_LABEL = 'Conflicting edit from another window';
-
 function parseSource(source) {
   try { return source ? JSON.parse(source) : null; }
   catch { return null; }
@@ -465,7 +476,7 @@ export function mergeLibrary(base, mine, theirs) {
         const versions = Array.isArray(storedEntry.versions) ? storedEntry.versions : [];
         if (!versions.some(version => version.code === mineEntry.code)) {
           storedEntry.versions = [
-            {id: newId(), code: mineEntry.code, name: mineEntry.name, label: MERGE_LABEL, createdAt: now()},
+            {id: newId(), code: mineEntry.code, name: mineEntry.name, label: CONFLICT_LABEL, conflict: true, createdAt: now()},
             ...versions
           ].slice(0, MAX_VERSIONS);
           storedEntry.updatedAt = now();
@@ -895,6 +906,43 @@ export function restoreVersion(library, id, versionId) {
   if (!version) throw new Error('That version is no longer available.');
   const result = writeFile(library, id, version.code, {version: true, label: 'Before restore'});
   return result;
+}
+
+/**
+ * Resolve a conflict draft kept by mergeLibrary.
+ *
+ * `choice` is `current` (keep the current code and drop the draft), `draft`
+ * (make the draft current and keep the old current as a version) or `both`
+ * (keep the current code and keep the draft as a normal version). Returns
+ * `{file, choice, code}` or null when the file or draft is gone.
+ */
+export function resolveConflict(library, fileId, versionId, choice) {
+  const entry = findEntry(library, fileId);
+  if (!entry || entry.type !== 'file') return null;
+  const versions = Array.isArray(entry.versions) ? entry.versions : [];
+  const index = versions.findIndex(item => item.id === versionId && isConflictVersion(item));
+  if (index < 0) return null;
+  const draft = versions[index];
+  const others = versions.filter((_, at) => at !== index);
+  if (choice === 'current') {
+    entry.versions = others;
+  } else if (choice === 'draft') {
+    const snapshot = entry.code && entry.code !== draft.code
+      ? {id: newId(), code: entry.code, name: entry.name, label: 'Before resolving conflict', createdAt: now()}
+      : null;
+    entry.code = draft.code;
+    entry.versions = [snapshot, ...others].filter(Boolean).slice(0, MAX_VERSIONS);
+  } else if (choice === 'both') {
+    entry.versions = [
+      {id: draft.id, code: draft.code, name: draft.name, label: 'Other draft (kept)', createdAt: draft.createdAt},
+      ...others
+    ].slice(0, MAX_VERSIONS);
+  } else {
+    return null;
+  }
+  entry.updatedAt = now();
+  library.updatedAt = now();
+  return {file: entry, choice, code: entry.code};
 }
 
 export function ensureProblemFolder(library, problem, {variant = false} = {}) {

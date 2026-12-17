@@ -10,7 +10,7 @@ import {loadMethodInfo, loadedMethodInfo} from './method-info-loader.js';
 const genericMethodCopy = /^(?:Performs the .* operation on this .* value|Tests the .* value:|Returns the .* form of this .* value|Reads .* from this .* value|Updates this .* by |Removes .* from this .* value)/i;
 const usefulMethodCopy = value => typeof value === 'string' && value.length > 4 && !genericMethodCopy.test(value) ? value : '';
 import {tokenizers,playgroundTokenizers} from './tokenizers.js';
-import {setRubyInferContext} from '../src/languages/ruby.js';
+import {setRubyInferContext} from '../src/languages/ruby-inference.js';
 import {officialGuide} from './official-guide.js';
 import {documentationUrl} from './documentation.js';
 import {openDocReader} from './doc-reader-loader.js';

@@ -686,7 +686,12 @@ function renderSidebar() {
     group.className = 'track-group';
     const heading = document.createElement('h3');
     const done = track.lessonIds.filter(id => isLessonComplete(id)).length;
-    heading.innerHTML = `<span>${track.title}</span><em>${done}/${track.lessonIds.length}</em>`;
+    // Track titles can come from authored content packs; render them as text.
+    const headingTitle = document.createElement('span');
+    headingTitle.textContent = track.title;
+    const headingCount = document.createElement('em');
+    headingCount.textContent = `${done}/${track.lessonIds.length}`;
+    heading.append(headingTitle, headingCount);
     group.dataset.trackSearch = track.title.toLowerCase();
     group.append(heading);
     for (const id of track.lessonIds) {

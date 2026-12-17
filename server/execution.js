@@ -22,6 +22,7 @@ import { mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { redactSensitiveText } from '../app/redact.js';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE_ROOT = process.env.CODEFIELD_EXECUTION_CACHE
@@ -94,6 +95,34 @@ function requestError(message, status = 400) {
   const error = new Error(message);
   error.status = status;
   return error;
+}
+
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function rootPattern(root) {
+  return String(root).split(/[\\/]+/).filter(Boolean).map(escapeRegExp).join('[\\\\/]+');
+}
+
+/**
+ * Remove local filesystem paths from compiler or program output before it
+ * leaves the server. Cache and temp directories become <local> / <work> /
+ * <tmp>; home directories, emails and credentials are masked by the shared
+ * redactor. Relative names such as `main.rs:3:5` stay readable.
+ */
+export function scrubExecutionText(value) {
+  let text = String(value ?? '');
+  if (!text) return text;
+  for (const [root, label] of [[CACHE_ROOT, '<local>'], [tmpdir(), '<tmp>']]) {
+    if (!root) continue;
+    const pattern = rootPattern(root);
+    if (!pattern) continue;
+    text = text.replace(new RegExp(pattern + '[\\\\/]+build-[A-Za-z0-9_-]+', 'gi'), '<work>');
+    text = text.replace(new RegExp(pattern + '[\\\\/]+codefield-exec-[A-Za-z0-9_-]+', 'gi'), '<tmp>');
+    text = text.replace(new RegExp(pattern, 'gi'), label);
+  }
+  return redactSensitiveText(text);
 }
 
 function compilerEnv() {
@@ -294,8 +323,8 @@ export function parseDiagnostics(language, stderr = '') {
 }
 
 function response({ language, provider, phase, compile, run, started, cached = false, compileMs = 0 }) {
-  const stdout = phase === 'compile' ? compile.stdout : run.stdout;
-  const stderr = phase === 'compile' ? compile.stderr : run.stderr;
+  const stdout = scrubExecutionText(phase === 'compile' ? compile.stdout : run.stdout);
+  const stderr = scrubExecutionText(phase === 'compile' ? compile.stderr : run.stderr);
   const limitedOutput = phase === 'compile' ? compile.outputLimited : run.outputLimited;
   const limitedError = phase === 'compile' ? compile.errorLimited : run.errorLimited;
   return {
@@ -310,7 +339,12 @@ function response({ language, provider, phase, compile, run, started, cached = f
     error: phase === 'compile'
       ? (compile.timedOut ? 'Compilation timed out.' : 'Compilation failed.')
       : run.ok ? '' : (run.timedOut ? 'Execution timed out.' : `Program exited with code ${run.code ?? 'unknown'}.`),
-    diagnostics: parseDiagnostics(language, stderr),
+    diagnostics: parseDiagnostics(language, stderr).map(item => ({
+      ...item,
+      message: scrubExecutionText(item.message),
+      file: scrubExecutionText(item.file),
+      help: scrubExecutionText(item.help)
+    })),
     outputLimited: Boolean(limitedOutput),
     errorLimited: Boolean(limitedError),
     cached: Boolean(cached),
@@ -588,7 +622,7 @@ export async function warmExecution() {
       ok: Boolean(built.path),
       cached: Boolean(built.cached),
       compileMs: built.compileMs,
-      error: built.path ? '' : String(built.compile?.error || built.compile?.stderr || '').slice(0, 200)
+      error: built.path ? '' : scrubExecutionText(String(built.compile?.error || built.compile?.stderr || '')).slice(0, 200)
     });
   }
   return { skipped: false, providers: warmed.length, warmed, durationMs: Date.now() - started };

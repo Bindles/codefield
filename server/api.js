@@ -1,4 +1,5 @@
 import {makeProblemPack, readProblemPack} from '../app/problem-sdk.js';
+import {redactSensitiveText} from '../app/redact.js';
 import {roomAction} from './rooms.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -142,7 +143,7 @@ async function chat(req, res) {
     }
     if (!closed) sse(res, { done: true });
   } catch (error) {
-    if (!closed) sse(res, { error: error.message || 'The model stream failed.' });
+    if (!closed) sse(res, { error: redactSensitiveText(error.message || 'The model stream failed.') });
   } finally {
     clearTimeout(timer);
     if (!closed) res.end();
@@ -245,11 +246,11 @@ export async function handleApi(req, res, url) {
     }
     if (path === '/api/problem-packs/validate' && req.method === 'POST') {
       const body = await readBody(req);
-      try { return json(res, 200, readProblemPack(body)); } catch (error) { return json(res, 400, {error:error.message}); }
+      try { return json(res, 200, readProblemPack(body)); } catch (error) { return json(res, 400, {error:redactSensitiveText(error.message)}); }
     }
     if (path === '/api/problem-packs/create' && req.method === 'POST') {
       const body = await readBody(req);
-      try { return json(res, 200, makeProblemPack(body.problems)); } catch (error) { return json(res, 400, {error:error.message}); }
+      try { return json(res, 200, makeProblemPack(body.problems)); } catch (error) { return json(res, 400, {error:redactSensitiveText(error.message)}); }
     }
     if (path === '/api/docs' && (req.method === 'GET' || req.method === 'HEAD')) {
       const target = url.searchParams.get('url') || '';
@@ -265,7 +266,7 @@ export async function handleApi(req, res, url) {
         const page = await readDocsPage(target);
         await sendHtml(req, res, 200, page.html, {cache: 'public, max-age=300'});
       } catch (error) {
-        await sendHtml(req, res, 502, docsErrorPage(target, error.message || 'The documentation site did not answer.'));
+        await sendHtml(req, res, 502, docsErrorPage(target, redactSensitiveText(error.message || 'The documentation site did not answer.')));
       }
       return;
     }
@@ -282,7 +283,7 @@ export async function handleApi(req, res, url) {
       try {
         return json(res, 200, await runLocal(body));
       } catch (error) {
-        return json(res, Number.isInteger(error.status) ? error.status : 500, { error: error.message || 'Local execution failed.' });
+        return json(res, Number.isInteger(error.status) ? error.status : 500, { error: redactSensitiveText(error.message || 'Local execution failed.') });
       }
     }
     if (path === '/api/ai/providers' && req.method === 'GET') {
@@ -342,9 +343,9 @@ export async function handleApi(req, res, url) {
     return json(res, 404, { error: 'Unknown API route.' });
   } catch (error) {
     const status = error instanceof AiError || error instanceof LeetCodeError || error instanceof AccountError ? error.status : 500;
-    if (status === 500) console.error(error);
+    if (status === 500) console.error(redactSensitiveText(error?.stack || error?.message || String(error)));
     if (res.destroyed || res.writableEnded) return;
-    if (!res.headersSent) return json(res, status, { error: error.message || 'Server error.' });
+    if (!res.headersSent) return json(res, status, { error: redactSensitiveText(error?.message || 'Server error.') });
     res.end();
   }
 }

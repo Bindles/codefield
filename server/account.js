@@ -2,6 +2,7 @@ import {createHash, randomBytes, randomInt, scryptSync, timingSafeEqual} from 'n
 import {chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {maskEmail, redactSensitiveText} from '../app/redact.js';
 
 /*
  * Small account service for the local Codefield server.
@@ -136,7 +137,7 @@ function loadDatabase() {
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
-    if (error?.code !== 'ENOENT') console.error('[account] Could not read the account store:', error.message);
+    if (error?.code !== 'ENOENT') console.error('[account] Could not read the account store:', redactSensitiveText(error.message));
   }
   cachedDatabase = normalizeDatabase(raw);
   return cachedDatabase;
@@ -344,7 +345,7 @@ export async function startSignIn(input, {isLoopback = false, ip = ''} = {}) {
       delete database.challenges[email];
       persist(database);
       if (error instanceof AccountError) throw error;
-      console.error('[account] Email delivery failed:', error?.message || error);
+      console.error('[account] Email delivery failed:', redactSensitiveText(error?.message || String(error)));
       throw new AccountError('Could not send the sign-in email. Try again.', 502);
     }
     return {ok: true, email, delivery: 'email', expiresIn: Math.floor(CODE_TTL_MS / 1000)};
@@ -356,7 +357,7 @@ export async function startSignIn(input, {isLoopback = false, ip = ''} = {}) {
     throw new AccountError('Email delivery is not configured on this server.', 503);
   }
 
-  console.info(`[account] sign-in code for ${email}: ${code} (expires in 10 minutes)`);
+  console.info(`[account] sign-in code for ${maskEmail(email)}: ${code} (expires in 10 minutes)`);
   const result = {ok: true, email, delivery: 'console', expiresIn: Math.floor(CODE_TTL_MS / 1000)};
   // Only an explicit development flag exposes the code in a response.
   if (process.env.CODEFIELD_SIGNIN_DEV === '1') result.devCode = code;
