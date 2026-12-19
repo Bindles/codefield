@@ -316,7 +316,7 @@
 
       <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12–13 December, 15 December, 16 December and 18 December passes.</p>
 
-      <div class="note"><strong>18 December 2.0 update</strong>This story was first published on 11 December. The 18 December pass adds the first Codefield 2.0 learning loop: a concept graph and evidence ledger, prediction before run, Today next actions, Recall Deck v2 cards with source links, trace disclosure, a four-level hint ladder, a local learning report, and Open Learning Pack v2 with the BookBot and Fix-It packs. The <a href="https://github.com/Bindles/codefield/blob/main/docs/codefield-2.0-implementation.md">implementation contract</a> lists what shipped and what is still open.</div>
+      <div class="note"><strong>18 December 2.0 update</strong>This story was first published on 11 December. The 18 December pass adds the first Codefield 2.0 learning loop: a concept graph and evidence ledger, prediction before run, Today next actions, Recall Deck v2 cards with source links, trace disclosure, a four-level hint ladder, a local learning report, and Open Learning Pack v2 with the BookBot and Fix-It packs. The <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/codefield-2.0-implementation.md">implementation contract</a> lists what shipped and what is still open.</div>
 
       <h2>The problem with “it works”</h2>
       <p>When a run only returns output, a learner has very little to hold. A string becomes an array; an array becomes a tally; a loop visits one more element than expected. The final line can be right while the mental model is wrong.</p>
@@ -364,7 +364,7 @@
       <p>Account sync is optional and narrow. One email link signs in. Playground drafts and named versions save to this browser first, then a durable queue catches up in the background. An offline edit stays queued. Signing out keeps the local copy, and a browser that already holds another account's work pauses instead of uploading it to the new one.</p>
       <p>The browser talks to one Supabase table with the public publishable key. Row-level security gives each learner only their own rows. A server-side function applies last-write-wins per item, so a slow upload cannot replace a newer edit from another device. No service-role key reaches the browser, and the static site needs no account server.</p>
       <p>Only Playground drafts and named versions sync. Other tools, preferences, recall cards, and progress stay on the device. The whole account path stays off the first paint; it loads after idle, a draft change, or a link return.</p>
-      <p><a href="https://github.com/Bindles/codefield/blob/main/docs/account-sync.md">Read the account sync guide</a> for the table, setup, limits, and privacy notes.</p>
+      <p><a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/account-sync.md">Read the account sync guide</a> for the table, setup, limits, and privacy notes.</p>
 
       <h3>A pipeline you can see</h3>
       <p>The <a href="./program-board.html">Program Board</a> is a different kind of script board. Attach up to eight small, pure scripts to one source value: trim it, replace text, validate it, branch, retry, format, or log. Every edit runs the pipeline in the browser. A failed guard stops the later steps and says which condition failed. Presets cover a request, an order state machine, a number branch, and a retry path. The board autosaves locally and can copy the whole pipeline as pseudocode.</p>
@@ -403,13 +403,13 @@
       <p>The Playground learned to paint a static shell first and hydrate on intent. Inline critical CSS mirrors the cockpit with one UI weight and four sizes; first paint needs no subresources. The editor paints one HTML string per line, which cut the 144-key typing mean from 6.2 to 1.0 ms per key. The service worker now serves route chunks cache-first, Brotli sidecar files speed first requests on Learn and Practice, and v2 backups add a CRC32 checksum with an excluded-data list. Learn Study tools and Practice panels load only when opened.</p>
 
       <h2>The 18 December 2.0 pass</h2>
-      <p>Codefield 2.0 starts with one learning loop instead of more separate pages. The shared <a href="https://github.com/Bindles/codefield/blob/main/docs/codefield-2.0-implementation.md">concept graph and evidence ledger</a> connect a lesson prediction, a trace step, a failed recall card and a practice attempt. The ledger stays in the one local learner state.</p>
+      <p>Codefield 2.0 starts with one learning loop instead of more separate pages. The shared <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/codefield-2.0-implementation.md">concept graph and evidence ledger</a> connect a lesson prediction, a trace step, a failed recall card and a practice attempt. The ledger stays in the one local learner state.</p>
       <ul class="feature-list">
         <li><strong>Predict before you run.</strong> Authored lessons open a prediction lock. A learner commits an answer, then reveals the result. A later retry records fresh evidence.</li>
         <li><strong>Today shows one next action.</strong> The Learn Today panel uses the shared model to name a weak concept or due review and explain why it is next.</li>
         <li><strong>Recall cards carry their source.</strong> Evidence-derived cards link back to the lesson, and a later pass closes an earlier failed card.</li>
         <li><strong>Trace steps disclose one layer at a time.</strong> Trace Walkthrough separates Now, State and Model, with a screen-reader summary.</li>
-        <li><strong>Packs are portable and executable.</strong> Open Learning Pack v2 adds concepts, steps, trace fixtures, practice, hints, projects, media, reviews and variants. The <a href="https://github.com/Bindles/codefield/tree/main/examples/learning-packs">learning-loop-v2, BookBot and Fix-It</a> packs validate, and the CLI runs their trace fixtures.</li>
+        <li><strong>Packs are portable and executable.</strong> Open Learning Pack v2 adds concepts, steps, trace fixtures, practice, hints, projects, media, reviews and variants. The <a href="https://github.com/Bindles/codefield/tree/codex/iron-core/examples/learning-packs">learning-loop-v2, BookBot and Fix-It</a> packs validate, and the CLI runs their trace fixtures.</li>
         <li><strong>Local measurement.</strong> A learning report can be exported from the browser and checked with <code>node tools/learning-measure-check.mjs</code>.</li>
       </ul>
       <p>The first 2.0 pass is a foundation, not a finished school. Packs are not loaded into the default Learn catalog yet. Today does not read an active project. The hint ladder is ready but the coach UI still uses its older path. Project Studio, visual SQL/Git/HTTP models, Tier B trace and Stage 3–8 content are still ahead.</p>
@@ -437,7 +437,7 @@
       <p>The aim is not to hide those edges. It is to make every result, estimate, and suggestion clear enough that a learner can decide what to trust.</p>
 
       <h2>The board is part of the product</h2>
-      <p>The last mile is not a feeling. The <a href="./delivery-board.html#wave">Delivery Pulse</a> makes it visible: 44 weighted release cards, a public Kanban for the current wave, and a ranked list of the next 22. That board records the 11 December release snapshot. The 18 December 2.0 work is tracked in the <a href="https://github.com/Bindles/codefield/blob/main/docs/codefield-2.0-implementation.md">2.0 implementation contract</a> and the <a href="./roadmap/">workspace Kanban</a>.</p>
+      <p>The last mile is not a feeling. The <a href="./delivery-board.html#wave">Delivery Pulse</a> makes it visible: 44 weighted release cards, a public Kanban for the current wave, and a ranked list of the next 22. That board records the 11 December release snapshot. The 18 December 2.0 work is tracked in the <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/codefield-2.0-implementation.md">2.0 implementation contract</a> and the <a href="./roadmap/">workspace Kanban</a>.</p>
       <p>The layout work has a score, not an opinion. The real browser probe covers 20 surfaces at five widths and four dimensions: complete, efficient, effective, and visible. The 12 December release gate reported a Layout Quality Index of <strong>100</strong> over 1,261 checks, ready on three consecutive runs; the 15 December layout audit passes 1,315 of 1,315 checks. That number only counts when the primary action is in the viewport, every pane has one scroll owner, touch targets are at least 24 px, and the reading surface is visible. The probe and its history ship with the source.</p>
 
       <h2>What comes next</h2>
@@ -453,7 +453,7 @@
         </div>
       </div>
 
-      <p style="margin-top: 30px; color: var(--faint); font-size: 13px;">The deeper build notes live in <a href="https://github.com/Bindles/codefield/blob/main/docs/creation-process.md">the creation process</a>. The launch copy and channel plan live in <a href="https://github.com/Bindles/codefield/blob/main/docs/marketing/launch-kit.md">the launch kit</a>.</p>
+      <p style="margin-top: 30px; color: var(--faint); font-size: 13px;">The deeper build notes live in <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/creation-process.md">the creation process</a>. The launch copy and channel plan live in <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/marketing/launch-kit.md">the launch kit</a>.</p>
     </article>
   </main>
 
