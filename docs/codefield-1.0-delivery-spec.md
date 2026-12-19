@@ -402,7 +402,7 @@ The baseline JSON is recorded before optimization, on the same build fingerprint
 ### PUBLISH-01 — Docs, site, GitHub, and project map
 
 **Size:** M. **Lane:** Publish. **Depends:** GATE-01, USABLE-01, user approval.  
-**Outcome:** commit the tested build to `https://github.com/bindlez/codefield-learning.git`; update README, blog, website, release notes, screenshots, sitemap, and the Bindles map project link.  
+**Outcome:** commit the tested build to `https://github.com/Bindles/codefield.git`; update README, blog, website, release notes, screenshots, sitemap, and the Bindles map project link.  
 **Proof:** clean `git status` after the release commit; source and generated bundles match; README/blog/site links return 200; release notes point to the scorecard and tested fingerprint; no claim exceeds evidence; no secrets or test books are committed.  
 **Open input:** the map is `https://github.com/Bindles/bindles`; the Codefield project card and its title remain for this card. Do not invent a URL.
 

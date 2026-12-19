@@ -19,4 +19,4 @@ The public Two Sum page was tested in Edge. The on-page launcher opened the side
 
 The three interpreted extension runners execute locally. Rust, C++, C#, Java, Go and Crystal use optional online compilers and expose selected checkpoints. All six returned the expected result and source-line value in a compiler smoke test. Elixir execution is unavailable. A matching example is feedback on that input. Official submissions and hidden tests remain on LeetCode.
 
-The workspace regression suite passed 115 tests and the extension passed three instrumentation tests. The [next-pass backlog](https://github.com/bindlez/codefield-learning/blob/v0.6.0-alpha/docs/next-pass.md) tracks remaining language, curriculum and mobile work.
+The workspace regression suite passed 115 tests and the extension passed three instrumentation tests. The [next-pass backlog](https://github.com/Bindles/codefield/blob/v0.6.0-alpha/docs/next-pass.md) tracks remaining language, curriculum and mobile work.

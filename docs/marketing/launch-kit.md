@@ -12,7 +12,7 @@ This is the copy layer for the public launch. It keeps one voice across the READ
 
 **Live:** <https://codefield.freebuff.site/app/>  
 **Blog:** <https://codefield.freebuff.site/app/blog>  
-**Source:** <https://github.com/bindlez/codefield-learning>
+**Source:** <https://github.com/Bindles/codefield>
 
 ## Who it is for
 
