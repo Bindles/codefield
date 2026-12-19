@@ -120,7 +120,7 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
 .practice-auto input {min-height:0!important;width:16px!important;height:16px!important}
 .practice-result-rail:has([data-verdict=error]) > h2 {background:#eb445627!important;color:#ff9baf!important}
 .practice-result-rail:has([data-verdict=pass]) > h2 {background:#28ca8733!important;color:#83f1c9!important}
-.practice-result-links {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:3px!important;position:static!important;flex:none!important;height:auto!important;max-height:none!important;padding:0!important}
+.practice-result-links {display:grid!important;gap:3px!important;position:static!important;flex:none!important;height:auto!important;max-height:none!important;padding:0!important}
 .practice-result-links button {min-height:28px!important;font:550 12px/1.2 system-ui!important;white-space:nowrap!important;word-break:normal!important;padding:3px!important}
 .practice-result-rail .practice-dock {order:5;flex:none!important;position:static!important;padding:4px!important;margin:0!important;max-height:58%!important;overflow:auto!important}
 .practice-dock:not([open]) > :not(summary),.practice-result-rail > [hidden] {display:none!important}
@@ -150,7 +150,6 @@ body:not(.practice-problem-open) .practice-insight-toggle,body:not(.practice-ins
   .practice-problem-open .practice-display {grid-template-columns:minmax(0,1fr)!important;grid-template-rows:clamp(350px,49dvh,540px) clamp(355px,46dvh,510px)!important;flex:none!important;overflow:visible!important}
   .practice-display > :is(.practice-pad-column,.practice-result-rail) {grid-area:auto!important}
   .practice-pad-column .panel-title strong {display:none!important}
-  .practice-result-links {grid-template-columns:repeat(6,minmax(0,1fr))!important}
   .practice-display #practice-editor .code-input,.practice-display #practice-editor .code-highlight {font-size:16px!important}
   .practice-result-rail > h2 {order:-2!important}
   .practice-result-links {order:-1!important}
@@ -170,7 +169,6 @@ body:not(.practice-problem-open) .practice-insight-toggle,body:not(.practice-ins
   .practice-exploration {order:2!important;max-height:65dvh!important}
   .practice-problem-open .checkpoint-progress {max-height:29px!important;overflow:auto!important}
   .practice-problem-open .workbench-actions {order:0!important}
-  .practice-result-links {grid-template-columns:repeat(3,minmax(0,1fr))!important}
   .practice-result-rail > .practice-result-pane:not([hidden]) {order:1!important}
   .practice-pad-column .panel-title strong,.practice-pad-column #practice-reset {display:none!important}
   .practice-problem-open .problem-head {gap:3px!important;flex-wrap:nowrap!important;overflow-x:auto!important}
@@ -188,7 +186,6 @@ body:not(.practice-problem-open) .practice-insight-toggle,body:not(.practice-ins
 }
 @media(min-width:761px) and (max-width:999px) {
   .practice-problem-open.sig-brief-collapsed .practice-display {grid-template-columns:minmax(0,1fr) 260px!important;grid-template-rows:minmax(0,1fr)!important;flex:1 1 0!important}
-  .practice-result-links {grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 /* On ultrawide screens the shell is centered at 1840px; keep the bottom bar
    controls inside that same column. */

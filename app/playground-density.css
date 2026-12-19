@@ -170,45 +170,6 @@ body.playground-page .code-editor .code-trace-line {
 @media (max-width: 520px) { .code-replace-count { min-width: 0; } }
 
 /* One compiler voice across languages: compact, translucent, dismissible. */
-.compiler-toast {
-  position: fixed;
-  z-index: 70;
-  top: calc(var(--ui-header-height, 56px) + 10px);
-  right: 14px;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: min(440px, calc(100vw - 24px));
-  padding: 9px 10px 9px 12px;
-  border: 1px solid color-mix(in srgb, #ffb4a8 48%, transparent);
-  border-left: 3px solid #ff9f91;
-  border-radius: 8px;
-  background: color-mix(in srgb, #211316 88%, transparent);
-  box-shadow: 0 14px 38px #0009;
-  backdrop-filter: blur(12px) saturate(125%);
-  color: #ffe9e4;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity .16s ease, transform .16s ease;
-  pointer-events: none;
-}
-.compiler-toast[hidden] { display: none; }
-.compiler-toast.is-visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
-.compiler-toast-body { flex: 1; min-width: 0; }
-.compiler-toast-kicker { display: block; margin-bottom: 2px; color: #ffb9aa; font: 700 9px/1.2 ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; }
-.compiler-toast-title { display: block; overflow: hidden; color: #fff3ef; font: 650 12.5px/1.4 ui-monospace, monospace; text-overflow: ellipsis; }
-.compiler-toast-detail { display: block; margin-top: 2px; overflow: hidden; color: #d9b5ad; font: 10.5px/1.35 system-ui, sans-serif; text-overflow: ellipsis; }
-.compiler-toast-detail[hidden] { display: none; }
-.compiler-toast-actions { display: flex; flex: none; align-items: center; gap: 2px; }
-.compiler-toast-actions button { border: 0; background: transparent; color: #ffd4ca; font: 600 10px system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
-.compiler-toast-go, .compiler-toast-more { padding: 4px 5px; border-radius: 4px; }
-.compiler-toast-go:hover, .compiler-toast-more:hover { background: #ffffff12; color: #fff; }
-.compiler-toast-actions button[hidden] { display: none; }
-.compiler-toast-close { width: 22px; height: 22px; padding: 0; border-radius: 4px; font-size: 15px !important; line-height: 1; }
-.compiler-toast-close:hover { background: #ffffff14; }
-@media (max-width: 600px) {
-  .compiler-toast { top: auto; right: 8px; bottom: 10px; left: 8px; width: auto; }
-}
 /* The narrow layout uses the same compact gutter as the desktop one; the old
    rules only tightened it above 1100px. */
 body.playground-page .code-editor .code-gutter {

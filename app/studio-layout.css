@@ -2,12 +2,10 @@
   :root{--studio-border:color-mix(in srgb,currentColor 13%,transparent);--studio-accent:var(--accent,#96e3cc)}
   html body .unified-nav .unified-links{gap:3px!important;padding:3px!important}
   html body .unified-nav .unified-links a{padding:8px 12px!important;font-size:13px!important;font-weight:550!important;border-radius:7px!important}
-  html body .unified-nav a.scene-link{color:var(--studio-accent)!important}
   html body .unified-nav .unified-more > div > a{display:block!important}
   html body :is(.problem-list-panel,.statement,.workbench,.track-panel,.editor-panel,.method-rail,.playground-visualizer > .panel,.insights-panel,.code-map){border-radius:11px!important;border-color:var(--studio-border)!important;box-shadow:none!important}
   html body :is(.editor-panel,.workbench) .code-editor{border-radius:0 0 9px 9px!important}
   html body :is(.problem-item,.selected-method,.track-panel button){line-height:1.45!important}
-  html body .practice-result-rail .practice-result-links{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important}
   html body .practice-result-rail .practice-result-links button{font-size:12px!important;min-height:28px!important}
   html body .editor-area .method-rail :is(.selected-method,.selected-method-description){font-size:12.5px!important;line-height:1.45!important}
   html body .editor-area .code-map-body,html body .editor-area .value-flow{font-size:13px!important}

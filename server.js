@@ -49,6 +49,25 @@ const VENDOR_RUNTIME = /^app\/vendor\/runtimes\//;
 // in the background so an updated same-day capture cannot stay stale forever.
 const CAPTURE_ASSET = /^app\/ui-history\/\d{4}-\d{2}-\d{2}\/[^/]+\.(?:png|webp)$/;
 
+// Missing content-hashed route assets are recoverable: an old tab can still
+// request a chunk from the previous build after a deploy. Return a small JSON
+// marker instead of a bare HTML 404 so the client can show a reload action.
+function sendMissingAsset(req, res, pathname) {
+  let name = '';
+  try { name = basename(decodeURIComponent(pathname)); } catch { name = basename(pathname); }
+  if (!IMMUTABLE_ROUTE.test(name)) return false;
+  const body = JSON.stringify({ error: 'asset-missing', recoverable: true, path: name });
+  res.writeHead(404, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    'X-Codefield-Asset-Missing': '1',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(req.method === 'HEAD' ? undefined : body);
+  return true;
+}
+
 const root = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.CODEFIELD_PORT || process.env.PORT) || 8765;
 const lanArg = process.argv.includes('--lan') || process.env.CODEFIELD_LAN === '1';
@@ -96,6 +115,7 @@ async function serveStatic(req, res, pathname) {
   } catch {
     // Match the hosted site's clean URLs without changing existing .html links.
     if (extname(cleanPath)) {
+      if (sendMissingAsset(req, res, pathname)) return;
       res.writeHead(404).end('Not found');
       return;
     }
@@ -104,6 +124,7 @@ async function serveStatic(req, res, pathname) {
       info = await stat(htmlPath);
       path = htmlPath;
     } catch {
+      if (sendMissingAsset(req, res, pathname)) return;
       res.writeHead(404).end('Not found');
       return;
     }
@@ -150,15 +171,23 @@ async function serveStatic(req, res, pathname) {
       if(bodyKey)rememberImmutable(bodyKey,data);
     }else data=await readFile(path);
     const extension = extname(path).toLowerCase();
+    const cacheControl = immutable ? 'public, max-age=31536000, immutable'
+      : relative === 'app/build-manifest.json' ? 'no-store'
+      : vendorRuntime ? 'public, max-age=86400'
+      : capture ? 'public, max-age=86400, stale-while-revalidate=604800'
+      : extension === '.html' ? 'no-cache, must-revalidate'
+      : ['.js', '.mjs', '.css'].includes(extension) ? 'no-cache'
+      : 'public, max-age=60';
     res.writeHead(200, {
       'Content-Type': types[extension] || 'application/octet-stream',
       'Content-Length': data.length,
-      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : vendorRuntime ? 'public, max-age=86400' : capture ? 'public, max-age=86400, stale-while-revalidate=604800' : ['.html', '.js', '.mjs', '.css'].includes(extension) ? 'no-cache' : 'public, max-age=60',
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer'
     });
     res.end(req.method === 'HEAD' ? undefined : data);
   } catch {
+    if (sendMissingAsset(req, res, pathname)) return;
     res.writeHead(404).end('Not found');
   }
 }
@@ -192,6 +221,31 @@ const server = createServer(async (req, res) => {
       return;
     }
     try {
+      if (url.pathname === '/api/build/version') {
+        if (!['GET', 'HEAD'].includes(req.method || 'GET')) {
+          res.writeHead(405, { 'Allow': 'GET, HEAD', 'Cache-Control': 'no-store' }).end();
+          return;
+        }
+        let manifest = { version: 1, buildId: '', assets: [], routeBundles: {} };
+        try {
+          const stored = JSON.parse(await readFile(join(root, 'app', 'build-manifest.json'), 'utf8'));
+          manifest = {
+            version: Number.isInteger(stored?.version) ? stored.version : 1,
+            buildId: typeof stored?.buildId === 'string' ? stored.buildId : '',
+            assets: Array.isArray(stored?.assets) ? stored.assets : [],
+            routeBundles: stored?.routeBundles && typeof stored.routeBundles === 'object' ? stored.routeBundles : {}
+          };
+        } catch {}
+        const body = JSON.stringify(manifest);
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body),
+          'Cache-Control': 'no-store, max-age=0',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(req.method === 'HEAD' ? undefined : body);
+        return;
+      }
       if (url.pathname === '/api/iron/verify' && !lanMode && process.env.IRON_CORE_URL) {
         const {verifyRequest}=await import(process.env.IRON_CORE_URL);
         return await verifyRequest(req,res);

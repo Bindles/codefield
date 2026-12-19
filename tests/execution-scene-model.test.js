@@ -440,6 +440,134 @@ test('buildSceneModel clamps an out-of-range index', () => {
   assert.equal(buildSceneModel({steps, index: -5}).index, 0);
 });
 
+test('buildSceneModel attaches a textual explanation for alias, branch, loop and recursion steps', () => {
+  const aliasSource = 'let a = [1, 2];\nlet b = a;\nb.push(3);';
+  const aliasModel = buildSceneModel({
+    source: aliasSource,
+    steps: [
+      {line: 1, event: 'assignment', variables: [
+        {name: 'a', type: 'Array', display: '[1, 2]'},
+        {name: 'b', type: 'Array', display: '[1, 2]'}
+      ]},
+      {line: 3, event: 'mutation', variables: [
+        {name: 'a', type: 'Array', display: '[1, 2, 3]'},
+        {name: 'b', type: 'Array', display: '[1, 2, 3]'}
+      ]}
+    ],
+    index: 1
+  });
+  assert.equal(aliasModel.valueExplanation.kind, 'alias');
+  assert.match(aliasModel.valueExplanation.text, /a and b both change from \[1, 2\] to \[1, 2, 3\]/);
+  assert.match(sceneSummary(aliasModel), /Shared reference\./);
+
+  const branchSource = 'let x = 2;\nlet y = 1;\nif (x > 1) {\n  y = 3;\n}';
+  const branchModel = buildSceneModel({
+    source: branchSource,
+    steps: [
+      {line: 2, event: 'line', variables: [{name: 'x', display: '2'}, {name: 'y', display: '1'}]},
+      {line: 3, event: 'condition', variables: [{name: 'x', display: '2'}, {name: 'y', display: '1'}], result: true},
+      {line: 4, event: 'line', variables: [{name: 'x', display: '2'}, {name: 'y', display: '3'}]}
+    ],
+    index: 2
+  });
+  assert.equal(branchModel.valueExplanation.kind, 'assignment');
+  assert.match(branchModel.valueExplanation.text, /^y 1 → 3\.$/);
+
+  const loopSource = 'let total = 0;\nfor (const n of nums) {\n  total += n;\n}';
+  const loopModel = buildSceneModel({
+    source: loopSource,
+    steps: [
+      {line: 1, event: 'assignment', variables: [{name: 'total', type: 'Integer', display: '0'}]},
+      {line: 3, event: 'iteration', iteration: 2, variables: [{name: 'total', type: 'Integer', display: '3'}, {name: 'n', type: 'Integer', display: '3'}]}
+    ],
+    index: 1
+  });
+  assert.equal(loopModel.valueExplanation.kind, 'loop');
+  assert.match(loopModel.valueExplanation.text, /Loop pass 2 over nums:/);
+
+  const recursionSource = 'function fact(n) {\n  if (n <= 1) return 1;\n  return n * fact(n - 1);\n}';
+  const recursionModel = buildSceneModel({
+    source: recursionSource,
+    steps: [
+      {line: 4, event: 'call', variables: [{name: 'n', type: 'Integer', display: '2'}]},
+      {line: 4, event: 'call', call: {name: 'fact', args: [1], depth: 3}, variables: [{name: 'n', type: 'Integer', display: '1'}]}
+    ],
+    index: 1
+  });
+  assert.equal(recursionModel.valueExplanation.kind, 'recursion');
+  assert.match(recursionModel.valueExplanation.text, /Recursive call fact\(1\) at depth 3: n 2 → 1\./);
+});
+
+test('canonical snapshot steps explain only real changes and never step metadata', () => {
+  const source = 'total = 5';
+  const steps = [
+    {event: 'start', line: 1, snapshot: {frameId: 'f1', vars: []}, changes: [], story: 'Started solve.'},
+    {event: 'line', line: 1, snapshot: {frameId: 'f1', vars: [{name: 'total', type: 'Integer', display: '5'}]}, changes: [], story: 'Line 1 begins.'},
+    {event: 'line', line: 1, snapshot: {frameId: 'f1', vars: [{name: 'total', type: 'Integer', display: '5'}]}, changes: [], story: 'Line 1 ends.'}
+  ];
+  const quiet = buildSceneModel({source, steps, index: 2});
+  assert.deepEqual(quiet.valueExplanation.changes, []);
+  assert.equal(quiet.valueExplanation.text, '');
+  assert.equal(quiet.valueExplanation.accessibleText, '');
+  assert.doesNotMatch(sceneSummary(quiet), /index|frameId|outputDelta|story|is removed/);
+
+  const changed = buildSceneModel({
+    source,
+    steps: [
+      {event: 'line', line: 1, snapshot: {frameId: 'f1', vars: [{name: 'total', type: 'Integer', display: '5'}]}, changes: []},
+      {event: 'assignment', line: 1, snapshot: {frameId: 'f1', vars: [{name: 'total', type: 'Integer', display: '8'}]}, changes: []}
+    ],
+    index: 1
+  });
+  assert.deepEqual(changed.valueExplanation.changes.map(item => [item.name, item.before, item.after]), [['total', '5', '8']]);
+  assert.equal(changed.valueExplanation.text, 'total 5 → 8.');
+});
+
+test('traceFromPracticeLogs steps do not leak trace metadata into scene explanations', () => {
+  const source = [
+    'prices = [12, 5, 20, 8]',
+    'total = 0',
+    'prices.each do |price|',
+    '  total += price',
+    'end',
+    'puts total'
+  ].join('\n');
+  const logs = [
+    '[line 1] {"prices":"[12, 5, 20, 8]"}',
+    '[line 2] {"prices":"[12, 5, 20, 8]","total":"0"}',
+    '[line 3] {"prices":"[12, 5, 20, 8]","total":"0","price":"12"}',
+    '[line 4] {"prices":"[12, 5, 20, 8]","total":"12","price":"12"}',
+    '[line 6] {"prices":"[12, 5, 20, 8]","total":"32"}',
+    '32'
+  ];
+  const trace = traceFromPracticeLogs(logs, 'ruby', source);
+  assert.ok(trace && trace.steps.length >= 4);
+  const outputLine = trace.steps.findLastIndex(step => step.line === 6);
+  assert.ok(outputLine > 0);
+  const model = buildSceneModel({source, steps: trace.steps, index: outputLine});
+  assert.ok(model.valueExplanation);
+  assert.match(model.valueExplanation.text, /total 12 → 32/);
+  const allText = [model.valueExplanation.text, model.valueExplanation.accessibleText, sceneSummary(model)].join(' ');
+  assert.doesNotMatch(allText, /\b(index|id|event|line|frameId|stack|snapshot|changes|result|error|outputDelta|story) is removed\b/);
+});
+
+test('assignment steps inside a branch stay value updates and do not repeat the condition', () => {
+  const source = 'let total = 0;\nlet price = 12;\nif (price > 10) {\n  total += price;\n}';
+  const steps = [
+    {line: 1, event: 'line', variables: [{name: 'total', display: '0'}]},
+    {line: 2, event: 'line', variables: [{name: 'total', display: '0'}, {name: 'price', display: '12'}]},
+    {line: 3, event: 'condition', variables: [{name: 'total', display: '0'}, {name: 'price', display: '12'}], result: true},
+    {line: 4, event: 'assignment', variables: [{name: 'total', display: '12'}, {name: 'price', display: '12'}]}
+  ];
+  const model = buildSceneModel({source, steps, index: 3});
+  assert.equal(model.valueExplanation.kind, 'assignment');
+  assert.equal(model.valueExplanation.title, 'Value update');
+  assert.match(model.valueExplanation.text, /total 0 → 12/);
+  const summary = sceneSummary(model);
+  assert.equal((summary.match(/price > 10/g) || []).length, 1);
+  assert.match(summary, /total changes from 0 to 12/);
+});
+
 test('liveInsightIndex prefers the latest iteration or condition step', () => {
   const source = 'nums = [1, 2, 3]\nnums.each do |num|\n  p num * 1000\nend';
   const iteration = [

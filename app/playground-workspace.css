@@ -20,6 +20,48 @@ body.playground-page .learning-shortcuts {
 body.playground-page .learning-shortcuts strong { font-size: 12px; }
 body.playground-page .learning-shortcuts span { margin-top: 1px; font-size: 11px; }
 body.playground-page .learning-shortcuts a { padding: 6px 9px; font-size: 12px; }
+
+/* Dedicated S01 start/Continue bar. The old shortcut bar stays hidden by the
+   Playground density rules; this host is visible whenever it has content. */
+body.playground-page .start-flow-host {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 7px 11px;
+  border: 1px solid var(--cf-3a5e4f, #3a5e4f);
+  border-radius: 8px;
+  background: var(--cf-182823, #182823);
+}
+body.playground-page .start-flow-host[hidden] { display: none; }
+body.playground-page .start-flow-host strong { display: block; font-size: 12px; }
+body.playground-page .start-flow-host span { display: block; margin-top: 1px; color: var(--cf-bfd1c8, #bfd1c8); font-size: 11px; }
+body.playground-page .start-flow-host button,
+body.playground-page .start-flow-host a {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 9px;
+  border: 1px solid var(--cf-597b6c, #597b6c);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cf-e5f7ed, #e5f7ed);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+body.playground-page .start-flow-host button:hover,
+body.playground-page .start-flow-host a:hover {
+  border-color: var(--cf-a8ecd3, #a8ecd3);
+}
+body.playground-page .start-flow-host a:first-of-type {
+  border-color: var(--cf-a8ecd3, #a8ecd3);
+  background: var(--cf-a8ecd3, #a8ecd3);
+  color: var(--cf-12251f, #12251f);
+  font-weight: 700;
+}
 body.playground-page .panel-bar .editor-language select:hover { border-color: #5d7f82; }
 
 body.playground-page .layout {
@@ -475,174 +517,9 @@ body.playground-page .live-preview .live-output-wrap {
 body.playground-page .live-preview #live-preview-output {
   min-height: 64px;
 }
-body.playground-page .trace-loop-host {
-  flex: none;
-  padding: 0 9px 9px;
-  background: linear-gradient(180deg, rgba(7, 17, 24, .15), rgba(7, 17, 24, .62));
-}
-body.playground-page .trace-loop {
-  display: grid;
-  gap: 7px;
-  padding: 9px 10px;
-  border: 1px solid rgba(201, 182, 255, .22);
-  border-radius: 9px;
-  background:
-    radial-gradient(ellipse at 10% 0%, rgba(201, 182, 255, .1), transparent 58%),
-    #130c21;
-  color: #f8f3ff;
-}
-body.playground-page .trace-loop-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-body.playground-page .trace-loop-head > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-body.playground-page .trace-loop-kicker {
-  color: #c9b6ff;
-  font: 750 8px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  letter-spacing: .15em;
-}
-body.playground-page .trace-loop-head strong {
-  overflow: hidden;
-  color: #f8f3ff;
-  font-size: 11.5px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-body.playground-page .trace-loop-switch {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
-  border: 1px solid rgba(201, 182, 255, .28);
-  border-radius: 5px;
-  color: #d8c5ff;
-  background: rgba(201, 182, 255, .06);
-  font: 650 9px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-body.playground-page .trace-loop-switch input { margin: 0; accent-color: #c9b6ff; }
-body.playground-page .trace-loop-body {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-body.playground-page .trace-loop-play {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid #5a4975;
-  border-radius: 6px;
-  background: #241737;
-  color: #e4d7ff;
-  font: 700 12px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-body.playground-page .trace-loop-play:hover,
-body.playground-page .trace-loop-play:focus-visible {
-  border-color: #c9b6ff;
-  background: #2a1c3f;
-  outline: none;
-}
-body.playground-page .trace-loop-play:disabled {
-  border-color: #32254a;
-  color: #7d6d96;
-  background: #171025;
-  cursor: default;
-}
-body.playground-page .trace-loop-step {
-  display: grid;
-  gap: 1px;
-  min-width: 58px;
-  padding: 3px 7px;
-  border: 1px solid rgba(201, 182, 255, .16);
-  border-radius: 5px;
-  background: rgba(4, 13, 17, .42);
-}
-body.playground-page .trace-loop-step span {
-  color: rgba(201, 182, 255, .58);
-  font: 750 7px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  letter-spacing: .12em;
-}
-body.playground-page .trace-loop-step b {
-  color: #f8f3ff;
-  font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-body.playground-page .trace-loop-speed {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  color: #b7aacb;
-  font-size: 9px;
-}
-body.playground-page .trace-loop-speed select {
-  min-height: 28px;
-  padding: 3px 5px;
-  border: 1px solid #4b376b;
-  border-radius: 5px;
-  background: #171025;
-  color: #e4d7ff;
-  font: 650 10px/1 system-ui, sans-serif;
-}
-body.playground-page .trace-loop-note {
-  margin: 0;
-  color: rgba(173, 190, 202, .8);
-  font-size: 9.5px;
-  line-height: 1.4;
-}
-body.playground-page .trace-loop[data-playing="true"] {
-  border-color: rgba(201, 182, 255, .5);
-  box-shadow: inset 0 0 22px rgba(201, 182, 255, .06), 0 0 22px rgba(201, 182, 255, .07);
-}
 
 /* The only loop control left in the rail: a small header checkbox that replays
    the recorded trace for ten seconds. It does not start a second program run. */
-body.playground-page .trace-loop-inline-host {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  min-width: 0;
-}
-body.playground-page .trace-loop-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
-  border: 1px solid rgba(201, 182, 255, .22);
-  border-radius: 5px;
-  color: #d8c5ff;
-  background: rgba(201, 182, 255, .05);
-  font: 650 9px/1 system-ui, sans-serif;
-  white-space: nowrap;
-  cursor: pointer;
-}
-body.playground-page .trace-loop-inline input {
-  width: 12px;
-  height: 12px;
-  margin: 0;
-  accent-color: #c9b6ff;
-}
-body.playground-page .trace-loop-inline:has(input:disabled) {
-  opacity: .48;
-  cursor: default;
-}
-body.playground-page .trace-loop-inline.is-playing {
-  border-color: rgba(201, 182, 255, .55);
-  color: #f8f3ff;
-  background: rgba(201, 182, 255, .11);
-}
 body.playground-page .live-preview .panel-bar {
   flex-wrap: nowrap;
   gap: 6px;

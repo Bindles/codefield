@@ -81,20 +81,13 @@ const RULES = Object.freeze({
   'deep-nesting': {code: 'CF-S41', severity: 'style'}
 });
 
-export const SMART_ERROR_SEVERITIES = Object.freeze(['safety', 'strict', 'style']);
 
 export function normalizeSmartLanguage(value) {
   const text = String(value || '').trim().toLowerCase();
   return ALIASES[text] || text;
 }
 
-export function smartErrorCode(rule) {
-  return RULES[rule]?.code || 'CF-S00';
-}
 
-export function smartErrorSeverity(rule) {
-  return RULES[rule]?.severity || 'style';
-}
 
 /**
  * Replace comments and string contents with spaces while preserving every

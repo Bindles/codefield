@@ -11,6 +11,20 @@
   --pb-rose: #ffb4bf;
 }
 
+/* Program Board opts out of core and the shared signature sheet. Keep the
+   unified header at its 56px row so the sticky board offsets stay aligned. */
+body.program-board-page > header.unified-header {
+  height: 56px !important;
+  min-height: 56px !important;
+  padding-block: 0 !important;
+}
+@media (min-width: 901px) {
+  body.program-board-page > header.unified-header .unified-more > div {
+    top: calc(100% + 14px);
+    right: 0;
+  }
+}
+
 .program-board-page .board-hero {
   align-items: center;
 }

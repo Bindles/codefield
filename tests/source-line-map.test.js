@@ -1,14 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mapCompilerLine, mapCompilerResult, mapCompilerText} from '../src/source-line-map.js';
-import * as legacySourceLineMap from '../app/source-line-map.js';
 import {buildScriptWithMap} from '../app/multilang-judge.js';
-
-test('the app path remains a compatibility re-export for existing imports', () => {
-  assert.equal(legacySourceLineMap.mapCompilerLine, mapCompilerLine);
-  assert.equal(legacySourceLineMap.mapCompilerResult, mapCompilerResult);
-  assert.equal(legacySourceLineMap.mapCompilerText, mapCompilerText);
-});
 
 test('generated wrapper and instrumentation lines map back to the editor', () => {
   assert.equal(mapCompilerLine(6, 2), 4);

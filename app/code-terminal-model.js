@@ -414,14 +414,6 @@ export function contextFromWorkspace(saved, preferred) {
   return null;
 }
 
-export function describeValue(visual) {
-  if (!visual) return 'No value yet.';
-  if (visual.kind === 'array') return `${visual.size} item${visual.size === 1 ? '' : 's'}`;
-  if (visual.kind === 'object') return `${visual.size} key${visual.size === 1 ? '' : 's'}`;
-  if (visual.kind === 'string') return `${visual.size} character${visual.size === 1 ? '' : 's'}`;
-  if (visual.kind === 'number') return 'a number';
-  return visual.type || 'a value';
-}
 
 export function commandList() {
   return Object.entries(terminalCommands).map(([name, meta]) => ({
@@ -431,6 +423,3 @@ export function commandList() {
   }));
 }
 
-export function isIdentifier(value) {
-  return identifier.test(String(value ?? ''));
-}

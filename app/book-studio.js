@@ -480,6 +480,21 @@ async function askFreeModel(messages, signal = null) {
   return askFree(messages, { timeoutMs: 25000, totalMs: 90000, signal });
 }
 
+/** Optional metadata-only run hook for the experimental AI work view. */
+function guideWorkHook() {
+  const hook = globalThis.__codefieldAiWork;
+  if (!hook || hook.enabled !== true) return null;
+  const emit = typeof hook.emit === 'function' ? hook.emit : null;
+  return emit ? { emit } : null;
+}
+
+async function createGuideWorkflow(book) {
+  const hook = guideWorkHook();
+  if (!hook) return null;
+  const { createBookGuideWorkflow } = await import('./ai-run-workflow.js');
+  return createBookGuideWorkflow({ book, onEvent: event => hook.emit(event) });
+}
+
 /** The reader question in flight, so closing the guide dialog can stop it. */
 let guideRequest = null;
 
@@ -583,17 +598,32 @@ async function buildReviewGuide() {
   setButtonBusy(build, true, 'Building guide…');
   if (status) status.textContent = state.importMode === 'guided' ? 'Reading the chapter map and shaping a path…' : 'Building a study guide…';
   updateSaveImportState();
+  let workflow = null;
   try {
+    workflow = await createGuideWorkflow(draft);
+    workflow?.read();
     const resolved = await resolveGuideChoice();
-    if (state.reviewDraft !== draft) return;
+    if (state.reviewDraft !== draft) {
+      workflow?.finish({ status: 'cancelled', summary: 'Guide build cancelled.' });
+      return;
+    }
     await refreshGuideUi(resolved);
+    workflow?.request({ summary: `Build a guide with ${resolved.builder}.` });
     const result = await requestGuide(draft, resolved, (done, total) => {
       if (status) status.textContent = total > 1 ? `Building guide ${done} of ${total}…` : 'Building a study guide…';
     });
-    if (state.reviewDraft !== draft) return;
+    if (state.reviewDraft !== draft) {
+      workflow?.finish({ status: 'cancelled', summary: 'Guide build cancelled.' });
+      return;
+    }
     draft.metadata = { ...(draft.metadata || {}), guide: result.guide };
+    workflow?.write(result.guide);
+    workflow?.finish({ summary: result.agent ? 'Study guide ready.' : 'Local study guide ready.' });
     refreshReviewStats();
     renderAgentPlan(`${result.message} Review the plan, then save the book.`);
+  } catch (error) {
+    workflow?.fail('The guide build failed.');
+    throw error;
   } finally {
     state.guideBusy = false;
     setButtonBusy(build, false);
@@ -1347,13 +1377,18 @@ async function rebuildReaderGuide() {
   const status = $('#book-guide-ai-status');
   setButtonBusy(build, true, 'Building guide…');
   if (status) status.textContent = 'Rebuilding the guide from the current book…';
+  let workflow = null;
   try {
+    workflow = await createGuideWorkflow(state.book);
+    workflow?.read();
     const resolved = await resolveGuideChoice();
     renderGuideReaderStatus(resolved);
+    workflow?.request({ summary: `Rebuild a guide with ${resolved.builder}.` });
     const result = await requestGuide(state.book, resolved, (done, total) => {
       if (status) status.textContent = total > 1 ? `Rebuilding guide ${done} of ${total}…` : 'Rebuilding the guide from the current book…';
     });
     if (result.failedModel && currentGuide()?.source === 'agent') {
+      workflow?.finish({ status: 'cancelled', summary: 'Kept the saved agent guide.' });
       if (status) status.textContent = `${result.message} The saved agent guide was kept.`;
       showToast('Kept the saved agent guide.', true);
       return;
@@ -1364,6 +1399,8 @@ async function rebuildReaderGuide() {
     const validation = validateBookPack(normalized);
     if (!validation.ok) throw new Error(validation.issues[0]?.message || 'The guide could not be saved.');
     await saveBook(normalized, state.record?.sourceFile || state.sourceFile);
+    workflow?.write(result.guide);
+    workflow?.finish({ summary: result.agent ? 'Study guide ready.' : 'Local study guide ready.' });
     state.book = normalized;
     state.progress = syncBookProgress(state.book);
     renderReader();
@@ -1371,6 +1408,7 @@ async function rebuildReaderGuide() {
     if (status) status.textContent = result.message;
     showToast(result.agent ? 'Agent guide rebuilt.' : 'Local guide rebuilt.');
   } catch (error) {
+    workflow?.fail('The guide rebuild failed.');
     if (status) status.textContent = error?.message || 'Could not rebuild the guide.';
     showToast('Could not rebuild the guide.', true);
   } finally {

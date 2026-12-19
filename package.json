@@ -31,6 +31,9 @@
     "check:rail": "node tools/practice-rail-check.mjs",
     "check:playground-rail": "node tools/playground-rail-check.mjs",
     "check:runtime-picker": "node tools/runtime-picker-check.mjs",
+    "check:surface-map": "node tools/surface-map-check.mjs",
+    "check:capabilities": "node tools/capability-check.mjs",
+    "check:session-context": "node --test tests/session-context.test.js",
     "check:version-compare": "node tools/version-compare-check.mjs",
     "check:files-batch": "node tools/files-batch-check.mjs",
     "check:snapshot-embed": "node tools/snapshot-embed-check.mjs",
@@ -60,6 +63,7 @@
     "jszip": "^3.10.2",
     "pdfjs-dist": "^6.5.438",
     "pyodide": "0.27.7",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "sql.js": "^1.17.0"
   }
 }

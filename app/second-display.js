@@ -258,9 +258,6 @@ function postDetached() {
   post({type: 'codefield-display-detached'});
 }
 
-export function syncDisplay() {
-  if (isOpen() && currentHost()) postState();
-}
 
 function featuresFor(bounds) {
   return [

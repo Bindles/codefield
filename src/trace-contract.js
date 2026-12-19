@@ -129,6 +129,7 @@ function validateStep(step, index, errors) {
   if (!Array.isArray(step.changes)) errors.push(at + '.changes is not an array');
   else for (const [changeIndex, change] of step.changes.entries()) validateChange(change, at + '.changes[' + changeIndex + ']', errors);
   if (typeof step.story !== 'string' || !step.story) errors.push(at + '.story is missing');
+  if (step.inferred !== undefined && typeof step.inferred !== 'boolean') errors.push(at + '.inferred is not a boolean');
   if (step.outputDelta !== undefined && typeof step.outputDelta !== 'string') errors.push(at + '.outputDelta is not a string');
   if (step.error !== null && step.error !== undefined) {
     if (typeof step.error !== 'object') errors.push(at + '.error is invalid');
@@ -167,11 +168,6 @@ export function validateTrace(trace) {
   return { ok: errors.length === 0, errors };
 }
 
-export function assertTrace(trace) {
-  const result = validateTrace(trace);
-  if (!result.ok) throw new Error('Invalid Trace 2.0 payload:\n' + result.errors.join('\n'));
-  return trace;
-}
 
 export function truncationFlags(overrides = {}) {
   return {

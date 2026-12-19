@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "generatedBy": "tests/fixtures/trace/generate-goldens.mjs",
+  "languages": {
+    "javascript": {
+      "available": true,
+      "runtime": "v26.13.0",
+      "cases": 6
+    },
+    "python": {
+      "available": true,
+      "runtime": "python 3",
+      "cases": 6
+    },
+    "ruby": {
+      "available": true,
+      "runtime": "ruby.wasm 4.0",
+      "cases": 6
+    }
+  }
+}

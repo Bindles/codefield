@@ -1,1 +1,0 @@
-import{a,b,c,d}from"./route-chunk-WZCSVQIW.js";import"./route-chunk-RUM6OZH3.js";import"./route-chunk-CJXNSUYR.js";export{a as authoredProblems,b as authoredQuestions,c as catalogIndex,d as practiceData};

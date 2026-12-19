@@ -7,7 +7,7 @@
   "required": ["format", "version", "id", "title", "tutorials", "problems", "problemSets", "paths"],
   "properties": {
     "format": { "const": "open-learning-pack" },
-    "version": { "const": 1 },
+    "version": { "enum": [1, 2] },
     "id": { "$ref": "#/$defs/id" },
     "title": { "type": "string", "minLength": 1, "maxLength": 200 },
     "description": { "type": "string", "maxLength": 2000 },
@@ -31,7 +31,11 @@
     "tutorials": { "type": "array", "items": { "$ref": "#/$defs/tutorial" } },
     "problems": { "type": "array", "items": { "$ref": "#/$defs/problem" } },
     "problemSets": { "type": "array", "items": { "$ref": "#/$defs/problemSet" } },
-    "paths": { "type": "array", "items": { "$ref": "#/$defs/path" } }
+    "paths": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+    "concepts": { "type": "array", "items": { "$ref": "#/$defs/concept" } },
+    "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "media": { "type": "array", "items": { "$ref": "#/$defs/media" } },
+    "review": { "type": "array", "items": { "$ref": "#/$defs/review" } }
   },
   "anyOf": [
     { "properties": { "tutorials": { "minItems": 1 } } },
@@ -263,7 +267,200 @@
         "problem": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
         "problems": { "type": "array", "items": { "$ref": "#/$defs/id" } },
         "references": { "type": "array", "items": { "$ref": "#/$defs/reference" } },
-        "metadata": { "type": "object" }
+        "metadata": { "type": "object" },
+        "conceptIds": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "traceFixtures": { "type": "array", "items": { "$ref": "#/$defs/traceFixture" } },
+        "practice": { "type": "array", "items": { "$ref": "#/$defs/practice" } },
+        "hints": { "type": "array", "items": { "$ref": "#/$defs/hint" } },
+        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
+      },
+      "additionalProperties": true
+    },
+    "concept": {
+      "type": "object",
+      "required": ["id", "title", "summary", "stage", "prerequisites", "languageNeutral", "misconceptions", "resourceRefs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "stage": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "prerequisites": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "languageNeutral": { "type": "boolean" },
+        "misconceptions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "resourceRefs": { "type": "array", "items": { "type": "string", "format": "uri", "pattern": "^https://" } }
+      },
+      "additionalProperties": true
+    },
+    "step": {
+      "type": "object",
+      "required": ["id", "type", "title", "prompt", "conceptId", "required"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "enum": ["read", "predict", "trace", "debug", "explain", "build", "quiz"] },
+        "title": { "type": "string" },
+        "prompt": { "type": "string" },
+        "conceptId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "" }] },
+        "required": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "traceFixture": {
+      "type": "object",
+      "required": ["id", "conceptId", "language", "code", "expected"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "conceptId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "" }] },
+        "language": { "$ref": "#/$defs/language" },
+        "code": { "type": "string", "minLength": 1 },
+        "expected": {
+          "type": "object",
+          "required": ["facts"],
+          "properties": {
+            "output": { "type": "string" },
+            "minSteps": { "type": "integer", "minimum": 1 },
+            "facts": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } }
+          },
+          "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["trace"] }] },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": true
+    },
+    "practice": {
+      "type": "object",
+      "required": ["id", "kind", "prompt", "conceptId", "language", "starter", "solution", "hints", "tests", "answer", "options", "rubric"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "type": "string", "enum": ["predict", "trace", "write", "debug", "explain", "extend"] },
+        "prompt": { "type": "string", "minLength": 1 },
+        "conceptId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "" }] },
+        "language": { "$ref": "#/$defs/language" },
+        "starter": { "type": "string" },
+        "solution": { "type": "string" },
+        "hints": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["args", "expected"],
+            "properties": { "args": { "type": "array" }, "expected": {} },
+            "additionalProperties": false
+          }
+        },
+        "answer": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "rubric": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      },
+      "additionalProperties": true
+    },
+    "hint": {
+      "type": "object",
+      "required": ["level", "text", "evidence"],
+      "properties": {
+        "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "text": { "type": "string", "minLength": 1 },
+        "evidence": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "variant": {
+      "type": "object",
+      "required": ["language"],
+      "properties": {
+        "language": { "$ref": "#/$defs/language" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "sections": { "type": "array", "items": { "$ref": "#/$defs/section" } },
+        "checkpoint": { "oneOf": [{ "$ref": "#/$defs/checkpoint" }, { "type": "null" }] }
+      },
+      "additionalProperties": true
+    },
+    "project": {
+      "type": "object",
+      "required": ["id", "title", "goal", "language", "conceptIds", "milestones", "tests", "rubric", "artifact", "tools"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "goal": { "type": "string", "minLength": 1 },
+        "language": { "$ref": "#/$defs/language" },
+        "conceptIds": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "estimateMinutes": { "type": "integer", "minimum": 1 },
+        "milestones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "doneWhen", "tests", "reflectionPrompt"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "doneWhen": { "type": "string", "minLength": 1 },
+              "tests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "command"],
+                  "properties": { "name": { "type": "string", "minLength": 1 }, "command": { "type": "string", "minLength": 1 } }
+                }
+              },
+              "reflectionPrompt": { "type": "string" }
+            }
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "command", "hidden"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "command": { "type": "string", "minLength": 1 },
+              "hidden": { "type": "boolean" }
+            }
+          }
+        },
+        "rubric": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "artifact": {
+          "type": "object",
+          "required": ["type", "description"],
+          "properties": {
+            "type": { "type": "string", "minLength": 1 },
+            "description": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": true
+        },
+        "tools": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      },
+      "additionalProperties": true
+    },
+    "media": {
+      "type": "object",
+      "required": ["id", "type", "alt", "caption", "transcript", "captions", "src", "tutorialId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "enum": ["diagram", "narration", "image", "chart"] },
+        "alt": { "type": "string" },
+        "caption": { "type": "string" },
+        "transcript": { "type": "string" },
+        "captions": { "type": "string" },
+        "src": { "type": "string" },
+        "tutorialId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "" }] }
+      },
+      "additionalProperties": true
+    },
+    "review": {
+      "type": "object",
+      "required": ["id", "tutorialId", "conceptId", "kind", "prompt", "answer", "options"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "tutorialId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "" }] },
+        "conceptId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "" }] },
+        "kind": { "type": "string", "enum": ["quiz", "predict", "next-step", "spot-bug", "write", "explain"] },
+        "prompt": { "type": "string", "minLength": 1 },
+        "answer": { "oneOf": [{ "type": "string" }, { "type": "integer", "minimum": 0 }] },
+        "options": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "intervalDays": { "type": "integer", "minimum": 1, "maximum": 3650 }
       },
       "additionalProperties": true
     },

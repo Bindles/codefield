@@ -4,11 +4,19 @@ import {mountPaneWidths} from './pane-widths.js';
 import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
 import {createRunOwner} from './run-owner.js';
-import {attachCasePicker,explainDifference} from './example-review.js';
+import {attachCasePicker} from './example-review.js';
 import './core-foundation.js';
 import {createValueHistoryPanel} from './value-history-panel.js';
 import {solutionFilename} from './language-filenames.js';
 import {checkpointProgress,exampleProgress} from './checkpoint-progress.js';
+import {scorePracticeRun,practiceVerdictState} from './practice-score.js';
+import {graduatedHints,hintState} from './practice-hints.js';
+import {describeMismatch,successExplanation} from './practice-feedback.js';
+import {draftKey as draftKeyFor,readDraft,writeDraft} from './practice-drafts.js';
+import {creditPracticeSolve, keyboardCommand, nextUnsolvedSlug} from './practice-loop.js';
+import {nextAction} from './next-step.js';
+import {readLearnerState} from './learner-state.js';
+import {renderStatus} from './status-view.js';
 import {captureTestOutcome, RECALL_UPDATED_EVENT} from './recall-model.js';
 import {followOutput} from './follow-output.js';
 import {createCelebration,likelyLanguage} from './practice-celebration.js';
@@ -16,6 +24,8 @@ import {publishBrainState} from './brain-model.js';
 import {battleRoom} from './battle-room.js';
 import {interpretedExample} from './interpreted-examples.js';
 import {runExamples, buildScript, describeExamplesTrace} from './multilang-judge.js';
+import {completionAnnouncement, practiceRunStatus, practiceStaleBanner} from './run-stability.js';
+import {practiceStoppedBanner, stoppedAnnouncement} from './resource-bound.js';
 import {traceFromPracticeLogs} from './practice-trace.js';
 import {latestIteration} from './iteration-card.js';
 import {mountExecutionScene} from './execution-scene.js';
@@ -26,6 +36,7 @@ import {tokenizeCpp} from '../src/languages/cpp.js';
 import {runProgram, tokenizers as languageTokenizers} from './languages.js';
 import {practiceData, catalogIndex, authoredQuestions} from './practice-data.js';
 import {filterCatalog} from './catalog.js';
+import {shouldRenderLocalSearch, localProblemSearch} from './practice-search.js';
 import {createBoundedCache} from './search-cache.js';
 import {compareText} from './search-text.js';
 import {orderedPath,roadmaps,structuredPaths,structuredPath,nextPathStep} from './roadmaps.js';
@@ -101,10 +112,10 @@ const roomId=new URLSearchParams(location.search).get('room');
 const storageKey = 'codefield.practice.v1'+(roomId?'.room.'+roomId:'');
 
 
-let store = { drafts: {}, attempts: {}, solutions: [] };
+let store = { drafts: {}, draftMeta: {}, attempts: {}, solutions: [] };
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
-  store = { drafts: saved.drafts || {}, attempts: saved.attempts || {}, solutions: Array.isArray(saved.solutions) ? saved.solutions : [] };
+  store = { drafts: saved.drafts || {}, draftMeta: saved.draftMeta || {}, attempts: saved.attempts || {}, solutions: Array.isArray(saved.solutions) ? saved.solutions : [] };
 } catch {}
 
 const saveStore = () => {
@@ -115,6 +126,11 @@ const saveStore = () => {
 
 let practiceStage = null;
 let practiceScene = null;
+let practiceStopButton = null;
+let practiceRunBusy = false;
+let practiceRunIdleLabel = '▶  Run examples';
+let manualAbort = null;
+let manualTraceRunner = null;
 let solutionCompare = null;
 let solutionCompareLoad = null;
 let solutionCompareToken = 0;
@@ -133,11 +149,13 @@ const state = {
   total: 0,
   source: '',
   warning: '',
+  warningKind: '',
   loading: false,
   selected: '',
   problem: null,
   plan: null,
   lastReport: '',
+  lastRunRevision: '',
   hintIndex: 0,
   runToken: 0,
   tab: 'description',
@@ -198,13 +216,107 @@ function syncPracticeStatus(runState = null) {
   }
   if (runState) setPracticeRun(runState);
 }
+function setPracticeRunBusy(busy, label) {
+  const button = $('#test-run');
+  if (button) {
+    if (busy) {
+      if (!practiceRunBusy) practiceRunIdleLabel = button.textContent || '▶  Run examples';
+      practiceRunBusy = true;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = label || 'Running…';
+    } else if (practiceRunBusy) {
+      practiceRunBusy = false;
+      button.disabled = false;
+      button.setAttribute('aria-busy', 'false');
+      button.textContent = practiceRunIdleLabel || '▶  Run examples';
+    } else {
+      button.setAttribute('aria-busy', 'false');
+    }
+  } else if (!busy) {
+    practiceRunBusy = false;
+  }
+  if (practiceStopButton) {
+    practiceStopButton.hidden = !busy;
+    practiceStopButton.disabled = !busy;
+  }
+}
+function stopPracticeRun() {
+  if (!practiceRunBusy) return;
+  state.runToken++;
+  manualAbort?.abort(); manualAbort = null;
+  runner.cancel('Run stopped.');
+  cancelTrace();
+  manualTraceRunner?.dispose(); manualTraceRunner = null;
+  dropPracticeRun('cancelled');
+  manualLifecycle.cancel();
+  const hasOutput = hasPracticeResults();
+  setPracticeRunBusy(false);
+  setPracticeResultsState({busy:false,stale:hasOutput,banner:practiceStoppedBanner({hasOutput})});
+  $('#test-status').textContent = 'Run stopped';
+  progressV2?.update({state:'idle',title:'Run stopped',next:'Run examples to check again'});
+  practiceStage?.stopped?.(stoppedAnnouncement());
+  $('#test-run')?.focus?.({preventScroll:true});
+}
 function inferRunState(text = '') {
+  if (/stale|draft changed/i.test(text)) return ['idle', 'STALE'];
+  if (/^run stopped$/i.test(text)) return ['idle', 'STOPPED'];
   const ratio = text.match(/\b(\d+)\s*\/\s*(\d+)\s*pass/i);
   if (ratio) return Number(ratio[2]) && Number(ratio[1]) === Number(ratio[2]) ? ['pass', 'PASS'] : ['fail', ratio[1]+'/'+ratio[2]+' passed'];
   if (/running|preparing|fetching/i.test(text)) return ['running', 'Running…'];
   if (/all examples passed|all available examples passed|all pass|\bPASS\b/i.test(text)) return ['pass', 'PASS'];
   if (/could not run|execution failed|failed|could not load|error|review your results|keep going/i.test(text)) return ['fail', 'FAIL'];
   return ['idle', 'Not run'];
+}
+let practiceBusy = false;
+function hasPracticeResults() {
+  const container = $('#results');
+  if (!container) return false;
+  if (container.querySelector('.results-head, .result-row, .practice-cases, .compact-error, pre')) return true;
+  const text = container.textContent.trim();
+  return Boolean(text) && !container.querySelector('.results-empty');
+}
+function setPracticeResultsState({busy = false, stale = false, banner = ''} = {}) {
+  practiceBusy = Boolean(busy);
+  const has = hasPracticeResults();
+  const container = $('#results');
+  if (container) {
+    container.setAttribute('aria-busy', String(Boolean(busy)));
+    if (stale && has) container.dataset.stale = 'true';
+    else delete container.dataset.stale;
+  }
+  if (fullOutput) {
+    if (stale && has) fullOutput.dataset.stale = 'true';
+    else delete fullOutput.dataset.stale;
+  }
+  if (valuesPane) {
+    if (stale && has) valuesPane.dataset.stale = 'true';
+    else delete valuesPane.dataset.stale;
+  }
+  if (staleBanner) {
+    const show = Boolean(banner) && has;
+    staleBanner.hidden = !show;
+    if (show && staleBanner.dataset.statusText !== banner) {
+      staleBanner.dataset.statusText = banner;
+      renderStatus(staleBanner, {
+        state: 'stale',
+        surface: 'problems-v2.html',
+        surfaceName: 'Practice',
+        cause: banner,
+        nextStep: 'Run again to use the current code. Your input is kept.',
+        handlers: {
+          retry: () => {
+            $('#test-run')?.click();
+            return {ok: true, keptInput: true};
+          }
+        }
+      });
+    } else if (!show) {
+      staleBanner.replaceChildren();
+      delete staleBanner.dataset.statusText;
+    }
+  }
+  return has;
 }
 let traceRunner, traceTimer, traceVersion = 0, traceController;
 const lastKey = 'codefield.practice.last.v1';
@@ -559,9 +671,10 @@ try {
   } else if(saved) localStorage.removeItem(sprintKey);
 } catch {}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearInterval(sprintTimer); sprintTimer=0; }
+  if (document.hidden) { clearInterval(sprintTimer); sprintTimer=0; flushPracticeDraft(); }
   else if (sprintDeadline) { syncSprintTimer(); updateSprint(); }
 });
+window.addEventListener('pagehide', flushPracticeDraft);
 browserPanel.open = true;
 // The library is a permanent column on wide desktops and a drawer below that.
 // Keeping the drawer mounted at every width left the 292px grid column empty
@@ -701,7 +814,7 @@ $('#problems-toggle')?.addEventListener('click', event => {
 });
 const tokenizers = languageTokenizers;
 const snippetKeys = {javascript:'javascript', ruby:'ruby', python:'python', python3:'python3', rust:'rust', c:'c',cpp:'cpp', csharp:'csharp',java:'java',crystal:'crystal',go:'go'};
-const draftKey = () => (languageSelect.value === 'javascript' ? state.problem.slug : state.problem.slug + ':' + languageSelect.value) + (state.variant ? ':harder' : '');
+const draftKey = () => draftKeyFor({slug: state.problem?.slug || '', language: languageSelect.value, variant: state.variant});
 
 function failedCaseLines(results = []) {
   return (Array.isArray(results) ? results : [])
@@ -786,7 +899,7 @@ function showSolutionCompare({passed = false} = {}) {
         onLoad: (code, name) => {
           if (!editor) return;
           editor.setValue(code);
-          store.drafts[draftKey()] = code;
+          writeDraft(store, activeDraft?.key || draftKey(), {code, cursor: {start: 0, end: 0}, lastRun: null});
           saveStore();
           $('#draft-status').textContent = 'Approach loaded';
           $('#approach-name').value = String(name || 'Approach').slice(0, 80);
@@ -845,6 +958,60 @@ const workspaceProblem = () => ({
   difficulty: state.problem?.difficulty || '',
   variant: Boolean(state.variant)
 });
+let activeDraft = null;
+let draftUiCleanup = null;
+function draftRange() {
+  if (!editor) return {start: 0, end: 0};
+  const range = editor.getSelectionRange?.();
+  if (range && Number.isFinite(range.start)) return {start: range.start, end: Number.isFinite(range.end) ? range.end : range.start};
+  const input = document.querySelector('#practice-editor textarea');
+  return input ? {start: input.selectionStart || 0, end: input.selectionEnd || 0} : {start: 0, end: 0};
+}
+function saveActiveDraft({mirror = false} = {}) {
+  if (!activeDraft || !editor) return null;
+  const code = editor.getValue();
+  const saved = writeDraft(store, activeDraft.key, {code, cursor: draftRange()});
+  if (mirror) mirrorDraft(activeDraft.language, code, activeDraft.problem);
+  return saved;
+}
+function saveDraftRun(key, code, run) {
+  if (!key || !state.problem) return;
+  const existing = readDraft(store, key);
+  if (existing && existing.code && existing.code !== code) return;
+  writeDraft(store, key, {code, cursor: existing?.cursor || draftRange(), lastRun: run});
+  saveStore();
+}
+function rememberDraftRun({key, language, code, report = {}, results = [], ok = false, status = '', passed = 0, total = 0, revision = ''}) {
+  saveDraftRun(key, code, {
+    at: new Date().toISOString(),
+    revision: revision || sourceRevision(code),
+    language,
+    ok,
+    status,
+    passed,
+    total,
+    report: {
+      ok,
+      loadError: report.loadError || '',
+      stderr: report.stderr || '',
+      diagnostics: Array.isArray(report.diagnostics) ? report.diagnostics : [],
+      errorInfo: report.errorInfo || null,
+      language
+    },
+    results
+  });
+}
+function externalAcceptanceFor(problem = state.problem) {
+  if (!problem?.slug) return null;
+  const recorded = problem.externalAcceptance;
+  if (recorded && typeof recorded === 'object' && recorded.accepted === true && recorded.source) return recorded;
+  try {
+    const leetcode = JSON.parse(localStorage.getItem('codefield.leetcode.public.v1') || 'null');
+    const recent = leetcode?.recent?.[problem.slug];
+    if (recent && typeof recent === 'object') return {accepted: true, source: 'leetcode', title: recent.title || '', timestamp: recent.timestamp || ''};
+  } catch {}
+  return null;
+}
 function libraryCode(language, kind = 'draft') {
   try {
     const library = loadLibrary();
@@ -875,6 +1042,7 @@ function recordLivePass(language,code) {
     store.attempts[key]={...store.attempts[key],passed:true,at:new Date().toISOString()};
     saveStore();
   }
+  creditPracticeSolve(localStorage,{slug:state.problem.slug,language,variant:state.variant,title:state.problem.title});
   renderVariantControl();
 }
 function renderVariantControl() {
@@ -892,16 +1060,20 @@ function renderVariantControl() {
 }
 function switchVariant(enabled) {
   if (!state.problem || (enabled && !variants[state.problem.slug])) return;
-  cancelTrace(); state.runToken++; $('#test-run').disabled=false; practiceStage?.reset('Ready'); practiceScene?.clear('Run this version to wake the scene.', editor?.getValue() || '');
-  store.drafts[draftKey()] = editor.getValue(); mirrorDraft(languageSelect.value, editor.getValue()); saveStore();
+  cancelTrace(); state.runToken++; manualAbort?.abort(); manualAbort=null; runner.cancel('Variant changed.'); manualTraceRunner?.dispose(); manualTraceRunner=null; setPracticeRunBusy(false); practiceStage?.reset('Ready'); practiceScene?.clear('Run this version to wake the scene.', editor?.getValue() || '');
+  flushPracticeDraft();
   state.variant = enabled;
   $('#playground-practice').href='./index.html?problem='+encodeURIComponent(state.problem.slug)+'&language='+encodeURIComponent(languageSelect.value)+(enabled?'&variant=harder':'');
   state.plan = testsFromProblem(state.problem);
   if (enabled) state.plan.tests = variants[state.problem.slug].tests.map(test=>({...test,known:true}));
-  state.lastVerifiedCode = '';
+  state.lastVerifiedCode = ''; state.lastRunRevision = '';
+  state.hintIndex = 0;
+  clearHintPanel();
+  if (state.tab === 'hints') setTab('hints');
+  setPracticeResultsState({busy:false,stale:false,banner:''});
   mountEditor(); renderVariantControl(); refreshApproaches();
-  $('#results').textContent = enabled ? 'Run the harder version’s test cases.' : 'Run examples to check the original problem.';
-  $('#test-status').textContent = enabled ? 'Harder version · separate draft and progress' : 'Original problem';
+  if (!hasPracticeResults()) $('#results').textContent = enabled ? 'Run the harder version’s test cases.' : 'Run examples to check the original problem.';
+  if (!$('#test-status').textContent) $('#test-status').textContent = enabled ? 'Harder version · separate draft and progress' : 'Original problem';
   queueTrace();
 }
 $('#variant-start').onclick=()=>switchVariant(true);
@@ -1083,7 +1255,13 @@ async function loadCatalogProblems() {
   listController?.abort();
   listController = new AbortController();
   if (!state.items.length) {
-    $('#problem-list').innerHTML = '<div class="practice-empty"><strong>Searching…</strong>Checking the full catalog.</div>';
+    renderStatus($('#problem-list'), {
+      state: 'loading',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: 'Checking the full catalog.',
+      handlers: {wait: () => ({ok: true, keptInput: true})}
+    });
   }
   $('#problem-more').disabled = true;
   try {
@@ -1104,6 +1282,7 @@ async function loadCatalogProblems() {
     state.catalogMode = true;
     state.limit = 60;
     state.warning = '';
+    state.warningKind = '';
     renderList();
     renderBanner();
     const visible = updateProblemCount();
@@ -1111,7 +1290,19 @@ async function loadCatalogProblems() {
     if (!state.selected && (window.__initialSlug || visible[0])) openProblem(window.__initialSlug || visible[0].slug);
   } catch (error) {
     if (token !== listToken || error.name === 'AbortError') return;
-    $('#problem-list').innerHTML = `<div class="practice-empty"><strong>Could not read the catalog</strong>${escapeHtml(error.message)}. Clear the loaded filters to return to live search.</div>`;
+    renderStatus($('#problem-list'), {
+      state: 'failed',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: error.message || 'Could not read the catalog.',
+      nextStep: 'Try again, or clear the loaded filters to return to live search. Your filters are kept.',
+      handlers: {
+        retry: () => {
+          loadCatalogProblems();
+          return {ok: true, keptInput: true};
+        }
+      }
+    });
     $('#problem-count').textContent = 'Catalog unavailable';
   } finally {
     if (token === listToken) {
@@ -1120,6 +1311,31 @@ async function loadCatalogProblems() {
       $('#problem-more').disabled = false;
     }
   }
+}
+
+function renderLocalSearch(catalog, token) {
+  if (token !== listToken) return false;
+  const local = localProblemSearch({
+    catalog,
+    authored: authoredQuestions(),
+    scope: state.scope,
+    query: state.query,
+    difficulty: state.difficulty,
+    tag: state.tag
+  });
+  state.items = local.questions || [];
+  state.total = local.total || 0;
+  state.loaded = state.scope === 'mine' ? state.items.length : state.items.filter(item => item.source !== 'authored').length;
+  state.source = local.source;
+  state.warning = '';
+  state.warningKind = '';
+  state.catalogMode = true;
+  state.limit = 60;
+  renderList();
+  renderBanner();
+  updateProblemCount();
+  $('#problem-more').hidden = state.scope === 'mine' || state.limit >= state.total;
+  return true;
 }
 
 async function loadProblems({ append = false, refresh = false } = {}) {
@@ -1135,15 +1351,34 @@ async function loadProblems({ append = false, refresh = false } = {}) {
   if (state.difficulty) params.set('difficulty', state.difficulty);
   if (state.tag) params.set('tag', state.tag);
   if (refresh) params.set('refresh', '1');
-  if (!append) {
-    $('#problem-list').innerHTML = '<div class="practice-empty"><strong>Searching…</strong>LeetCode answers may take a second.</div>';
+  const localFirst = shouldRenderLocalSearch(state.query, append);
+  let localShown = false;
+  let remoteSettled = false;
+  if (localFirst) {
+    // Paint bundled matches while the live request is in flight. The remote
+    // response replaces this list when it arrives; a failed request leaves
+    // these matches in place instead of blanking the rail.
+    catalogIndex().then(catalog => {
+      if (remoteSettled || token !== listToken) return;
+      if (renderLocalSearch(catalog, token)) localShown = true;
+    }).catch(() => {});
+  } else if (!append) {
+    renderStatus($('#problem-list'), {
+      state: 'loading',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: 'LeetCode answers may take a second.',
+      handlers: {wait: () => ({ok: true, keptInput: true})}
+    });
   }
   $('#problem-more').disabled = true;
   try {
     const data = await practiceData('problems', params, listController.signal);
+    remoteSettled = true;
     if (token !== listToken) return;
     const items = data.questions || [];
     state.items = append ? [...state.items, ...items] : items;
+    state.catalogMode = false;
     // My problems have no server page. Catalog pages count only server items so
     // the next `skip` does not jump over one problem when authored rows are first.
     const serverItems = items.filter(item => item.source !== 'authored').length;
@@ -1151,20 +1386,57 @@ async function loadProblems({ append = false, refresh = false } = {}) {
     state.total = data.total || 0;
     state.source = data.source || '';
     state.warning = data.warning || '';
+    state.warningKind = state.warning ? 'remote' : '';
+    if (!state.warning && data.source === 'snapshot' && state.scope !== 'mine') {
+      state.warning = 'The workspace server could not be reached; showing the bundled catalog.';
+      state.warningKind = 'local';
+    }
     renderList();
     renderBanner();
     const visible = updateProblemCount();
     $('#problem-more').hidden = state.loaded >= state.total;
     if (!state.selected && (window.__initialSlug || visible[0])) openProblem(window.__initialSlug || visible[0].slug);
   } catch (error) {
+    remoteSettled = true;
     if (token !== listToken || error.name === 'AbortError') return;
     if (append) {
       toast(`Could not load more problems: ${error.message}`);
       $('#problem-more').hidden = state.loaded >= state.total;
       return;
     }
-    $('#problem-list').innerHTML = `<div class="practice-empty"><strong>Could not load problems</strong>${escapeHtml(error.message)}. Check that the workspace server is running, then retry.</div>`;
-    $('#problem-count').textContent = 'Offline';
+    if (localShown) {
+      state.warning = 'The workspace server could not be reached; showing the bundled catalog.';
+      state.warningKind = 'local';
+      renderBanner();
+      return;
+    }
+    if (localFirst) {
+      try {
+        const catalog = await catalogIndex();
+        if (token !== listToken) return;
+        if (renderLocalSearch(catalog, token)) {
+          state.warning = 'The workspace server could not be reached; showing the bundled catalog.';
+          state.warningKind = 'local';
+          renderBanner();
+          return;
+        }
+      } catch {}
+    }
+    const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed/i.test(`${error.name} ${error.message}`);
+    renderStatus($('#problem-list'), {
+      state: offline ? 'offline' : 'failed',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: error.message || 'Could not load problems.',
+      nextStep: 'Check the connection or workspace server, then try again. Your search stays in place.',
+      handlers: {
+        retry: () => {
+          loadProblems();
+          return {ok: true, keptInput: true};
+        }
+      }
+    });
+    $('#problem-count').textContent = offline ? 'Offline' : 'Problems unavailable';
   } finally {
     if (token === listToken) {
       if (!state.selected) revealPracticeBoot();
@@ -1207,14 +1479,33 @@ function renderList() {
   const items = visibleItems();
   if (!items.length) {
     if (state.scope === 'mine') {
-      list.innerHTML = '<div class="practice-empty"><strong>No saved problems yet</strong><p>Create a JavaScript problem in Problem Maker, then return here to practice it.</p><div class="empty-actions"><a class="run" href="./problem-maker.html">Create a problem →</a></div></div>';
+      renderStatus(list, {
+        state: 'empty',
+        surface: 'problems-v2.html',
+        surfaceName: 'Practice',
+        cause: 'No saved problems yet.',
+        nextStep: 'Create a JavaScript problem in Problem Maker, then return here to practice it.',
+        action: {id: 'open', label: 'Create a problem', href: './problem-maker.html'}
+      });
       return;
     }
-    const next = nextPathStep('foundations', store.attempts);
-    const detail = clientFiltersActive()
-      ? 'No problem in the catalog matches these filters. Clear a filter or widen the search.'
-      : 'Try a shorter keyword, another difficulty, or a different topic.';
-    list.innerHTML = `<div class="practice-empty"><strong>No matches</strong><p>${detail}</p><div class="empty-actions"><button class="pill-button" type="button" data-clear-filters>Clear filters</button><button class="run" type="button" data-start-path="${escapeHtml(next?.slug || 'two-sum')}">Open the next guided step →</button></div></div>`;
+    renderStatus(list, {
+      state: 'no-results',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: clientFiltersActive()
+        ? 'No problem in the catalog matches these filters.'
+        : 'No problem matches this search.',
+      nextStep: 'Edit the search or clear a filter. Your current search stays in the field.',
+      handlers: {
+        'edit-query': () => {
+          const input = $('#problem-search');
+          input?.focus();
+          input?.select?.();
+          return {ok: true, keptInput: true};
+        }
+      }
+    });
     return;
   }
   for (const item of items) {
@@ -1259,17 +1550,29 @@ function renderBanner() {
   const banner = $('#source-banner');
   if (state.warning) {
     banner.hidden = false;
-    banner.innerHTML = '';
-    const text = document.createElement('span');
-    text.textContent = state.source === 'seed'
-      ? `LeetCode could not be reached, so the built-in set is shown. ${state.warning}`
-      : `Showing a cached copy because LeetCode could not be reached. ${state.warning}`;
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'pill-button';
-    retry.textContent = 'Retry import';
-    retry.onclick = () => loadProblems({ refresh: true });
-    banner.append(text, retry);
+    const prefix = state.warningKind === 'local'
+      ? ''
+      : state.source === 'seed'
+        ? 'LeetCode could not be reached, so the built-in set is shown. '
+        : state.source === 'snapshot'
+          ? 'LeetCode could not be reached; showing the bundled catalog. '
+          : state.source === 'cache'
+            ? 'Showing a cached copy because LeetCode could not be reached. '
+            : 'Showing the last available problems. ';
+    renderStatus(banner, {
+      state: state.warningKind === 'local' ? 'offline' : 'failed',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: `${prefix}${state.warning}`,
+      nextStep: 'Use the bundled problems while offline, or retry when the connection returns. Your search stays in place.',
+      action: {id: 'retry', label: 'Retry import'},
+      handlers: {
+        retry: () => {
+          loadProblems({refresh: true});
+          return {ok: true, keptInput: true};
+        }
+      }
+    });
   } else {
     banner.hidden = true;
   }
@@ -1293,6 +1596,7 @@ async function openProblem(slug, preloaded = null) {
   if (!slug || (slug === state.selected && state.problem)) return;
   if(state.selected && state.selected!==slug){const url=new URL(location.href);url.searchParams.delete('variant');history.replaceState(null,'',url);}
   if (sprintDeadline && sprintSlug !== slug) { clearInterval(sprintTimer); sprintTimer=0; sprintDeadline=0; saveSprint(); $('#sprint-status').textContent='Timer stopped after changing problems.'; }
+  flushPracticeDraft();
   cancelTrace();
   $('#voice-practice').href='./voice.html?problem='+encodeURIComponent(slug)+'&language='+encodeURIComponent(languageSelect.value);
   $('#playground-practice').href='./index.html?problem='+encodeURIComponent(slug)+'&language='+encodeURIComponent(languageSelect.value);
@@ -1302,13 +1606,17 @@ async function openProblem(slug, preloaded = null) {
   state.selected = slug;
   state.problem = null;
   state.plan = null;
+  manualAbort?.abort(); manualAbort = null;
+  runner.cancel('Problem changed.');
+  manualTraceRunner?.dispose(); manualTraceRunner = null;
   state.runToken++;
+  setPracticeRunBusy(false);
   $('#test-run').disabled = false;
   $('#test-status').textContent = '';
   practiceStage?.reset('Ready');
   practiceScene?.clear('Run this problem to wake the scene.', editor?.getValue() || '');
   state.lastReport = '';
-  state.lastVerifiedCode = '';
+  state.lastVerifiedCode = ''; state.lastRunRevision = '';
   state.hintIndex = 0;
   state.tab = 'description';
   const params = new URLSearchParams(location.search);
@@ -1341,8 +1649,9 @@ async function openProblem(slug, preloaded = null) {
   $('#statement-note').textContent = '';
   const problemBanner = $('#problem-banner');
   if (problemBanner) { problemBanner.hidden = true; problemBanner.replaceChildren(); }
+  setPracticeResultsState({busy:false,stale:false,banner:''});
   $('#results').innerHTML = '<div class="results-empty">Run the examples to see each case.</div>';
-  $('#practice-hints').hidden = true;
+  clearHintPanel();
   $('#reveal-box').hidden = true;
   hideSolutionCompare();
   $('#problem-link').hidden = true;
@@ -1383,7 +1692,20 @@ async function openProblem(slug, preloaded = null) {
     $('#briefing-title').textContent = 'Could not load this problem';
     $('#briefing-idea').textContent = error.message;
     $('#problem-title').textContent = 'Could not load this problem';
-    $('#statement-body').innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
+    const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed/i.test(`${error.name} ${error.message}`);
+    renderStatus($('#statement-body'), {
+      state: offline ? 'offline' : 'failed',
+      surface: 'problems-v2.html',
+      surfaceName: 'Practice',
+      cause: error.message || 'Could not load this problem.',
+      nextStep: 'Try again to load the problem. Your current code and drafts stay in place.',
+      handlers: {
+        retry: () => {
+          openProblem(slug);
+          return {ok: true, keptInput: true};
+        }
+      }
+    });
     syncPracticeStatus('error');
     revealPracticeBoot();
     toast(error.message, true);
@@ -1700,7 +2022,9 @@ function renderProblemBanner(problem) {
 }
 function flushPracticeDraft() {
   if (!state.problem || !editor) return;
-  store.drafts[draftKey()] = editor.getValue();
+  clearTimeout(mountEditor.saveTimer);
+  clearTimeout(mountEditor.cursorTimer);
+  saveActiveDraft({mirror: true});
   saveStore();
 }
 async function retryProblem(slug) {
@@ -1780,6 +2104,7 @@ function renderProblem() {
 
   const tests = state.plan?.tests?.length || 0;
   const runnable = tests > 0;
+  setPracticeRunBusy(false);
   const runButton = $('#test-run');
   runButton.disabled = !runnable;
   runButton.textContent = runnable ? '▶  Run examples' : 'No runnable examples';
@@ -1809,7 +2134,7 @@ function renderProblem() {
   if (state.plan?.note) note.textContent += ` ${state.plan.note}`;
 
   setTab('description');
-  $('#draft-status').textContent = store.drafts[draftKey()] !== undefined ? 'Draft restored' : 'New draft';
+  $('#draft-status').textContent = readDraft(store, draftKey()) ? 'Draft restored' : 'New draft';
 }
 
 function setTab(tab) {
@@ -1834,20 +2159,35 @@ function setTab(tab) {
     return;
   }
   if (tab === 'hints') {
-    const hints = problem.hints || [];
+    const stateHints = hintState(problem, state.hintIndex);
+    const hints = stateHints.hints;
     if (!hints.length) {
       body.innerHTML = '<p class="muted">No hints were published for this problem. Ask the coach for a nudge that does not spoil it.</p>';
       return;
     }
     const wrap = document.createElement('div');
     wrap.className = 'hint-list';
-    for (const [index, hint] of hints.entries()) {
-      const item = document.createElement('div');
-      item.className = 'hint-item';
-      item.textContent = `Hint ${index + 1}: ${hint}`;
-      wrap.append(item);
+    for (const hint of stateHints.visible) wrap.append(hintItem(hint));
+    const actions = document.createElement('div');
+    actions.className = 'hint-actions';
+    actions.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px';
+    const reveal = document.createElement('button');
+    reveal.type = 'button';
+    reveal.className = 'pill-button hint-reveal';
+    reveal.id = 'hint-reveal';
+    if (stateHints.complete) {
+      reveal.textContent = 'All hints shown';
+      reveal.disabled = true;
+    } else {
+      reveal.textContent = `Show hint ${stateHints.nextIndex + 1} of ${hints.length}`;
+      reveal.onclick = () => nextHint();
     }
-    body.append(wrap);
+    const progress = document.createElement('span');
+    progress.className = 'hint-progress';
+    progress.style.cssText = 'opacity:.75;font-size:12px';
+    progress.textContent = `${stateHints.revealed} of ${hints.length} hints shown`;
+    actions.append(reveal, progress);
+    body.append(wrap, actions);
     return;
   }
   if (tab === 'solution') {
@@ -1863,9 +2203,30 @@ function setTab(tab) {
   }
 }
 
+function restoreDraftRun(draft) {
+  const lastRun = draft?.lastRun;
+  if (!lastRun || !Array.isArray(lastRun.results)) return false;
+  if (!lastRun.results.length) {
+    $('#results').innerHTML = '<div class="results-empty">' + escapeHtml(lastRun.ok ? 'Last run · program finished.' : 'Last run · failed.') + '</div>';
+    state.lastRunRevision = lastRun.revision || sourceRevision(draft.code || editor?.getValue() || '');
+    $('#test-status').textContent = lastRun.ok ? 'Last run · program finished' : 'Last run · failed';
+    return true;
+  }
+  const currentRevision = sourceRevision(draft.code || editor?.getValue() || '');
+  state.lastRunRevision = lastRun.revision || currentRevision;
+  const report = {...(lastRun.report || {}), ok: lastRun.ok, language: lastRun.language || languageSelect.value};
+  renderResults(report, lastRun.results);
+  const stale = Boolean(lastRun.revision && lastRun.revision !== journalRevision());
+  if (stale) setPracticeResultsState({busy:false,stale:true,banner:practiceStaleBanner({busy:false,hasOutput:true})});
+  $('#test-status').textContent = stale ? 'Last run is stale · code changed' : (lastRun.ok ? 'Last run · all examples passed ✓' : 'Last run · review examples');
+  return true;
+}
 function mountEditor() {
   observed.clear('Run examples to see values');
+  draftUiCleanup?.();
+  draftUiCleanup = null;
   clearTimeout(mountEditor.saveTimer);
+  clearTimeout(mountEditor.cursorTimer);
   manualLifecycle.cancel();
   autoLifecycle.cancel();
   if (editor) editor.destroy();
@@ -1875,6 +2236,9 @@ function mountEditor() {
   const problem = state.problem;
   const draftLanguage = languageSelect.value;
   const draftProblem = workspaceProblem();
+  const draftKeyValue = draftKeyFor({slug:problem.slug, language:draftLanguage, variant:Boolean(state.variant)});
+  const restoredDraft = readDraft(store, draftKeyValue);
+  activeDraft = {key:draftKeyValue, language:draftLanguage, problem:draftProblem};
   const bindings = Object.fromEntries((state.plan?.params || []).map(param => [param.name, typeForParam(param.type, languageSelect.value)]));
   const host = $('#practice-editor');
   const workbench = host.parentElement;
@@ -1903,7 +2267,7 @@ function mountEditor() {
     practiceBar.before(insights);
   }
   editor = createEditor('#practice-editor', {language:languageSelect.value,surface:'practice',ctrlEnter:'run',modelOpen:true,onOptionalMount:moveOptionalPanels,
-    value: store.drafts[draftKey()] ?? libraryCode(languageSelect.value) ?? starter(problem),
+    value: restoredDraft?.code ?? libraryCode(draftLanguage) ?? starter(problem),
     label: `${problem.title} solution editor`,
     tokenize: tokenizers[languageSelect.value],
     autoIndent: true,
@@ -1913,21 +2277,51 @@ function mountEditor() {
       editor?.clearErrorLine?.();
       $('#test-status').textContent=$('#trace-toggle').checked?'Checking…':'Edited';
       traceArmed=true;
-      if($('#test-run').disabled){state.runToken++;$('#test-run').disabled=false;practiceStage?.reset('Draft changed')}
+      const wasBusy=$('#test-run').disabled;
+      if(wasBusy){state.runToken++;manualAbort?.abort();manualAbort=null;runner.cancel('Draft changed.');manualTraceRunner?.dispose();manualTraceRunner=null;setPracticeRunBusy(false);}
       if($('#trace-toggle').checked&&!resultPanes.tests.hidden)showResultPane('output');
-      if($('#results').childElementCount)$('#results').textContent='Draft changed. Run examples for a new comparison.';
+      if(hasPracticeResults()){
+        setPracticeResultsState({busy:false,stale:true,banner:practiceStaleBanner({busy:false,hasOutput:true})});
+        $('#test-status').textContent='STALE · Draft changed';
+        practiceStage?.stale?.('Stale · draft changed');
+      }else if(wasBusy){
+        practiceStage?.stale?.('Stale · draft changed');
+      }
       progressV2?.update({title:'Draft edited',next:$('#trace-toggle').checked?'Waiting for checks':'Run examples to check'});
       if (!state.problem) return;
-      store.drafts[draftKey()] = value;
+      writeDraft(store, draftKeyValue, {code: value, cursor: draftRange()});
       queueTrace();
       clearTimeout(mountEditor.saveTimer);
-      mountEditor.saveTimer = setTimeout(() => { saveStore(); mirrorDraft(draftLanguage, value, draftProblem); }, 250);
+      mountEditor.saveTimer = setTimeout(() => {
+        if (activeDraft?.key !== draftKeyValue) return;
+        saveStore();
+        mirrorDraft(draftLanguage, value, draftProblem);
+      }, 250);
       $('#draft-status').textContent = 'Draft saved';
     }
     });
   detachPracticeSelection();
   detachPracticeSelection = bindSelectionEvents(host, () => editor, selectionEmitter);
   selectionEmitter.reset();
+  const cursorAbort = new AbortController();
+  draftUiCleanup = () => cursorAbort.abort();
+  const rememberCursor = () => {
+    if (!state.problem || activeDraft?.key !== draftKeyValue) return;
+    clearTimeout(mountEditor.cursorTimer);
+    mountEditor.cursorTimer = setTimeout(() => {
+      if (!editor || activeDraft?.key !== draftKeyValue) return;
+      writeDraft(store, draftKeyValue, {code: editor.getValue(), cursor: draftRange()});
+      saveStore();
+    }, 200);
+  };
+  host.addEventListener('keyup', rememberCursor, {signal: cursorAbort.signal});
+  host.addEventListener('mouseup', rememberCursor, {signal: cursorAbort.signal});
+  host.addEventListener('focusout', rememberCursor, {signal: cursorAbort.signal});
+  if (restoredDraft && (restoredDraft.cursor.start || restoredDraft.cursor.end)) {
+    requestAnimationFrame(() => {
+      if (editor && activeDraft?.key === draftKeyValue) editor.selectRange?.(restoredDraft.cursor.start, restoredDraft.cursor.end, {focus: false});
+    });
+  }
   // A short phone window can leave the editor host smaller than its own
   // chrome. Keep the overflow scrollable instead of clipping the code surface.
   document.querySelector('#practice-editor .code-editor')?.style.setProperty('overflow-y', 'auto', 'important');
@@ -1939,7 +2333,16 @@ function mountEditor() {
   // Keep the Files dialog in the workbench: moving a closed <details> ancestor
   // around a top-layer dialog makes it open with zero size.
   practiceDock.append(tools);
-  $('#draft-status').textContent = store.drafts[problem.slug] ? 'Draft restored' : 'New draft';
+  $('#draft-status').textContent = restoredDraft
+    ? ((restoredDraft.cursor.start || restoredDraft.cursor.end) ? 'Draft and cursor restored' : 'Draft restored')
+    : 'New draft';
+  if (restoreDraftRun(restoredDraft)) {
+    // The restored run owns the results pane; do not overwrite it with an empty hint.
+  } else {
+    $('#results').innerHTML = '<div class="results-empty">Run the examples to see each case.</div>';
+    setPracticeResultsState({busy:false,stale:false,banner:''});
+    $('#test-status').textContent = draftLanguage === 'javascript' ? 'Run published examples' : 'Run as a program; add your own test calls';
+  }
   publishBrainState({kind:'start',code:editor.getValue(),title:problem.title+' · prepare a solution',output:{statement:textOf(problem.content || '').slice(0,5000),examples:problem.examples || []},host:document.querySelector('.problem-head')});
 }
 
@@ -1947,6 +2350,7 @@ function renderResults(report, results) {
   displayExampleProgress(results,report.loadError,'tests');
 
   const container = $('#results');
+  setPracticeResultsState({busy:false,stale:false,banner:''});
   // The workspace can rebuild its hidden run stage after the result rail is
   // created. Reattach the live results node to the visible Tests pane so the
   // failure and its next move can never update off-screen.
@@ -1962,10 +2366,21 @@ function renderResults(report, results) {
     error: report.loadError || failedRow?.error || ''
   };
   const compilerFailure = compilerBaseline(failedResult, resultLanguage) !== null;
-  const known = results.filter(row => row.passed !== null).length;
-  const passed = results.filter(row => row.passed === true).length;
-  const allKnownPass = !report.loadError && results.length === (state.plan?.tests?.length ?? results.length) && results.length > 0 && results.every(row => row.passed === true);
-  const verdictState = report.loadError ? 'error' : !results.length ? 'idle' : known === 0 ? 'self' : allKnownPass ? 'pass' : 'fail';
+  const graded = results.filter(row => row && (row.passed === true || row.passed === false)).length;
+  const selfChecks = results.filter(row => row && row.passed !== true && row.passed !== false
+    && !(row.skipped === true || row.status === 'skipped')
+    && !(row.error || row.exception === true || row.status === 'error' || row.status === 'exception')).length;
+  const currentRevision = journalRevision();
+  const score = scorePracticeRun({
+    results,
+    total: state.plan?.tests?.length ?? results.length,
+    stale: Boolean(state.lastRunRevision && state.lastRunRevision !== currentRevision),
+    sourceRevision: state.lastRunRevision,
+    currentRevision
+  });
+  const passed = score.passed;
+  const allKnownPass = !report.loadError && score.status === 'pass';
+  const verdictState = practiceVerdictState(score, results, {loadError: Boolean(report.loadError)});
   const verdictLabelText = {error: 'ERROR', idle: 'NO TESTS', self: 'SELF-CHECK', pass: 'PASS', fail: 'REVIEW'}[verdictState];
   const head = document.createElement('div');
   head.className = 'results-head results-verdict';
@@ -1974,30 +2389,64 @@ function renderResults(report, results) {
   verdictLabel.className = 'results-verdict-label';
   verdictLabel.textContent = verdictLabelText;
   const summary = document.createElement('strong');
-  summary.textContent = results.length
-    ? `${passed} / ${state.plan?.tests?.length || results.length} ${known ? (state.variant ? 'variant cases pass' : 'published examples pass') : 'examples ran'}`
+  summary.textContent = score.denominator
+    ? `${score.passed} / ${score.denominator} ${graded ? (state.variant ? 'variant cases pass' : 'published examples pass') : 'examples ran'}`
     : (report.loadError ? 'The run stopped before examples' : 'No examples were checked');
+  head.dataset.score = score.status;
+  head.dataset.nextAction = score.nextAction;
   head.append(verdictLabel, summary);
-  if (results.length > known) {
+  if (selfChecks > 0) {
     const note = document.createElement('span');
-    note.textContent = `${results.length - known} self-check`;
+    note.textContent = `${selfChecks} self-check`;
     head.append(note);
   }
   state.lastReport = JSON.stringify({error:report.loadError || '',diagnostics:Array.isArray(report.diagnostics)?report.diagnostics:[],results});
   publishBrainState({kind:report.loadError?'error':results.some(row=>row.passed===false)?'mismatch':allKnownPass?'success':'start',code:editor?.getValue() || '',output:{error:report.loadError || '',results},title:state.problem?.title || 'Practice examples',compilerFailure,host:container});
   container.append(head);
+  if (!report.loadError && score.status !== 'pass' && score.nextAction) {
+    const nextAction = document.createElement('p');
+    nextAction.className = 'results-next-action';
+    nextAction.textContent = score.nextAction;
+    container.append(nextAction);
+  }
+  const explanation = successExplanation({
+    score,
+    tests: state.plan?.tests || [],
+    external: externalAcceptanceFor(state.problem),
+    problem: state.problem,
+    variant: state.variant
+  });
   if (allKnownPass) {
     const card = document.createElement('section');
     card.className = 'results-next-card';
-    card.setAttribute('aria-label', 'Next step after a pass');
+    card.dataset.examplePass = 'true';
+    card.dataset.externalAcceptance = String(explanation.externalAcceptance);
+    card.setAttribute('aria-label', 'Next step after examples pass');
     const title = document.createElement('strong');
-    title.textContent = 'Examples passed. Keep going.';
+    title.textContent = explanation.externalAcceptance
+      ? 'Examples passed · external acceptance recorded.'
+      : state.variant ? 'Examples passed on this variant.' : 'Examples passed · external acceptance is separate.';
+    const status = document.createElement('p');
+    status.className = 'results-success-status';
+    status.dataset.examplePass = String(explanation.examplePass);
+    status.dataset.externalAcceptance = String(explanation.externalAcceptance);
+    status.textContent = `Published examples: ${explanation.examplePass ? 'passed' : 'not passed'} · External acceptance: ${explanation.externalAcceptance ? `recorded (${explanation.externalSource})` : (explanation.link ? 'not recorded' : 'not available')}`;
     const note = document.createElement('p');
-    note.textContent = state.variant
-      ? 'Return to the original to try your approach there. LeetCode runs additional hidden tests.'
-      : 'Try boundary inputs before submitting. LeetCode runs additional hidden tests.';
+    note.className = 'results-success-remaining';
+    note.textContent = explanation.remaining;
     const actions = document.createElement('div');
     actions.className = 'results-next-actions';
+    if (explanation.link) {
+      const challenge = document.createElement('a');
+      challenge.className = 'pill-button results-challenge-link';
+      challenge.href = explanation.link;
+      challenge.textContent = explanation.linkLabel || 'Open the full challenge';
+      if (/^https?:\/\//i.test(explanation.link)) {
+        challenge.target = '_blank';
+        challenge.rel = 'noopener noreferrer';
+      }
+      actions.append(challenge);
+    }
     const next = document.createElement('button');
     next.type = 'button';
     next.className = 'run';
@@ -2019,7 +2468,7 @@ function renderResults(report, results) {
       harder.onclick = () => $('#variant-start').click();
       actions.append(harder);
     }
-    card.append(title, note, actions);
+    card.append(title, status, note, actions);
     container.append(card);
   }
   if (strictEnabled) renderStrictReview();
@@ -2047,23 +2496,22 @@ function renderResults(report, results) {
     row.dataset.example=String((result.index??results.indexOf(result))+1);
     row.dataset.status=status;
     const badge = result.passed === true ? '✓' : result.passed === null ? '·' : '✕';
+    const mismatch = result.passed === false && !result.error ? describeMismatch(result.expected, result.actual) : null;
+    const expectedDisplay = mismatch && !mismatch.equal ? mismatch.expectedText : (JSON.stringify(result.expected) ?? 'undefined');
+    const actualDisplay = mismatch && !mismatch.equal ? mismatch.actualText : (JSON.stringify(result.actual) ?? 'undefined');
     const lines = [
       `<div class="line"><span class="badge">${badge}</span><span class="label">case ${(result.index ?? results.indexOf(result)) + 1}</span><span class="value">${escapeHtml(result.input || '')}</span></div>`
     ];
     if (result.error && result.error!==failedResult.error) lines.push(`<div class="line"><span class="label">error</span><span class="value bad">${escapeHtml(result.error)}</span></div>`);
-    if (result.expected !== undefined && result.expected !== null) lines.push(`<div class="line"><span class="label">expected</span><span class="value">${escapeHtml(JSON.stringify(result.expected))}</span></div>`);
-    if (result.actual !== undefined) lines.push(`<div class="line"><span class="label">actual</span><span class="value ${result.passed === false ? 'bad' : 'good'}">${escapeHtml(JSON.stringify(result.actual))}</span></div>`);
+    if (Object.hasOwn(result, 'expected')) lines.push(`<div class="line"><span class="label">expected</span><span class="value">${escapeHtml(expectedDisplay)}</span></div>`);
+    if (Object.hasOwn(result, 'actual')) lines.push(`<div class="line"><span class="label">actual</span><span class="value ${result.passed === false ? 'bad' : 'good'}">${escapeHtml(actualDisplay)}</span></div>`);
+    if (mismatch && !mismatch.equal) {
+      row.dataset.mismatchIndex = mismatch.index === null || mismatch.index === undefined ? '' : String(mismatch.index);
+      row.dataset.mismatchPath = mismatch.path || '';
+      lines.push(`<div class="line mismatch-line"><span class="label">first difference</span><span class="value bad">${escapeHtml(mismatch.message)}</span></div>`);
+    }
     if (result.logs?.length) lines.push(`<div class="line"><span class="label">logs</span><span class="logs">${escapeHtml(result.logs.join('\n'))}</span></div>`);
     row.innerHTML = lines.join('');
-    if(result.passed===false&&!result.error){
-      const message=explainDifference(result.expected,result.actual);
-      if(message){
-        const tip=document.createElement('p');
-        tip.className='case-difference';
-        tip.textContent=message;
-        row.append(tip);
-      }
-    }
     cases.append(row);
   }
   const footnote = document.createElement('div');
@@ -2100,8 +2548,19 @@ async function findNextUnsolvedProblem() {
     const stop = program?.stops.find(([slug]) => slug !== current && !store.attempts?.[slug]?.passed);
     if (stop) return stop[0];
   }
-  const fromItems = state.items.find(item => item.slug !== current && !store.attempts?.[item.slug]?.passed);
-  if (fromItems) return fromItems.slug;
+  try {
+    const items = (state.items?.length ? state.items : []).map(item => ({slug: item.slug, id: item.slug, title: item.title, language: languageSelect?.value || ''}));
+    const resolved = nextAction({
+      state: readLearnerState(localStorage),
+      surface: 'practice',
+      context: {problemSlug: current, title: state.problem?.title || '', language: languageSelect?.value || ''},
+      problems: items
+    });
+    const target = resolved.primary?.kind === 'problem' ? resolved.primary.targetId : '';
+    if (target && target !== current && !store.attempts?.[target]?.passed) return target;
+  } catch {}
+  const fromItems = nextUnsolvedSlug({currentSlug: current, items: state.items, attempts: store.attempts});
+  if (fromItems) return fromItems;
   try {
     const pool = state.scope === 'catalog' ? await catalogIndex() : state.scope === 'mine' ? authoredQuestions() : [...authoredQuestions(), ...(await catalogIndex())];
     const filtered = filterCatalog(pool, { query: state.query, difficulty: state.difficulty, tag: state.tag, skip: 0, limit: pool.length }).questions;
@@ -2116,11 +2575,16 @@ async function openNextUnsolvedProblem() {
   await openProblem(slug);
 }
 document.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() !== 'n') return;
-  if (!document.querySelector('.results-next-card')) return;
-  if (event.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+  const intent = keyboardCommand(event, {
+    editable: Boolean(event.target.closest?.('input,textarea,select,[contenteditable="true"]')),
+    resultsVisible: Boolean(document.querySelector('.results-next-card')),
+    runAvailable: Boolean(state.problem && editor && $('#test-run') && !$('#test-run').disabled),
+    canNext: Boolean(document.querySelector('.results-next-card [data-next-problem]'))
+  });
+  if (!intent) return;
   event.preventDefault();
-  document.querySelector('.results-next-card [data-next-problem]')?.click();
+  if (intent === 'next-problem') document.querySelector('.results-next-card [data-next-problem]')?.click();
+  else if (intent === 'run-examples') $('#test-run')?.click();
 });
 
 async function runTests() {
@@ -2146,14 +2610,17 @@ async function runTests() {
     const lifecycleId = manualLifecycle.start({language});
     const code = editor.getValue();
     const plan = state.plan || testsFromProblem(problem);
-    $('#results').textContent = 'Running…';
+    const hasPrevious = hasPracticeResults();
+    setPracticeResultsState({busy:true,stale:hasPrevious,banner:practiceStaleBanner({busy:true,hasOutput:hasPrevious})});
     progressV2?.update({state:'running',title:'Checking…',next:'Running examples'});
-    $('#test-run').disabled = true;
+    setPracticeRunBusy(true);
+    $('#test-status').textContent = 'Checking examples…';
     showResultPane('tests');
-    practiceStage?.begin();
+    practiceStage?.begin(practiceRunStatus({hasOutput:hasPrevious}));
+    const runAbort = new AbortController(); manualAbort = runAbort;
     let checked;
     try {
-      checked = await runExamples(language, code, plan);
+      checked = await runExamples(language, code, plan, {signal: runAbort.signal});
       if (state.runToken !== token || state.problem !== problem || languageSelect.value !== language || editor.getValue() !== code) {
         if (state.runToken === token) practiceStage?.reset('Run cancelled');
         manualLifecycle.cancel(lifecycleId);
@@ -2161,30 +2628,34 @@ async function runTests() {
         return;
       }
       if (checked) {
-        const passed = !checked.error && checked.results.length === plan.tests.length && checked.results.length > 0 && checked.results.every(row => row.passed === true);
+        state.lastRunRevision = sourceRevision(code);
+        const score = scorePracticeRun({results: checked.results, total: plan.tests.length, stale: false, sourceRevision: state.lastRunRevision, currentRevision: journalRevision()});
+        const passed = score.status === 'pass';
         renderLiveValues(checked.results);
         battle.report(checked.results,code);
         renderResults({ok:passed,loadError:checked.error,stderr:checked.stderr,diagnostics:checked.diagnostics,errorInfo:checked.errorInfo,officialRaw:checked.officialRaw,officialMapped:checked.officialMapped,official:checked.official,language}, checked.results);
+        rememberDraftRun({key:draftKeyFor({slug:problem.slug,language,variant:Boolean(state.variant)}),language,code,report:{loadError:checked.error,stderr:checked.stderr,diagnostics:checked.diagnostics,errorInfo:checked.errorInfo},results:checked.results,ok:passed,status:score.status,passed:score.passed,total:score.denominator,revision:state.lastRunRevision});
         captureAttemptEvidence(checked.results, passed, problem, language);
         finishPracticeRun(passed?'settle':'error',passed?'All examples passed':'Review results');
         // Example verdicts stay in the output. `ok` reports execution success so
         // a wrong answer is not mistaken for a crash or compile failure.
         manualLifecycle.settle({ok:!checked.error,output:[...runOutputParts(checked),resultText(checked.results)].filter(Boolean).join('\n'),value:null,error:String(checked.error||'')},{id:lifecycleId});
         showFullOutput('Manual run · '+language,[...runOutputParts(checked),resultText(checked.results)]);
-        if (passed) { celebration.show(problem.slug,language,state.variant?'variant':'original',code); state.lastVerifiedCode = code; const key=problem.slug+(state.variant?':harder':''); store.attempts[key] = {...store.attempts[key], passed:true, at:new Date().toISOString()}; saveStore(); renderVariantControl(); if(!state.variant) sprintSolved(); }
-        $('#test-status').textContent = passed ? 'All examples passed ✓' : checked.error ? 'Execution failed' : 'Review your results';
-        practiceStage?.settle(passed ? 'pass' : 'fail', passed ? 'All examples passed' : checked.error ? 'Execution failed' : 'Review your results');
+        if (passed) { celebration.show(problem.slug,language,state.variant?'variant':'original',code); state.lastVerifiedCode = code; const key=problem.slug+(state.variant?':harder':''); store.attempts[key] = {...store.attempts[key], passed:true, at:new Date().toISOString()}; saveStore(); creditPracticeSolve(localStorage,{slug:problem.slug,language,variant:state.variant,title:problem.title}); renderVariantControl(); if(!state.variant) sprintSolved(); }
+        $('#test-status').textContent = passed ? 'All examples passed ✓' : checked.error ? 'Execution failed' : score.nextAction;
+        practiceStage?.settle(passed ? 'pass' : 'fail', completionAnnouncement({surface:'practice',ok:!checked.error,error:String(checked.error||''),passed:checked.results.filter(row=>row.passed===true).length,total:plan.tests.length}));
         // Keep the comparison visible after the run, or
         // a phone user sees the idle scene and never the pass or fail.
         showResultPane('tests');
       } else {
-        const result = await runProgram(language, code);
+        const result = await runProgram(language, code, {signal: runAbort.signal});
         if (state.runToken !== token || state.problem !== problem || languageSelect.value !== language || editor.getValue() !== code) {
           if (state.runToken === token) practiceStage?.reset('Run cancelled');
           manualLifecycle.cancel(lifecycleId);
           return;
         }
         const container = $('#results');
+        setPracticeResultsState({busy:false,stale:false,banner:''});
         container.replaceChildren();
         if(result.ok){
           container.textContent=runOutputText(result);
@@ -2193,15 +2664,17 @@ async function runTests() {
         showResultPane('tests');
         showFullOutput('Manual run · '+language,runOutputParts(result));
         finishPracticeRun(result.ok?'settle':'error',result.error||result.output||'Program finished');
+        rememberDraftRun({key:draftKeyFor({slug:problem.slug,language,variant:Boolean(state.variant)}),language,code,report:{loadError:result.ok?'':result.error||''},results:[],ok:result.ok,status:result.ok?'done':'error',passed:0,total:0,revision:sourceRevision(code)});
         manualLifecycle.settle(result,{id:lifecycleId});
         $('#test-status').textContent = result.ok ? 'Program finished · check output against examples' : 'Execution failed';
-        practiceStage?.settle(result.ok ? 'done' : 'fail', result.ok ? 'Program finished · check output' : 'Execution failed');
+        practiceStage?.settle(result.ok ? 'done' : 'fail', result.ok ? 'Run complete. Program finished.' : completionAnnouncement({surface:'practice',ok:false,error:String(result.error||'')}));
       }
     } catch(error) {
-      if (state.runToken === token) { $('#results').textContent = error.message; showResultPane('tests'); displayExampleProgress([],true,'tests'); practiceStage?.fail('Could not run'); finishPracticeRun('error', error.message); manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId}); }
+      if (state.runToken === token) { setPracticeResultsState({busy:false,stale:false,banner:''}); $('#results').textContent = error.message; showResultPane('tests'); displayExampleProgress([],true,'tests'); practiceStage?.fail(completionAnnouncement({surface:'practice',ok:false,error:String(error?.message||error)})); finishPracticeRun('error', error.message); manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId}); }
       else { manualLifecycle.cancel(lifecycleId); dropPracticeRun('superseded'); }
     } finally {
-      if (state.runToken === token) { $('#test-run').disabled = false; }
+      if (manualAbort === runAbort) manualAbort = null;
+      if (state.runToken === token) { setPracticeRunBusy(false); }
     }
     return;
   }
@@ -2218,13 +2691,15 @@ async function runTests() {
   beginPracticeRun('manual');
   const lifecycleId = manualLifecycle.start({language: languageSelect.value});
   progressV2?.update({state:'running',title:'Checking…',next:'Running examples'});
-  $('#test-run').disabled = true;
+  const hasPrevious = hasPracticeResults();
+  setPracticeResultsState({busy:true,stale:hasPrevious,banner:practiceStaleBanner({busy:true,hasOutput:hasPrevious})});
+  setPracticeRunBusy(true);
   $('#test-status').textContent = 'Checking examples…';
-  $('#results').textContent='Checking '+plan.tests.length+' examples…';
   showResultPane('tests');
-  practiceStage?.begin();
+  practiceStage?.begin(practiceRunStatus({hasOutput:hasPrevious}));
   const tests = plan.tests.map(test => ({ args: test.args, expected: test.known === false ? undefined : test.expected }));
   const code=editor.getValue();
+  const runAbort = new AbortController(); manualAbort = runAbort;
   let outcome;
   try {
     outcome = await runner.run({
@@ -2233,14 +2708,18 @@ async function runTests() {
       params: plan.params,
       returns: plan.returns,
       tests,
-      unordered: plan.unordered === true
+      unordered: plan.unordered === true,
+      boundedLogs: true
     });
+    if (manualAbort === runAbort) manualAbort = null;
   } catch (error) {
+    if (manualAbort === runAbort) manualAbort = null;
     if (token === state.runToken) {
-      $('#test-run').disabled = false;
+      setPracticeRunBusy(false);
+      setPracticeResultsState({busy:false,stale:false,banner:''});
       $('#results').textContent=error.message; showResultPane('tests'); displayExampleProgress([],true,'tests');
       $('#test-status').textContent = 'Could not run. Read the error below.';
-      practiceStage?.fail('Could not run');
+      practiceStage?.fail(completionAnnouncement({surface:'practice',ok:false,error:String(error?.message||error)}));
       finishPracticeRun('error', error.message);
       manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId});
     } else { manualLifecycle.cancel(lifecycleId); dropPracticeRun('superseded'); }
@@ -2248,12 +2727,13 @@ async function runTests() {
   }
   const { report, results } = outcome;
   if (token !== state.runToken || state.problem !== problem || editor.getValue() !== code) {
-    if (token === state.runToken) { $('#test-run').disabled = false; practiceStage?.reset('Run cancelled'); }
+    if (token === state.runToken) { setPracticeRunBusy(false); practiceStage?.reset('Run cancelled'); }
     manualLifecycle.cancel(lifecycleId);
     dropPracticeRun('superseded');
     return;
   }
-  $('#test-run').disabled = false;
+  setPracticeRunBusy(false);
+  state.lastRunRevision = sourceRevision(code);
   renderLiveValues(results);
   battle.report(results,code);
   renderResults(report, results);
@@ -2261,12 +2741,14 @@ async function runTests() {
   manualLifecycle.settle({ok:!report.loadError,output:[report.loadError,resultText(results)].filter(Boolean).join('\n'),value:null,error:String(report.loadError||'')},{id:lifecycleId});
   showFullOutput('Manual run · JavaScript',[report.loadError,resultText(results)]);
   if(!report.loadError)void traceManualExample(code, token, problem).catch(()=>{});
-  const passed = results.filter(row => row.passed === true).length;
-  const allPassed = report.ok && results.length === plan.tests.length && results.length > 0 && results.every(row => row.passed === true);
+  const score = scorePracticeRun({results, total: plan.tests.length, stale: false, sourceRevision: state.lastRunRevision, currentRevision: journalRevision()});
+  const passed = score.passed;
+  const allPassed = report.ok && score.status === 'pass';
+  rememberDraftRun({key:draftKeyFor({slug:problem.slug,language:languageSelect.value,variant:Boolean(state.variant)}),language:languageSelect.value,code,report,results,ok:allPassed,status:score.status,passed:score.passed,total:score.denominator,revision:state.lastRunRevision});
   captureAttemptEvidence(results, allPassed, problem, languageSelect.value);
-  const summary = `${passed}/${plan.tests.length} pass · ${results.reduce((sum, row) => sum + (row.ms || 0), 0)} ms`;
-  $('#test-status').textContent = report.loadError ? 'Could not run. Read the error below.' : summary;
-  practiceStage?.settle(allPassed ? 'pass' : 'fail', report.loadError ? 'Could not run' : allPassed ? `${summary} · All examples passed` : summary);
+  const summary = `${score.passed}/${score.denominator} pass · ${results.reduce((sum, row) => sum + (row.ms || 0), 0)} ms`;
+  $('#test-status').textContent = report.loadError ? 'Could not run. Read the error below.' : (allPassed ? summary : summary + ' · ' + score.nextAction);
+  practiceStage?.settle(allPassed ? 'pass' : 'fail', completionAnnouncement({surface:'practice',ok:!report.loadError,error:String(report.loadError||''),passed,total:plan.tests.length}));
   showResultPane('tests');
   state.lastReport = JSON.stringify({error:report.loadError || '',diagnostics:Array.isArray(report.diagnostics)?report.diagnostics:[],results});
   if (allPassed) {
@@ -2280,6 +2762,7 @@ async function runTests() {
     attempt.at = new Date().toISOString();
     store.attempts[key] = attempt;
     saveStore();
+    creditPracticeSolve(localStorage,{slug:problem.slug,language:languageSelect.value,variant:state.variant,title:problem.title});
     renderVariantControl();
     if(!state.variant) sprintSolved();
   }
@@ -2312,27 +2795,51 @@ function revealSolution() {
   box.append(note, use, pre);
 }
 
+function hintItem(hint) {
+  const item = document.createElement('div');
+  item.className = 'hint-item';
+  item.dataset.hintLevel = String(hint.level);
+  item.textContent = `Hint ${hint.level} · ${hint.title}: ${hint.text}`;
+  return item;
+}
+
+function clearHintPanel() {
+  const panel = $('#practice-hints');
+  if (!panel) return;
+  panel.replaceChildren();
+  panel.hidden = true;
+}
+
+function renderHintPanel() {
+  const panel = $('#practice-hints');
+  if (!panel) return;
+  const current = hintState(state.problem, state.hintIndex);
+  panel.replaceChildren();
+  if (!current.visible.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  for (const hint of current.visible) panel.append(hintItem(hint));
+}
+
 function nextHint() {
-  const hints = state.problem?.hints || [];
+  const hints = graduatedHints(state.problem);
   if (!hints.length) {
     setTab('hints');
     return;
   }
-  const panel = $('#practice-hints');
-  panel.hidden = false;
   if (state.hintIndex >= hints.length) {
     toast('That is every published hint. Ask the coach what to try next.');
     return;
   }
-  const item = document.createElement('div');
-  item.className = 'hint-item';
-  item.textContent = `Hint ${state.hintIndex + 1}: ${hints[state.hintIndex]}`;
-  panel.append(item);
   state.hintIndex++;
+  renderHintPanel();
+  if (state.tab === 'hints') setTab('hints');
 }
 
 function showHints() {
-  if (!(state.problem?.hints || []).length) {
+  if (!graduatedHints(state.problem).length) {
     toast('No published hints were included for this problem. Use the Next Move above.');
     return;
   }
@@ -2358,8 +2865,12 @@ function cancelTrace() {
 }
 const progressV2=location.pathname.endsWith('/problems-v2.html')?checkpointProgress(document.querySelector('.trace-panel')):null;
 function displayExampleProgress(results,error,pane) {
-  const verdict=exampleProgress({results,error,total:state.plan?.tests?.length,variant:state.variant});
-  programLabel.textContent=verdict.state==='error'?'Run error':verdict.total?verdict.passed+'/'+verdict.total+' passed':'Output';
+  const currentRevision=journalRevision();
+  const score=scorePracticeRun({results,total:state.plan?.tests?.length,stale:Boolean(state.lastRunRevision&&state.lastRunRevision!==currentRevision),sourceRevision:state.lastRunRevision,currentRevision});
+  const base=exampleProgress({results,error,total:state.plan?.tests?.length,variant:state.variant});
+  const next=score.status==='stale'||score.status==='partial'||score.status==='fail'?score.nextAction:base.next;
+  const verdict={...base,next,score:score.status,denominator:score.denominator};
+  programLabel.textContent=verdict.state==='error'?'Run error':score.denominator?score.passed+'/'+score.denominator+' passed':'Output';
   progressV2?.update({...verdict,onReview(){
     showResultPane(pane);
     const target=resultPanes[pane];
@@ -2397,9 +2908,12 @@ atlasPane.setAttribute('aria-label','Live execution atlas');
 atlasPane.hidden=false;
 const outputPanel=document.createElement('section');
 outputPanel.className='practice-output-panel';
+const staleBanner=document.createElement('div');
+staleBanner.className='practice-stale-banner';
+staleBanner.hidden=true;
 const strictPanel=document.createElement('section');
 strictPanel.className='practice-strict-panel';
-strictPanel.setAttribute('aria-live','polite');
+strictPanel.setAttribute('aria-live','off');
 strictPanel.hidden=true;
 const outputTitle=document.createElement('h3');
 outputTitle.textContent='Run results';
@@ -2409,7 +2923,7 @@ const liveValuesTitle=document.createElement('h3');
 liveValuesTitle.textContent='Live example values';
 const liveValuesBody=document.createElement('div');
 liveValuesBody.className='live-values-list';
-liveValuesBody.setAttribute('aria-live','polite');
+liveValuesBody.setAttribute('aria-live','off');
 liveValuesBody.textContent='Run or enable auto-run to see results.';
 liveValues.append(liveValuesTitle,liveValuesBody);
 function renderLiveValues(results){
@@ -2441,7 +2955,18 @@ function showFullOutput(label,parts){
   fullStatus.textContent=label;
   fullText.textContent=parts.filter(part=>part!==undefined && part!==null && part!=='').join('\n\n')||'No output.';
 }
-function resultText(results){return results.map((row,index)=>'Example '+(index+1)+' · '+(row.passed===true?'passed':row.passed===false?'needs work':'self-check')+'\nInput '+(typeof row.input==='string'?row.input:JSON.stringify(row.input))+'\n'+(row.logs?.length?'Printed / observed\n'+row.logs.join('\n')+'\n':'')+(row.error?'Error '+row.error:'Returned '+(JSON.stringify(row.actual)??'no value'))+(row.expected===undefined?'':'\nExpected '+JSON.stringify(row.expected))).join('\n\n')}
+function resultText(results){
+  return results.map((row,index)=>{
+    const mismatch=row.passed===false&&!row.error?describeMismatch(row.expected,row.actual):null;
+    const lines=['Example '+(index+1)+' · '+(row.passed===true?'passed':row.passed===false?'needs work':'self-check'),'Input '+(typeof row.input==='string'?row.input:(JSON.stringify(row.input)??''))];
+    if(row.logs?.length)lines.push('Printed / observed\n'+row.logs.join('\n'));
+    if(row.error)lines.push('Error '+row.error);
+    else lines.push('Returned '+(mismatch&&!mismatch.equal?mismatch.actualText:(JSON.stringify(row.actual)??'no value')));
+    if(row.expected!==undefined)lines.push('Expected '+(mismatch&&!mismatch.equal?mismatch.expectedText:JSON.stringify(row.expected)));
+    if(mismatch&&!mismatch.equal)lines.push('First difference: '+mismatch.message);
+    return lines.join('\n');
+  }).join('\n\n');
+}
 const programOutput=document.createElement('section');
 programOutput.className='practice-program-output';
 const programTitle=document.createElement('h3');
@@ -2471,10 +2996,12 @@ function showProgramOutput(lines,error,results=[],baselineResult=null){
   const text=lines.filter(line=>!/^\[(?:line|step)(?:\s|\])/.test(line) && !line.startsWith('__CODEFIELD_CASE__')).join('\n');
   const returned=results.map((row,index)=>row.error?'':('Example '+(index+1)+' ⇒ '+(JSON.stringify(row.actual) ?? 'no returned value'))).filter(Boolean).join('\n');
   const failure=error || results.find(row=>row.error)?.error;
+  state.lastRunRevision=journalRevision();
   displayExampleProgress(results,failure || baselineResult?.ok===false,'output');
-  const total=state.plan?.tests?.length || results.length;
-  const passed=results.filter(row=>row.passed===true).length;
-  const all=total>0 && passed===total && results.length===total && !failure && baselineResult?.ok!==false;
+  const score=scorePracticeRun({results,total:state.plan?.tests?.length || results.length,stale:false,sourceRevision:state.lastRunRevision,currentRevision:journalRevision()});
+  const total=score.denominator;
+  const passed=score.passed;
+  const all=score.status==='pass' && !failure && baselineResult?.ok!==false;
   programOutput.querySelector('.compact-error')?.remove();
   editor?.clearErrorLine?.();
   programText.textContent=[text,returned].filter(Boolean).join('\n');
@@ -2491,13 +3018,18 @@ function showProgramOutput(lines,error,results=[],baselineResult=null){
     const firstMiss=results.find(row=>row.passed===false && row.expected!==undefined);
     if(firstMiss && !all){
       const example=results.indexOf(firstMiss)+1;
-      const actual=JSON.stringify(firstMiss.actual) ?? 'no return';
-      programText.textContent='Example '+example+'\nExpected  '+JSON.stringify(firstMiss.expected)+'\nReceived  '+actual+'\n\n'+programText.textContent;
+      const mismatch=describeMismatch(firstMiss.expected,firstMiss.actual);
+      const input=firstMiss.input===undefined?'':(typeof firstMiss.input==='string'?firstMiss.input:(JSON.stringify(firstMiss.input)??''));
+      const expected=mismatch.equal?(JSON.stringify(firstMiss.expected)??'undefined'):mismatch.expectedText;
+      const actual=mismatch.equal?(JSON.stringify(firstMiss.actual)??'no return'):mismatch.actualText;
+      programText.textContent='Example '+example+'\nInput     '+input+'\nExpected  '+expected+'\nReceived  '+actual+'\n'+(mismatch.equal?'':mismatch.message+'\n')+'\n'+programText.textContent;
     }
     $('#test-status').textContent=all?'All examples passed ✓':label;
 
   }
   programOutput.dataset.stale='false';
+  programOutput.dataset.score=score.status;
+  programOutput.dataset.nextAction=score.nextAction;
 }
 const observed = createValueHistoryPanel();
 const observedPanel = observed.panel;
@@ -2540,7 +3072,8 @@ function showObservedValues(lines, source = '') {
 const tracePanel=document.querySelector('.trace-panel');
 tracePanel.before(practiceDisplay);
 statusSlot.append(document.querySelector('.practice-celebration'));
-outputPanel.append(outputTitle,$('#results'),strictPanel);
+outputPanel.append(outputTitle,staleBanner,$('#results'),strictPanel);
+outputPanel.querySelector('#results')?.setAttribute('aria-live','off');
 followOutput(outputPanel.querySelector('#results'),outputTitle,{follow:false});
 followOutput($('#trace-output'),tracePanel.querySelector('.trace-head'));
 for(const [id,label] of [['atlas','Atlas'],['output','Output'],['values','Values'],['trace','Trace'],['tests','Tests'],['full','Full']]){
@@ -2596,7 +3129,8 @@ const autoControl=tracePanel.querySelector('#trace-toggle').closest('label');
 autoControl.classList.add('practice-auto');
 resultHeader.replaceChildren(programLabel,autoControl);
 programTitle.prepend('Output');
-resultHeader.setAttribute('aria-live','polite');
+// Completion is announced once by the run stage status, not by this header.
+resultHeader.setAttribute('aria-live','off');
 showResultPane('output');
 async function renderStrictReview() {
   if (!strictEnabled) { strictPanel.hidden=true; strictPanel.replaceChildren(); return; }
@@ -2820,13 +3354,15 @@ async function traceManualExample(code, token, problem) {
     return;
   }
   practiceScene?.setPending('Mapping this run…', code);
-  const manualTraceRunner = createJudgeRunner({timeoutMs:2500});
+  manualTraceRunner?.dispose();
+  const runTrace = createJudgeRunner({timeoutMs:2500});
+  manualTraceRunner = runTrace;
   try {
     const instrumented = instrumentPracticeJavaScript(code, true);
-    const {report, results} = await manualTraceRunner.run({
+    const {report, results} = await runTrace.run({
       code: instrumented.code, functionName: plan.functionName, params: plan.params,
       returns: plan.returns, tests: plan.tests.map(item => ({args: item.args, expected: item.known === false ? undefined : item.expected})),
-      unordered: plan.unordered === true
+      unordered: plan.unordered === true, boundedLogs: true
     });
     if (token !== state.runToken || state.problem !== problem || editor?.getValue() !== code) return;
     const logs = results?.[0]?.logs || [];
@@ -2835,7 +3371,8 @@ async function traceManualExample(code, token, problem) {
   } catch (error) {
     if (token === state.runToken) practiceScene?.clear('Could not map this run.', code);
   } finally {
-    manualTraceRunner.dispose();
+    runTrace.dispose();
+    if (manualTraceRunner === runTrace) manualTraceRunner = null;
   }
 }
 
@@ -2964,7 +3501,7 @@ async function queueTrace(autoplay = false) {
       ({report, results} = await traceRunner.run({
         code:instrumented.code, functionName:plan.functionName, params:plan.params,
         returns:plan.returns, tests:plan.tests.map(item=>({args:item.args, expected:item.known === false ? undefined : item.expected})),
-        unordered:plan.unordered===true
+        unordered:plan.unordered===true, boundedLogs:true
       }));
     } catch (error) {
       traceRunner?.dispose(); traceRunner = null;
@@ -2994,7 +3531,9 @@ async function queueTrace(autoplay = false) {
       return;
     }
     const known=results.filter(item=>item.passed!==null),passed=known.filter(item=>item.passed).length;
-    setTraceText(results.map((item,i)=>'Example '+(i+1)+' · '+(item.passed===null?'self-check':item.passed?'passes':'needs work')+'\nInput '+item.input+'\n'+(item.logs||[]).join('\n')+'\n'+(item.error?'Error '+item.error:'Returned '+JSON.stringify(item.actual)+(item.passed===null?'':'\nExpected '+JSON.stringify(item.expected)))).join('\n\n').slice(0,24000));
+    const autoScore=scorePracticeRun({results,total:plan.tests.length||results.length,stale:false,sourceRevision:state.lastRunRevision,currentRevision:journalRevision()});
+    rememberDraftRun({key:draftKeyFor({slug:state.problem?.slug||'',language,variant:Boolean(state.variant)}),language,code,report:{loadError:report.loadError||''},results,ok:autoScore.status==='pass',status:autoScore.status,passed:autoScore.passed,total:autoScore.denominator,revision:state.lastRunRevision});
+    setTraceText(results.map((item,i)=>'Example '+(i+1)+' · '+(item.passed===null?'self-check':item.passed?'passes':'needs work')+'\nInput '+item.input+'\n'+(item.logs||[]).join('\n')+'\n'+(item.error?'Error '+item.error:'Returned '+(JSON.stringify(item.actual)??'no value')+(item.passed===null?'':'\nExpected '+JSON.stringify(item.expected))+(item.passed===false&&!item.error?'\n'+describeMismatch(item.expected,item.actual).message:''))).join('\n\n').slice(0,24000));
     setCanonicalTrace(results[0]?.logs || [], code, autoplay);
     status.textContent = passed+'/'+known.length+' known examples pass · published examples';
 
@@ -3019,13 +3558,14 @@ $('#quick-code').onclick = () => { if(state.problem) showStage('code', true); };
 $('#quick-learn').onclick = () => { if(state.problem) showStage('learn', true); };
 $('#playground-practice').onclick = event => {
   if(!state.problem || !editor){event.preventDefault();return;}
-  store.drafts[draftKey()]=editor.getValue();
+  writeDraft(store, activeDraft?.key || draftKey(), {code: editor.getValue(), cursor: draftRange()});
   try { localStorage.setItem(storageKey,JSON.stringify(store)); }
   catch { event.preventDefault(); toast('Could not save the draft. Copy it before leaving.',true); }
 };
 languageSelect.onchange = async () => {
   celebration.clear();
   if (!state.problem) return;
+  flushPracticeDraft();
   const problem = state.problem;
   const language = languageSelect.value;
   $('#voice-practice').href='./voice.html?problem='+encodeURIComponent(problem.slug)+'&language='+encodeURIComponent(language);
@@ -3038,11 +3578,17 @@ languageSelect.onchange = async () => {
   }
   rememberProblem();
   state.runToken++;
+  manualAbort?.abort(); manualAbort = null;
+  runner.cancel('Language changed.');
+  manualTraceRunner?.dispose(); manualTraceRunner = null;
+  setPracticeRunBusy(false);
   $('#test-run').disabled = false;
+  setPracticeResultsState({busy:false,stale:false,banner:''});
   practiceStage?.reset('Ready');
   practiceScene?.clear('Run this version to wake the scene.', '');
-  state.lastVerifiedCode = '';
+  state.lastVerifiedCode = ''; state.lastRunRevision = '';
   mountEditor();
+  renderVariantControl();
   refreshApproaches();
   updateSolutionControls();
   $('#reveal-box').hidden = true;
@@ -3058,9 +3604,9 @@ languageSelect.onchange = async () => {
       }
     } catch {}
     if (state.problem !== problem || languageSelect.value !== language) return;
-    if (store.drafts[draftKey()] === undefined && !editor.getValue()) editor.setValue(starter(problem));
+    if (!readDraft(store, draftKey()) && !editor.getValue()) editor.setValue(starter(problem));
   }
-  $('#test-status').textContent = languageSelect.value === 'javascript' ? 'Run published examples' : 'Run as a program; add your own test calls';
+  if (!hasPracticeResults()) $('#test-status').textContent = languageSelect.value === 'javascript' ? 'Run published examples' : 'Run as a program; add your own test calls';
   queueTrace();
 };
 $('#save-approach').onclick = () => {
@@ -3079,7 +3625,7 @@ $('#save-approach').onclick = () => {
 $('#open-approach').onclick=()=>{
   const item=store.solutions.find(x=>x.id===$('#saved-approaches').value);
   if(!item || !editor)return;
-  editor.setValue(item.code);store.drafts[draftKey()]=item.code;mirrorDraft(item.language, item.code);saveStore();
+  editor.setValue(item.code);writeDraft(store, activeDraft?.key || draftKey(), {code:item.code, cursor:{start:0,end:0}, lastRun:null});mirrorDraft(item.language, item.code);saveStore();
   $('#approach-name').value=item.name;$('#draft-status').textContent='Solution opened';queueTrace();editor.focus();
 };
 renderProgress();
@@ -3330,7 +3876,7 @@ $('#briefing-copy').addEventListener('click', async () => {
 $('#practice-reset').addEventListener('click', () => {
   if (!state.problem || !editor) return;
   editor.setValue(starter(state.problem));
-  store.drafts[draftKey()] = editor.getValue();
+  writeDraft(store, activeDraft?.key || draftKey(), {code: editor.getValue(), cursor: {start: 0, end: 0}, lastRun: null});
   saveStore();
   practiceScene?.clear('Run the restored starter to wake the scene.', editor.getValue());
   queueTrace();
@@ -3401,7 +3947,40 @@ if(testStatusNode){
 }
 languageSelect.addEventListener('change',()=>{if(strictEnabled)renderStrictReview();});
 syncPracticeStatus();
-practiceStage = mountPracticeStage();
+function clearPracticeResults() {
+  state.runToken++;
+  manualAbort?.abort(); manualAbort = null;
+  runner.cancel('Results cleared.');
+  manualTraceRunner?.dispose(); manualTraceRunner = null;
+  setPracticeRunBusy(false);
+  $('#test-run').disabled = false;
+  dropPracticeRun('cancelled');
+  manualLifecycle.cancel();
+  cancelTrace();
+  const results = $('#results');
+  if (results) {
+    results.replaceChildren();
+    const empty = document.createElement('div');
+    empty.className = 'results-empty';
+    empty.textContent = 'Run the examples to see each case, then read the diff instead of guessing.';
+    results.append(empty);
+  }
+  setPracticeResultsState({busy:false,stale:false,banner:''});
+  $('#test-status').textContent = 'Results cleared';
+  practiceStage?.reset?.('Results cleared');
+  progressV2?.update();
+}
+practiceStage = mountPracticeStage({onClear: clearPracticeResults});
+practiceStopButton = document.createElement('button');
+practiceStopButton.id = 'stop-run';
+practiceStopButton.type = 'button';
+practiceStopButton.className = 'text-button run-stop';
+practiceStopButton.textContent = 'Stop';
+practiceStopButton.hidden = true;
+practiceStopButton.setAttribute('aria-label', 'Stop running examples');
+practiceStopButton.addEventListener('click', stopPracticeRun);
 // Use the existing run action in the same header as the language and files.
-solutionBar.querySelector('.actions').append($('#test-run'));
+const practiceActions = solutionBar.querySelector('.actions');
+practiceActions.append($('#test-run'));
+practiceActions.insertBefore(practiceStopButton, $('#test-run'));
 outputPanel.append($('#results'));

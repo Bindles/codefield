@@ -397,7 +397,7 @@
     }
     .practice-page .practice-display > .practice-pad-column {grid-area:1/1/2/2 !important;}
     .practice-page .practice-display > .practice-result-rail {grid-area:1/2/2/3 !important;}
-    .practice-page .practice-result-links {display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;padding:2px !important;gap:2px !important;height:auto !important;max-height:none !important;flex:none !important;}
+    .practice-page .practice-result-links {display:grid !important;padding:2px !important;gap:2px !important;height:auto !important;max-height:none !important;flex:none !important;}
     .practice-page .practice-result-links button {font-size:11px !important;white-space:normal !important;min-width:0 !important;padding:2px !important;min-height:28px !important;}
     .practice-page .practice-result-rail h2 {height:auto !important;flex-wrap:wrap !important;padding:5px !important;font-size:12px !important;gap:3px !important;}
     .practice-page .practice-pad-column .panel-bar {flex-wrap:wrap !important;min-width:0 !important;gap:3px !important;height:auto !important;max-height:none !important;padding:4px !important;}
@@ -499,12 +499,11 @@
     .practice-page :is(.practice-result-rail,.practice-output-panel.core-expanded-panel) #results .practice-cases .result-row:not([hidden]){padding:6px!important}
   }
   @container (min-width:340px){
-    .practice-page .practice-result-rail .practice-result-links[data-result-tabs=six]{grid-template-columns:repeat(6,minmax(0,1fr))!important}
     .practice-page :is(.practice-result-rail,.practice-output-panel.core-expanded-panel) #results .result-row .line{grid-template-columns:74px minmax(0,1fr)!important}
   }
   @media(min-width:1000px){
     body.practice-page .workbench .practice-display{grid-template-columns:minmax(0,1fr) clamp(222px,32%,490px)!important}
-    .practice-page .practice-result-rail .practice-result-links[data-result-tabs=six]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+    .practice-page .practice-result-rail .practice-result-links[data-result-tabs=six]{display:grid!important}
     .practice-page .practice-result-rail .practice-result-links button{font:550 12px/1.3 var(--field-sans)!important;min-height:30px!important}
     .practice-page .workbench .practice-pad-column .panel-bar .actions{gap:4px!important}
     .practice-page .problem-main .statement-body {padding-inline:clamp(12px,1.2vw,24px)!important}
@@ -547,9 +546,6 @@
     .practice-page :is(.practice-result-rail,.practice-output-panel.core-expanded-panel) #results .practice-cases .result-row:not([hidden]){gap:5px!important}
     .practice-page :is(.practice-result-rail,.practice-output-panel.core-expanded-panel) #results .case-picker {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scroll-snap-type:x proximity}
     .practice-page :is(.practice-result-rail,.practice-output-panel.core-expanded-panel) #results .case-picker button {min-width:32px;padding-inline:3px;scroll-snap-align:start}
-  }
-  @container (min-width:340px) {
-    .practice-page .practice-display .practice-result-rail .practice-result-links[data-result-tabs=six] {grid-template-columns:repeat(6,minmax(0,1fr))!important}
   }
 }
 

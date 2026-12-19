@@ -1,4 +1,5 @@
 import { newId } from './portable-id.js';
+import { emitFileOperation } from './ai-run-file-source.js';
 // A browser-local file library shared by the Projects workspace, the compact
 // Files dialog, practice, and the LeetCode extension.
 //
@@ -10,7 +11,7 @@ import { newId } from './portable-id.js';
 
 export const LIBRARY_KEY = 'codefield.workspace.library.v2';
 export const LIBRARY_VERSION = 2;
-export const MAX_VERSIONS = 24;
+const MAX_VERSIONS = 24;
 export const CONFLICT_LABEL = 'Conflicting edit from another window';
 
 /** True when a version is a draft kept by a merge because two windows changed the same file. */
@@ -86,7 +87,7 @@ export function languageFromFileName(name) {
   return EXTENSION_LANGUAGES[extension] || 'text';
 }
 
-export function baseFileName(name) {
+function baseFileName(name) {
   return String(name ?? '').replace(/\.[a-z0-9]+$/i, '');
 }
 
@@ -94,7 +95,7 @@ export function hasExtension(name) {
   return /\.[a-z0-9]+$/i.test(String(name ?? ''));
 }
 
-export function safeName(value, fallback = 'untitled') {
+function safeName(value, fallback = 'untitled') {
   let name = String(value ?? '')
     .replace(/[\\/]/g, '-')
     .replace(/[\u0000-\u001f\u007f]/g, '')
@@ -121,7 +122,7 @@ export function prettyProblemName(slug) {
     .join(' ') || 'Untitled problem';
 }
 
-export function problemFolders(library, slug, variant = false) {
+function problemFolders(library, slug, variant = false) {
   return (library?.entries || []).filter(entry =>
     entry.type === 'folder' &&
     entry.problem?.slug === slug &&
@@ -265,7 +266,7 @@ function readJSON(storage, key) {
   catch { return null; }
 }
 
-export function migrateLegacy(storage = globalThis.localStorage) {
+function migrateLegacy(storage = globalThis.localStorage) {
   const library = emptyLibrary();
   if (!storage?.getItem) return library;
 
@@ -617,7 +618,7 @@ export function findEntry(library, id) {
   return (library?.entries || []).find(entry => entry.id === id) || null;
 }
 
-export function childFolder(library, parentId, name) {
+function childFolder(library, parentId, name) {
   return (library?.entries || []).find(entry => entry.type === 'folder' &&
     entry.parentId === parentId && entry.name.toLowerCase() === String(name).toLowerCase()) || null;
 }
@@ -727,6 +728,13 @@ export function createFile(library, {
     library.ui.expandedFolderIds = [...new Set([...(library.ui.expandedFolderIds || []), parentId])];
   }
   library.updatedAt = now();
+  emitFileOperation({
+    path: pathFor(library, entry.id),
+    action: 'create',
+    code: entry.code,
+    language: entry.language,
+    revision: entry.updatedAt
+  });
   return entry;
 }
 
@@ -886,6 +894,13 @@ export function writeFile(library, id, code, {version = false, label = 'Version'
   entry.code = next;
   if (touch) entry.updatedAt = now();
   library.updatedAt = now();
+  emitFileOperation({
+    path: pathFor(library, entry.id),
+    action: 'write',
+    code: next,
+    language: entry.language,
+    revision: entry.updatedAt
+  });
   return {entry, changed: true, snapshot};
 }
 
@@ -945,7 +960,7 @@ export function resolveConflict(library, fileId, versionId, choice) {
   return {file: entry, choice, code: entry.code};
 }
 
-export function ensureProblemFolder(library, problem, {variant = false} = {}) {
+function ensureProblemFolder(library, problem, {variant = false} = {}) {
   const normalized = normalizeProblem({...problem, variant: problem?.variant || variant});
   if (!normalized) throw new Error('A problem slug is required.');
   const existing = findProblemFolder(library, normalized.slug, normalized.variant);
@@ -973,7 +988,7 @@ export function ensureProblemFolder(library, problem, {variant = false} = {}) {
   return folder;
 }
 
-export function ensureProblemFile(library, problem, language, {variant = false, kind = 'solution'} = {}) {
+function ensureProblemFile(library, problem, language, {variant = false, kind = 'solution'} = {}) {
   const folder = ensureProblemFolder(library, problem, {variant});
   const resolvedLanguage = LANGUAGE_EXTENSIONS[language] ? language : 'text';
   const fileName = kind + '.' + extensionFor(resolvedLanguage);
@@ -1049,35 +1064,6 @@ export function descendants(library, id) {
     }
   }
   return result;
-}
-
-export function searchLibrary(library, query, scope = 'all') {
-  const needle = String(query ?? '').trim().toLowerCase();
-  const problemFolders = new Set((library?.entries || [])
-    .filter(entry => entry.type === 'folder' && entry.problem?.slug)
-    .flatMap(entry => [entry.id, ...descendants(library, entry.id).map(item => item.id)]));
-  const matches = new Set();
-  for (const entry of library?.entries || []) {
-    if (scope === 'problems' && !problemFolders.has(entry.id) && !entry.problem) continue;
-    if (scope === 'files' && problemFolders.has(entry.id)) continue;
-    const path = pathFor(library, entry.id).toLowerCase();
-    const title = entry.problem?.title?.toLowerCase() || '';
-    const language = entry.language?.toLowerCase() || '';
-    if (!needle || entry.name.toLowerCase().includes(needle) || path.includes(needle) || title.includes(needle) || language.includes(needle)) {
-      matches.add(entry.id);
-    }
-  }
-  if (needle) {
-    // Keep ancestor folders visible so a matching nested file is reachable.
-    for (const id of [...matches]) {
-      let entry = findEntry(library, id);
-      while (entry && entry.parentId !== 'root') {
-        matches.add(entry.parentId);
-        entry = findEntry(library, entry.parentId);
-      }
-    }
-  }
-  return matches;
 }
 
 export function saveNamedFile(name, language, code, storage = globalThis.localStorage) {

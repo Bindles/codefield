@@ -4,13 +4,6 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { maskEmail, redactHomePaths, redactSensitiveText } from '../app/redact.js';
-import {
-  DIAGNOSTIC_FORMAT,
-  DIAGNOSTIC_OMITTED,
-  DIAGNOSTIC_VERSION,
-  buildDiagnosticBundle,
-  formatDiagnosticText
-} from '../app/diagnostics.js';
 import { buildBackup, parseBackup } from '../app/backup.js';
 import { cleanSnapshot } from '../app/share-snapshot.js';
 import { scrubExecutionText } from '../server/execution.js';
@@ -67,81 +60,6 @@ test('redactSensitiveText masks emails and home paths, and paths:false keeps pat
   assert.equal(redactSensitiveText('src/home/app.js and /app/home.html', { paths: true }), 'src/home/app.js and /app/home.html');
   assert.equal(redactSensitiveText('C:\\Users\\Ada\\notes.py', { paths: false }), 'C:\\Users\\Ada\\notes.py');
   assert.equal(redactSensitiveText('key ' + FAKE_KEY, { paths: false }), 'key <key>');
-});
-
-test('the diagnostic bundle omits source, file names, keys, emails and home paths by default', () => {
-  const bundle = buildDiagnosticBundle({
-    app: {
-      version: '0.6.2-alpha',
-      build: 'abc123def456',
-      route: '/app/projects.html?token=secret123#top',
-      language: 'python'
-    },
-    error: {
-      name: 'Error',
-      message: 'Could not save ' + FAKE_EMAIL + ' at C:\\Users\\Ada\\secret.py with ' + FAKE_KEY,
-      stack: 'Error: boom\n    at save (C:\\Users\\Ada\\Codefield\\app\\projects.js:10:5)'
-    },
-    storage: { files: 3, folders: 1, bytes: 1234, entries: 4, names: ['secret.py'], code: 'print(1)', paths: ['C:\\Users\\Ada'] },
-    environment: { userAgent: 'Mozilla/5.0 ' + FAKE_EMAIL, platform: 'Win32', language: 'en', online: true, viewport: { width: 1280, height: 900 }, home: 'C:\\Users\\Ada' },
-    steps: ['Open Files at C:\\Users\\Ada\\work', 'Press Run with ' + FAKE_KEY],
-    source: 'SECRET_SOURCE_MARKER',
-    sourceLanguage: 'python',
-    code: 'SECRET_CODE_MARKER',
-    files: [{ name: 'private.py', code: 'SECRET_CODE_MARKER' }],
-    apiKey: FAKE_KEY
-  }, { now: new Date('2026-12-17T00:00:00.000Z') });
-
-  const text = formatDiagnosticText(bundle);
-  assert.equal(bundle.format, DIAGNOSTIC_FORMAT);
-  assert.equal(bundle.version, DIAGNOSTIC_VERSION);
-  assert.equal(bundle.createdAt, '2026-12-17T00:00:00.000Z');
-  assert.equal(bundle.app.route, '/app/projects.html');
-  assert.equal(bundle.source, undefined);
-  assert.equal(bundle.code, undefined);
-  assert.equal(bundle.files, undefined);
-  assert.equal(bundle.apiKey, undefined);
-  assert.deepEqual(bundle.storage, { entries: 4, files: 3, folders: 1, bytes: 1234 });
-  assert.equal(bundle.environment.home, undefined);
-  assert.deepEqual(bundle.environment.viewport, { width: 1280, height: 900 });
-  assert.doesNotMatch(text, /AIzaSy|Ada|SECRET_SOURCE_MARKER|SECRET_CODE_MARKER|ada\.lovelace|secret123|private\.py/);
-  assert.match(bundle.error.message, /<email>/);
-  assert.match(bundle.error.message, /<home>\\secret\.py/);
-  assert.match(bundle.error.message, /<key>/);
-  assert.ok(bundle.error.stack.every(line => !/Users|Ada/.test(line)));
-  assert.ok(bundle.steps.every(line => !/Users|Ada|AIzaSy/.test(line)));
-  assert.ok(bundle.omitted.includes('Source code and file contents'));
-  assert.ok(DIAGNOSTIC_OMITTED.includes('Home and temporary folder paths'));
-  assert.equal(JSON.parse(text).format, DIAGNOSTIC_FORMAT);
-  // No source field unless asked.
-  const noSource = buildDiagnosticBundle({ source: 'print(1)' });
-  assert.equal(noSource.source, undefined);
-  assert.equal(buildDiagnosticBundle({}).error, null);
-});
-
-test('opt-in source is included only when asked and is still redacted', () => {
-  const bundle = buildDiagnosticBundle({
-    app: { language: 'python' },
-    error: 'boom at C:\\Users\\Ada\\app.py',
-    source: 'apiKey = "' + FAKE_KEY + '"\n# file /home/ada/notes.txt\nprint(1)\n'
-  }, { includeSource: true, now: new Date('2026-12-17T00:00:00.000Z') });
-  assert.ok(bundle.source);
-  assert.equal(bundle.source.language, 'python');
-  assert.match(bundle.source.text, /<key>|<redacted>/);
-  assert.match(bundle.source.text, /<home>\/notes\.txt/);
-  assert.doesNotMatch(bundle.source.text, /AIzaSy|\/home\/ada/);
-  assert.equal(bundle.source.truncated, false);
-  assert.equal(bundle.source.lines, 4);
-
-  const long = buildDiagnosticBundle({ source: 'a'.repeat(20010) }, { includeSource: true });
-  assert.equal(long.source.characters, 20010);
-  assert.equal(long.source.text.length, 20000);
-  assert.equal(long.source.truncated, true);
-
-  const kept = buildDiagnosticBundle({ error: 'open C:\\Users\\Ada\\app.py failed with ' + FAKE_EMAIL }, { includePaths: true });
-  assert.match(kept.error.message, /C:\\Users\\Ada\\app\.py/);
-  assert.match(kept.error.message, /<email>/);
-  assert.doesNotMatch(kept.error.message, /ada\.lovelace/);
 });
 
 test('scrubExecutionText removes cache, temp and home paths from compiler output', () => {

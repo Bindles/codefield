@@ -4,6 +4,8 @@
 // missing toolchain returns null so the caller can use the existing remote
 // provider without showing a second error.
 
+import {streamLocalTrace} from './trace-stream.js';
+
 const CAPABILITIES_PATH = '/api/execution/capabilities';
 const RUN_PATH = '/api/execution/run';
 const CAPABILITY_TTL = 60_000;
@@ -20,13 +22,13 @@ function cancelled() {
   return { ok: false, error: 'Cancelled.', output: '', stderr: '' };
 }
 
-async function fetchWithTimeout(url, options = {}, timeout = CAPABILITY_TIMEOUT) {
+async function fetchWithTimeout(url, options = {}, timeout = CAPABILITY_TIMEOUT, fetchImpl = fetch) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   const abort = () => controller.abort();
   options.signal?.addEventListener('abort', abort, { once: true });
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetchImpl(url, { ...options, signal: controller.signal });
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', abort);
@@ -37,7 +39,7 @@ async function fetchWithTimeout(url, options = {}, timeout = CAPABILITY_TIMEOUT)
  * A failed probe is cached only briefly. Starting the local server after the
  * page has loaded should work on the next run, not after a full minute.
  */
-export async function localExecutionProviders({ signal } = {}) {
+export async function localExecutionProviders({ signal, fetchImpl = fetch } = {}) {
   const ttl = cachedFailed ? CAPABILITY_FAILURE_TTL : CAPABILITY_TTL;
   if (cachedProviders && Date.now() - cachedAt < ttl) return cachedProviders;
   if (pendingProviders) return pendingProviders;
@@ -46,7 +48,7 @@ export async function localExecutionProviders({ signal } = {}) {
       const response = await fetchWithTimeout(CAPABILITIES_PATH, {
         headers: { Accept: 'application/json' },
         signal
-      });
+      }, CAPABILITY_TIMEOUT, fetchImpl);
       if (!response.ok) throw new Error('Local execution is unavailable.');
       const data = await response.json();
       if (!Array.isArray(data?.providers)) throw new Error('Local execution returned an invalid capability list.');
@@ -155,4 +157,21 @@ export async function runLocalProgram(language, code, { signal } = {}) {
   // remote provider still gets a chance to run the program.
   if (typeof data.ok !== 'boolean') return null;
   return normalized(data, language);
+}
+
+/**
+ * Stream Go/Rust trace diffs from the local companion. Returns null when the
+ * local server, toolchain or streaming route is missing so callers can fall
+ * back to the non-streaming provider without a second error.
+ */
+export async function runLocalTraceStream({language, code, signal, onEvent, painter, fetchImpl = fetch, endpoint} = {}) {
+  if (!LOCAL_LANGUAGES.has(language)) return null;
+  const providers = await localExecutionProviders({signal, fetchImpl});
+  if (signal?.aborted) {
+    return {ok: false, cancelled: true, error: 'Cancelled.', events: [], diffs: [], compile: null, stats: {diffs: 0, firstPaintMs: null, maxPaintMs: 0, compileMs: 0}};
+  }
+  if (!providers.some(provider => provider.language === language)) return null;
+  const result = await streamLocalTrace({language, code, signal, fetchImpl, endpoint, onEvent, painter});
+  if (result.unavailable) return null;
+  return result;
 }

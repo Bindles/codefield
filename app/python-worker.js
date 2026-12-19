@@ -1,18 +1,24 @@
 import {debugSource} from '../src/debug-print.js';
 let output=[],errors=[],outputBytes=0,errorBytes=0,outputLimited=false,errorLimited=false;
 const outputLimit=200000;
+const outputLimitText='Output limit reached (200,000 characters). Run stopped.';
+const limitError=()=>{const error=new Error(outputLimitText);error.name='OutputLimitError';return error};
 const writeOut=line=>{
- const text=String(line);
- if(outputBytes>=outputLimit){outputLimited=true;return}
- const room=outputLimit-outputBytes,chunk=text.length>room?text.slice(0,room):text;
- output.push(chunk);outputBytes+=chunk.length;if(text.length>room)outputLimited=true;
+ const text=String(line),used=outputBytes+(output.length?1:0);
+ if(used>=outputLimit){outputLimited=true;throw limitError()}
+ const room=outputLimit-used,chunk=text.length>room?text.slice(0,room):text;
+ output.push(chunk);outputBytes=used+chunk.length;
+ if(text.length>room){outputLimited=true;throw limitError()}
 };
 const writeErr=line=>{
- const text=String(line);
- if(errorBytes>=outputLimit){errorLimited=true;return}
- const room=outputLimit-errorBytes,chunk=text.length>room?text.slice(0,room):text;
- errors.push(chunk);errorBytes+=chunk.length;if(text.length>room)errorLimited=true;
+ const text=String(line),used=errorBytes+(errors.length?1:0);
+ if(used>=outputLimit){errorLimited=true;throw limitError()}
+ const room=outputLimit-used,chunk=text.length>room?text.slice(0,room):text;
+ errors.push(chunk);errorBytes=used+chunk.length;
+ if(text.length>room){errorLimited=true;throw limitError()}
 };
+const outputText=()=>{const joined=output.join('\n');if(joined.length>outputLimit){outputLimited=true;return joined.slice(0,outputLimit)}return joined};
+const errorText=()=>{const joined=errors.join('\n');if(joined.length>outputLimit){errorLimited=true;return joined.slice(0,outputLimit)}return joined};
 function errorDetails(error){
  const detail=String(error?.message||error||'');
  const frames=[...detail.matchAll(/File\s+["']([^"']+)["'],\s*line\s+(\d+)/g)].map(match=>({path:match[1],line:Number(match[2])}));
@@ -121,10 +127,18 @@ json.dumps({name: {m: ("method" if callable(getattr(t, m)) else "property") for 
      python.runPython("del __cf_visual\ntry:\n    del __cf_json\nexcept Exception:\n    pass");
     }catch{}
    }
-   self.postMessage({type:'result',id:data.id,result:{ok:true,output:output.join('\n'),outputLimited,stderr:errors.join('\n'),errorLimited,value:value==null?'':String(value).slice(0,200000),visualJson,visualType,methods:[]}});
+   self.postMessage({type:'result',id:data.id,result:{ok:true,output:outputText(),outputLimited,stderr:errorText(),errorLimited,value:value==null?'':String(value).slice(0,200000),visualJson,visualType,methods:[]}});
    if(!remembered&&value?.destroy)value.destroy();
   }
-  catch(error){self.postMessage({type:'result',id:data.id,result:{ok:false,output:output.join('\n'),outputLimited,stderr:errors.join('\n'),errorLimited,error:String(error.message||error),errorInfo:errorDetails(error)}})}
+  catch(error){
+   const raw=String(error?.message||error);
+   const limited=outputLimited||errorLimited;
+   // Pyodide turns the thrown JS limit error into a Python OSError. The
+   // limited flag is the reliable signal that our cap stopped the run.
+   const hitLimit=limited;
+   const errorInfo=hitLimit?{runtime:'python',className:'OutputLimitError',message:outputLimitText,detail:raw,line:null,column:1,frames:[]}:errorDetails(error);
+   self.postMessage({type:'result',id:data.id,result:{ok:false,output:outputText(),outputLimited,stderr:errorText(),errorLimited,error:hitLimit?outputLimitText:raw,errorInfo}})
+  }
  };
  self.postMessage({type:'ready'});
 } catch(error){self.postMessage({type:'failure',error:String(error)})}

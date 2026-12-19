@@ -1,0 +1,374 @@
+{
+  "name": "python-tuple-loop",
+  "language": "python",
+  "source": "def summarize(pairs):\n    total = 0\n    big = 0\n    for price, qty in pairs:\n        if price > 10:  # big order\n            total += price\n        else:\n            big += 1\n    return total, big\nprint(*summarize([(12, 1), (5, 2)]))",
+  "bindings": "price, qty",
+  "tracked": [
+    "pairs",
+    "total",
+    "big",
+    "price",
+    "qty"
+  ],
+  "rawSteps": [
+    {
+      "line": 1,
+      "event": "line",
+      "variables": [
+        {
+          "name": "summarize",
+          "value": "<function>"
+        }
+      ]
+    },
+    {
+      "line": 2,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "line": 3,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "0"
+        },
+        {
+          "name": "big",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "line": 4,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "0"
+        },
+        {
+          "name": "big",
+          "value": "0"
+        },
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "qty",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "line": 5,
+      "event": "condition",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "0"
+        },
+        {
+          "name": "big",
+          "value": "0"
+        },
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "qty",
+          "value": "1"
+        }
+      ],
+      "result": true
+    },
+    {
+      "line": 6,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "0"
+        },
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "qty",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "line": 4,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "0"
+        },
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "qty",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "line": 5,
+      "event": "condition",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "0"
+        },
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "qty",
+          "value": "2"
+        }
+      ],
+      "result": false
+    },
+    {
+      "line": 8,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "1"
+        },
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "qty",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "line": 4,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "1"
+        },
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "qty",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "line": 9,
+      "event": "line",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "1"
+        },
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "qty",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "line": 9,
+      "event": "return",
+      "variables": [
+        {
+          "name": "pairs",
+          "value": "[[12, 1], [5, 2]]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        },
+        {
+          "name": "big",
+          "value": "1"
+        },
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "qty",
+          "value": "2"
+        }
+      ],
+      "result": "[12, 1]"
+    },
+    {
+      "line": 10,
+      "event": "line",
+      "variables": [
+        {
+          "name": "summarize",
+          "value": "<function>"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "trace": {
+      "status": "complete",
+      "steps": 15,
+      "events": {
+        "start": 1,
+        "assignment": 8,
+        "condition": 2,
+        "line": 2,
+        "return": 1,
+        "end": 1
+      }
+    },
+    "atlas": {
+      "points": 15,
+      "visitedLines": 9,
+      "lines": 9,
+      "blockKinds": [
+        "scope",
+        "loop",
+        "branch",
+        "branch"
+      ],
+      "loopPasses": 7,
+      "changes": 17
+    },
+    "xray": {
+      "edges": [
+        {
+          "from": "pairs",
+          "to": "price",
+          "line": 4,
+          "kind": "loop"
+        },
+        {
+          "from": "pairs",
+          "to": "qty",
+          "line": 4,
+          "kind": "loop"
+        },
+        {
+          "from": "price",
+          "to": "total",
+          "line": 6,
+          "kind": "update"
+        }
+      ],
+      "bindingNames": [
+        "price",
+        "qty"
+      ]
+    },
+    "scene": {
+      "index": 8,
+      "event": "condition",
+      "activeLine": 5,
+      "iterationItem": "",
+      "conditionTruth": false,
+      "valueChangeKind": "branch"
+    },
+    "stepEvents": {
+      "total": 15,
+      "traceIdPrefix": "trace-"
+    },
+    "walkthrough": {
+      "source": "trace",
+      "beats": 9,
+      "variableBeats": 8
+    }
+  }
+}

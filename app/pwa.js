@@ -626,14 +626,57 @@ function watchInstallEntry() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchInstallEntry, {once: true});
 else watchInstallEntry();
 
+// Chunk-failure and offline recovery load on every page, before the optional
+// service worker starts. The module never reloads without a learner action.
+let updateRecovery = null;
+const ensureUpdateRecovery = () => {
+  if (updateRecovery) return Promise.resolve(updateRecovery);
+  return import('./update-recovery.js').then(({ createUpdateRecovery }) => {
+    if (!updateRecovery) {
+      updateRecovery = createUpdateRecovery({ window, document, navigator, location });
+      window.__cfUpdateRecovery = updateRecovery;
+    }
+    return updateRecovery;
+  }).catch(() => null);
+};
+void ensureUpdateRecovery();
+
+// OPS03: keep runtime availability honest while offline. Playground and Files
+// share this controller so cache state and reconnect checks stay in one place.
+let offlineReadiness = null;
+const ensureOfflineReadiness = () => {
+  if (offlineReadiness) return Promise.resolve(offlineReadiness);
+  if (window.__cfOfflineReadiness) {
+    offlineReadiness = window.__cfOfflineReadiness;
+    return Promise.resolve(offlineReadiness);
+  }
+  return import('./offline-readiness.js').then(({ getOfflineReadiness }) => {
+    if (!offlineReadiness) {
+      offlineReadiness = window.__cfOfflineReadiness || getOfflineReadiness({
+        window, document, navigator,
+        fetchImpl: typeof window.fetch === 'function' ? window.fetch.bind(window) : null
+      });
+      window.__cfOfflineReadiness = offlineReadiness;
+      if (!offlineReadiness.state?.initialized) void offlineReadiness.refresh();
+    }
+    return offlineReadiness;
+  }).catch(() => null);
+};
+void ensureOfflineReadiness();
+
 // A new service worker waits until the learner chooses "Update ready — Reload".
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const bootAssetUrls = () => {
     const urls = new Set();
+    // Cache the current workspace page too: the first visit is uncontrolled,
+    // so the navigation response itself is not stored by the fetch handler.
+    try {
+      if (/^\/app(?:\/|$)/.test(location.pathname)) urls.add(location.origin + location.pathname);
+    } catch {}
     const add = value => {
       try {
         const url = new URL(value, location.href);
-        if (url.origin === location.origin && /\/(?:route-chunk-[A-Z0-9]{8,}\.js|route-[\w-]+\.[A-Z0-9]+\.(?:bundle\.)?(?:js|css))$/.test(url.pathname)) urls.add(url.href);
+        if (url.origin === location.origin && /(?:^|\/)(?:route-chunk-[A-Z0-9]{8,}\.js|route-[\w-]+\.[A-Z0-9]+\.(?:bundle\.)?(?:js|css))$/.test(url.pathname)) urls.add(url.href);
       } catch {}
     };
     for (const entry of performance.getEntriesByType?.('resource') || []) add(entry.name);
@@ -643,7 +686,16 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     return [...urls].slice(0, 64);
   };
   const showUpdate = registration => {
-    if (!registration?.waiting || document.getElementById('cf-update-ready')) return;
+    if (!registration?.waiting) return;
+    const existingButton = document.getElementById('cf-update-ready');
+    if (existingButton) {
+      void ensureUpdateRecovery().then(recovery => recovery?.updateReady?.({ registration }));
+      return;
+    }
+    // A version poll may have shown the generic recovery notice first.
+    // Replace it with the service-worker-aware reload button instead of
+    // leaving two "Update ready" controls on the page.
+    document.getElementById('cf-update-recovery')?.remove();
     const button = document.createElement('button');
     button.type = 'button';
     button.id = 'cf-update-ready';
@@ -652,10 +704,16 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     button.setAttribute('aria-label', 'Reload Codefield to use the new version');
     button.addEventListener('click', () => {
       button.disabled = true;
+      try {
+        window.dispatchEvent(new Event('cf:flush-drafts'));
+        window.codefieldFlushDrafts?.();
+      } catch {}
+      void ensureUpdateRecovery().then(recovery => recovery?.flushDrafts?.());
       registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
       navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
     });
     document.body.append(button);
+    void ensureUpdateRecovery().then(recovery => recovery?.updateReady?.({ registration }));
   };
 
   // Warming is only for the first visit, before a worker controls the page.

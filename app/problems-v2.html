@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="stylesheet" href="./route-problems-v2.25AC6B0C7E.css" data-sources="./field.css,./field-study.css,./studio-layout.css,./compact-error.css,../src/editor.css,./style.css,./shell.css,./modern.css,./unified-nav.css,lesson-bench.css,./board-ui.css,./ui-system.css,./solution-compare.css,./space-workspace.css,./practice-workspace.css,./problem-visual.css,./signature.css,./lyra.css,./core-foundation.css,./playground-cockpit.css,./practice-frame.css:practiceFrame">
+  <style>@layer result-tabs;</style>
+  <link rel="stylesheet" href="./route-problems-v2.B18C24B808.css" data-sources="./field.css,./field-study.css,./studio-layout.css,./compact-error.css,../src/editor.css,./style.css,./shell.css,./modern.css,./unified-nav.css,lesson-bench.css,./board-ui.css,./ui-system.css,./solution-compare.css,./space-workspace.css,./practice-workspace.css,./problem-visual.css,./signature.css,./lyra.css,./core-foundation.css,./playground-cockpit.css,./practice-frame.css:practiceFrame">
   <script defer src="./studio-layout.js"></script>
   <meta charset="utf-8">
   <style>@layer phone-polish;</style>
@@ -20,8 +21,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Codefield">
   <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
-<link rel="modulepreload" href="./route-problems-v2.2B2B842B07.bundle.js">
-  <script type="module" src="./route-problems-v2.2B2B842B07.bundle.js" data-modules="unified-nav.js,practice.js,appearance.js"></script><script>if(parent!==window && new URLSearchParams(location.search).get("view")==="lesson")document.documentElement.classList.add("lesson-view")</script>
+<link rel="modulepreload" href="./route-problems-v2.7E4C656B3D.bundle.js">
+  <script type="module" src="./route-problems-v2.7E4C656B3D.bundle.js" data-modules="unified-nav.js,practice.js,appearance.js"></script><script>if(parent!==window && new URLSearchParams(location.search).get("view")==="lesson")document.documentElement.classList.add("lesson-view")</script>
 
 
 
@@ -240,7 +241,7 @@
 
       <section class="workbench" aria-label="Solution editor">
         <div class="panel-bar">
-          <div class="panel-title"><span class="ruby-dot">◆</span><label for="practice-language" class="sr-only">Language</label><select id="practice-language" aria-label="Solution language"><option value="javascript">JavaScript</option><option value="ruby">Ruby</option><option value="python">Python</option><option value="rust">Rust</option><option value="cpp">C++</option><option value="csharp">C#</option><option value="java">Java</option><option value="crystal">Crystal</option><option value="go">Go</option><option value="elixir">Elixir</option></select><span class="saved" id="draft-status">Draft saved</span></div>
+          <div class="panel-title"><span class="ruby-dot">◆</span><label for="practice-language" class="sr-only">Language</label><select id="practice-language" aria-label="Solution language"><option value="javascript">JavaScript</option><option value="ruby">Ruby</option><option value="python">Python</option><option value="rust">Rust</option><option value="cpp">C++</option><option value="csharp">C#</option><option value="java">Java</option><option value="crystal">Crystal</option><option value="go">Go</option></select><span class="saved" id="draft-status">Draft saved</span></div>
           <div class="actions">
             <button id="practice-reset" class="text-button" type="button">Reset code</button>
           </div>
@@ -306,11 +307,9 @@
 /* First-declared layer: layered !important rules in the route CSS would win
    over unlayered important overrides. */
 body.practice-page .top .focus-toggle::before { content: none !important; }
-/* Keep the six result tabs equal on every width. practice-frame.css owns a
-   three-column !important rule, so this earlier layer must own the grid. */
+/* result-tabs.css owns the six-column grid; keep the rail alignment here. */
 body.practice-page .practice-result-links {
   display: grid !important;
-  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   gap: 3px !important;
   overflow: visible !important;
 }
@@ -370,7 +369,6 @@ body.practice-page .practice-result-links button {
   body.practice-page .practice-mobile-tabs button { min-height: 44px !important; }
   body.practice-page .practice-result-links {
     display: grid !important;
-    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     flex-wrap: nowrap !important;
     gap: 3px !important;
     overflow: visible !important;

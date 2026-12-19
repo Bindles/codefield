@@ -5,6 +5,7 @@ import {lineOverview} from './line-overview.js';
 import {inferVariables} from '../src/inference.js';
 import {expressionPreview} from '../src/method-preview.js';
 import {createTraceView} from '../src/trace-view.js';
+import {analyzeXrayFlow, xrayBindingNames} from './xray-flow.js';
 
 // This panel never evaluates the learner's code. Trace data is supplied by its host.
 export function mountInsights(host,language,getEditor,getObservation){
@@ -234,19 +235,48 @@ export function mountInsights(host,language,getEditor,getObservation){
     return left+right;
   }
   function linePercent(line,total){return total<=1?50:3+((line-1)/(total-1))*94;}
-  function parameterNames(source){
+  function loopNames(source){
+    const names=[],add=raw=>names.push(...xrayBindingNames(raw));
+    for(const match of source.matchAll(/\bfor\s*\(\s*(?:(?:const|let|var)\s+)?(\[[^\]]*\]|\{[^}]*\}|[A-Za-z_$][\w$]*)\s+(?:of|in)\b/g))add(match[1]);
+    for(const match of source.matchAll(/\bfor\s+(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s+in\b/g))add(match[1]);
+    for(const match of source.matchAll(/\bfor\s*\(\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/g))add(match[1]);
+    return [...new Set(names)];
+  }
+  function loopReceivers(source){
     const names=[];
-    const add=text=>{for(const raw of String(text).split(',')){const name=(raw.trim().replace(/^\.\.\./,'').match(/^[A-Za-z_$][\w$]*/)||[])[0];if(name)names.push(name)}};
+    for(const match of source.matchAll(/\b([A-Za-z_$][\w$]*)\s*\.\s*(?:each(?:_with_index|_with_object|_char|_byte|_line|_index|_key|_value)?|map|flat_map|select|filter|reject|reduce|inject|times|upto|downto|step|forEach|collect)\b/g))names.push(match[1]);
+    for(const match of source.matchAll(/\bfor\s+(?:\([^)]*\)|[^:;\n]+?)\s+(?:in|of)\s+([A-Za-z_$][\w$]*)\b/g))names.push(match[1]);
+    return [...new Set(names)];
+  }
+  function parameterNames(source){
+    const names=[],add=text=>names.push(...xrayBindingNames(text));
     for(const match of source.matchAll(/(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>/g))add(match[1]??match[2]??'');
     for(const match of source.matchAll(/\b(?:function|def|fn)\s+[A-Za-z_]\w*\s*\(([^)]*)\)/g))add(match[1]);
     for(const match of source.matchAll(/\|([^|\n]+)\|/g))add(match[1]);
     return [...new Set(names)];
   }
+  function literalType(lines,name){
+    const matcher=new RegExp('(?:^|[^A-Za-z0-9_$])'+escapeFlow(name)+'\\s*=(?!=|>)\\s*(.*)$');
+    for(const line of lines){
+      const hit=matcher.exec(line);if(!hit)continue;
+      const value=hit[1].trim();
+      if(/^\[/.test(value))return 'Array';
+      if(/^\{/.test(value))return 'Hash';
+      if(/^["'\u0060]/.test(value))return 'String';
+      if(/^-?\d/.test(value))return 'Integer';
+      if(/^(?:true|false)\b/.test(value))return 'Boolean';
+      return '';
+    }
+    return '';
+  }
   function buildFlow(source,inferred){
     const lines=source.split('\n'),vars=[],seen=new Set();
-    const masked=source.replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1|\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*/g,match=>match.replace(/[^\n]/g,' '));
+    const masked=source.replace(/(["'\u0060])(?:\\.|(?!\1)[^\\])*\1|\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*/g,match=>match.replace(/[^\n]/g,' '));
     const known=new Set(inferred.map(([name])=>name));
-    const candidates=[...inferred,...parameterNames(masked).filter(name=>!known.has(name)).map(name=>[name,'param'])];
+    const params=parameterNames(masked).filter(name=>!known.has(name));
+    const loops=loopNames(masked).filter(name=>!known.has(name)&&!params.includes(name));
+    const receivers=loopReceivers(masked).filter(name=>!known.has(name)&&!params.includes(name)&&!loops.includes(name));
+    const candidates=[...inferred,...params.map(name=>[name,'param']),...loops.map(name=>[name,'loop']),...receivers.map(name=>[name,literalType(lines,name)])];
     for(const [name,type] of candidates){
       if(seen.has(name)||vars.length>=7)continue;seen.add(name);
       const pattern=new RegExp('(^|[^A-Za-z0-9_$])'+escapeFlow(name)+'(?![A-Za-z0-9_$])','g');
@@ -293,14 +323,19 @@ export function mountInsights(host,language,getEditor,getObservation){
   }
   function renderXRay(source,inferred,overview){
     const editor=getEditor();if(!editor)return;
-    const lines=source.split('\n'),kinds=lines.map(classify),flow=buildFlow(source,inferred),analysis=codeInsights(source);
+    const lines=source.split('\n'),kinds=lines.map(classify),flow=buildFlow(source,inferred),flowAnalysis=analyzeXrayFlow(source,flow.vars);
+    const analysis=codeInsights(source);
+    const roleInfo=name=>flowAnalysis.byName[name]||{writes:[],reads:[],sources:[],dependents:[]};
+    const roleLines=value=>[...new Set([...roleInfo(value.name).writes,...roleInfo(value.name).reads])].sort((a,b)=>a-b);
+    const visibleVars=flow.vars.filter(value=>roleLines(value).length>0);
+    const trackedVars=visibleVars.length?visibleVars:flow.vars;
     const caret=editor.getCaret(),caretLine=source.slice(0,caret).split('\n').length;
-    const cursorName=flow.vars.find(value=>value.name===wordAt(source,caret))?.name||null;
-    const auto=flow.vars.slice().sort((a,b)=>b.byLine.length-a.byLine.length||b.hits.length-a.hits.length)[0]?.name||null;
-    const selected=pinnedFlow&&flow.vars.some(value=>value.name===pinnedFlow)?pinnedFlow:(cursorName||auto);
-    const active=flow.vars.find(value=>value.name===selected)||null;
+    const cursorName=trackedVars.find(value=>value.name===wordAt(source,caret))?.name||null;
+    const auto=trackedVars.slice().sort((a,b)=>roleLines(b).length-roleLines(a).length||b.hits.length-a.hits.length)[0]?.name||null;
+    const selected=pinnedFlow&&trackedVars.some(value=>value.name===pinnedFlow)?pinnedFlow:(cursorName||auto);
+    const active=trackedVars.find(value=>value.name===selected)||null;
     const status=pinnedFlow&&active?'locked on '+active.name:cursorName&&active?'following '+active.name:active?'showing '+active.name:'place the cursor on a name';
-    const links=flow.vars.reduce((sum,value)=>sum+Math.max(0,value.byLine.length-1),0);
+    const links=trackedVars.reduce((sum,value)=>sum+Math.max(0,roleLines(value).length-1),0);
     const jumpTo=(line,name)=>{
       const start=lineStartAt(source,line);
       const wanted=name?flow.vars.find(value=>value.name===name):null;
@@ -315,42 +350,93 @@ export function mountInsights(host,language,getEditor,getObservation){
     const badge=make('div',undefined,'xray-badge');badge.append(make('strong',String(links)),make('span',links===1?'link':'links'));
     head.append(copy,badge);wrap.append(head);
     const facts=make('div',undefined,'xray-facts');
-    for(const [value,label] of [[overview.lines,'line'], [flow.vars.length,'value'], [kinds.filter(kind=>kind==='loop').length,'loop'], [kinds.filter(kind=>kind==='branch').length,'branch']]){
+    for(const [value,label] of [[overview.lines,'line'], [trackedVars.length,'value'], [kinds.filter(kind=>kind==='loop').length,'loop'], [kinds.filter(kind=>kind==='branch').length,'branch']]){
       const fact=make('span',undefined,'xray-fact');fact.append(make('b',String(value)),label==='branch'?(value===1?'branch':'branches'):label+(value===1?'':'s'));facts.append(fact);
     }
     wrap.append(facts);
-    if(flow.vars.length){
+    if(trackedVars.length){
       const lanes=make('div',undefined,'xray-lanes');lanes.setAttribute('aria-label','Value paths. Each row is one value and each dot is a line where it appears.');
       const laneHead=make('div',undefined,'xray-lanes-head');const follow=make('span',status,'xray-follow');follow.setAttribute('aria-live','polite');laneHead.append(make('span','VALUE PATHS'),follow);
       lanes.append(laneHead);
-      for(const value of flow.vars.slice(0,6)){
-        const lane=make('div',undefined,'xray-lane'+(value===active?' is-active':''));lane.style.setProperty('--flow',value.color);lane.title=`${value.hits.length} mentions across ${value.byLine.length} ${value.byLine.length===1?'line':'lines'}`;
+      for(const value of trackedVars.slice(0,6)){
+        const roles=roleInfo(value.name),distinct=roleLines(value);
+        const lane=make('div',undefined,'xray-lane'+(value===active?' is-active':''));lane.style.setProperty('--flow',value.color);lane.title=`${distinct.length} ${distinct.length===1?'line':'lines'} · ${roles.writes.length} ${roles.writes.length===1?'write':'writes'} · ${roles.reads.length} ${roles.reads.length===1?'read':'reads'}`;
         const label=make('button',undefined,'xray-lane-label');label.type='button';label.setAttribute('aria-pressed',String(value===active));label.title='Follow '+value.name;
         label.append(make('i',undefined,'xray-lane-dot'),make('span',value.name),make('small',value.type));
         label.onclick=()=>{pinnedFlow=pinnedFlow===value.name?null:value.name;focusFlow=value.name;render();};
         const track=make('div',undefined,'xray-track'),rail=make('i',undefined,'xray-rail');
-        const first=linePercent(value.byLine[0],lines.length),last=linePercent(value.byLine.at(-1),lines.length);
+        const first=linePercent(distinct[0]??1,lines.length),last=linePercent(distinct.at(-1)??1,lines.length);
         rail.style.left=first+'%';rail.style.right=(100-last)+'%';if(first===last)rail.hidden=true;
         track.append(rail);
-        for(const [line,count] of value.counts){
-          const dot=make('button',undefined,'xray-dot'+(line===value.defLine?' is-def':' is-use'));dot.type='button';dot.style.left=linePercent(line,lines.length)+'%';dot.title='Line '+line+(count>1?' · '+count+' mentions':'');dot.setAttribute('aria-label','Jump to line '+line+' for '+value.name);
+        for(const line of distinct){
+          const count=value.counts.get(line)||1;
+          const written=roles.writes.includes(line),read=roles.reads.includes(line);
+          const dot=make('button',undefined,'xray-dot'+(line===value.defLine?' is-def':' is-use')+(written?' is-write':'')+(read?' is-read':'')+(written&&read?' is-both':''));
+          dot.type='button';dot.style.left=linePercent(line,lines.length)+'%';
+          const role=written&&read?'reads and writes':written?(line===value.defLine?'starts':'writes'):'reads';
+          dot.title='Line '+line+' · '+role+' '+value.name+(count>1?' · '+count+' mentions':'');
+          dot.setAttribute('aria-label',role[0].toUpperCase()+role.slice(1)+' '+value.name+' on line '+line+(count>1?', '+count+' mentions':'')+'. Jump to line.');
           dot.onclick=()=>jumpTo(line,value.name);
           track.append(dot);
         }
-        lane.append(label,track,make('span',String(value.byLine.length),'xray-lane-count'));lanes.append(lane);
+        lane.append(label,track,make('span',String(distinct.length),'xray-lane-count'));lanes.append(lane);
       }
-      if(flow.vars.length>6)laneHead.append(make('span','+'+(flow.vars.length-6),'xray-more'));
+      if(trackedVars.length>6)laneHead.append(make('span','+'+(trackedVars.length-6),'xray-more'));
       wrap.append(lanes);
     } else {
       const empty=make('div',undefined,'xray-empty');empty.append(make('strong','No named values yet.'),make('p','Add a value such as count = 0 to start a path.'));wrap.append(empty);
     }
-    if(active){
-      const stops=[...new Map(active.hits.map(hit=>[hit.line,hit])).values()];
+    const activeInfo=active?(flowAnalysis.byName[active.name]||{writes:[],reads:[],sources:[],dependents:[]}):null;
+    if(active&&activeInfo){
+      const tracked=new Set(trackedVars.map(value=>value.name));
+      const sources=activeInfo.sources.filter(name=>tracked.has(name));
+      const dependents=activeInfo.dependents.filter(name=>tracked.has(name));
+      const connections=make('section',undefined,'xray-connections');
+      connections.setAttribute('aria-label','Value connections for '+active.name);
+      const connHead=make('div',undefined,'xray-conn-head');
+      connHead.append(make('span','CAUSAL FLOW'),make('span',sources.length+' '+(sources.length===1?'source':'sources')+' · '+dependents.length+' '+(dependents.length===1?'feed':'feeds'),'xray-conn-summary'));
+      connections.append(connHead);
+      const side=(title,names,emptyText,kind)=>{
+        const sideNode=make('div',undefined,'xray-conn-side is-'+kind);
+        sideNode.append(make('small',title));
+        const chips=make('div',undefined,'xray-conn-chips');
+        if(names.length){
+          for(const name of names){
+            const sourceVariable=flow.vars.find(value=>value.name===name);
+            const chip=make('button',name,'xray-conn-chip');chip.type='button';
+            chip.style.setProperty('--flow',sourceVariable?.color||'#c9b6ff');
+            const relation=(flowAnalysis.edges||[]).find(edge=>kind==='sources'?(edge.from===name&&edge.to===active.name):(edge.from===active.name&&edge.to===name));
+            chip.title=(kind==='sources'?'Follow '+name+', a source for '+active.name:'Follow '+name+', which '+active.name+' feeds')+(relation?' · line '+relation.line+' ('+relation.kind+')':'');
+            chip.setAttribute('aria-label',chip.title);
+            chip.onclick=()=>{pinnedFlow=name;focusFlow=name;render();};
+            chips.append(chip);
+          }
+        } else chips.append(make('span',emptyText,'xray-conn-none'));
+        sideNode.append(chips);
+        return sideNode;
+      };
+      const center=make('div',undefined,'xray-conn-node');
+      const centerMark=make('i',undefined,'xray-conn-mark');centerMark.style.setProperty('--flow',active.color);
+      center.append(centerMark,make('code',active.name));
+      center.setAttribute('aria-label','Active value '+active.name);
+      const track=make('div',undefined,'xray-conn-track');
+      const leftArrow=make('span','→','xray-conn-arrow'),rightArrow=make('span','→','xray-conn-arrow');
+      leftArrow.setAttribute('aria-hidden','true');rightArrow.setAttribute('aria-hidden','true');
+      track.append(side('BUILT FROM',sources,'starts here','sources'),leftArrow,center,rightArrow,side('FEEDS',dependents,'not used again','dependents'));
+      connections.append(track);
+      wrap.append(connections);
+    }
+    if(active&&activeInfo){
+      const stops=roleLines(active).map(line=>active.hits.find(hit=>hit.line===line)||{line,position:lineStartAt(source,line)});
       const trail=make('div',undefined,'xray-trail');
-      const trailHead=make('div',undefined,'xray-trail-head');trailHead.append(make('span','TRAIL · '+active.name),make('span',stops.length+(stops.length===1?' stop':' stops'),'xray-trail-count'));trail.append(trailHead);
+      const trailHead=make('div',undefined,'xray-trail-head');
+      const trailMeta=make('span',undefined,'xray-trail-meta');
+      trailMeta.append(make('span',stops.length+(stops.length===1?' stop':' stops'),'xray-trail-count'),make('span',activeInfo.writes.length+' '+(activeInfo.writes.length===1?'write':'writes')+' · '+activeInfo.reads.length+' '+(activeInfo.reads.length===1?'read':'reads'),'xray-trail-roles'));
+      trailHead.append(make('span','TRAIL · '+active.name),trailMeta);trail.append(trailHead);
       for(const hit of stops.slice(0,8)){
         const kind=kinds[hit.line-1],text=(lines[hit.line-1]||'').trim();
-        const label=hit.line===active.defLine?'starts':kind==='return'?'returns':kind==='assign'?'updates':kind==='loop'?'loops':kind==='branch'?'checks':'uses';
+        const written=activeInfo.writes.includes(hit.line),read=activeInfo.reads.includes(hit.line);
+        const label=kind==='return'?'returns':written?(hit.line===active.defLine?(kind==='loop'?'loops':'starts'):'updates'):read?(kind==='branch'?'checks':'reads'):kind==='loop'?'loops':kind==='branch'?'checks':'uses';
         const row=make('button',undefined,'xray-trail-row');row.type='button';row.setAttribute('aria-label','Line '+hit.line+', '+label+': '+text);
         row.append(make('span',String(hit.line),'xray-trail-line'),make('span',label,'xray-trail-kind'),make('code',text.slice(0,120)||' '),make('span',(active.counts.get(hit.line)||1)>1?'×'+active.counts.get(hit.line):'','xray-trail-times'));
         row.onclick=()=>jumpTo(hit.line,active.name);trail.append(row);
@@ -358,17 +444,22 @@ export function mountInsights(host,language,getEditor,getObservation){
       wrap.append(trail);
     }
     const map=make('div',undefined,'xray-map');map.setAttribute('role','group');map.setAttribute('aria-label','Code line map. Click a line to jump.');
+    const activeLines=active?new Set(roleLines(active)):null;
     for(const [index,text] of lines.slice(0,120).entries()){
       const kind=kinds[index];
       if(kind==='gap'){map.append(make('div',undefined,'xray-line is-gap'));continue;}
       const cleaned=text.trim(),row=make('button',undefined,'xray-line');row.type='button';row.dataset.kind=kind;
-      const onLine=active?active.counts.has(index+1):false;
+      const onLine=Boolean(activeLines&&activeLines.has(index+1));
       if(active){row.classList.toggle('is-flow',onLine);row.classList.toggle('is-muted',!onLine);if(onLine)row.style.setProperty('--flow',active.color);}
       if(index+1===caretLine){row.classList.add('is-cursor');row.setAttribute('aria-current','true');}
       row.setAttribute('aria-label','Line '+(index+1)+', '+kind+': '+cleaned);
       row.append(make('span',String(index+1),'xray-line-no'),make('span',kindMarks[kind]||'·','xray-line-role'),make('code',cleaned.slice(0,180)||' '));
       const marks=make('span',undefined,'xray-line-marks');
-      for(const value of flow.vars){if(!value.counts.has(index+1))continue;const mark=make('i',undefined,'xray-mark');mark.style.setProperty('--flow',value.color);mark.title=value.name;marks.append(mark);if(marks.children.length>=4)break}
+      for(const value of trackedVars){
+        const valueInfo=flowAnalysis.byName[value.name],writes=Boolean(valueInfo?.writes.includes(index+1)),reads=Boolean(valueInfo?.reads.includes(index+1));
+        if(!writes&&!reads)continue;
+        const mark=make('i',undefined,'xray-mark'+(writes?' is-write':'')+(reads?' is-read':''));mark.style.setProperty('--flow',value.color);mark.title=value.name+(writes&&reads?' · reads and writes':writes?' · writes':' · reads');mark.setAttribute('aria-hidden','true');marks.append(mark);if(marks.children.length>=4)break;
+      }
       row.append(marks);
       row.onclick=()=>jumpTo(index+1);
       map.append(row);

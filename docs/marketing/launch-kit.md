@@ -44,6 +44,8 @@ Codefield keeps the program in view while you write, run, and practice.
 - Compiler status and inline editor error lines show what the tool did and where it failed.
 - A smaller lazy boot: nav, Files, editor tools and the method modal load on first use, with a desktop/full CSS split; the final-build cold-load budget passes all six measures at 161.4 KiB transfer and 28 requests.
 - A free offline coach and optional hosted models.
+- The Codefield 2.0 learning loop: a concept graph and evidence ledger, prediction before run, Today next actions, Recall Deck v2 cards with source links, trace disclosure, a four-level hint ladder and a local learning report.
+- Open Learning Pack v2 with three validated packs: `learning-loop-v2`, BookBot and Fix-It Pack. The CLI runs expected-output trace fixtures.
 
 ### The boundary
 
@@ -80,7 +82,7 @@ Title: **See your code think: the Codefield launch story**
 
 Dek: *Most tools tell you what your program printed. Codefield shows how it got there: the values, the path, and the method you are about to use — while the code is still under your hands.*
 
-The published post lives at `/app/blog`. The source is `app/blog.html`. Its article covers the problem, the three design principles, the canonical trace, receiver-first method browsing, the cockpit pass, the 12 December pass, the honest limits, and the next work. The 13 December update covers the final account path: one email link, a local-first queue, one Supabase table, row-level security, and no account server. It also covers Learn first paint, the Program Board, and compact errors. The 15 December update covers Explore value and method panels, compiler status and inline error lines, the shared run lifecycle in Voice, Learn and Practice, lighter lazy startup with the CSS split and a final-build cold-load budget pass, and the collapsible Practice statement column.
+The published post lives at `/app/blog`. The source is `app/blog.html`. Its article covers the problem, the three design principles, the canonical trace, receiver-first method browsing, the cockpit pass, the 12 December pass, the honest limits, and the next work. The 13 December update covers the final account path: one email link, a local-first queue, one Supabase table, row-level security, and no account server. It also covers Learn first paint, the Program Board, and compact errors. The 15 December update covers Explore value and method panels, compiler status and inline error lines, the shared run lifecycle in Voice, Learn and Practice, lighter lazy startup with the CSS split and a final-build cold-load budget pass, and the collapsible Practice statement column. The 18 December 2.0 update covers the concept graph and evidence ledger, prediction before run, Today next actions, Recall Deck v2 cards, trace disclosure, the hint ladder, the learning report, and Open Learning Pack v2 with the BookBot and Fix-It packs, plus the honest gaps that remain.
 
 ## Social copy
 

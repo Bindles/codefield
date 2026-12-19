@@ -109,3 +109,44 @@ test('server reuses precompressed immutable bodies and revalidates them safely',
     }
   }
 });
+
+test('server exposes no-store build version, revalidates HTML and marks missing chunks recoverable', { timeout: 20000 }, async () => {
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, CODEFIELD_PORT: String(port), PORT: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true
+  });
+  try {
+    await waitForServer(port);
+
+    const version = await request(port, '/api/build/version');
+    assert.equal(version.status, 200);
+    assert.match(version.headers['cache-control'], /no-store/);
+    const manifest = JSON.parse(version.body.toString('utf8'));
+    assert.equal(manifest.version, 1);
+    assert.equal(typeof manifest.buildId, 'string');
+    assert.ok(Array.isArray(manifest.assets));
+    assert.ok(manifest.routeBundles && typeof manifest.routeBundles === 'object');
+
+    const html = await request(port, '/app/');
+    assert.equal(html.status, 200);
+    assert.match(html.headers['cache-control'], /no-cache/);
+    assert.match(html.headers['cache-control'], /must-revalidate/);
+
+    const missing = await request(port, '/app/route-chunk-ZZZZZZZZZZ.js');
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers['x-codefield-asset-missing'], '1');
+    assert.match(missing.headers['cache-control'], /no-store/);
+    const payload = JSON.parse(missing.body.toString('utf8'));
+    assert.equal(payload.error, 'asset-missing');
+    assert.equal(payload.recoverable, true);
+  } finally {
+    if (process.platform === 'win32') {
+      await new Promise(resolve => execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => resolve()));
+    } else {
+      child.kill();
+    }
+  }
+});

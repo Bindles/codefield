@@ -6,7 +6,6 @@
  * items or the queue; signing in to another account does not upload them.
  */
 export const SYNC_STORAGE_KEY = 'codefield.sync.v1';
-export const SYNC_ACCOUNT_KEY = 'codefield.sync.account.v1';
 export const DRAFT_PREFIX = 'playground.draft.';
 export const VERSIONS_KEY = 'playground.versions';
 export const SYNC_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,95}$/;

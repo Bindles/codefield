@@ -1,0 +1,275 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import {
+  LEARN_FIRST_LESSONS,
+  LEARN_HUB_ROUTES,
+  learnHref,
+  learnPracticeHref,
+  nextLessonStep,
+  readHubLessonCompletions,
+  recordHubLessonCompletion,
+  rememberLearnContext,
+  resolveLearnContext,
+  resolveLearnRoute
+} from '../app/learn-hub.js';
+import { resolveContext, readSavedContext } from '../app/session-context.js';
+import { emptyLearnerState, recordLessonCompletion } from '../app/learner-state.js';
+import { curriculum as coreCurriculum } from '../app/curriculum.js';
+import { curriculumIndex } from '../app/content/curriculum-index.js';
+import { checkLearnHub } from '../tools/learn-hub-check.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const app = join(root, 'app');
+
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key)
+  };
+}
+
+function redirectFor(html) {
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+  const script = scripts.find(source => source.includes('location.replace(next)'));
+  assert.ok(script, 'alias page has a redirect script');
+  let captured = '';
+  const location = {
+    href: 'https://codefield.local/app/beginner.html?language=rust&journey=first&lesson=arrays-loops#code',
+    search: '?language=rust&journey=first&lesson=arrays-loops',
+    hash: '#code',
+    replace(url) { captured = String(url); }
+  };
+  vm.runInNewContext(script, { URL, URLSearchParams, location });
+  return captured;
+}
+
+test('the hub map classifies every Learn route with one hub and real links back', async () => {
+  assert.equal(LEARN_HUB_ROUTES.filter(entry => entry.role === 'hub').length, 1);
+  assert.equal(LEARN_HUB_ROUTES.find(entry => entry.role === 'hub').route, 'learn.html');
+  assert.deepEqual(
+    LEARN_HUB_ROUTES.filter(entry => entry.role === 'alias').map(entry => entry.route).sort(),
+    ['beginner.html', 'first-problem.html', 'learn-v2.html']
+  );
+  for (const entry of LEARN_HUB_ROUTES) assert.ok(existsSync(join(app, entry.route)), entry.route + ' exists');
+  const jobs = new Map();
+  for (const entry of LEARN_HUB_ROUTES.filter(item => item.role !== 'hub' && item.role !== 'alias')) {
+    assert.equal(entry.distinctJob, true, entry.route + ' needs a distinct job');
+    assert.equal(jobs.has(entry.jobId), false, entry.route + ' repeats a job ID');
+    jobs.set(entry.jobId, entry.route);
+    const source = await readFile(join(app, entry.backFile), 'utf8');
+    assert.ok(source.includes(entry.backNeedle), entry.route + ' has a Learn link back');
+    assert.match(entry.backHref, /^\.\/learn\.html/);
+  }
+});
+
+test('old Learn aliases keep the query, hash, and explicit lesson', async () => {
+  for (const route of ['learn-v2.html', 'beginner.html', 'first-problem.html']) {
+    const html = await readFile(join(app, route), 'utf8');
+    const target = redirectFor(html);
+    const url = new URL(target);
+    assert.equal(url.pathname, '/app/learn.html');
+    assert.equal(url.searchParams.get('language'), 'rust');
+    assert.equal(url.searchParams.get('journey'), 'first');
+    assert.equal(url.searchParams.get('lesson'), 'arrays-loops', 'an explicit lesson is kept');
+    assert.equal(url.hash, '#code', 'the hash is kept');
+  }
+});
+
+test('old Learn aliases choose a first lesson only when no lesson is named', () => {
+  const rust = resolveLearnRoute('./beginner.html?language=rust&course=rust#top');
+  assert.equal(rust.kind, 'alias');
+  assert.equal(rust.canonical, 'learn.html');
+  const url = new URL(rust.redirectHref, 'https://codefield.local/app/');
+  assert.equal(url.searchParams.get('lesson'), 'rust-first-steps');
+  assert.equal(url.searchParams.get('language'), 'rust');
+  assert.equal(url.searchParams.get('course'), 'rust');
+  assert.equal(url.hash, '#top');
+
+  const python = new URL(resolveLearnRoute('./first-problem.html?language=python&journey=first').redirectHref, 'https://codefield.local/app/');
+  assert.equal(python.searchParams.get('language'), 'python');
+  assert.equal(python.searchParams.get('journey'), 'first');
+  assert.equal(python.searchParams.has('lesson'), false, 'languages without a fixed first lesson leave Learn to choose');
+});
+
+test('learn route resolution handles hub, tracks, labs, unknown, and bad URLs', () => {
+  assert.equal(resolveLearnRoute('./learn.html?lesson=welcome').kind, 'hub');
+  const ruby = resolveLearnRoute('./ruby-trail.html');
+  assert.equal(ruby.kind, 'track');
+  assert.equal(ruby.canonical, 'ruby-trail.html');
+  assert.equal(resolveLearnRoute('./learning-lab.html').kind, 'lab');
+  assert.equal(resolveLearnRoute('./missing-page.html').kind, 'unknown');
+  assert.equal(resolveLearnRoute('javascript:alert(1)').kind, 'invalid');
+  assert.equal(resolveLearnRoute('./beginner.html?language=rust&lesson=intro').redirectHref, './learn.html?language=rust&lesson=intro');
+});
+
+test('the combined Learn catalog has no duplicate lesson or track IDs and valid first lessons', () => {
+  const lessons = [...coreCurriculum.lessons, ...curriculumIndex.lessons];
+  const tracks = [...coreCurriculum.tracks, ...curriculumIndex.tracks];
+  assert.equal(new Set(lessons.map(lesson => lesson.id)).size, lessons.length);
+  assert.equal(new Set(tracks.map(track => track.id)).size, tracks.length);
+  const ids = new Set(lessons.map(lesson => lesson.id));
+  for (const [language, id] of Object.entries(LEARN_FIRST_LESSONS)) {
+    assert.ok(ids.has(id), `first lesson for ${language} exists: ${id}`);
+  }
+});
+
+test('resolveLearnContext reads URL, saved session, defaults, and reports a missing lesson', () => {
+  const lessons = [{ id: 'welcome' }, { id: 'rust-first-steps' }];
+  const saved = memoryStorage({
+    'codefield.session.context.v1': JSON.stringify({
+      version: 1,
+      context: { project: 'proj-1', file: 'notes.md', language: 'rust', lesson: 'gone-lesson', view: 'lesson' }
+    })
+  });
+  const resolved = resolveLearnContext({ href: './learn.html', storage: saved, lessons });
+  assert.equal(resolved.context.project, 'proj-1');
+  assert.equal(resolved.context.file, 'notes.md');
+  assert.equal(resolved.context.language, 'rust');
+  assert.equal(resolved.context.lesson, '');
+  assert.equal(resolved.needsRecovery, true);
+  assert.equal(resolved.issues[0].field, 'lesson');
+  assert.equal(resolved.issues[0].source, 'session');
+  assert.match(resolved.recovery[0], /Open Learn/);
+
+  const fromUrl = resolveLearnContext({ href: './learn.html?lesson=welcome&language=python', lessons });
+  assert.equal(fromUrl.context.lesson, 'welcome');
+  assert.equal(fromUrl.context.language, 'python');
+  assert.equal(fromUrl.context.runtime, 'python');
+  assert.equal(fromUrl.context.view, 'lesson');
+});
+
+test('rememberLearnContext saves one lesson context for the next surface', () => {
+  const storage = memoryStorage();
+  const saved = rememberLearnContext(storage, { lessonId: 'welcome', language: 'python' });
+  assert.equal(saved.lesson, 'welcome');
+  assert.equal(saved.language, 'python');
+  assert.equal(saved.view, 'lesson');
+  assert.equal(readSavedContext(storage).lesson, 'welcome');
+});
+
+test('learnPracticeHref keeps the Learn context and opens Practice in problem view', () => {
+  const saved = {
+    project: 'proj-1',
+    file: 'notes.md',
+    language: 'javascript',
+    runtime: 'javascript',
+    view: 'lesson'
+  };
+  const href = learnPracticeHref({
+    lessonId: 'welcome',
+    problem: 'two-sum',
+    language: 'rust',
+    fromHref: './learn.html?lesson=welcome&language=javascript&journey=first',
+    savedContext: saved
+  });
+  const url = new URL(href, 'https://codefield.local/app/');
+  assert.equal(url.pathname, '/app/problems-v2.html');
+  assert.equal(url.searchParams.get('p'), 'two-sum');
+  assert.equal(url.searchParams.get('mode'), 'problem');
+  assert.equal(url.searchParams.get('lesson'), 'welcome');
+  assert.equal(url.searchParams.get('fromLesson'), 'welcome');
+  assert.equal(url.searchParams.get('language'), 'rust');
+  assert.equal(url.searchParams.get('project'), 'proj-1');
+  assert.equal(url.searchParams.get('file'), 'notes.md');
+  assert.equal(url.searchParams.get('journey'), 'first');
+  assert.equal(url.searchParams.has('runtime'), false, 'a stale runtime is not carried to a new language');
+  assert.equal(resolveContext({ href, saved: {}, checks: { problem: () => true, file: () => true } }).context.problem, 'two-sum');
+  assert.equal(learnPracticeHref({ lessonId: 'welcome', problem: '' }), '');
+  assert.equal(learnHref({ lessonId: 'welcome', language: 'python', extra: { journey: 'first' }, hash: 'code' }), './learn.html?lesson=welcome&language=python&journey=first#code');
+});
+
+test('nextLessonStep follows the track, then the path exit', () => {
+  const sequence = [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }];
+  const next = nextLessonStep({ sequence, currentLessonId: 'a', track: { id: 't1', lessonIds: ['a', 'b'] }, tracks: [] });
+  assert.deepEqual(next, { kind: 'lesson', lessonId: 'b', label: 'Next: B →', reason: 'next-in-track' });
+
+  const tracks = [
+    { id: 't1', title: 'First', language: 'ruby', lessonIds: ['a', 'b'] },
+    { id: 't2', title: 'Second', language: 'go', lessonIds: ['c'] },
+    { id: 'learning', title: 'Learning to Learn', language: 'learning', lessonIds: ['l1'] }
+  ];
+  const trackExit = nextLessonStep({ sequence, currentLessonId: 'b', track: tracks[0], tracks });
+  assert.equal(trackExit.lessonId, 'c');
+  assert.equal(trackExit.label, 'Next path: Second →');
+  assert.equal(nextLessonStep({ sequence, currentLessonId: 'b', track: tracks[0], tracks, hasLesson: () => false }), null);
+
+  const lab = nextLessonStep({ sequence: [{ id: 'l1', title: 'L1' }], currentLessonId: 'l1', track: tracks[2], tracks });
+  assert.equal(lab.kind, 'lab');
+  assert.equal(lab.href, './learning-lab.html#focus-lab');
+
+  const finalTrack = { id: 't3', title: 'Last', language: 'rust', lessonIds: ['z'] };
+  const review = nextLessonStep({ sequence: [{ id: 'z', title: 'Z' }], currentLessonId: 'z', track: finalTrack, tracks: [...tracks, finalTrack] });
+  assert.equal(review.kind, 'review');
+  assert.match(review.href, /^\.\/learning-paths\.html\?path=t3$/);
+});
+
+test('the shared completion adapter migrates old Learn progress once and dedupes repeats', () => {
+  const storage = memoryStorage({
+    'codefield.learn.v1': JSON.stringify({
+      completed: { welcome: '2026-12-01T00:00:00.000Z', 'ltl-01-loop': '2026-12-02T00:00:00.000Z' },
+      xp: 25
+    })
+  });
+  const migrated = readHubLessonCompletions(storage);
+  assert.equal(migrated.welcome, '2026-12-01T00:00:00.000Z');
+  assert.equal(migrated['ltl-01-loop'], '2026-12-02T00:00:00.000Z');
+  assert.ok(storage.getItem('codefield.learn.v1'), 'the old key stays for rollback');
+
+  const first = recordHubLessonCompletion(storage, { lessonId: 'arrays-loops', language: 'javascript', title: 'Arrays and loops', at: '2026-12-18T10:00:00.000Z' });
+  assert.equal(first.applied, true);
+  assert.equal(first.saved, true);
+  const after = readHubLessonCompletions(storage);
+  assert.equal(after['arrays-loops'], '2026-12-18T10:00:00.000Z');
+  assert.equal(Object.keys(after).filter(id => id === 'arrays-loops').length, 1);
+
+  const repeat = recordHubLessonCompletion(storage, { lessonId: 'arrays-loops', language: 'javascript', title: 'Arrays and loops' });
+  assert.equal(repeat.applied, false);
+  assert.equal(repeat.reason, 'duplicate');
+  assert.equal(readHubLessonCompletions(storage)['arrays-loops'], '2026-12-18T10:00:00.000Z');
+
+  assert.equal(recordHubLessonCompletion(memoryStorage(), { lessonId: '' }).applied, false);
+  const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  assert.deepEqual(readHubLessonCompletions(blocked), {});
+  assert.equal(recordHubLessonCompletion(blocked, { lessonId: 'welcome' }).saved, false);
+
+  const storedLedger = recordLessonCompletion(emptyLearnerState(), {
+    lessonId: 'stored', language: 'javascript', at: '2026-12-05T00:00:00.000Z'
+  }).state;
+  const values = new Map([
+    ['codefield.learner.v1', JSON.stringify(storedLedger)],
+    ['codefield.learn.v1', JSON.stringify({ completed: { welcome: '2026-12-06T00:00:00.000Z' } })]
+  ]);
+  const quotaStorage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem() { throw new Error('QuotaExceededError'); },
+    removeItem: key => values.delete(key)
+  };
+  const quotaRead = readHubLessonCompletions(quotaStorage);
+  assert.deepEqual(Object.keys(quotaRead), ['stored'], 'a failed migration write does not leak unsaved legacy completions');
+  assert.equal(quotaStorage.getItem('codefield.learn.v1')?.includes('2026-12-06'), true, 'the legacy key stays intact');
+  const quotaWrite = recordHubLessonCompletion(quotaStorage, { lessonId: 'next', language: 'javascript' });
+  assert.equal(quotaWrite.saved, false, 'a quota failure reports no save');
+  assert.equal(quotaStorage.getItem('codefield.learner.v1').includes('lesson:next'), false, 'failed write leaves stored data unchanged');
+});
+
+test('Learn and Learning Lab source use the hub helpers and the real check passes', async () => {
+  const learn = await readFile(join(app, 'learn.js'), 'utf8');
+  assert.match(learn, /from '\.\/learn-hub\.js'/);
+  assert.match(learn, /learnPracticeHref\(/);
+  assert.match(learn, /nextLessonStep\(/);
+  assert.match(learn, /resolveLearnContext\(/);
+  assert.match(learn, /rememberLearnContext\(/);
+  assert.match(learn, /recordHubLessonCompletion\(/);
+  const lab = await readFile(join(app, 'learning-lab-course.js'), 'utf8');
+  assert.match(lab, /readHubLessonCompletions/);
+  assert.doesNotMatch(lab, /readLearnProgress/);
+  const check = await checkLearnHub();
+  assert.deepEqual(check.errors, []);
+});

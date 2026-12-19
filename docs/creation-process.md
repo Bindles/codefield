@@ -123,6 +123,18 @@ The 16 December work made the first paint static, the typing path linear and the
 
 The checks for this pass were: 1,456 unit tests (1,452 pass, 4 skipped, 0 fail); 28 route entries (346 JS files / 10,433 KiB; 33 CSS files / 5,162 KiB); 177 core workflow checks; 306 layout checks on Learn, Playground and Practice across 17 sizes; a passed Learn first-paint browser test; 37 Worker site checks; 11 offered runtimes with 0 registry errors; and a 6/6 final cold-load budget. The public site was redeployed to the existing Codefield target at `https://codefield.freebuff.site` after preview. These are local headless results unless a deployed check is named; the full release gate was not rerun.
 
+## The 18 December 2.0 pass
+
+The 18 December work started Codefield 2.0: one learning loop built on a shared concept graph, an evidence ledger, and portable packs.
+
+- **One graph, one ledger.** `app/learning-graph.js` defines 16 Stage 0–2 concepts with prerequisites and seven evidence levels. `app/learning-evidence.js` writes `learning.evidence` events through `app/learner-state.js`, so prediction, recall, trace and practice results share the existing local ledger and duplicate events do not double-count.
+- **Predict, then check.** `app/prediction-lock.js` mounts a prediction lock in authored Learn lessons. The learner commits an answer before the reveal, and a later retry records fresh evidence while repeated clicks dedupe.
+- **Today and Recall v2.** `buildTodayModel` names one next action from weak concepts and due reviews, and the Learn Today panel shows it. Recall Deck v2 adds card kinds, source metadata, lesson links and evidence-derived cards; a later pass at the same or higher level closes an earlier failed card.
+- **Open Learning Pack v2.** The SDK and CLI accept versions 1 and 2 and add concepts, lesson steps, trace fixtures, practice, hints, projects, media, reviews and variants. Three v2 packs ship: `learning-loop-v2`, `BookBot` and `Fix-It Pack`. The CLI runs expected-output trace fixtures in the local runtime and fails on a mismatch.
+- **Trace, coach and measurement.** Trace Walkthrough separates Now, State and Model with a screen-reader summary. `app/hint-ladder.js` adds a deterministic four-level hint ladder. `app/learning-measure.js` exports a local JSON learning report.
+
+The checks for this pass were: full unit suite 1,903 tests (1,899 passed, 4 skipped, 0 failed) on the combined tree; final focused suite after audit fixes 158/158; build 28 route entries, 389 JS files (10,911 KiB) and 33 CSS files (5,267 KiB); all three v2 packs validate with 8 trace fixtures; and `node tools/claims-check.mjs` passes. The built-app browser gate passed all 6 steps before the final evidence fixes. A later full-suite and browser rerun hit a full system drive (0 bytes free), so those runs are not a final-tree pass. These are local results; packs are not loaded into the default Learn catalog yet, Today passes no active project, and the hint ladder is not wired into the coach UI. See [codefield-2.0-implementation.md](codefield-2.0-implementation.md).
+
 ## The quality loop
 
 The project uses checks that match the way the UI can break:
@@ -165,6 +177,9 @@ The reusable lessons from the December 2026 performance campaign, including the 
 
 Codefield is alpha software. The next work is not a secret roadmap; it is in the repository:
 
+- Load the shipped v2 packs into the default Learn catalog and carry their steps and trace fixtures through the native adapter.
+- Carry an active project into Today and wire the hint ladder into the coach UI.
+- Build the Project Studio runner and Stage 3–8 content; add SQL, Git and HTTP visual models and Tier B trace transports.
 - Mobile and screen-reader coverage.
 - Deeper trace support for more languages.
 - More comparison and review surfaces for practice.

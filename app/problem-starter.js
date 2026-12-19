@@ -40,6 +40,7 @@ export function problemStarter(problem,plan,language){
     if([...plan.params,plan.returns].some(p=>!type(p.type)||type(p.type).endsWith('[]')))return '';
     return 'func '+plan.functionName+'('+plan.params.map(p=>p.name+' '+type(p.type)).join(', ')+') '+type(plan.returns.type)+' {\n    panic("Implement solution")\n}';
   }
+  if(language==='javascript')return 'function '+plan.functionName+'('+params.join(', ')+') {\n  // Write your solution here\n}';
   if(language==='ruby')return 'def '+plan.functionName.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())+'('+params.join(', ')+')\n  # Write your solution here\nend';
   if(language==='python')return 'class Solution:\n    def '+plan.functionName+'(self'+(params.length?', '+params.join(', '):'')+'):\n        # Write your solution here\n        pass';
   return compiledStarter(language,plan);

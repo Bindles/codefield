@@ -1,0 +1,472 @@
+{
+  "format": "open-learning-pack",
+  "version": 2,
+  "id": "bookbot",
+  "title": "BookBot: Count Words in a Book",
+  "description": "A Stage 1 Python project pack for BookBot. Learn to read a text file, count words, report the top words, and handle a missing file. Includes a guided lesson, practice items, trace fixtures, review cards, and a three-milestone project.",
+  "language": "python",
+  "level": "beginner",
+  "tags": ["Codefield 2.0", "Python", "Stage 1", "Project", "Files", "BookBot"],
+  "authors": [{ "name": "Codefield Learning" }],
+  "license": "CC-BY-4.0",
+  "homepage": "https://codefield.freebuff.site/app/",
+  "locale": "en",
+  "revision": 1,
+  "createdAt": "2026-12-18",
+  "updatedAt": "2026-12-18",
+  "metadata": {
+    "stage": 1,
+    "project": "bookbot",
+    "spec": "docs/codefield-2.0-spec.md"
+  },
+  "glossary": [
+    {
+      "term": "word count",
+      "definition": "A dictionary that maps each lowercase word to the number of times it appears in the text.",
+      "aliases": ["frequency map"],
+      "seeAlso": []
+    }
+  ],
+  "concepts": [
+    {
+      "id": "predict-before-run",
+      "title": "Predict before you run",
+      "summary": "Commit to an output or next state before seeing the result, then compare the difference.",
+      "stage": 0,
+      "prerequisites": [],
+      "languageNeutral": true,
+      "misconceptions": ["Reading the output is the same as predicting it."],
+      "resourceRefs": ["https://journals.sagepub.com/doi/full/10.1177/1529100612453266"]
+    },
+    {
+      "id": "functions-and-scope",
+      "title": "Functions, returns, and scope",
+      "summary": "Break the program into small functions that return a useful value.",
+      "stage": 1,
+      "prerequisites": [],
+      "languageNeutral": true,
+      "misconceptions": ["Printing a value is the same as returning it."],
+      "resourceRefs": ["https://docs.python.org/3/tutorial/controlflow.html#defining-functions"]
+    },
+    {
+      "id": "strings-and-text",
+      "title": "Strings and text processing",
+      "summary": "Lowercase text and split it into words before counting.",
+      "stage": 1,
+      "prerequisites": [],
+      "languageNeutral": true,
+      "misconceptions": ["Strings are arrays you can change in place."],
+      "resourceRefs": ["https://docs.python.org/3/library/stdtypes.html#string-methods"]
+    },
+    {
+      "id": "problem-contract",
+      "title": "Read a function contract and test it",
+      "summary": "Use the function name, inputs, and return value as a contract, then check it with tests.",
+      "stage": 1,
+      "prerequisites": ["functions-and-scope"],
+      "languageNeutral": true,
+      "misconceptions": ["Passing one sample input means the function is correct."],
+      "resourceRefs": ["https://docs.python.org/3/tutorial/controlflow.html#defining-functions"]
+    },
+    {
+      "id": "files-and-errors",
+      "title": "Read input files and handle errors",
+      "summary": "Read a text file with UTF-8 encoding and print a clear message when the file is missing.",
+      "stage": 1,
+      "prerequisites": ["strings-and-text", "predict-before-run"],
+      "languageNeutral": true,
+      "misconceptions": ["A missing file quietly returns an empty string."],
+      "resourceRefs": ["https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files"]
+    }
+  ],
+  "tutorials": [
+    {
+      "id": "bookbot-guide",
+      "title": "Build BookBot: read, count, report",
+      "summary": "Read a text file, count lowercase words with a dictionary, report the top words, and handle a missing file.",
+      "language": "python",
+      "level": "beginner",
+      "minutes": 25,
+      "tags": ["Python", "BookBot", "Files", "Dictionaries"],
+      "objectives": [
+        "Read a UTF-8 text file and print a clear message when the file is missing.",
+        "Count lowercase words with a dictionary.",
+        "Report the most common words and explain how ties are ordered."
+      ],
+      "prerequisites": [],
+      "sections": [
+        {
+          "type": "prose",
+          "text": "BookBot reads a book from a file and answers one question: which words appear most often? Start with a safe file reader. A missing file should give a clear message, not a long traceback."
+        },
+        {
+          "type": "code",
+          "code": "from pathlib import Path\n\ndef load_book(path):\n    try:\n        return Path(path).read_text(encoding=\"utf-8\")\n    except FileNotFoundError:\n        print(\"Book not found:\", path)\n        return \"\"",
+          "language": "python",
+          "label": "Python",
+          "caption": "Read the file as UTF-8 text. Print a clear message and return an empty string when the file is missing.",
+          "runnable": true
+        },
+        {
+          "type": "callout",
+          "tone": "tip",
+          "title": "Predict first",
+          "text": "Before you run a counting loop, predict which word will win. That guess is your first check on the data."
+        },
+        {
+          "type": "prose",
+          "text": "Next, lowercase each word and count it in a dictionary. Splitting on whitespace keeps this first version small. Later you can strip punctuation if your book needs it."
+        },
+        {
+          "type": "code",
+          "code": "def word_counts(text):\n    counts = {}\n    for word in text.lower().split():\n        counts[word] = counts.get(word, 0) + 1\n    return counts\n\ndef top_words(counts, limit=3):\n    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))\n    return ranked[:limit]",
+          "language": "python",
+          "label": "Python",
+          "caption": "word_counts returns a dictionary. top_words sorts by count high to low, then by word A to Z so ties are predictable.",
+          "runnable": true
+        },
+        {
+          "type": "quiz",
+          "question": "How many words does the text \"the whale and the sea\" have after split()?",
+          "options": ["3", "4", "5", "6"],
+          "answer": 2,
+          "explain": "There are five words: the, whale, and, the, sea. The word \"the\" appears twice."
+        },
+        {
+          "type": "retrieval",
+          "title": "Say it back",
+          "prompt": "Why does BookBot lowercase each word before counting?",
+          "hint": "Think about \"The\" at the start of a sentence and \"the\" in the middle.",
+          "answer": "Lowercasing turns \"The\" and \"the\" into the same key, so both count as one word instead of two separate entries."
+        }
+      ],
+      "checkpoint": {
+        "prompt": "Print the most frequent word and its count for \"red blue red\" as: <count> <word>.",
+        "starter": "text = \"red blue red\"\n# Build a count for each lowercase word, then print the top word as: <count> <word>\n",
+        "expect": { "kind": "output", "value": "2 red" },
+        "hints": [
+          "Lowercase the text, split it into words, and build a dictionary.",
+          "Sort the items by count high to low, then by word A to Z, and unpack the first pair as word, count."
+        ],
+        "solution": "text = \"red blue red\"\ncounts = {}\nfor word in text.lower().split():\n    counts[word] = counts.get(word, 0) + 1\nword, count = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0]\nprint(f\"{count} {word}\")",
+        "language": "python"
+      },
+      "problem": null,
+      "problems": [],
+      "references": [
+        { "title": "Python: Reading and writing files", "url": "https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files" },
+        { "title": "Python: Sorting how-to", "url": "https://docs.python.org/3/howto/sorting.html" }
+      ],
+      "metadata": { "stage": 1, "project": "bookbot", "loop": ["read", "predict", "trace", "debug", "build", "explain", "recall"] },
+      "conceptIds": ["predict-before-run", "functions-and-scope", "strings-and-text", "problem-contract", "files-and-errors"],
+      "steps": [
+        {
+          "id": "read-goal",
+          "type": "read",
+          "title": "Read the goal",
+          "prompt": "Your goal is to turn a text file into a short report of the most common words.",
+          "conceptId": "problem-contract",
+          "required": true
+        },
+        {
+          "id": "predict-word",
+          "type": "predict",
+          "title": "Predict the winner",
+          "prompt": "For \"the whale and the sea\", which word appears most often: the, whale, or sea?",
+          "conceptId": "predict-before-run",
+          "required": true
+        },
+        {
+          "id": "trace-count",
+          "type": "trace",
+          "title": "Step the count",
+          "prompt": "After reading \"the whale and the sea\", what count does the dictionary hold for the word \"the\"?",
+          "conceptId": "strings-and-text",
+          "required": true
+        },
+        {
+          "id": "debug-tie",
+          "type": "debug",
+          "title": "Debug a tie",
+          "prompt": "If two words have the same count, which one does top_words return first, and why?",
+          "conceptId": "problem-contract",
+          "required": true
+        },
+        {
+          "id": "build-report",
+          "type": "build",
+          "title": "Build the report",
+          "prompt": "Write the main program that reads a path from the command line and prints the top three words as <count> <word> lines.",
+          "conceptId": "files-and-errors",
+          "required": true
+        },
+        {
+          "id": "explain-missing",
+          "type": "explain",
+          "title": "Explain the missing file path",
+          "prompt": "Explain why BookBot prints \"Book not found: <path>\" and returns an empty string instead of crashing.",
+          "conceptId": "files-and-errors",
+          "required": true
+        },
+        {
+          "id": "check-report",
+          "type": "quiz",
+          "title": "Check the contract",
+          "prompt": "What does top_words({'the': 2, 'whale': 1}, 1) return?",
+          "conceptId": "problem-contract",
+          "required": true
+        }
+      ],
+      "traceFixtures": [
+        {
+          "id": "bookbot-top-word-trace",
+          "conceptId": "strings-and-text",
+          "language": "python",
+          "code": "text = \"the whale and the sea\"\ncounts = {}\nfor word in text.lower().split():\n    counts[word] = counts.get(word, 0) + 1\nword, count = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0]\nprint(f\"{count} {word}\")",
+          "expected": {
+            "output": "2 the",
+            "minSteps": 9,
+            "facts": [
+              "text.lower().split() produces five words and \"the\" appears twice",
+              "sorting by count high to low then word A to Z selects \"the\" with count 2 and prints 2 the"
+            ]
+          }
+        },
+        {
+          "id": "bookbot-missing-file-trace",
+          "conceptId": "files-and-errors",
+          "language": "python",
+          "code": "from pathlib import Path\n\ndef load_book(path):\n    try:\n        return Path(path).read_text(encoding=\"utf-8\")\n    except FileNotFoundError:\n        print(\"Book not found:\", path)\n        return \"\"\n\ntext = load_book(\"missing-book.txt\")\nprint(\"words:\", len(text.split()))",
+          "expected": {
+            "output": "Book not found: missing-book.txt\nwords: 0",
+            "minSteps": 10,
+            "facts": [
+              "Path.read_text raises FileNotFoundError for a missing file",
+              "the except branch prints Book not found: missing-book.txt and returns an empty string, so words is 0"
+            ]
+          }
+        }
+      ],
+      "practice": [
+        {
+          "id": "bookbot-practice-predict",
+          "kind": "predict",
+          "prompt": "How many words does \"one fish two fish red fish\" have after split()?",
+          "conceptId": "predict-before-run",
+          "language": "python",
+          "starter": "text = \"one fish two fish red fish\"\nprint(len(text.split()))",
+          "solution": "",
+          "hints": ["Count each word before you run the code.", "There are six words: one, fish, two, fish, red, fish."],
+          "tests": [],
+          "answer": "6",
+          "options": ["4", "5", "6"],
+          "rubric": []
+        },
+        {
+          "id": "bookbot-practice-trace",
+          "kind": "trace",
+          "prompt": "After counting \"the whale and the sea\", what count does the dictionary hold for \"the\"?",
+          "conceptId": "strings-and-text",
+          "language": "python",
+          "starter": "text = \"the whale and the sea\"\ncounts = {}\nfor word in text.lower().split():\n    counts[word] = counts.get(word, 0) + 1\nprint(counts[\"the\"])",
+          "solution": "",
+          "hints": ["Follow the loop once per word.", "The word \"the\" appears at the start and near the end."],
+          "tests": [],
+          "answer": "2",
+          "options": [],
+          "rubric": []
+        },
+        {
+          "id": "bookbot-practice-write-top-word",
+          "kind": "write",
+          "prompt": "Write top_word(counts) that returns the most frequent word. Break ties alphabetically. Return an empty string for an empty dictionary.",
+          "conceptId": "problem-contract",
+          "language": "python",
+          "starter": "def top_word(counts):\n    pass\n",
+          "solution": "def top_word(counts):\n    if not counts:\n        return \"\"\n    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0]\n",
+          "hints": ["Handle the empty dictionary first.", "Sort by count high to low, then word A to Z, and return the first word."],
+          "tests": [
+            { "args": [{ "the": 2, "whale": 1 }], "expected": "the" },
+            { "args": [{ "b": 2, "a": 2 }], "expected": "a" },
+            { "args": [{}], "expected": "" }
+          ],
+          "answer": "",
+          "options": [],
+          "rubric": ["Handles an empty dictionary", "Breaks ties alphabetically", "Returns the most frequent word"]
+        },
+        {
+          "id": "bookbot-practice-debug-top-word",
+          "kind": "debug",
+          "prompt": "Fix top_word so it returns the most frequent word and breaks ties alphabetically.",
+          "conceptId": "problem-contract",
+          "language": "python",
+          "starter": "def top_word(counts):\n    if not counts:\n        return \"\"\n    return sorted(counts.items(), key=lambda item: (item[1], item[0]))[0][0]\n",
+          "solution": "def top_word(counts):\n    if not counts:\n        return \"\"\n    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0]\n",
+          "hints": ["Which word comes first when counts sort from low to high?", "Negate the count in the sort key so larger counts come first."],
+          "tests": [
+            { "args": [{ "the": 2, "whale": 1 }], "expected": "the" },
+            { "args": [{ "b": 2, "a": 2 }], "expected": "a" },
+            { "args": [{}], "expected": "" }
+          ],
+          "answer": "",
+          "options": [],
+          "rubric": ["Fixes the sort direction", "Keeps alphabetical tie-breaking", "Keeps empty input safe"]
+        },
+        {
+          "id": "bookbot-practice-explain",
+          "kind": "explain",
+          "prompt": "Explain why word_counts lowercases each word before it counts.",
+          "conceptId": "strings-and-text",
+          "language": "python",
+          "starter": "",
+          "solution": "",
+          "hints": ["Think about the same word at the start and middle of a sentence."],
+          "tests": [],
+          "answer": "Lowercasing makes \"The\" and \"the\" the same key, so the dictionary counts them together instead of as two separate words.",
+          "options": [],
+          "rubric": ["Names case folding", "Connects it to one dictionary key"]
+        }
+      ],
+      "hints": [
+        { "level": 1, "text": "Name the input, the output, and one sample line of the report.", "evidence": "sections[0]" },
+        { "level": 2, "text": "Lowercase the text and split it into words before you touch the dictionary.", "evidence": "sections[4]" },
+        { "level": 3, "text": "For the report, sort (word, count) items by -count then word, then print each count and word.", "evidence": "traceFixtures[0].expected" }
+      ],
+      "variants": []
+    }
+  ],
+  "projects": [
+    {
+      "id": "bookbot",
+      "title": "BookBot",
+      "goal": "Build a small Python command-line tool that reads a text file, counts words, prints the most common words, and gives a clear message when the file is missing.",
+      "language": "python",
+      "conceptIds": ["files-and-errors", "strings-and-text", "problem-contract"],
+      "estimateMinutes": 90,
+      "milestones": [
+        {
+          "id": "bookbot-parse",
+          "title": "Milestone 1: Parse the book",
+          "doneWhen": "load_book(path) returns the UTF-8 text of the file and prints \"Book not found: <path>\" with an empty string when the file is missing.",
+          "tests": [
+            { "name": "reads a sample book", "command": "python -m unittest tests.test_parse" },
+            { "name": "handles a missing file", "command": "python -m unittest tests.test_missing" }
+          ],
+          "reflectionPrompt": "What happens when the path does not exist, and how does your program show it?"
+        },
+        {
+          "id": "bookbot-count",
+          "title": "Milestone 2: Count the words",
+          "doneWhen": "word_counts(text) lowercases words, splits on whitespace, and returns a dictionary of word counts.",
+          "tests": [
+            { "name": "counts repeated words", "command": "python -m unittest tests.test_count" },
+            { "name": "keeps an empty book at zero words", "command": "python -m unittest tests.test_count.TestCount.test_empty" }
+          ],
+          "reflectionPrompt": "Why does lowercasing before counting change the result?"
+        },
+        {
+          "id": "bookbot-report",
+          "title": "Milestone 3: Report the top words",
+          "doneWhen": "top_words(counts, limit) returns the most common words sorted by count high to low then word A to Z, and the CLI prints each result as <count> <word>.",
+          "tests": [
+            { "name": "reports top words with a tie", "command": "python -m unittest tests.test_report" },
+            { "name": "prints a clear message for a missing file", "command": "python -m unittest tests.test_missing" }
+          ],
+          "reflectionPrompt": "Explain how your sort key makes the report order predictable."
+        }
+      ],
+      "tests": [
+        { "name": "sample book report", "command": "python -m unittest tests.test_report", "hidden": false },
+        { "name": "unseen book with repeated words", "command": "python -m unittest tests.test_report.TestReport.test_unseen", "hidden": true },
+        { "name": "missing file message", "command": "python -m unittest tests.test_missing", "hidden": false }
+      ],
+      "rubric": [
+        "Reads a file path from the command line or main function.",
+        "Counts lowercase words with a dictionary.",
+        "Sorts the report by count high to low and breaks ties alphabetically.",
+        "Prints a clear message when the file is missing."
+      ],
+      "artifact": {
+        "type": "cli",
+        "description": "A Python command-line BookBot with a sample text file, README, sample output, and passing tests for parse, count, report, and missing-file behavior."
+      },
+      "tools": ["python"]
+    }
+  ],
+  "media": [
+    {
+      "id": "bookbot-flow-diagram",
+      "type": "diagram",
+      "alt": "A text file passes through load_book, word_counts, and top_words before the report prints count and word lines.",
+      "caption": "Each function has one job: load, count, rank, report.",
+      "transcript": "",
+      "captions": "",
+      "src": "",
+      "tutorialId": "bookbot-guide"
+    },
+    {
+      "id": "bookbot-report-narration",
+      "type": "narration",
+      "alt": "",
+      "caption": "Short narration for the BookBot report.",
+      "transcript": "Predict which word wins in the sample text. Lowercase every word so the and The count together. Sort by count high to low, then by word A to Z, so the report is always in the same order. If the file is missing, print Book not found and stop.",
+      "captions": "00:00 Predict the top word. 00:04 Lowercase each word. 00:08 Sort by count, then word. 00:13 Print a clear missing-file message.",
+      "src": "",
+      "tutorialId": "bookbot-guide"
+    }
+  ],
+  "review": [
+    {
+      "id": "bookbot-review-quiz",
+      "tutorialId": "bookbot-guide",
+      "conceptId": "strings-and-text",
+      "kind": "quiz",
+      "prompt": "Which word appears twice in \"the whale and the sea\"?",
+      "answer": 1,
+      "options": ["whale", "the", "sea"],
+      "intervalDays": 3
+    },
+    {
+      "id": "bookbot-review-predict",
+      "tutorialId": "bookbot-guide",
+      "conceptId": "problem-contract",
+      "kind": "predict",
+      "prompt": "What does top_word({'b': 2, 'a': 1}) return?",
+      "answer": "b",
+      "options": [],
+      "intervalDays": 5
+    },
+    {
+      "id": "bookbot-review-explain",
+      "tutorialId": "bookbot-guide",
+      "conceptId": "files-and-errors",
+      "kind": "explain",
+      "prompt": "What should BookBot print when the file is missing, and what does load_book return?",
+      "answer": "It should print a clear message such as \"Book not found: <path>\" and return an empty string so the caller does not crash.",
+      "options": [],
+      "intervalDays": 7
+    }
+  ],
+  "problems": [],
+  "problemSets": [],
+  "paths": [
+    {
+      "id": "bookbot-path",
+      "title": "BookBot project path",
+      "summary": "One guided lesson and one three-milestone project that turn a text file into a word report.",
+      "language": "python",
+      "level": "beginner",
+      "tags": ["Python", "Stage 1", "BookBot"],
+      "stages": [
+        {
+          "id": "stage-1-bookbot",
+          "title": "Build BookBot",
+          "summary": "Read the guide, practice the loop, then build the project.",
+          "tutorials": ["bookbot-guide"],
+          "problems": [],
+          "problemSets": []
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 // run looks and behaves the same everywhere. Each surface reports its own
 // begin/settle transitions explicitly; the stage never inspects status text.
 
-const LABELS = {idle: 'IDLE', running: 'RUNNING', pass: 'PASS', fail: 'FAIL', done: 'READY'};
+const LABELS = {idle: 'IDLE', running: 'RUNNING', pass: 'PASS', fail: 'FAIL', done: 'READY', stale: 'STALE', stopped: 'STOPPED'};
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -68,6 +68,7 @@ export function createRunStage(options = {}) {
   dot.setAttribute('aria-hidden', 'true');
   const status = node('span', 'run-stage-status', options.status || 'Ready');
   status.setAttribute('role', 'status');
+  status.setAttribute('aria-atomic', 'true');
   const meta = node('span', 'run-stage-meta', options.hint || '');
   foot.append(dot, status, meta);
 
@@ -80,8 +81,11 @@ export function createRunStage(options = {}) {
 
   function paint(state, text) {
     stage.dataset.state = state;
-    badge.textContent = LABELS[state] || LABELS.idle;
-    if (text !== undefined) status.textContent = text;
+    const label = LABELS[state] || LABELS.idle;
+    if (badge.textContent !== label) badge.textContent = label;
+    // Skip identical writes so a live region does not repeat the same sentence
+    // while the learner types or the surface repaints.
+    if (text !== undefined && status.textContent !== text) status.textContent = text;
   }
 
   function stopClock() {
@@ -89,12 +93,12 @@ export function createRunStage(options = {}) {
     timer = 0;
   }
 
-  function begin() {
+  function begin(text = 'Running…') {
     running = true;
     started = performance.now();
     clearTimeout(settleTimer);
     stage.classList.remove('just-passed', 'just-failed');
-    paint('running', 'Running…');
+    paint('running', text || 'Running…');
     time.textContent = '0.0s';
     if (runButton) runButton.disabled = true;
     stopClock();
@@ -123,6 +127,28 @@ export function createRunStage(options = {}) {
     settle('fail', text);
   }
 
+  // A learner can stop a busy run. Keep the previous result, leave the stage in
+  // a neutral stopped state, and allow the next Run to start straight away.
+  function stopped(text = 'Run stopped') {
+    running = false;
+    stopClock();
+    clearTimeout(settleTimer);
+    stage.classList.remove('just-passed', 'just-failed');
+    paint('stopped', text || 'Run stopped');
+    if (runButton) runButton.disabled = false;
+  }
+
+  // Keep the last output visible and label it stale. The next begin() or
+  // settle() replaces this state with a fresh run result.
+  function stale(text = 'Previous result is stale') {
+    running = false;
+    stopClock();
+    clearTimeout(settleTimer);
+    stage.classList.remove('just-passed', 'just-failed');
+    paint('stale', text || 'Previous result is stale');
+    if (runButton) runButton.disabled = false;
+  }
+
   function reset(text = 'Ready') {
     running = false;
     started = 0;
@@ -145,9 +171,11 @@ export function createRunStage(options = {}) {
     begin,
     settle,
     fail,
+    stale,
+    stopped,
     reset,
     isRunning: () => running,
-    setStatus: text => { status.textContent = text; },
+    setStatus: text => { if (status.textContent !== text) status.textContent = text; },
     setTitle: text => { title.textContent = text || 'Run'; title.title = text || ''; },
     setMeta: text => { meta.textContent = text || ''; },
     setBusy: busy => { if (runButton) runButton.disabled = Boolean(busy); }

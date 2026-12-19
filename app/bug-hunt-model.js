@@ -196,8 +196,3 @@ export function diagnosisMatch(pack, text) {
   };
 }
 
-export function bugSummary(result) {
-  if (!result) return 'No run yet.';
-  if (result.passed) return `All ${result.total} cases pass.`;
-  return `${result.passedCount}/${result.total} cases pass. ${result.results.filter(row => !row.passed).length} still failing.`;
-}

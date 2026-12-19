@@ -37,11 +37,3 @@ export function canImportBooks() {
   return canUseBookStudio();
 }
 
-export function setLocalBookEntitlement(enabled) {
-  try {
-    localStorage.setItem(BOOK_ENTITLEMENT_KEY, JSON.stringify({ enabled: Boolean(enabled), updatedAt: new Date().toISOString() }));
-    return true;
-  } catch {
-    return false;
-  }
-}

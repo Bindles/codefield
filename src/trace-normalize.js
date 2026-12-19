@@ -186,14 +186,33 @@ function resultDescriptor(value, formatter = null) {
   return toDescriptor(value, undefined, formatter);
 }
 
-function normalizeEvent(event, changes, raw) {
+function normalizeEvent(event, changes, raw, stack = null) {
   const alias = EVENT_ALIASES.get(String(event ?? '').toLowerCase()) || 'line';
   if (alias === 'line' && changes.length) {
     return changes.some(change => /[\[{]/.test(change.path)) ? 'mutation' : 'assignment';
   }
   // A call without frame evidence would claim a frame that was never observed.
-  if (alias === 'call' && !Array.isArray(raw?.stack)) return 'line';
+  if (alias === 'call' && !stack) return 'line';
   return alias;
+}
+
+function normalizeStack(input) {
+  if (!Array.isArray(input) || !input.length) return null;
+  const stack = [];
+  for (const [depth, frame] of input.entries()) {
+    if (!frame || typeof frame !== 'object') return null;
+    const id = typeof frame.id === 'string' && frame.id ? frame.id : '';
+    const name = typeof frame.name === 'string' && frame.name ? frame.name : '';
+    if (!id || !name) return null;
+    stack.push({
+      id,
+      name,
+      depth,
+      parentId: depth === 0 ? null : stack[depth - 1].id,
+      ...(Number.isInteger(frame.line) && frame.line > 0 ? {line: frame.line} : {})
+    });
+  }
+  return stack;
 }
 
 function normalizeError(error) {
@@ -252,11 +271,14 @@ export function buildTrace(input = {}) {
   const truncated = truncationFlags(input.truncated);
   const formatter = createValueFormatter({ maxEntries: limits.collectionEntries, maxDepth: limits.collectionDepth });
   const rawSteps = Array.isArray(input.rawSteps) ? input.rawSteps.filter(step => step && typeof step === 'object') : [];
-  const entryLine = inferEntryLine(source, entryName);
+  const firstRoot = rawSteps.map(step => normalizeStack(step.stack)?.[0]).find(Boolean) || null;
+  const resolvedEntryName = input.entryName || firstRoot?.name || inferEntryName(source);
+  const entryLine = firstRoot?.line || inferEntryLine(source, resolvedEntryName);
   const firstLine = rawSteps.find(step => Number.isInteger(step.line) && step.line > 0)?.line || entryLine;
-  const entryFrame = { id: 'f1', name: entryName, line: entryLine, depth: 0, parentId: null };
+  const entryFrame = { id: firstRoot?.id || 'f1', name: resolvedEntryName, line: entryLine, depth: 0, parentId: null };
   const steps = [];
   let previousVars = [];
+  const previousByFrame = new Map([[entryFrame.id, []]]);
   let lastLine = firstLine;
 
   if (!rawSteps.some(step => String(step.event).toLowerCase() === 'start')) {
@@ -275,6 +297,7 @@ export function buildTrace(input = {}) {
     start.story = storyForStep(start);
     steps.push(start);
     previousVars = startVars;
+    previousByFrame.set(start.frameId || entryFrame.id, startVars);
   }
 
   for (const raw of rawSteps) {
@@ -282,30 +305,40 @@ export function buildTrace(input = {}) {
     lastLine = line;
     const vars = normalizeVariables(variablesOf(raw), limits.variablesPerFrame, formatter);
     const rawEvent = String(raw.event ?? '').toLowerCase();
+    const observedStack = normalizeStack(raw.stack);
     // A before-line snapshot describes the state the line starts from, not a
     // change caused by that line. Do not turn it into an assignment claim.
     const keepChange = raw.semantics !== 'before' && !['start', 'call', 'return', 'exit', 'condition', 'output', 'exception', 'error', 'end'].includes(rawEvent);
-    const changes = keepChange ? diffSnapshots(previousVars, vars, { maxChanges: 50 }) : [];
-    const event = normalizeEvent(raw.event, changes, raw);
+    const event = normalizeEvent(raw.event, [], raw, observedStack);
     const end = event === 'end';
-    const iterationResult = event === 'iteration' && Object.hasOwn(raw, 'result')
+    const stack = end ? [] : observedStack || [entryFrame];
+    const frameId = end ? null : stack[stack.length - 1]?.id || entryFrame.id;
+    const prior = frameId ? (previousByFrame.get(frameId) || []) : previousVars;
+    const changes = keepChange ? diffSnapshots(prior, vars, { maxChanges: 50 }) : [];
+    const resolvedEvent = normalizeEvent(raw.event, changes, raw, observedStack);
+    const iterationResult = resolvedEvent === 'iteration' && Object.hasOwn(raw, 'result')
       ? resultDescriptor(raw.result, formatter)
       : null;
-    const stack = end ? [] : Array.isArray(raw.stack) && raw.stack.length ? raw.stack : [entryFrame];
+    const inferred = raw.inferred === true;
     const step = {
-      event,
+      event: resolvedEvent,
       line: end ? null : line,
-      frameId: end ? null : stack[stack.length - 1]?.id ?? null,
+      frameId,
       stack,
-      snapshot: end ? null : { frameId: stack[stack.length - 1]?.id ?? 'f1', vars },
+      snapshot: end ? null : { frameId: frameId || entryFrame.id, vars },
       changes,
-      result: event === 'condition' ? conditionValue(raw.result) : event === 'return' ? resultDescriptor(raw.result, formatter) : iterationResult,
-      error: event === 'exception' ? normalizeError(raw.error || input.error || { type: 'Error', message: 'Uncaught exception', line }) : null,
+      result: resolvedEvent === 'condition' ? conditionValue(raw.result) : resolvedEvent === 'return' ? resultDescriptor(raw.result, formatter) : iterationResult,
+      error: resolvedEvent === 'exception' ? normalizeError(raw.error || input.error || { type: 'Error', message: 'Uncaught exception', line }) : null,
       outputDelta: typeof raw.outputDelta === 'string' ? raw.outputDelta : ''
     };
     step.story = storyForStep(step);
+    if (inferred) {
+      step.inferred = true;
+      step.story += ' (inferred)';
+    }
     steps.push(step);
     previousVars = vars;
+    if (frameId) previousByFrame.set(frameId, vars);
   }
 
   const suppliedError = normalizeError(input.error);

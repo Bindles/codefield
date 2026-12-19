@@ -86,13 +86,6 @@ function element(tag, className = '', text = '') {
   return node;
 }
 
-function iconButton(text, label, className = 'cf-term-btn') {
-  const button = element('button', className, text);
-  button.type = 'button';
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  return button;
-}
 
 function shorten(text, limit) {
   const value = String(text ?? '');

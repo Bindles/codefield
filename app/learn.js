@@ -9,8 +9,14 @@ import {RUST_ATLAS_HREF, applyRustAtlasVisibility} from './rust-atlas-link.js';
 import { curriculum as coreCurriculum } from './curriculum.js';
 import { curriculumIndex } from './content/curriculum-index.js';
 import { hasContentPack, loadTrackCurriculum } from './content/pack-loaders.js';
-import { isLearningTrack, pathExit } from './learn-navigation.js';
+import { isLearningTrack } from './learn-navigation.js';
 import { initialLessonId } from './learn-initial.js';
+import { learnPracticeHref, nextLessonStep, resolveLearnContext, rememberLearnContext, recordHubLessonCompletion } from './learn-hub.js';
+import { nextAction } from './next-step.js';
+import { readLearnerState } from './learner-state.js';
+import { mountPredictionLock, predictionForLesson } from './prediction-lock.js';
+import { mountLearnToday } from './learn-today.js';
+import { renderStatus } from './status-view.js';
 import { readLearnProgress, writeLearnProgress } from './learn-progress.js';
 import { sanitizeHtml } from './sanitize.js';
 import { lazyCoach } from './lazy-coach.js';
@@ -172,6 +178,8 @@ let checkpointReplay = null;
 let conceptConstellation = null;
 let labEditors = [];
 let learningLoop = null;
+let learnToday = null;
+let predictionLock = null;
 let recallDeck = null;
 let traceWalkthrough = null;
 let supportMountToken = 0;
@@ -179,7 +187,8 @@ let studyToolsSupportAbort = null;
 let sidebarRendered = false;
 let momentumHost = null;
 let momentumSignatureValue = '';
-const requestedLanguage = new URLSearchParams(location.search).get('language') || (['python','rust','go'].includes(courseKey)?courseKey:'');
+const initialContext = resolveLearnContext({ href: location.href, storage: browserSessionStorage(), lessons: ordered });
+const requestedLanguage = initialContext.context.language || (['python','rust','go'].includes(courseKey)?courseKey:'');
 let lessonLanguage = Object.hasOwn(languages,requestedLanguage) ? requestedLanguage : 'javascript';
 const draftId = id => lessonLanguage === 'javascript' ? id : id + ':' + lessonLanguage + (course ? ':course' : '');
 const completionKeys = id => [
@@ -200,6 +209,7 @@ const save = () => {
 
 function markComplete(id, silent = false) {
   if (isLessonComplete(id)) return;
+  recordHubLessonCompletion(browserStorage(), {lessonId: id, language: lessonLanguage, title: byId.get(id)?.title || ''});
   progress.completed[draftId(id)] = new Date().toISOString();
   awardXp(50, `checkpoint:${draftId(id)}`, 'Checkpoint cleared');
   save();
@@ -208,7 +218,15 @@ function markComplete(id, silent = false) {
   conceptConstellation?.update();
   learningLoop?.next?.refresh();
   learningLoop?.map?.refresh();
+  learnToday?.refresh?.();
+  refreshLessonFooter();
   if (!silent) toast('Checkpoint passed. Lesson marked complete.');
+}
+
+function refreshLessonFooter() {
+  if (!activeLesson) return;
+  const foot = $('#lesson-main .lesson-foot');
+  if (foot) foot.replaceWith(footerNode(activeLesson));
 }
 
 // Lesson labs and snippets predate the Playground's diagnostic card. Give a
@@ -1473,12 +1491,12 @@ function practiceNode(lesson) {
   const link = document.createElement('a');
   link.className = 'pill-button';
   link.textContent = 'Open the challenge →';
-  link.href = 'problems-v2.html?' + new URLSearchParams({
-    p: lesson.problem,
-    mode: 'problem',
+  link.href = learnPracticeHref({
+    lessonId: lesson.id,
+    problem: lesson.problem,
     language: fixedLanguageFor(lesson) || lessonLanguage,
-    // Practice uses this to offer a one-click return to the lesson.
-    fromLesson: lesson.id
+    fromHref: location.href,
+    storage: browserSessionStorage()
   });
   card.append(eyebrow, title, text, link);
   return card;
@@ -1486,6 +1504,10 @@ function practiceNode(lesson) {
 
 function browserStorage() {
   try { return window.localStorage; } catch { return null; }
+}
+
+function browserSessionStorage() {
+  try { return window.sessionStorage; } catch { return null; }
 }
 
 function practiceAttempts() {
@@ -1523,7 +1545,19 @@ function masteryStages() {
 }
 
 function learnLoopOptions(lesson) {
-  const state = loadRecallState(browserStorage());
+  const storage = browserStorage();
+  const recallState = loadRecallState(storage);
+  // 2.0 evidence lives in the shared learner ledger; merge its activity and
+  // progress into the loop options so Today can name real weak concepts.
+  const ledger = readLearnerState(storage);
+  const state = {
+    ...recallState,
+    // The shared ledger is version 1; recall state is version 2. Passing the
+    // ledger's version keeps listLearningEvidence() able to read activity.
+    version: ledger.version || 1,
+    activity: ledger.activity || {},
+    progress: ledger.progress || {}
+  };
   const cards = [...recallCards, ...buildLedgerCards(state)];
   const completed = completedLessonIds(progress);
   const nextProblemLesson = ordered.find(item => item.problem && !completed.has(item.id));
@@ -1544,28 +1578,44 @@ function learnLoopOptions(lesson) {
     } : null,
     attempts: practiceAttempts(),
     language: lessonLanguage,
+    activeProject: null,
+    plan: null,
     hrefs: {recall: './learn.html?recall=1', learn: './learn.html', practice: './problems-v2.html', bug: './bug-hunt.html'}
   };
 }
 
 let deferredCssPromise = null;
-function loadDeferredLearnCss() {
-  if (deferredCssPromise) return deferredCssPromise;
-  const link = document.querySelector('link[data-deferred]');
-  if (!link) return Promise.resolve(false);
+function enableDeferredLink(link) {
+  if (!link) return Promise.resolve(true);
   if (!link.disabled) return Promise.resolve(true);
-  deferredCssPromise = new Promise(resolve => {
+  return new Promise(resolve => {
     const done = event => {
       link.removeEventListener('load', done);
       link.removeEventListener('error', done);
-      // A failed sheet must not mount an unstyled panel. Leave the loader
-      // retryable and let the caller show its own message.
-      if (event.type === 'error') { deferredCssPromise = null; link.disabled = true; resolve(false); return; }
+      if (event.type === 'error') {
+        link.disabled = true;
+        resolve(false);
+        return;
+      }
       resolve(true);
     };
     link.addEventListener('load', done);
     link.addEventListener('error', done);
     link.disabled = false;
+  });
+}
+
+function loadDeferredLearnCss() {
+  if (deferredCssPromise) return deferredCssPromise;
+  const links = [...document.querySelectorAll('link[data-deferred]')];
+  if (!links.length) return Promise.resolve(false);
+  if (links.every(link => !link.disabled)) return Promise.resolve(true);
+  deferredCssPromise = Promise.all(links.map(enableDeferredLink)).then(results => {
+    const ok = results.every(Boolean);
+    // A failed sheet must not mount an unstyled panel. Leave the loader
+    // retryable and let the caller show its own message.
+    if (!ok) deferredCssPromise = null;
+    return ok;
   });
   return deferredCssPromise;
 }
@@ -1586,6 +1636,10 @@ function renderLesson() {
   labEditors = [];
   learningLoop?.destroy();
   learningLoop = null;
+  learnToday?.destroy();
+  learnToday = null;
+  predictionLock?.destroy();
+  predictionLock = null;
   recallDeck = null;
   traceWalkthrough?.destroy();
   traceWalkthrough = null;
@@ -1657,6 +1711,35 @@ function renderLesson() {
   studyReserve.className = 'core-study-tools-reserve';
   studyReserve.setAttribute('aria-hidden', 'true');
   main.append(studyReserve);
+
+  // Today sits at the top of the lesson: one next step with its reason, due
+  // review count, and at most one weak spot from real ledger evidence.
+  const todayHost = document.createElement('div');
+  todayHost.className = 'lesson-today-host';
+  main.append(todayHost);
+  learnToday = mountLearnToday(todayHost, () => learnLoopOptions(lesson));
+  loadDeferredLearnCss().catch(() => {});
+
+  // A prediction lock is a small guess-first step. It never gates the
+  // checkpoint Run button and writes one predict evidence event to the ledger.
+  const prediction = predictionForLesson(lesson);
+  if (prediction) {
+    const predictionHost = document.createElement('div');
+    predictionHost.className = 'lesson-prediction-host';
+    main.append(predictionHost);
+    predictionLock = mountPredictionLock(predictionHost, {
+      lock: prediction,
+      storage: browserStorage(),
+      onEvidence: () => {
+        learningLoop?.next?.refresh?.();
+        learningLoop?.map?.refresh?.();
+        learnToday?.refresh?.();
+        try { window.dispatchEvent(new Event(RECALL_UPDATED_EVENT)); } catch {}
+      }
+    });
+    // The card styles live in the deferred Learn sheet; fetch it on demand.
+    loadDeferredLearnCss().catch(() => {});
+  }
 
   // Learning to Learn is reading-first. Its authored notes should be the first
   // thing after the orientation, not a collapsed appendix below the practice
@@ -2307,7 +2390,6 @@ function footerNode(lesson) {
   const sequence = lessonSequence(lesson);
   const index = sequence.indexOf(lesson);
   const previous = sequence[index - 1];
-  const next = sequence[index + 1];
   const track = trackById.get(lesson.track);
   const foot = document.createElement('nav');
   foot.className = 'lesson-foot';
@@ -2319,41 +2401,49 @@ function footerNode(lesson) {
     button.onclick = () => openLesson(previous.id);
     foot.append(button);
   }
-  if (next) {
+  let step = nextLessonStep({
+    sequence,
+    currentLessonId: lesson.id,
+    track,
+    tracks: curriculum.tracks,
+    hasLesson: lessonId => byId.has(lessonId)
+  });
+  let back = {label: 'Back to Playground', href: './index.html'};
+  if (isLessonComplete(lesson.id)) {
+    try {
+      const resolved = nextAction({
+        state: readLearnerState(browserStorage()),
+        surface: 'learn',
+        context: {lessonId: lesson.id, language: lessonLanguage},
+        lessons: sequence.map(item => ({id: item.id, title: item.title, language: fixedLanguageFor(item)}))
+      });
+      if (resolved?.back?.href) back = resolved.back;
+      const primary = resolved?.primary;
+      if (primary?.kind === 'lesson' && primary.targetId && primary.targetId !== lesson.id &&
+          byId.has(primary.targetId) && !isLessonComplete(primary.targetId)) {
+        step = {kind: 'lesson', lessonId: primary.targetId, label: `Next: ${primary.title} →`};
+      }
+    } catch {}
+  }
+  if (step?.kind === 'lesson') {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'pill-button next';
-    button.textContent = `Next: ${next.title} →`;
-    button.onclick = () => openLesson(next.id);
+    button.textContent = step.label;
+    button.onclick = () => openLesson(step.lessonId);
     foot.append(button);
-  } else {
-    const exit = pathExit(curriculum.tracks, track);
-    if (exit?.type === 'track') {
-      const first = byId.get(exit.lessonId);
-      if (first) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'pill-button next';
-        button.textContent = `Next path: ${exit.track.title} →`;
-        button.onclick = () => openLesson(first.id);
-        foot.append(button);
-      }
-    } else if (exit?.type === 'lab') {
-      const lab = document.createElement('a');
-      lab.className = 'pill-button next';
-      lab.href = './learning-lab.html#focus-lab';
-      lab.textContent = 'Finish in the Learning Lab →';
-      foot.append(lab);
-    } else if (exit?.type === 'complete') {
-      // The final programming path should end with an action, not a blank
-      // footer. The path browser is the review surface for the whole trail.
-      const review = document.createElement('a');
-      review.className = 'pill-button next';
-      review.href = './learning-paths.html?' + new URLSearchParams({ path: track.id });
-      review.textContent = 'Review the full path →';
-      foot.append(review);
-    }
+  } else if (step?.kind === 'lab' || step?.kind === 'review') {
+    const link = document.createElement('a');
+    link.className = 'pill-button next';
+    link.href = step.href;
+    link.textContent = step.label;
+    foot.append(link);
   }
+  const backLink = document.createElement('a');
+  backLink.className = 'pill-button';
+  backLink.href = back.href || './index.html';
+  backLink.textContent = back.label || 'Back to Playground';
+  foot.append(backLink);
   return foot;
 }
 
@@ -2402,7 +2492,30 @@ function filterPathList(query) {
   const count = $('#path-search-count');
   if (count) count.textContent = term ? `${visible} lesson${visible === 1 ? '' : 's'}` : '';
   const empty = $('#path-search-empty');
-  if (empty) empty.hidden = !term || visible > 0;
+  if (empty) {
+    const show = Boolean(term) && visible === 0;
+    empty.hidden = !show;
+    if (show && empty.dataset.statusText !== term) {
+      empty.dataset.statusText = term;
+      renderStatus(empty, {
+        state: 'no-results',
+        surface: 'learn.html',
+        surfaceName: 'Learn',
+        cause: 'No lesson matches that search.',
+        nextStep: 'Edit the search text. Your search stays in the field.',
+        handlers: {
+          'edit-query': () => {
+            const search = $('#path-search');
+            search?.focus();
+            search?.select?.();
+            return {ok: true, keptInput: true};
+          }
+        }
+      });
+    } else if (!show) {
+      delete empty.dataset.statusText;
+    }
+  }
 }
 
 function openPathModal() {
@@ -2474,6 +2587,24 @@ function hydrateTrack(trackId) {
   return load;
 }
 
+function showLessonLoadFailure(id, message) {
+  renderStatus($('#lesson-main'), {
+    state: 'failed',
+    surface: 'learn.html',
+    surfaceName: 'Learn',
+    cause: message,
+    nextStep: 'Check the connection or content pack, then try again. Your saved progress stays in place.',
+    handlers: {
+      retry: () => {
+        openLesson(id);
+        return {ok: true, keptInput: true};
+      }
+    },
+    copy: text => copyText(text),
+    details: {context: {surface: 'Learn', operation: 'load lesson'}}
+  });
+}
+
 let openingLesson = 0;
 async function openLesson(id) {
   const token = ++openingLesson;
@@ -2481,25 +2612,25 @@ async function openLesson(id) {
   if (!lesson) return;
   if (!lesson.sections) {
     if (!hasContentPack(lesson.track)) {
-      toast('This lesson is missing its content pack.');
+      showLessonLoadFailure(id, 'This lesson is missing its content pack.');
       return;
     }
     try {
       const loaded = await hydrateTrack(lesson.track);
       if (!loaded) {
-        toast('This lesson could not be loaded.');
+        showLessonLoadFailure(id, 'This lesson could not be loaded.');
         return;
       }
     } catch (error) {
       console.error('Could not load the lesson content.', error);
-      toast('Could not load this lesson. Check your connection and try again.');
+      showLessonLoadFailure(id, 'Could not load this lesson. Check your connection and try again.');
       return;
     }
     if (token !== openingLesson) return;
     lesson = byId.get(id);
   }
   if (!lesson?.sections) {
-    toast('This lesson could not be loaded.');
+    showLessonLoadFailure(id, 'This lesson could not be loaded.');
     return;
   }
   if (!lesson) return;
@@ -2521,6 +2652,7 @@ async function openLesson(id) {
   lessonURL.searchParams.set('lesson',id);
   lessonURL.searchParams.set('language',lessonLanguage);
   history.replaceState(null,'',lessonURL);
+  rememberLearnContext(browserSessionStorage(), {lessonId: id, language: lessonLanguage});
   if (sidebarRendered) renderSidebar();
   updatePathHead();
   renderProgress();
@@ -2621,12 +2753,13 @@ else setTimeout(settleSidebar, 50);
 const initialParams = new URLSearchParams(location.search);
 const requested = initialParams.get('lesson');
 const initial = initialLessonId({
-  requested,
+  requested: initialContext.context.lesson || requested,
   language: requestedLanguage,
   saved: progress.lastId,
   ordered,
   hasLesson: id => byId.has(id)
 });
+if (initialContext.needsRecovery) toast(initialContext.recovery[0]);
 if (initial) openLesson(initial);
 
 mountPaneWidths(document.querySelector('.learn-shell'),[document.querySelector('.lesson-pane'),document.querySelector('.learn-workbench')],[385,415],['Resize lesson and workbench'],'learn',1100);

@@ -1,8 +1,15 @@
 import {displayErrorText} from '../src/official-error.js';
 import {applyCompilerBaseline} from './compiler-baseline-view.js';
-import {buildStatusNode, buildStatusText} from './build-status.js';
+import {buildStatusNode} from './build-status.js';
+import {formatRunDiagnostics} from './run-result.js';
 
-export {buildStatusNode, buildStatusText};
+// A contract result has `status` and `revision` and no legacy `ok` field.
+// Every legacy result keeps the existing renderer path below.
+export function isRunContractResult(result) {
+  return Boolean(result && typeof result === 'object' &&
+    !Object.hasOwn(result, 'ok') && typeof result.status === 'string' &&
+    Object.hasOwn(result, 'revision') && Object.hasOwn(result, 'diagnostics'));
+}
 
 function paintBuildStatus(node, result) {
   const previous = node?.previousElementSibling;
@@ -20,6 +27,13 @@ function paintBuildStatus(node, result) {
  */
 export function runOutputParts(result, {value = true} = {}) {
   if (!result || typeof result !== 'object') return [];
+  if (isRunContractResult(result)) {
+    const parts = [];
+    if (result.output) parts.push(String(result.output));
+    const diagnostics = formatRunDiagnostics(result.diagnostics);
+    if (diagnostics) parts.push(diagnostics);
+    return parts;
+  }
   const parts = [];
   const add = candidate => {
     if (candidate === undefined || candidate === null) return;
@@ -60,6 +74,11 @@ export function runOutputText(result, options) {
  */
 export function renderRunOutput(node, result, {language = '', value = true, onBaseline} = {}) {
   if (!node) return null;
+  if (isRunContractResult(result)) {
+    node.textContent = runOutputText(result, {value});
+    paintBuildStatus(node, result);
+    return null;
+  }
   const baseline = applyCompilerBaseline(node, result, language || result?.language || '');
   if (baseline) {
     onBaseline?.(baseline, node);

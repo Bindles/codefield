@@ -14,6 +14,8 @@ import {
   formatNextDue,
   newRecallCards
 } from './recall-model.js';
+import {listLearningEvidence, evidenceByConcept} from './learning-evidence.js';
+import {CONCEPT_LEVELS, getConcept} from './learning-graph.js';
 
 export const MASTERY_BANDS = Object.freeze([
   {id: 'empty', label: 'Not started', min: 0},
@@ -168,6 +170,158 @@ function hasLaterPass(state, sourceId, at) {
     item.sourceId === sourceId && item.result === 'pass' && item.at >= at);
 }
 
+const LEVEL_RANK = new Map(CONCEPT_LEVELS.map(level => [level.id, level.rank]));
+const LEVEL_BY_RANK = [...CONCEPT_LEVELS].sort((a, b) => a.rank - b.rank);
+
+function parsedTime(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const text = typeof value === 'string' && value.trim() ? value : '';
+  const parsed = text ? Date.parse(text) : NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function levelRank(level) {
+  return LEVEL_RANK.get(level) || 0;
+}
+
+function evidencePhrase(item) {
+  const source = cleanText(item.source, 30) || 'practice';
+  const detail = cleanText(item.detail, 160);
+  const base = `Your last ${item.level} check ${item.result === 'fail' ? 'failed' : 'was only partly complete'} (${source}).`;
+  return detail ? `${base} ${detail}` : base;
+}
+
+/**
+ * Find the highest-value concept that needs evidence. A failed or partial
+ * check stays weak until a later pass at the same or a higher level. A concept
+ * with passes only is weak until its next evidence level exists. No evidence
+ * means no weak concept: the model never invents one.
+ */
+function findWeakConcept(state = {}) {
+  const evidence = listLearningEvidence(state);
+  if (!evidence.length) return null;
+  const summary = evidenceByConcept(state);
+  const byConcept = new Map();
+  for (const item of evidence) {
+    if (!byConcept.has(item.conceptId)) byConcept.set(item.conceptId, []);
+    byConcept.get(item.conceptId).push(item);
+  }
+  const candidates = [];
+  for (const [conceptId, records] of byConcept) {
+    const ordered = [...records].sort((a, b) => parsedTime(a.at) - parsedTime(b.at) || a.id.localeCompare(b.id));
+    const info = summary[conceptId] || {};
+    let unresolved = null;
+    for (let index = 0; index < ordered.length; index += 1) {
+      const item = ordered[index];
+      if (item.result !== 'fail' && item.result !== 'partial') continue;
+      const resolved = ordered.slice(index + 1).some(later =>
+        later.result === 'pass' && levelRank(later.level) >= levelRank(item.level));
+      if (!resolved) unresolved = item;
+    }
+    const highestLevel = info.highestLevel || '';
+    const highestRank = info.highestRank || levelRank(highestLevel);
+    const concept = getConcept(conceptId);
+    let priority = 0;
+    let nextLevel = '';
+    let why = '';
+    if (unresolved) {
+      nextLevel = unresolved.level;
+      why = `${evidencePhrase(unresolved)} Retry one short ${nextLevel} step.`;
+    } else {
+      if (highestRank >= 7) continue;
+      nextLevel = LEVEL_BY_RANK.find(level => level.rank > highestRank)?.id || '';
+      if (!nextLevel) continue;
+      priority = 1;
+      why = `You passed ${highestLevel || 'the first check'}, but there is no ${nextLevel} evidence yet.`;
+    }
+    candidates.push({
+      priority,
+      conceptId,
+      title: concept?.title || conceptId,
+      nextLevel,
+      highestLevel,
+      highestRank,
+      passedLevels: [...(info.passedLevels || [])],
+      attempts: info.attempts || ordered.length,
+      why,
+      lessonId: concept?.lessonIds?.[0] || '',
+      stage: concept?.stage ?? 99
+    });
+  }
+  candidates.sort((a, b) =>
+    a.priority - b.priority || a.highestRank - b.highestRank || a.stage - b.stage || a.conceptId.localeCompare(b.conceptId));
+  return candidates[0] || null;
+}
+
+function safeProjectHref(value) {
+  const href = cleanText(value, 300);
+  return /^(?:#|\.{0,2}\/|\/(?!\/)|https?:\/\/)/i.test(href) ? href : '';
+}
+
+function normalizeActiveProject(value) {
+  if (!value || typeof value !== 'object') return null;
+  const title = cleanText(value.title, 160);
+  if (!title) return null;
+  const milestone = cleanText(value.milestone, 160);
+  const nextTest = cleanText(value.nextTest, 160);
+  const nextStep = cleanText(value.nextStep, 160);
+  if (!milestone && !nextTest && !nextStep) return null;
+  const edited = parsedTime(value.lastEditedAt);
+  return {
+    id: cleanText(value.id, 120),
+    title,
+    milestone,
+    nextTest,
+    nextStep,
+    href: safeProjectHref(value.href) || './projects.html',
+    lastEditedAt: edited ? new Date(edited).toISOString() : ''
+  };
+}
+
+function timeAgo(now, at) {
+  if (!at) return '';
+  const minutes = Math.floor(Math.max(0, now - at) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return '1 day ago';
+  if (days < 30) return `${days} days ago`;
+  const months = Math.floor(days / 30);
+  return `${months} month${months === 1 ? '' : 's'} ago`;
+}
+
+function projectWhy(project, now) {
+  const parts = [];
+  if (project.milestone) parts.push(`Current milestone: ${project.milestone}.`);
+  else if (project.nextStep) parts.push(`Next step: ${project.nextStep}.`);
+  if (project.nextTest) parts.push(`Next test: ${project.nextTest}.`);
+  const edited = parsedTime(project.lastEditedAt);
+  if (edited) parts.push(`Last edited ${timeAgo(now, edited)}.`);
+  return parts.join(' ');
+}
+
+function normalizePlan(plan) {
+  const source = plan && typeof plan === 'object' ? plan : {};
+  const minutes = Number(source.minutes);
+  return {
+    ...source,
+    weeklyIntent: cleanText(source.weeklyIntent, 200),
+    minutes: Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0
+  };
+}
+
+function recentTraceInsight(state = {}) {
+  const evidence = listLearningEvidence(state);
+  for (let index = evidence.length - 1; index >= 0; index -= 1) {
+    const item = evidence[index];
+    const detail = cleanText(item.detail, 240);
+    if (item.level === 'trace' && item.result === 'pass' && detail) return detail;
+  }
+  return '';
+}
+
 /**
  * Rank the next moves. The first item is a recommendation, not a score. Every
  * candidate carries the evidence that produced it so the learner can disagree.
@@ -182,6 +336,8 @@ export function nextBestAction({
   attempts = {},
   language = 'javascript',
   hrefs = {},
+  activeProject = null,
+  plan = null,
   now = Date.now()
 } = {}) {
   const base = {
@@ -263,6 +419,39 @@ export function nextBestAction({
     });
   }
 
+  const weakConcept = findWeakConcept(state);
+  if (weakConcept) {
+    actions.push({
+      id: 'weak-concept',
+      kind: 'concept',
+      title: `Practice ${weakConcept.title}: next ${weakConcept.nextLevel} step`,
+      why: weakConcept.why,
+      href: weakConcept.lessonId ? learnHref(base.learn, weakConcept.lessonId, languageId) : base.learn,
+      label: 'Practice this concept',
+      evidence: `${weakConcept.highestLevel || 'No pass yet'} · ${weakConcept.attempts} check${weakConcept.attempts === 1 ? '' : 's'}`,
+      conceptId: weakConcept.conceptId,
+      nextLevel: weakConcept.nextLevel
+    });
+  }
+
+  const project = normalizeActiveProject(activeProject);
+  if (project) {
+    const detail = [
+      project.milestone ? `Milestone: ${project.milestone}` : '',
+      project.nextTest ? `Next test: ${project.nextTest}` : ''
+    ].filter(Boolean).join(' · ');
+    actions.push({
+      id: 'active-project',
+      kind: 'project',
+      title: `Continue “${project.title}”`,
+      why: projectWhy(project, now),
+      href: project.href,
+      label: 'Open project',
+      evidence: detail || 'Active project',
+      projectId: project.id || undefined
+    });
+  }
+
   const ordered = (Array.isArray(lessons) ? lessons : []).filter(lesson => lesson?.id);
   const currentIndex = currentLessonId ? ordered.findIndex(lesson => lesson.id === currentLessonId) : -1;
   const nextLesson = ordered.slice(Math.max(0, currentIndex + 1)).find(lesson => !completed.has(lesson.id))
@@ -318,7 +507,43 @@ export function nextBestAction({
 
   return {
     primary: actions[0],
-    alternatives: actions.slice(1, 4),
+    alternatives: actions.slice(1, 5),
     actions
+  };
+}
+
+/**
+ * Today command-center model. One next action plus due counts, one weak
+ * concept, active project, plan defaults, and the latest useful trace insight.
+ * Read-only: no storage, no DOM, no score.
+ */
+export function buildTodayModel({
+  state = {},
+  cards = [],
+  lessons = [],
+  completedIds = new Set(),
+  currentLessonId = '',
+  path = null,
+  attempts = {},
+  language = 'javascript',
+  hrefs = {},
+  activeProject = null,
+  plan = null,
+  now = Date.now()
+} = {}) {
+  const actions = nextBestAction({
+    state, cards, lessons, completedIds, currentLessonId, path, attempts, language, hrefs, activeProject, plan, now
+  });
+  const due = dueRecallCards(state, cards, now);
+  const dueCount = due.length;
+  return {
+    continueAction: actions.primary,
+    alternatives: actions.alternatives,
+    dueCount,
+    dueMinutes: dueCount ? Math.max(1, Math.ceil(dueCount / 5) * 2) : 0,
+    weakConcept: findWeakConcept(state),
+    activeProject: normalizeActiveProject(activeProject),
+    plan: normalizePlan(plan),
+    recentTraceInsight: recentTraceInsight(state)
   };
 }

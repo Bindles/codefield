@@ -1,5 +1,7 @@
 import {problemBench} from './lesson-bench.js';
 import {programs,newRound,checkpoints} from './problem-programs.js';
+import {readLearnerState, solvedProblemKeys} from './learner-state.js';
+import {creditTrailRound} from './practice-loop.js';
 
 const $=id=>document.getElementById(id);
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -10,6 +12,7 @@ function link(text,href,cls){const el=node('a',text,cls);el.href=href;return el}
 function details(label,body){const el=node('details');el.append(node('summary',label),node('p',body));return el}
 const params=new URLSearchParams(location.search);
 const data=read('codefield.practice.v1',{});
+const ledgerSolved=new Set(solvedProblemKeys(readLearnerState(localStorage)));
 let leetcode=read('codefield.leetcode.public.v1',{recent:{}});
 const visited=read('codefield.practice.visited.v1',{});
 const achievements=read('codefield.practice.achievements.v1',{});
@@ -17,7 +20,7 @@ let legacyPaths=[];
 let catalogReady=false;
 let catalogPromise=null;
 let filtersTouched=false;
-const passed=slug=>Boolean(data.attempts?.[slug]?.passed);
+const passed=slug=>Boolean(data.attempts?.[slug]?.passed)||ledgerSolved.has(slug);
 const drafts=new Set(Object.keys(data.drafts||{}).map(key=>key.split(':')[0]));
 const saved=new Set(read('codefield.trails.bookmarks',[]));
 const wins=read('codefield.trails.labs',{});
@@ -68,7 +71,7 @@ function renderProgram(source=''){
     const choices=node('div',null,'choices'),feedback=node('p',null,'feedback');feedback.setAttribute('role','status');
     round.choices.forEach(choice=>{const b=button(String(choice),()=>{
       if(choice!==round.answer){feedback.textContent='Try again. '+(round.hint||(program.id==='search'?'Count values strictly below the target.':program.id==='index'?'Read left to right and stop at the first familiar card.':'Add only the highlighted cards.'));b.disabled=true;return}
-      round.done=true;wins[program.id]=(wins[program.id]||0)+1;save('codefield.trails.labs',wins);renderLab()
+      round.done=true;wins[program.id]=(wins[program.id]||0)+1;save('codefield.trails.labs',wins);try{creditTrailRound(localStorage,{trailKey:program.id,title:program.title})}catch{}renderLab()
     });choices.append(b)});
     lab.replaceChildren(node('small','Prediction lab · '+(wins[program.id]||0)+' rounds won'),node('h3',program.lab),node('p',round.question),cells);
     if(round.done){feedback.textContent='✓ '+round.answer+' is correct. '+round.why;lab.append(feedback,button('Deal another round ↻',()=>{round=newRound(program.id);renderLab()}))}

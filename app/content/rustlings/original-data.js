@@ -3,7 +3,6 @@
 // The original exercise text and solutions are reproduced under the MIT license.
 // See docs/rustlings-rebuilt.md for attribution and port limits.
 
-export const RUSTLINGS_VERSION = '6.5.0';
 export const RUSTLINGS_MARKER = "__CODEFIELD_RUSTLINGS_PASS__";
 export const RUSTLINGS_TOPICS = [
   {

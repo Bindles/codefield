@@ -5,6 +5,10 @@
 // therefore draw the same scene for Practice, the LeetCode panel, and the
 // editor overlay without each surface growing its own trace parser.
 
+import {createStepEvents} from './step-events.js';
+import {explainValueChanges} from './value-changes.js';
+import {applyInferredConditions} from './practice-trace.js';
+
 export const SCENE_EVENT_LABELS = Object.freeze({
   start: 'Start',
   line: 'Line',
@@ -126,6 +130,8 @@ export function sceneValue(variable = {}) {
     display,
     changed: Boolean(variable.changed),
     previous: typeof variable.previous === 'string' ? variable.previous : '',
+    shared: Boolean(variable.shared || variable.aliasOf || variable.sharesWith),
+    aliasOf: typeof variable.aliasOf === 'string' ? variable.aliasOf : '',
     missing: Boolean(variable.missing),
     truncated: Boolean(variable.truncated)
   };
@@ -325,39 +331,16 @@ export function iterationExpression(source = '', line = 1) {
 function inferredCondition(steps, index, source) {
   const step = steps[index];
   if (!step || step.event !== 'line') return null;
-  const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
-  const text = lines[step.line - 1] || '';
-  const match = text.match(/^\s*(if|elsif|unless|while|until)\b(.*)$/i);
-  if (!match) return null;
-  if (/\bthen\b\s*\S/.test(match[2]) || (match[1].toLowerCase() !== 'elsif' && /:\s*\S/.test(match[2]))) return null;
   let next = null;
   for (let cursor = index + 1; cursor < steps.length; cursor += 1) {
     if (steps[cursor].line !== step.line) { next = steps[cursor]; break; }
   }
   if (!next) return null;
-  const keyword = match[1].toLowerCase();
-  const indent = (text.match(/^\s*/) || [''])[0].length;
-  let elseLine = 0;
-  let endLine = lines.length + 1;
-  for (let cursor = step.line; cursor < lines.length; cursor += 1) {
-    const candidate = lines[cursor] || '';
-    if (!candidate.trim()) continue;
-    const candidateIndent = (candidate.match(/^\s*/) || [''])[0].length;
-    if (candidateIndent < indent) break;
-    if (candidateIndent !== indent) continue;
-    const trimmed = candidate.trim();
-    if (/^end\b/.test(trimmed)) { endLine = cursor + 1; break; }
-    if (/^(?:else|elsif)\b/.test(trimmed)) {
-      if (!elseLine) elseLine = cursor + 1;
-      if (trimmed.startsWith('elsif')) break;
-    }
-  }
-  const beforeEnd = next.line < endLine;
-  const inElse = elseLine > 0 && next.line >= elseLine && next.line < endLine;
-  const inThen = next.line > step.line && next.line < (elseLine || endLine);
-  const branchRan = beforeEnd && !inElse ? inThen : false;
-  const truth = keyword === 'unless' || keyword === 'until' ? !branchRan : branchRan;
-  return {truth, text: conditionText(source, step.line)};
+  // Use the shared line-hook rule from trace-output.js so the scene and
+  // applyInferredConditions always agree about branch and loop outcomes.
+  const probe = applyInferredConditions(source, [{...step, event: 'line'}, {...next}]);
+  if (probe[0].event !== 'condition') return null;
+  return {truth: probe[0].result === true, text: conditionText(source, step.line)};
 }
 
 function unquoteToken(value) {
@@ -539,7 +522,7 @@ function clampIndex(index, length) {
 /**
  * Build the complete visual model for one step of a canonical trace.
  */
-export function buildSceneModel({source = '', steps = [], index = 0} = {}) {
+export function buildSceneModel({source = '', steps = [], index = 0, trace = null, stepEvents = null} = {}) {
   const list = Array.isArray(steps) ? steps.filter(step => step && typeof step === 'object') : [];
   if (!list.length) {
     const window = codeWindow(source, 1, 5);
@@ -562,8 +545,12 @@ export function buildSceneModel({source = '', steps = [], index = 0} = {}) {
       changed: 0,
       result: '',
       story: 'Run the code to wake the scene.',
+      valueExplanation: null,
       output: '',
       trail: [],
+      stepEvents: [],
+      currentStepEvent: null,
+      traceId: '',
       stats: {steps: 0, values: 0, changes: 0, line: 1}
     };
   }
@@ -574,6 +561,13 @@ export function buildSceneModel({source = '', steps = [], index = 0} = {}) {
   const activeLine = stepLine(step, stepLine(previous, 1));
   const text = String(source || step.source || '');
   const code = codeWindow(text, activeLine, 5);
+  const eventSet = Array.isArray(stepEvents)
+    ? stepEvents
+    : (trace && typeof trace === 'object'
+      ? createStepEvents({source: text, trace}).events
+      : createStepEvents({source: text, steps: list}).events);
+  const currentStepEvent = eventSet[at] || null;
+  const traceId = currentStepEvent?.traceId || eventSet[0]?.traceId || '';
   const variables = sceneVariables(step, previous);
   const counts = new Map();
   for (const item of list) {
@@ -640,6 +634,21 @@ export function buildSceneModel({source = '', steps = [], index = 0} = {}) {
 
   const changed = variables.filter(value => value.changed).length;
   const story = step.story || step.detail || (resultText(step) ? 'Returned ' + resultText(step) : '') || '';
+  // Canonical steps keep their values in snapshot.vars. Pass that clean list
+  // instead of the whole step, so metadata keys can never look like variables
+  // that were added or removed.
+  const previousVariables = previous ? variablesOf(previous) : [];
+  const valueExplanation = step.event === 'end' && !variables.length
+    ? null
+    : explainValueChanges({
+      source: text,
+      step,
+      previous,
+      variables,
+      before: previousVariables,
+      after: variables,
+      condition: condition || recentCondition
+    });
   return {
     empty: false,
     index: at,
@@ -659,8 +668,12 @@ export function buildSceneModel({source = '', steps = [], index = 0} = {}) {
     changed,
     result: resultText(step),
     story,
+    valueExplanation,
     output: outputText(step),
     trail,
+    stepEvents: eventSet,
+    currentStepEvent,
+    traceId,
     stats: {
       steps: list.length,
       values: variables.filter(value => !value.missing).length,
@@ -752,11 +765,21 @@ export function sceneSummary(model) {
     ? ` Last condition ${model.recentCondition.text} was ${model.recentCondition.truth ? 'true' : 'false'}.`
     : '';
   const output = model.output ? ` Printed ${model.output}.` : '';
+  let explanation = '';
+  if (model.valueExplanation?.accessibleText) {
+    // The summary above already states the condition. For branch explanations
+    // with real changes, keep the change sentences and drop the repeated lead.
+    if (model.valueExplanation.kind === 'branch' && (model.condition || model.recentCondition)) {
+      const spoken = (model.valueExplanation.changes || []).map(change => change.reason).filter(Boolean).join(' ');
+      explanation = spoken ? ` ${spoken}` : ` ${model.valueExplanation.accessibleText}`;
+    } else explanation = ` ${model.valueExplanation.accessibleText}`;
+  }
   return `Step ${model.index + 1} of ${model.total}, ${model.eventLabel.toLowerCase()} on line ${model.activeLine}.`
     + (values ? ' ' + values + '.' : '')
     + iteration
     + condition
     + recentCondition
     + output
-    + (model.changed ? ' ' + model.changed + ' changed.' : '');
+    + (model.changed ? ' ' + model.changed + ' changed.' : '')
+    + explanation;
 }

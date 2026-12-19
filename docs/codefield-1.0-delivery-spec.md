@@ -4,6 +4,8 @@ Status: **living delivery contract; the Method train, full test suite, and respo
 Date: 11 December 2026 (board refreshed after the final Method, layout, and test pass)  
 Inputs: the ten product requests, the parallel-delivery skill request, the current source tree, `release-readiness.json`, `phone-polish-spec.md`, and live probes.
 
+> **Archive note (18 December 2026):** this page and its public board record the 11 December 1.0 release snapshot. The Codefield 2.0 work shipped on 18 December is tracked in [codefield-2.0-implementation.md](codefield-2.0-implementation.md) and the [workspace Kanban](WORKSPACE-KANBAN.md).
+
 This document breaks the product requests and the skill request into 44 delivery cards. It is a living board: status, evidence, and the next action change as cards land. A card is done only when the proof named on the card has run against the current tree. The phone contract is the source of truth for phone rules; this document is the source of truth for card order, ownership, and proof.
 
 ## 0. Live delivery board

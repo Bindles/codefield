@@ -14,11 +14,16 @@ import {REFERENCE_LANGUAGES, REFERENCE_ORDER, referenceFor} from './reference-do
 import {MANUAL_METHOD_GROUPS, manualFor} from './language-manuals.js';
 import {instanceMembers} from './shared-completion.js';
 import {methodInfo} from './method-info.js';
+import {methodRecordSummary} from './method-record.js';
+import {methodReferenceHref, methodReferenceState, parseMethodReferenceHref} from './method-links.js';
+import {READING_MODES, READING_MODE_LABELS, readingView} from './method-reading.js';
 import {documentationUrl} from './documentation.js';
 import {RUST_ATLAS, RUST_ATLAS_STOP_COUNT} from './rust-atlas.js';
 import {applyCompilerBaseline, clearCompilerBaseline, revealCompilerNode} from './compiler-baseline-view.js';
 import {displayErrorText} from '../src/official-error.js';
 import {RUST_ATLAS_COURSE_HREF, RUST_ATLAS_DOC} from './rust-atlas-link.js';
+import {REFERENCE_VERSIONS} from './method-validation.js';
+import {createReferenceCache, freshnessFor, readableTextFromDocument, snapshotDocumentHtml} from './reference-cache.js';
 
 const $ = selector => document.querySelector(selector);
 const storageKey = 'codefield.reference.v1';
@@ -60,6 +65,21 @@ let readerAvailable = null;
 let wiredDoc = null;
 let readerTimer = null;
 let pageRequest = 0;
+let methodFocus = {language: '', doc: '', topic: '', type: '', name: '', scroll: null};
+let referenceCache = null;
+let readerRetrying = false;
+
+function getReferenceCache() {
+  if (referenceCache) return referenceCache;
+  let storage = null;
+  try { storage = globalThis.localStorage; } catch {}
+  referenceCache = createReferenceCache({storage});
+  return referenceCache;
+}
+
+function referenceVersionFor(id) {
+  return REFERENCE_VERSIONS[id] || referenceFor(id || language)?.name || 'Reference version not recorded';
+}
 
 function save() {
   saved.language = language;
@@ -102,6 +122,23 @@ function pageInLanguage(id, url) {
 
 function firstPageFor(id) {
   return manualPages(id)[0];
+}
+
+function topicPageFor(languageId, type, info) {
+  const pages = referenceFor(languageId).groups.flatMap(group => group.pages);
+  const base = String(info?.url || '').split('#')[0];
+  if (base && !base.startsWith('codefield://')) {
+    const direct = pages.find(item => String(item.url).split('#')[0] === base);
+    if (direct) return direct;
+  }
+  const normalized = String(type || '').replace(/^&/, '').toLowerCase();
+  return pages.find(item => {
+    try {
+      return new URL(item.url).pathname.toLowerCase().endsWith('/' + normalized + '.html');
+    } catch {
+      return false;
+    }
+  }) || pages.find(item => String(item.title || '').toLowerCase() === normalized) || pages[0] || null;
 }
 
 function firstOfficialPageFor(id) {
@@ -170,10 +207,128 @@ function showManual(show) {
   const manual = $('#lr-manual');
   manual.hidden = !show;
   if (show) {
+    hideOfflineBanner();
     $('#lr-frame').hidden = true;
+    $('#lr-frame').dataset.snapshot = '';
     $('#lr-fallback').hidden = true;
     document.body.dataset.docTheme = '';
     showFallback(false);
+  }
+}
+
+function ensureOfflineBanner() {
+  let banner = $('#lr-offline-banner');
+  if (banner) return banner;
+  const host = $('#lr-reader');
+  banner = node('div', 'lr-offline-banner');
+  banner.id = 'lr-offline-banner';
+  banner.hidden = true;
+  banner.setAttribute('role', 'status');
+  banner.setAttribute('aria-live', 'polite');
+  host?.append(banner);
+  return banner;
+}
+
+function hideOfflineBanner() {
+  const banner = $('#lr-offline-banner');
+  if (!banner) return;
+  banner.hidden = true;
+  banner.replaceChildren();
+  banner.dataset.kind = '';
+}
+
+function showCachedSnapshot(next, entry) {
+  const frame = $('#lr-frame');
+  if (!frame || !entry) return;
+  const freshness = entry.freshness || freshnessFor(entry);
+  const version = entry.referenceVersion || entry.version || referenceVersionFor(entry.language || language);
+  $('#lr-manual').hidden = true;
+  showFallback(false);
+  frame.hidden = false;
+  frame.dataset.snapshot = '1';
+  frame.dataset.snapshotStale = freshness.stale ? '1' : '0';
+  frame.removeAttribute('src');
+  frame.srcdoc = snapshotDocumentHtml(entry, {freshness});
+  const banner = ensureOfflineBanner();
+  banner.hidden = false;
+  banner.dataset.kind = 'snapshot';
+  banner.replaceChildren();
+  const strong = node('strong', undefined, 'Saved reference page');
+  const meta = node('span', 'lr-offline-meta', `${entry.title || 'Official documentation'} · ${version} · ${freshness.staleLabel}`);
+  if (freshness.stale) meta.dataset.stale = 'true';
+  const retry = button('Retry connection', 'lr-quiet lr-offline-retry', () => { void retryCurrentPage(); });
+  retry.type = 'button';
+  const original = node('a', 'lr-quiet', 'Open original ↗');
+  original.href = entry.url || next?.url || '#';
+  original.target = '_blank';
+  original.rel = 'noopener noreferrer';
+  banner.append(strong, meta, retry, original);
+  $('#lr-reader-badge').textContent = 'offline snapshot';
+  $('#lr-reader-badge').classList.add('is-off');
+  $('#lr-reader-note').textContent = `Showing a saved copy of this official page (${version}). ${freshness.stale ? 'It is stale; reconnect and reload to check the current page.' : 'Reconnect and reload to check for a fresher version.'}`;
+  $('#lr-page-title').textContent = entry.title || next?.title || 'Saved reference page';
+  setReaderState('offline-snapshot');
+  setStatus(freshness.stale ? 'Saved snapshot · stale' : 'Saved snapshot');
+}
+
+function showOfflineRecovery(next, {offline = true} = {}) {
+  const frame = $('#lr-frame');
+  $('#lr-manual').hidden = true;
+  showFallback(false);
+  if (frame) {
+    frame.hidden = true;
+    frame.dataset.snapshot = '';
+    frame.dataset.snapshotStale = '';
+    frame.removeAttribute('srcdoc');
+    frame.removeAttribute('src');
+  }
+  const banner = ensureOfflineBanner();
+  banner.hidden = false;
+  banner.dataset.kind = 'uncached';
+  banner.replaceChildren();
+  const strong = node('strong', undefined, offline ? 'This page is not saved offline.' : 'This page could not be opened.');
+  const detail = node('p', undefined, offline
+    ? 'Connect once to save it for offline reading, or open the original page in a new tab.'
+    : 'The in-page reader is unavailable. Try again or open the original page in a new tab.');
+  const actions = node('div', 'lr-offline-actions');
+  const retry = button('Retry connection', 'lr-primary lr-offline-retry', () => { void retryCurrentPage(); });
+  retry.type = 'button';
+  const original = node('a', 'lr-quiet', 'Open original ↗');
+  original.href = next?.url || '#';
+  original.target = '_blank';
+  original.rel = 'noopener noreferrer';
+  actions.append(retry, original);
+  banner.append(strong, detail, actions);
+  $('#lr-reader-badge').textContent = 'offline';
+  $('#lr-reader-badge').classList.add('is-off');
+  $('#lr-reader-note').textContent = offline
+    ? 'This page has not been viewed while online, so no offline copy exists yet.'
+    : 'The docs reader could not load this page.';
+  setReaderState('offline');
+  setStatus(offline ? 'Not saved offline' : 'Reader unavailable');
+}
+
+async function retryCurrentPage() {
+  if (readerRetrying) return;
+  readerRetrying = true;
+  try {
+    readerAvailable = null;
+    hideOfflineBanner();
+    showFallback(false);
+    setReaderState('loading');
+    setStatus('Checking the docs reader…');
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const available = offline ? false : await probeReader();
+    if (!page || page.kind) return;
+    if (available) {
+      await openPage(page, {initial: true, historyMode: 'none', method: methodFocus.name, type: methodFocus.type, scroll: methodFocus.scroll});
+      return;
+    }
+    const cached = getReferenceCache().load(page.url);
+    if (cached) showCachedSnapshot(page, cached);
+    else showOfflineRecovery(page, {offline: typeof navigator !== 'undefined' && navigator.onLine === false});
+  } finally {
+    readerRetrying = false;
   }
 }
 
@@ -723,9 +878,91 @@ function renderMethodIndex(article) {
     const table = node('div', 'lr-method-table');
     for (const method of group.methods) {
       const row = node('div', 'lr-method-row');
+      row.dataset.method = method.name;
+      row.dataset.type = group.type;
       const name = node('code', 'lr-method-name', method.name);
       const signature = node('code', 'lr-method-signature', method.info.signature || group.type + '.' + method.name);
-      const copy = node('p', 'lr-method-copy', method.info.description || 'Open the official reference for this method.');
+      const copy = node('div', 'lr-method-copy');
+      copy.append(node('p', undefined, method.info.description || 'Open the official reference for this method.'));
+      const record = document.createElement('details');
+      record.className = 'lr-method-record';
+      const recordSummary = document.createElement('summary');
+      recordSummary.textContent = 'Record';
+      const recordList = document.createElement('dl');
+      recordList.className = 'lr-method-record-fields';
+      for (const item of methodRecordSummary(method.info)) {
+        const term = document.createElement('dt');
+        term.textContent = item.label;
+        const detail = document.createElement('dd');
+        detail.dataset.field = item.field;
+        detail.textContent = item.value;
+        recordList.append(term, detail);
+      }
+      record.append(recordSummary, recordList);
+      copy.append(record);
+      const topicPage = topicPageFor(language, group.type, method.info);
+      const readingTopic = topicPage ? {title: topicPage.title, url: topicPage.url} : null;
+      const readingBox = node('div', 'lr-method-reading');
+      readingBox.dataset.topic = readingTopic?.url || '';
+      const readingControls = node('div', 'lr-method-reading-modes');
+      readingControls.setAttribute('role', 'group');
+      readingControls.setAttribute('aria-label', `Reading mode for ${method.name}`);
+      const readingText = node('p', 'lr-method-reading-text');
+      const readingSource = node('a', 'lr-method-reading-source');
+      readingSource.target = '_blank';
+      readingSource.rel = 'noopener noreferrer';
+      readingSource.hidden = true;
+      const readingButtons = [];
+      function applyReading(mode) {
+        const view = readingView({method: {...method.info, name: method.name, receiver: group.type}, mode, topic: readingTopic});
+        readingText.textContent = view.text;
+        readingBox.dataset.mode = view.mode;
+        readingBox.dataset.retainedTopic = String(view.retainedTopic);
+        readingBox.dataset.external = String(view.external);
+        for (const [id, modeButton] of readingButtons) modeButton.setAttribute('aria-pressed', String(id === view.mode));
+        const link = view.externalLinks[0] || null;
+        if (link) {
+          readingSource.href = link.url;
+          readingSource.textContent = `External source ↗ ${link.label}`;
+          readingSource.dataset.external = 'true';
+          readingSource.setAttribute('aria-label', `External source: ${link.label}`);
+          readingSource.hidden = false;
+        } else {
+          readingSource.hidden = true;
+          readingSource.dataset.external = 'false';
+          readingSource.textContent = '';
+          readingSource.removeAttribute?.('href');
+        }
+      }
+      for (const id of READING_MODES) {
+        const modeButton = button(READING_MODE_LABELS[id], 'lr-method-reading-mode', () => applyReading(id));
+        modeButton.type = 'button';
+        modeButton.dataset.mode = id;
+        readingButtons.push([id, modeButton]);
+        readingControls.append(modeButton);
+      }
+      applyReading('summary');
+      readingBox.append(readingControls, readingText, readingSource);
+      copy.append(readingBox);
+      const validation = method.info.validation;
+      if (validation?.validated) {
+        const badge = node('p', 'lr-method-validation', `Validated · ${validation.referenceVersion} · checked ${validation.checkedAt} · example ${validation.exampleRuntime}`);
+        badge.dataset.primaryUrl = validation.primaryUrl;
+        copy.append(badge);
+      }
+      if (topicPage) {
+        const topicLink = document.createElement('a');
+        topicLink.className = 'lr-method-topic';
+        topicLink.href = methodReferenceHref({language, type: group.type, name: method.name, doc: topicPage.url});
+        topicLink.textContent = 'Open full topic';
+        topicLink.setAttribute('aria-label', `Open the full ${group.label} topic for ${method.name}`);
+        topicLink.addEventListener('click', event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openPage(topicPage, {method: method.name, type: group.type, scroll: Math.max(0, Math.round(window.scrollY))});
+        });
+        copy.append(topicLink);
+      }
       const link = document.createElement('a');
       link.className = 'lr-method-source';
       link.href = method.info.url || documentationUrl(language, group.type, method.name);
@@ -734,7 +971,8 @@ function renderMethodIndex(article) {
       link.setAttribute('aria-label', `Open ${group.label}.${method.name} in the official reference`);
       link.textContent = 'Official ↗';
       row.append(name, signature, copy, link);
-      row.dataset.search = (group.label + ' ' + method.name + ' ' + method.info.signature + ' ' + method.info.description).toLowerCase();
+      const recordSearch = methodRecordSummary(method.info).map(item => item.value).join(' ');
+      row.dataset.search = (group.label + ' ' + method.name + ' ' + method.info.signature + ' ' + method.info.description + ' ' + recordSearch).toLowerCase();
       table.append(row);
     }
     details.append(table);
@@ -762,10 +1000,26 @@ function renderMethodIndex(article) {
     empty.hidden = visible !== 0;
     clear.hidden = !filter.value;
   }
-  const requestedMethod=params.get('method');
-  if(requestedMethod&&language===initialLanguage){
-    filter.value=requestedMethod;
+  const requestedMethod = methodFocus.name || (language === initialLanguage ? params.get('method') : '');
+  const requestedType = methodFocus.type || (language === initialLanguage ? params.get('type') : '');
+  if (requestedMethod) {
+    filter.value = requestedMethod;
     applyFilter();
+    const rows = [...article.querySelectorAll('.lr-method-row')];
+    const targetRow = rows.find(row => row.dataset.method === requestedMethod && (!requestedType || row.dataset.type === requestedType))
+      || rows.find(row => row.dataset.method === requestedMethod);
+    if (targetRow) {
+      targetRow.classList.add('is-target');
+      const groupDetails = targetRow.closest('details');
+      if (groupDetails) groupDetails.open = true;
+      const scrollY = methodFocus.scroll;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (Number.isFinite(scrollY) && scrollY !== null) window.scrollTo({top: scrollY, behavior: 'auto'});
+        else targetRow.scrollIntoView({block: 'center'});
+        targetRow.tabIndex = -1;
+        targetRow.focus({preventScroll: true});
+      }));
+    }
   }
   filter.addEventListener('input', applyFilter);
   filter.addEventListener('keydown', event => {
@@ -795,12 +1049,15 @@ function frameUrl(target) {
   return '/api/docs?url=' + encodeURIComponent(target.url);
 }
 
-async function openPage(next, {initial = false, historyMode = 'push'} = {}) {
+async function openPage(next, {initial = false, historyMode = 'push', method = '', type = '', scroll = null} = {}) {
   if (!next) return;
   $('#lr-jump').hidden=true;
   const request = ++pageRequest;
+  const previousScrollY = Math.max(0, Math.round(window.scrollY));
   page = next;
   document.body.dataset.referenceMode = next.kind === 'atlas' ? 'atlas' : '';
+  const target = methodReferenceState({language, doc: next.url, type, name: method, scroll});
+  methodFocus = target;
   if (window.matchMedia(pageFlowQuery).matches) {
     const resetScroll = () => window.scrollTo({top: 0, behavior: 'auto'});
     if (document.body.style.position === 'fixed') requestAnimationFrame(resetScroll);
@@ -813,9 +1070,27 @@ async function openPage(next, {initial = false, historyMode = 'push'} = {}) {
   const url = new URL(location.href);
   url.searchParams.set('language', language);
   url.searchParams.set('doc', next.url);
+  if (target.name) {
+    url.searchParams.set('method', target.name);
+    if (target.type) url.searchParams.set('type', target.type);
+    else url.searchParams.delete('type');
+    if (target.scroll !== null) url.searchParams.set('scroll', String(target.scroll));
+    else url.searchParams.delete('scroll');
+  } else {
+    url.searchParams.delete('method');
+    url.searchParams.delete('type');
+    url.searchParams.delete('scroll');
+  }
+  if (historyMode === 'push') {
+    try {
+      history.replaceState({...(history.state || {}), scrollY: previousScrollY}, '', location.href);
+    } catch {}
+  }
   if (historyMode !== 'none') {
-    const method = initial || historyMode === 'replace' || url.toString() === location.href ? 'replaceState' : 'pushState';
-    history[method](null, '', url);
+    const action = initial || historyMode === 'replace' || url.toString() === location.href ? 'replaceState' : 'pushState';
+    const state = {method: target.name, type: target.type, scroll: target.scroll};
+    if (target.scroll !== null) state.scrollY = target.scroll;
+    history[action](state, '', url);
   }
   document.title = `${next.title} — Codefield reference`;
 
@@ -823,21 +1098,36 @@ async function openPage(next, {initial = false, historyMode = 'push'} = {}) {
     showManual(true);
     renderManual(next);
     setStatus('Local field guide');
+    if (target.scroll !== null && next.kind !== 'methods') {
+      requestAnimationFrame(() => window.scrollTo({top: target.scroll, behavior: 'auto'}));
+    }
     return;
   }
   showManual(false);
+  const cached = getReferenceCache().load(next.url);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (cached) showCachedSnapshot(next, cached);
+    else showOfflineRecovery(next, {offline: true});
+    return;
+  }
   const available = await probeReader();
   if (request !== pageRequest) return;
   if (!available) {
-    showFallback(true);
-    if (!initial) window.open(next.url, '_blank', 'noopener,noreferrer');
-    setStatus('Open in a new tab');
+    if (cached) showCachedSnapshot(next, cached);
+    else showOfflineRecovery(next, {offline: true});
     return;
   }
+  hideOfflineBanner();
   showFallback(false);
+  const frame = $('#lr-frame');
+  frame.hidden = false;
+  frame.dataset.snapshot = '';
+  frame.removeAttribute('srcdoc');
+  frame.removeAttribute('src');
   setReaderState('loading');
   setStatus('Reading…');
-  $('#lr-frame').src = frameUrl(next);
+  frame.src = frameUrl(next);
+  if (target.scroll !== null) requestAnimationFrame(() => window.scrollTo({top: target.scroll, behavior: 'auto'}));
 }
 
 function wireFrame() {
@@ -848,6 +1138,11 @@ function wireFrame() {
   setReaderState('ready');
   if (doc === wiredDoc) return;
   wiredDoc = doc;
+  if (frame.dataset.snapshot === '1' || doc.body.dataset.offlineSnapshot === '1') {
+    setReaderState('offline-snapshot');
+    setStatus(frame.dataset.snapshotStale === '1' ? 'Saved snapshot · stale' : 'Saved snapshot');
+    return;
+  }
   if(!page?.kind)updateJump(doc);
   document.body.dataset.docTheme = doc.body.dataset.theme || '';
   const heading = doc.querySelector('h1');
@@ -860,6 +1155,21 @@ function wireFrame() {
     save();
     updateToolbar();
     document.title = `${page.title} — Codefield reference`;
+  }
+  if (page && !page.kind && /^https?:\/\//i.test(String(page.url || '')) && frame.dataset.snapshot !== '1') {
+    const snapshotText = readableTextFromDocument(doc);
+    if (snapshotText) {
+      try {
+        getReferenceCache().save({
+          url: page.url,
+          language,
+          title: page.title || headingText || 'Official documentation',
+          text: snapshotText,
+          version: referenceVersionFor(language),
+          referenceVersion: referenceVersionFor(language)
+        });
+      } catch {}
+    }
   }
   if (doc.body.dataset.cfWired === '1') return;
   doc.body.dataset.cfWired = '1';
@@ -1175,14 +1485,17 @@ function setLanguage(next) {
   openPage(page, {historyMode: 'push'});
 }
 
-function applyLocation() {
+function applyLocation(event) {
   const current = new URL(location.href);
   const requested = current.searchParams.get('language');
   const nextLanguage = REFERENCE_ORDER.includes(requested) ? requested : language;
   if (nextLanguage !== language) refreshLanguage(nextLanguage);
+  const parsed = parseMethodReferenceHref(location.href);
   const nextPage = pageInLanguage(nextLanguage, current.searchParams.get('doc')) || firstPageFor(nextLanguage);
   page = nextPage;
-  openPage(nextPage, {initial: true, historyMode: 'none'});
+  const state = event && typeof event === 'object' ? event.state : null;
+  const scroll = parsed.scroll !== null ? parsed.scroll : (state && Number.isFinite(state.scrollY) ? state.scrollY : null);
+  openPage(nextPage, {initial: true, historyMode: 'none', method: parsed.name, type: parsed.type, scroll});
 }
 
 function buildLanguagePicker() {
@@ -1200,6 +1513,7 @@ function buildLanguagePicker() {
 
 function boot() {
   setupMobileRail();
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch {}
   buildLanguagePicker();
   mountPaneWidths($('.lr-grid'),[$('.lr-reader'),$('.lr-workbench')],[365,340],['Resize reader and editor'],'reference',1081);
   const search=$('#lr-page-search');
@@ -1239,16 +1553,20 @@ function boot() {
   syncJump();
   const reference = referenceFor(language);
   $('#lr-blurb').textContent = reference.blurb;
+  const initialTarget = parseMethodReferenceHref(location.href);
   page = pageInLanguage(language, params.get('doc')) || pageInLanguage(language, saved.pages[language]) || firstPageFor(language);
   renderTree();
   renderExamples();
   updateToolbar();
   showFallback(false);
   if (page.kind) {
-    openPage(page, {initial: true, historyMode: 'replace'});
+    openPage(page, {initial: true, historyMode: 'replace', method: initialTarget.name, type: initialTarget.type, scroll: initialTarget.scroll});
   }
   mountEditorWhenNeeded();
   $('#lr-frame').addEventListener('load', () => {
+    const frame = $('#lr-frame');
+    if (frame.hidden) return;
+    if (frame.dataset.snapshot !== '1' && !frame.getAttribute('src')) return;
     setReaderState('ready');
     wireFrame();
   });
@@ -1256,33 +1574,31 @@ function boot() {
   $('#lr-run').addEventListener('click', run);
   $('#lr-load-starter').addEventListener('click', loadStarter);
   $('#lr-clear-output').addEventListener('click', clearOutput);
-  $('#lr-retry-reader').addEventListener('click', () => {
-    readerAvailable = null;
-    showFallback(false);
-    setReaderState('loading');
-    setStatus('Checking the docs reader…');
-    probeReader().then(available => {
-      if (!available) {
-        showFallback(true);
-        setStatus('Reader offline');
-        return;
-      }
-      openPage(page, {initial: true, historyMode: 'none'});
-    });
-  });
+  $('#lr-retry-reader').addEventListener('click', () => { void retryCurrentPage(); });
   $('#lr-reload').addEventListener('click', () => {
     if (page.kind) {
       renderManual(page);
       setStatus('Field guide refreshed');
       return;
     }
-    if (readerAvailable === false) {
-      window.open(page.url, '_blank', 'noopener,noreferrer');
+    if (readerAvailable === false || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      void retryCurrentPage();
       return;
     }
+    hideOfflineBanner();
     setReaderState('loading');
     setStatus('Reloading…');
     $('#lr-frame').src = frameUrl(page) + '&t=' + Date.now();
+  });
+  window.addEventListener('offline', () => {
+    if (!page || page.kind) return;
+    const cached = getReferenceCache().load(page.url);
+    if (cached) showCachedSnapshot(page, cached);
+    else showOfflineRecovery(page, {offline: true});
+  });
+  window.addEventListener('online', () => {
+    readerAvailable = null;
+    if (page && !page.kind) void retryCurrentPage();
   });
   window.addEventListener('popstate', applyLocation);
   document.addEventListener('keydown', event => {
@@ -1291,14 +1607,22 @@ function boot() {
       run();
     }
   });
-  probeReader().then(available => {
-    if (!available) {
-      setStatus('Reader offline');
-      showFallback(true);
-      return;
-    }
-    if (!page.kind) openPage(page, {initial: true, historyMode: 'replace'});
-  });
+  if (!page.kind && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    openPage(page, {initial: true, historyMode: 'replace', method: initialTarget.name, type: initialTarget.type, scroll: initialTarget.scroll});
+  } else {
+    probeReader().then(available => {
+      if (!available) {
+        if (!page.kind && getReferenceCache().load(page.url)) {
+          openPage(page, {initial: true, historyMode: 'replace', method: initialTarget.name, type: initialTarget.type, scroll: initialTarget.scroll});
+          return;
+        }
+        setStatus('Reader offline');
+        showFallback(true);
+        return;
+      }
+      if (!page.kind) openPage(page, {initial: true, historyMode: 'replace', method: initialTarget.name, type: initialTarget.type, scroll: initialTarget.scroll});
+    });
+  }
 }
 
 boot();

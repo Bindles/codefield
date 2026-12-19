@@ -12,6 +12,8 @@
 //
 // No DOM and no browser storage live here. The UI and persistence wrap this.
 
+import {evidenceRank, getConcept} from './learning-graph.js';
+
 export const RECALL_VERSION = 2;
 export const RECALL_STORAGE_KEY = 'codefield.recall.v2';
 export const RECALL_LEGACY_STORAGE_KEY = 'codefield.recall.v1';
@@ -27,8 +29,33 @@ export const RECALL_RATINGS = Object.freeze([
   {id: 'easy', label: 'Easy', quality: 5, interval: '4d', blurb: 'Already automatic'}
 ]);
 
+// Stored state cards keep their original four kinds. Derived cards may use
+// the wider 2.0 kind list below.
 export const LEDGER_KINDS = Object.freeze(['quiz', 'checkpoint', 'bug', 'problem']);
-const OPEN_KINDS = new Set(['checkpoint', 'bug', 'problem']);
+export const RECALL_CARD_KINDS = Object.freeze([
+  'quiz', 'predict', 'next-step', 'spot-bug', 'write', 'explain',
+  'checkpoint', 'bug', 'problem'
+]);
+export const RECALL_CARD_KIND_LABELS = Object.freeze({
+  predict: 'PREDICTION RECALL',
+  'next-step': 'NEXT-STEP RECALL',
+  'spot-bug': 'BUG RECALL',
+  write: 'WRITE-FROM-MEMORY RECALL',
+  explain: 'EXPLANATION RECALL',
+  checkpoint: 'CHECKPOINT RECALL',
+  bug: 'BUG RECALL',
+  problem: 'PRACTICE RECALL'
+});
+const OPEN_KINDS = new Set(['checkpoint', 'bug', 'problem', 'spot-bug', 'write', 'explain']);
+const CHOICE_KINDS = new Set(['quiz', 'predict', 'next-step']);
+const EVIDENCE_CARD_KINDS = Object.freeze({
+  predict: 'predict',
+  trace: 'spot-bug',
+  debug: 'spot-bug',
+  explain: 'explain',
+  transfer: 'write'
+});
+const LEARNING_EVIDENCE_KIND = 'learning.evidence';
 const ratingById = new Map(RECALL_RATINGS.map(rating => [rating.id, rating]));
 const RESULT_VALUES = new Set(['correct', 'wrong']);
 const EVIDENCE_RESULTS = new Set(['pass', 'fail', 'partial']);
@@ -67,7 +94,7 @@ function normalizeCard(value) {
   const attempts = integer(source.attempts, 0, 0, 100000);
   const correct = integer(source.correct, 0, 0, attempts);
   const reviewedAt = timestamp(source.reviewedAt);
-  const kind = LEDGER_KINDS.includes(source.kind) ? source.kind : 'quiz';
+  const kind = RECALL_CARD_KINDS.includes(source.kind) ? source.kind : 'quiz';
   return {
     kind,
     seen: Boolean(source.seen) || attempts > 0 || reviewedAt > 0,
@@ -91,7 +118,9 @@ function normalizeCard(value) {
     answerText: cleanText(source.answerText, 900),
     context: cleanText(source.context, 200),
     href: cleanText(source.href, 300),
-    language: cleanText(source.language, 30)
+    language: cleanText(source.language, 30),
+    sourceId: cleanText(source.sourceId, 240),
+    conceptId: cleanText(source.conceptId, 80)
   };
 }
 
@@ -113,9 +142,6 @@ function normalizeEvidence(value) {
 }
 
 /** A fresh state is intentionally empty; quiz cards are derived from content. */
-export function emptyRecallState() {
-  return {version: RECALL_VERSION, cards: {}, history: {}, evidence: []};
-}
 
 /** Normalize untrusted/local data without inventing cards or reviews. */
 export function normalizeRecallState(value) {
@@ -240,7 +266,95 @@ export function buildRecallCards(lessons = [], tracks = []) {
  * content. They are shaped like quiz cards so one queue and one scheduler can
  * serve both.
  */
-export function buildLedgerCards(state) {
+export function recallCardKindLabel(kind) {
+  return RECALL_CARD_KIND_LABELS[kind] || '';
+}
+
+/** Open cards reveal a reference; choice cards need options and a valid answer. */
+export function isOpenRecallCard(card = {}) {
+  if (!card || typeof card !== 'object') return true;
+  if (card.open === true) return true;
+  const options = Array.isArray(card.options) ? card.options : [];
+  const validChoice = options.length >= 2 && Number.isInteger(card.answer) && card.answer >= 0 && card.answer < options.length;
+  if (CHOICE_KINDS.has(card.kind)) return !validChoice;
+  return OPEN_KINDS.has(card.kind) || !validChoice;
+}
+
+function evidenceCard(activity, event) {
+  const meta = event.meta && typeof event.meta === 'object' ? event.meta : {};
+  const level = cleanText(meta.level, 30).toLowerCase();
+  const kind = EVIDENCE_CARD_KINDS[level];
+  if (!kind) return null;
+  const result = cleanText(meta.result, 20).toLowerCase();
+  if (result !== 'fail' && result !== 'partial') return null;
+  const conceptId = cleanText(meta.conceptId, 80);
+  const sourceId = cleanText(meta.sourceId || event.targetId, 240);
+  if (!conceptId || !sourceId) return null;
+  const id = `evidence::${conceptId}::${level}::${sourceId}`;
+  if (activity.has(id)) return null;
+  const atText = meta.at || event.at || '';
+  const atMs = Date.parse(atText);
+  const at = Number.isFinite(atMs) ? atMs : 0;
+  const concept = getConcept(conceptId);
+  const title = concept?.title || cleanText(meta.conceptTitle, 160) || conceptId;
+  const detail = cleanText(meta.detail, 700);
+  const baseSourceId = sourceId.split('@')[0];
+  const explicitLesson = cleanText(meta.lessonId, 160);
+  const derivedLesson = explicitLesson || (/^[a-z0-9-]+::/.test(baseSourceId) ? baseSourceId.split('::')[0] : '');
+  const lessonId = derivedLesson || concept?.lessonIds?.[0] || '';
+  const language = cleanText(meta.language, 30);
+  const derivedHref = lessonId
+    ? `./learn.html?lesson=${encodeURIComponent(lessonId)}${/^[a-z0-9-]+$/.test(language) ? `&language=${encodeURIComponent(language)}` : ''}`
+    : '';
+  const prompts = {
+    predict: `You did not confirm the prediction for “${title}”. What happens next, and why?`,
+    trace: `In “${title}”, which line or state change explains the result?`,
+    debug: `A debug check for “${title}” is still open. What is the cause, and what test proves it?`,
+    explain: `Explain “${title}” in your own words.`,
+    transfer: `Use “${title}” in a new task. What is your first step?`
+  };
+  const card = {
+    id,
+    kind,
+    lessonId,
+    lessonTitle: title,
+    trackId: 'evidence',
+    trackTitle: 'From learning evidence',
+    language: '',
+    lessonMinutes: 0,
+    sectionIndex: -1,
+    position: 0,
+    question: prompts[level],
+    options: [],
+    answer: -1,
+    explain: detail,
+    answerText: detail || `Revisit “${title}” and write the rule in one sentence.`,
+    href: cleanText(meta.href, 300) || derivedHref,
+    conceptId,
+    sourceId,
+    always: true,
+    open: true,
+    evidenceLevel: level,
+    evidenceResult: result,
+    evidenceAt: at
+  };
+  activity.set(id, card);
+  return card;
+}
+
+/**
+ * Checkpoint, bug-hunt, practice and 2.0 evidence cards live in the ledger
+ * rather than in content. They are shaped like quiz cards so one queue and one
+ * scheduler can serve both.
+ *
+ * `state` is the recall state. Learning evidence events may arrive on
+ * `state.activity`, on `options.learnerState.activity` (the shared learner
+ * ledger), or on `options.activity`. Evidence cards are derived only for
+ * failed or partial evidence at levels that map to a card kind:
+ * predict -> predict, trace/debug -> spot-bug, explain -> explain,
+ * transfer -> write. Recognize-level records are skipped.
+ */
+export function buildLedgerCards(state, options = {}) {
   const cards = [];
   let position = 100000;
   const entries = Object.entries(state?.cards || {})
@@ -264,9 +378,54 @@ export function buildLedgerCards(state) {
       explain: card.answerText,
       answerText: card.answerText,
       href: card.href,
+      conceptId: card.conceptId || '',
+      sourceId: card.sourceId || '',
       always: true,
       open: true
     });
+  }
+
+  const events = new Map();
+  for (const activity of [state?.activity, state?.learner?.activity, options?.learnerState?.activity, options?.activity]) {
+    if (!activity || typeof activity !== 'object') continue;
+    for (const [key, event] of Object.entries(activity)) {
+      if (!event || event.kind !== LEARNING_EVIDENCE_KIND) continue;
+      const eventId = cleanText(event.id || key, 260);
+      if (eventId && !events.has(eventId)) events.set(eventId, event);
+    }
+  }
+  const sorted = [...events.values()].sort((a, b) => {
+    const atA = Date.parse(a.meta?.at || a.at || '');
+    const atB = Date.parse(b.meta?.at || b.at || '');
+    return (Number.isFinite(atA) ? atA : 0) - (Number.isFinite(atB) ? atB : 0);
+  });
+  // A later pass for the same concept at the same or a higher evidence level
+  // closes earlier failed/partial cards. The raw evidence stays in the ledger.
+  const passes = sorted.map(event => {
+    const meta = event.meta && typeof event.meta === 'object' ? event.meta : {};
+    if (cleanText(meta.result, 20).toLowerCase() !== 'pass') return null;
+    const conceptId = cleanText(meta.conceptId, 80);
+    const level = cleanText(meta.level, 30).toLowerCase();
+    if (!conceptId || !level) return null;
+    const at = Date.parse(meta.at || event.at || '');
+    return {conceptId, rank: evidenceRank(level), at: Number.isFinite(at) ? at : 0};
+  }).filter(Boolean);
+  const superseded = event => {
+    const meta = event.meta && typeof event.meta === 'object' ? event.meta : {};
+    const conceptId = cleanText(meta.conceptId, 80);
+    const level = cleanText(meta.level, 30).toLowerCase();
+    const atMs = Date.parse(meta.at || event.at || '');
+    const at = Number.isFinite(atMs) ? atMs : 0;
+    const rank = evidenceRank(level);
+    return passes.some(item => item.conceptId === conceptId && item.rank >= rank && item.at >= at);
+  };
+  const derived = new Map();
+  for (const event of sorted) {
+    if (!superseded(event)) evidenceCard(derived, event);
+  }
+  for (const card of derived.values()) {
+    card.position = position++;
+    cards.push(card);
   }
   return cards;
 }
@@ -619,9 +778,6 @@ export function recallSummary(state, cards, {completedIds = new Set(), scope = '
   };
 }
 
-export function recallRating(id) {
-  return ratingById.get(String(id || '')) || null;
-}
 
 /** Preview the next interval without touching the learner's card. */
 export function previewReviewInterval(state, cardId, ratingId, now = Date.now()) {

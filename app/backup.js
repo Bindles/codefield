@@ -9,13 +9,19 @@ export const BACKUP_MAX_ENTRY_BYTES = 2_000_000;
 export const BACKUP_EXCLUDED = Object.freeze([
   'Sign-in sessions, account tokens and AI provider keys',
   'Book Studio books and source files stored in IndexedDB',
-  'Display pairing session state'
+  'Display pairing session state',
+  'Temporary migration journals and conflict-copy helper state'
 ]);
+export const CONFLICT_COPY_KEY = 'codefield.recovery.conflicts.v1';
+const CONFLICT_CHOICES = Object.freeze(['backup', 'local', 'both']);
 const SENSITIVE_KEY = /(?:^|[._-])(?:session|token|secret|api[._-]?key|connection|password|credential|auth|display[._-]?remote)(?:[._-]|$)/i;
+const TRANSIENT_KEY = /^codefield\.workspace\.migration\./;
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 export function backupKeyAllowed(key) {
-  return Boolean(key) && (key.startsWith('codefield.') || key === 'iron.mastery.1') && !SENSITIVE_KEY.test(key);
+  return Boolean(key) && (key.startsWith('codefield.') || key === 'iron.mastery.1') &&
+    key !== CONFLICT_COPY_KEY &&
+    !SENSITIVE_KEY.test(key) && !TRANSIENT_KEY.test(key);
 }
 
 function sanitizeBackupValue(key, value) {
@@ -126,6 +132,141 @@ export function parseBackup(text) {
     counts: data.counts && typeof data.counts === 'object' && !Array.isArray(data.counts) ? data.counts : null,
     excluded: Array.isArray(data.excluded) ? data.excluded.filter(item => typeof item === 'string') : [],
     legacy: version < 2
+  };
+}
+
+function parsedBackupSource(source) {
+  if (typeof source === 'string') return parseBackup(source);
+  if (source && typeof source === 'object' && source.entries && typeof source.entries === 'object' && !Array.isArray(source.entries)) {
+    if (source.format === undefined) return source;
+    return parseBackup(JSON.stringify(source));
+  }
+  return parseBackup(String(source ?? ''));
+}
+
+function previewParsed(storage, parsed) {
+  const current = backupEntries(storage);
+  const keys = [...new Set([...Object.keys(parsed.entries), ...Object.keys(current)])].sort();
+  const summary = {new: 0, same: 0, conflict: 0, localOnly: 0};
+  const items = keys.map(key => {
+    const inBackup = hasOwn(parsed.entries, key);
+    const inLocal = hasOwn(current, key);
+    const status = !inLocal ? 'new' : !inBackup ? 'local-only' :
+      parsed.entries[key] === current[key] ? 'same' : 'conflict';
+    if (status === 'local-only') summary.localOnly += 1;
+    else summary[status] += 1;
+    return {
+      key,
+      status,
+      backupBytes: inBackup ? parsed.entries[key].length : 0,
+      localBytes: inLocal ? current[key].length : 0
+    };
+  });
+  return {
+    version: parsed.version,
+    exportedAt: parsed.exportedAt || '',
+    legacy: Boolean(parsed.legacy),
+    items,
+    conflicts: items.filter(item => item.status === 'conflict'),
+    summary,
+    canMerge: true
+  };
+}
+
+/**
+ * Show what a restore would change before anything is written. Entries that
+ * exist on both sides with different text are conflicts and need a choice.
+ */
+export function previewBackup(storage, source) {
+  return previewParsed(storage, parsedBackupSource(source));
+}
+
+/**
+ * Restore a backup with explicit conflict handling.
+ *
+ * `mode: 'merge'` keeps local entries that are not in the backup. `mode:
+ * 'replace'` removes them. For each conflict, `choices[key]` or
+ * `defaultConflict` must be `'backup'`, `'local'`, or `'both'`. `'both'` uses
+ * the backup value and keeps the local value in the conflict-copy record.
+ * If a conflict has no choice, nothing is written and the result has
+ * `needsChoice: true` plus the preview.
+ */
+export function restoreBackup(storage, source, {
+  mode = 'merge',
+  choices = {},
+  defaultConflict = '',
+  now = new Date()
+} = {}) {
+  if (mode !== 'merge' && mode !== 'replace') throw new Error('Restore mode must be merge or replace.');
+  const parsed = parsedBackupSource(source);
+  const preview = previewParsed(storage, parsed);
+  const unresolved = preview.conflicts.filter(item => {
+    const choice = hasOwn(choices, item.key) ? choices[item.key] : defaultConflict;
+    return !CONFLICT_CHOICES.includes(choice);
+  });
+  if (unresolved.length) {
+    return {
+      ok: false,
+      needsChoice: true,
+      preview,
+      unresolved: unresolved.map(item => item.key),
+      message: 'Choose what to do with each conflicting entry before restoring.'
+    };
+  }
+
+  const current = backupEntries(storage);
+  const target = mode === 'replace' ? {} : {...current};
+  const both = [];
+  for (const item of preview.items) {
+    if (item.status === 'new' || item.status === 'same') {
+      target[item.key] = parsed.entries[item.key];
+      continue;
+    }
+    if (item.status === 'local-only') continue;
+    const choice = hasOwn(choices, item.key) ? choices[item.key] : defaultConflict;
+    if (choice === 'backup') {
+      target[item.key] = parsed.entries[item.key];
+    } else if (choice === 'local') {
+      target[item.key] = current[item.key];
+    } else {
+      target[item.key] = parsed.entries[item.key];
+      both.push({key: item.key, localValue: current[item.key]});
+    }
+  }
+
+  if (both.length) {
+    let existing = [];
+    try {
+      const raw = storage?.getItem?.(CONFLICT_COPY_KEY);
+      const parsedExisting = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsedExisting)) existing = parsedExisting.filter(item => item && typeof item.key === 'string' && typeof item.value === 'string');
+    } catch {}
+    const savedAt = now.toISOString();
+    const nextConflicts = [
+      ...existing,
+      ...both.map(item => ({
+        key: item.key,
+        value: item.localValue,
+        savedAt,
+        backupExportedAt: parsed.exportedAt || '',
+        backupVersion: parsed.version
+      }))
+    ].slice(-50);
+    target[CONFLICT_COPY_KEY] = JSON.stringify(nextConflicts);
+  }
+
+  const conflictLocal = preview.conflicts.filter(item =>
+    (hasOwn(choices, item.key) ? choices[item.key] : defaultConflict) === 'local').length;
+  const result = applyBackup(storage, target);
+  return {
+    ok: true,
+    mode,
+    restored: result.restored,
+    removed: result.removed,
+    keptLocal: (mode === 'merge' ? preview.summary.localOnly : 0) + conflictLocal,
+    keptBoth: both.length,
+    conflictCopyKey: both.length ? CONFLICT_COPY_KEY : '',
+    preview
   };
 }
 

@@ -145,7 +145,6 @@ export const STUDY_MOVES = Object.freeze([
 ]);
 
 const moveById = new Map(STUDY_MOVES.map(move => [move.id, move]));
-export const STUDY_MOVE_IDS = Object.freeze(STUDY_MOVES.map(move => move.id));
 
 export function studyMoveById(id) {
   return moveById.get(String(id || '')) || null;

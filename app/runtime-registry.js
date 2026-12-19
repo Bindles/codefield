@@ -9,7 +9,6 @@
 // which provider runs the code, why that provider is available, where the
 // documentation is, and what to do when it fails.
 
-export const REGISTRY_VERSION = 1;
 
 export const PROVIDERS = Object.freeze([
   'browser-worker',

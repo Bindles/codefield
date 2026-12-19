@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1144" height="402" viewBox="0 0 1144 402" role="img" aria-labelledby="atlas-title atlas-desc" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title id="atlas-title">Run Atlas — Python tuple loop</title>
+<desc id="atlas-desc">Execution order left to right, source line top to bottom. 13 steps over 8 visited lines, 9 value changes, 7 loop passes.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16" y="24" font-size="16" font-weight="600" fill="#0f172a">Run Atlas — Python tuple loop</text>
+<text x="16" y="46" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">1</text>
+<text x="44" y="46" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">pairs = [(12, 1), (5, 2)]</text>
+<text x="16" y="76" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">2</text>
+<text x="44" y="76" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">total = 0</text>
+<text x="16" y="106" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">3</text>
+<text x="44" y="106" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">big = 0</text>
+<text x="16" y="136" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">4</text>
+<text x="44" y="136" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">for price, qty in pairs:</text>
+<text x="16" y="166" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">5</text>
+<text x="44" y="166" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">    if price &gt; 10:  # big order</text>
+<text x="16" y="196" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">6</text>
+<text x="44" y="196" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">        total += price</text>
+<text x="16" y="226" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">7</text>
+<text x="44" y="226" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">    else:</text>
+<text x="16" y="256" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">8</text>
+<text x="44" y="256" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">        big += 1</text>
+<text x="16" y="286" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#94a3b8" text-anchor="start">9</text>
+<text x="44" y="286" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" fill="#0f172a" xml:space="preserve">print(total, big)</text>
+<g><rect x="352" y="132" width="782" height="150" rx="4" fill="#c084fc" fill-opacity="0.1" stroke="#a855f7" stroke-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="1126" y="146" font-size="11" fill="#a855f7" text-anchor="end">loop: for price, qty in pairs ×7</text></g>
+<g><rect x="352" y="162" width="782" height="60" rx="4" fill="#fbbf24" fill-opacity="0.1" stroke="#d97706" stroke-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="1126" y="176" font-size="11" fill="#d97706" text-anchor="end">branch: if price &gt; 10: # big order ×3</text></g>
+<g><rect x="352" y="222" width="782" height="60" rx="4" fill="#fbbf24" fill-opacity="0.1" stroke="#d97706" stroke-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="1126" y="236" font-size="11" fill="#d97706" text-anchor="end">branch: else ×1</text></g>
+<path d="M 364 42 C 373.6666666666667 42, 402.6666666666667 37, 422 42 C 441.3333333333333 47, 460.6666666666667 62, 480 72 C 499.3333333333333 82, 518.6666666666666 92, 538 102 C 557.3333333333334 112, 576.6666666666666 122, 596 132 C 615.3333333333334 142, 634.6666666666666 152, 654 162 C 673.3333333333334 172, 692.6666666666666 197, 712 192 C 731.3333333333334 187, 750.6666666666666 137, 770 132 C 789.3333333333334 127, 808.6666666666666 142, 828 162 C 847.3333333333334 182, 866.6666666666666 257, 886 252 C 905.3333333333334 247, 924.6666666666666 127, 944 132 C 963.3333333333334 137, 982.6666666666666 257, 1002 282 C 1021.3333333333334 307, 1050.3333333333333 282, 1060 282" fill="none" stroke="#94a3b8" stroke-width="2" stroke-opacity="0.75" stroke-linecap="round"/>
+<g><title>Step 1: Start on line 1. Recording begins</title><circle cx="364" cy="42" r="6" fill="#94a3b8" stroke="#ffffff" stroke-width="2"/>
+<text x="373" y="34" font-size="10" fill="#64748b">1</text></g>
+<g><title>Step 2: Assignment on line 1. pairs  — → [[12, 1], [5, 2]]</title><circle cx="422" cy="42" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="431" y="34" font-size="10" fill="#64748b">2</text></g>
+<g><title>Step 3: Assignment on line 2. total  — → 0</title><circle cx="480" cy="72" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="489" y="64" font-size="10" fill="#64748b">3</text></g>
+<g><title>Step 4: Assignment on line 3. big  — → 0</title><circle cx="538" cy="102" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="547" y="94" font-size="10" fill="#64748b">4</text></g>
+<g><title>Step 5: Assignment on line 4. price  — → 12</title><circle cx="596" cy="132" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="605" y="124" font-size="10" fill="#64748b">5</text></g>
+<g><title>Step 6: Condition on line 5. pairs = [[12, 1], [5, 2]]</title><circle cx="654" cy="162" r="6" fill="#fbbf24" stroke="#ffffff" stroke-width="2"/>
+<text x="663" y="154" font-size="10" fill="#64748b">6</text></g>
+<g><title>Step 7: Assignment on line 6. total  0 → 12</title><circle cx="712" cy="192" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="721" y="184" font-size="10" fill="#64748b">7</text></g>
+<g><title>Step 8: Assignment on line 4. price  12 → 5</title><circle cx="770" cy="132" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="779" y="124" font-size="10" fill="#64748b">8</text></g>
+<g><title>Step 9: Condition on line 5. pairs = [[12, 1], [5, 2]]</title><circle cx="828" cy="162" r="6" fill="#fbbf24" stroke="#ffffff" stroke-width="2"/>
+<text x="837" y="154" font-size="10" fill="#64748b">9</text></g>
+<g><title>Step 10: Assignment on line 8. big  0 → 1</title><circle cx="886" cy="252" r="6" fill="#34d399" stroke="#ffffff" stroke-width="2"/>
+<text x="895" y="244" font-size="10" fill="#64748b">10</text></g>
+<g><title>Step 11: Line on line 4. pairs = [[12, 1], [5, 2]]</title><circle cx="944" cy="132" r="6" fill="#94a3b8" stroke="#ffffff" stroke-width="2"/>
+<text x="953" y="124" font-size="10" fill="#64748b">11</text></g>
+<g><title>Step 12: Line on line 9. pairs = [[12, 1], [5, 2]]</title><circle cx="1002" cy="282" r="6" fill="#94a3b8" stroke="#ffffff" stroke-width="2"/>
+<text x="1011" y="274" font-size="10" fill="#64748b">12</text></g>
+<g><title>Step 13: End on line 9. Recording ends</title><circle cx="1060" cy="282" r="6" fill="#94a3b8" stroke="#ffffff" stroke-width="2"/>
+<text x="1069" y="274" font-size="10" fill="#64748b">13</text></g>
+<text x="16" y="386" font-size="11" fill="#64748b">Legend</text>
+<rect x="69" y="377" width="9" height="9" rx="2" fill="#34d399"/>
+<text x="84" y="386" font-size="11" fill="#334155">value</text>
+<rect x="141" y="377" width="9" height="9" rx="2" fill="#fbbf24"/>
+<text x="156" y="386" font-size="11" fill="#334155">branch</text>
+<rect x="213" y="377" width="9" height="9" rx="2" fill="#94a3b8"/>
+<text x="228" y="386" font-size="11" fill="#334155">other</text>
+</svg>

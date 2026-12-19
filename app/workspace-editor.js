@@ -44,7 +44,13 @@ function loadFocusForStep(){
  return focusForStepPromise;
 }
 import {createEditorModel} from './editor-model.js';
+import {sourceRevision} from './run-journal.js';
 
+export function syncSelectVisibility(select) {
+  const hidden = !select || !select.options || select.options.length === 0;
+  if (select) select.hidden = hidden;
+  return hidden;
+}
 
 export function createEditor(target,options) {
   const host=typeof target==='string'?document.querySelector(target):target;
@@ -53,14 +59,16 @@ export function createEditor(target,options) {
   const plan=session.plan;
   const has=layer=>plan.has(layer);
   host.classList.add('editor-host');
+  host.dataset.sourceRevision=sourceRevision(options.value);
   let docs=loadedDocs(language);
   const tools=document.createElement('details');
   tools.className='shared-editor-tools';
-  tools.innerHTML='<summary>Editor tools</summary><div class="edit-actions"><input type="search" aria-label="Find code" placeholder="Find in code"><button type="button">Find next</button><button type="button">Indent</button><button type="button">Undo</button><button type="button">Redo</button><button type="button">Download</button><button type="button" class="format-code">Format</button></div><label class="auto-indent-toggle"><input type="checkbox"> Auto-indent</label><label class="format-on-enter-toggle"><input type="checkbox"> Format on Enter</label><p class="editor-symbols"></p><div class="editor-reference"><select aria-label="Quick reference"></select><pre aria-live="polite"></pre><a target="_blank" rel="noopener noreferrer">Official reference ↗</a></div>';
+  tools.innerHTML='<summary>Editor tools</summary><div class="edit-actions"><input type="search" aria-label="Find code" placeholder="Find in code"><button type="button">Find next</button><button type="button">Indent</button><button type="button">Undo</button><button type="button">Redo</button><button type="button">Download</button><button type="button" class="format-code">Format</button><button type="button" class="open-cells" title="Open SQL and TypeScript cells">Cells</button></div><label class="auto-indent-toggle"><input type="checkbox"> Auto-indent</label><label class="format-on-enter-toggle"><input type="checkbox"> Format on Enter</label><p class="editor-symbols"></p><div class="editor-reference"><select aria-label="Quick reference"></select><pre aria-live="polite"></pre><a target="_blank" rel="noopener noreferrer">Official reference ↗</a></div>';
   const picker=tools.querySelector('select'), detail=tools.querySelector('pre');
   const autoIndentToggle=tools.querySelector('.auto-indent-toggle input');
   const formatOnEnterToggle=tools.querySelector('.format-on-enter-toggle input');
   const formatButton=tools.querySelector('.format-code');
+  const cellsButton=tools.querySelector('.open-cells');
   const initialAutoIndent=options.autoIndent===false?false:(()=>{try{return localStorage.getItem('codefield.autoindent')!=='0'}catch{return true}})();
   const initialFormatOnEnter=options.formatOnEnter===false?false:(()=>{try{return localStorage.getItem('codefield.formatonenter')!=='0'}catch{return true}})();
   autoIndentToggle.checked=initialAutoIndent;
@@ -90,6 +98,8 @@ export function createEditor(target,options) {
   valueType.className='canvas-type';
   const methodList=document.createElement('select');
   methodList.setAttribute('aria-label','Browse operations for this value');
+  syncSelectVisibility(valueName);
+  syncSelectVisibility(methodList);
   const allValues=document.createElement('section');
   allValues.className='editor-all-values';
   allValues.setAttribute('aria-label','Values in this code');
@@ -114,18 +124,25 @@ export function createEditor(target,options) {
   currentValue.append(currentLabel,currentText,currentOrigin);
   let snapshot, latestBindings=new Map(), browseItems=[], browseContext=null, observedSnapshot;
   let lastMethodWord='', lastMethodType='', lastAllKey='', lastNamesKey='', lastBrowseKey='', browseLoadedKey='', browsePendingKey='';
+  const valueRows=new Map(), shownValues=new WeakMap();
+  const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   function observation(){return options.getObservedValues?.() || observedSnapshot}
   function showValue(target,value){
-    target.replaceChildren();
     const cells=Array.isArray(value)?value:[value];
-    for(const item of cells.slice(0,32)){
+    const title=JSON.stringify(value)??'';
+    const texts=cells.slice(0,32).map(item=>JSON.stringify(item) ?? String(item));
+    const signature=title+'\u0000'+cells.length+'\u0000'+texts.join('\u0000');
+    if(shownValues.get(target)===signature)return;
+    shownValues.set(target,signature);
+    target.replaceChildren();
+    for(const text of texts){
       const chip=document.createElement('code');
-      chip.textContent=JSON.stringify(item) ?? String(item);
+      chip.textContent=text;
       target.append(chip);
     }
     if(!cells.length)target.textContent='[]';
     if(cells.length>32)target.append('… '+(cells.length-32)+' more');
-    target.title=JSON.stringify(value)??'';
+    target.title=title;
   }
   let userEngaged=false, previewFrame=0;
   function schedulePreview(){
@@ -145,26 +162,59 @@ export function createEditor(target,options) {
   function syncObservedLabel(){
     // The strip always reports the value for the caret. A trace contributes a
     // last-observed value only as a fallback, never a different mode.
-    currentLabel.textContent='CURRENT VALUE';
-    currentValue.setAttribute('aria-label','Current value');
+    setText(currentLabel,'CURRENT VALUE');
+    if(currentValue.getAttribute('aria-label')!=='Current value')currentValue.setAttribute('aria-label','Current value');
   }
-  function refreshBinding(force=false,linePreview){
+  function updateAllValues(all){
+    if(!all.size){
+      valueRows.clear();
+      const text='Values appear as you write or run code.';
+      if(allList.textContent!==text || allList.children.length)allList.textContent=text;
+      return;
+    }
+    if(allList.firstChild && allList.firstChild.nodeType!==1)allList.replaceChildren();
+    let index=0;
+    for(const [itemName,item] of all){
+      let entry=valueRows.get(itemName);
+      if(!entry){
+        const row=document.createElement('button');row.type='button';row.className='editor-value-row';
+        const key=document.createElement('strong');
+        const value=document.createElement('code');
+        const origin=document.createElement('small');
+        row.append(key,value,origin);
+        row.onclick=()=>{editor.find(itemName);editor.exploreValue(itemName)};
+        entry={row,key,value,origin};
+        valueRows.set(itemName,entry);
+      }
+      setText(entry.key,itemName);
+      setText(entry.value,item.known?(JSON.stringify(item.value) ?? String(item.value)):(item.inferredType?'unknown · '+item.inferredType:'Awaiting observation'));
+      setText(entry.origin,item.known?item.origin:(item.inferredType?'Inferred from context':(runObserves?'Run to observe':'Typing preview only')));
+      const current=allList.children[index];
+      if(current!==entry.row)allList.insertBefore(entry.row,current||null);
+      index+=1;
+    }
+    while(allList.children.length>index)allList.lastElementChild.remove();
+    for(const itemName of valueRows.keys())if(!all.has(itemName))valueRows.delete(itemName);
+  }
+  function refreshBinding(force=false,linePreview,observedValues){
     if(!has('values'))return;
     if(!isAnalysisLoaded()){
       if(userEngaged) void loadAnalysis().then(()=>{if(!editorDestroyed){refreshBinding(true);updateExpression(false);}}).catch(()=>{});
       return;
     }
     syncObservedLabel();
+    const observed=observedValues===undefined?observation():observedValues;
     const source=editor.getValue(), caret=editor.getCaret();
     const current=completionContext(source,caret);
-    const values=visibleBindings(source.slice(0,caret),language,observation());
-    const all=visibleBindings(source,language,observation());
+    const prefix=caret>=source.length?source:source.slice(0,caret);
+    const values=visibleBindings(prefix,language,observed);
+    const all=prefix===source?new Map(values):visibleBindings(source,language,observed);
     const inferred=new Map(inferVariables(source,caret,language));
     for(const [itemName,itemType] of inferred){
       if(!values.has(itemName))values.set(itemName,{known:false,inferredType:itemType,origin:'Inferred from context'});
       if(!all.has(itemName))all.set(itemName,{known:false,inferredType:itemType,origin:'Inferred from context'});
     }
-    const preview=linePreview===undefined?expressionPreview(source,caret,language,observation()):linePreview;
+    const preview=linePreview===undefined?expressionPreview(source,caret,language,observed):linePreview;
     const barePreview=!force&&preview&&preview.assignment===false?preview:null;
     const names=[...values.keys()];
     const allKey=JSON.stringify([...all]);
@@ -181,54 +231,51 @@ export function createEditor(target,options) {
     snapshot=next;latestBindings=values;
     if(force || allKey!==lastAllKey){
       lastAllKey=allKey;
-      allList.replaceChildren();
-      if(!all.size)allList.textContent='Values appear as you write or run code.';
-      for(const [itemName,item] of all){
-        const row=document.createElement('button');row.type='button';row.className='editor-value-row';
-        const key=document.createElement('strong');key.textContent=itemName;
-        const value=document.createElement('code');value.textContent=item.known?(JSON.stringify(item.value) ?? String(item.value)):(item.inferredType?'unknown · '+item.inferredType:'Awaiting observation');
-        const origin=document.createElement('small');origin.textContent=item.known?item.origin:(item.inferredType?'Inferred from context':(runObserves?'Run to observe':'Typing preview only'));
-        row.append(key,value,origin);
-        row.onclick=()=>{editor.find(itemName);editor.exploreValue(itemName)};
-        allList.append(row);
-      }
+      updateAllValues(all);
     }
     detailRevision++;
-    peekValues.replaceChildren();peekPreview.textContent='';peekTitle.textContent='Method preview';
-    peekDescription.textContent='Browse an operation to inspect its effect.';
-    peekDocs.hidden=true;peekDocs.onclick=null;
+    if(peekValues.firstChild)peekValues.replaceChildren();
+    setText(peekPreview,'');
+    setText(peekTitle,'Method preview');
+    setText(peekDescription,'Browse an operation to inspect its effect.');
+    if(peekDocs.hidden!==true)peekDocs.hidden=true;
+    if(peekDocs.onclick!==null)peekDocs.onclick=null;
     if(force || namesKey!==lastNamesKey){
       lastNamesKey=namesKey;
-      valueName.replaceChildren(...names.map(n=>new Option(n,n)));
+      valueName.replaceChildren(...names.map(n=>new Option(n,n)));syncSelectVisibility(valueName);
     }
-    peekClose.hidden=false;
-    valueArea.hidden=!name;
+    if(peekClose.hidden!==false)peekClose.hidden=false;
+    if(valueArea.hidden!==!name)valueArea.hidden=!name;
     if(!name){
       // No binding on this line, but the line itself may still produce a value.
       // Keeping it in the strip makes computed expressions visible while typing.
-      currentValue.dataset.live=barePreview?'typing':'';
-      if(barePreview){const text=barePreview.expression+' → '+(JSON.stringify(barePreview.after)??String(barePreview.after));currentText.textContent=text;currentText.title=text;currentOrigin.textContent=barePreview.label;}
-      else if(currentLine.trim()){currentText.textContent=currentLine.trim()+' → ?';currentText.title=currentText.textContent;currentOrigin.textContent='Type a complete expression';}
-      else{currentText.textContent='No expression on this line';currentText.title='';currentOrigin.textContent='Move the caret to a value';}
+      const live=barePreview?'typing':'';
+      if(currentValue.dataset.live!==live)currentValue.dataset.live=live;
+      if(barePreview){const text=barePreview.expression+' → '+(JSON.stringify(barePreview.after)??String(barePreview.after));setText(currentText,text);if(currentText.title!==text)currentText.title=text;setText(currentOrigin,barePreview.label);}
+      else if(currentLine.trim()){const text=currentLine.trim()+' → ?';setText(currentText,text);if(currentText.title!==text)currentText.title=text;setText(currentOrigin,'Type a complete expression');}
+      else{setText(currentText,'No expression on this line');if(currentText.title!=='')currentText.title='';setText(currentOrigin,'Move the caret to a value');}
       return;
     }
-    valueName.value=name;
+    if(valueName.value!==name)valueName.value=name;
     const binding=values.get(name);
     const inferredType=inferred.get(name) || binding.inferredType;
     const type=binding.known?valueTypeName(binding.value):(inferredType || 'Unknown');
-    valueType.textContent='Type · '+type;
+    setText(valueType,'Type · '+type);
     if(barePreview){
       const text=barePreview.expression+' → '+(JSON.stringify(barePreview.after)??String(barePreview.after));
-      currentText.textContent=text;currentText.title=text;currentOrigin.textContent=barePreview.label;
-      currentValue.dataset.live='typing';
+      setText(currentText,text);if(currentText.title!==text)currentText.title=text;setText(currentOrigin,barePreview.label);
+      if(currentValue.dataset.live!=='typing')currentValue.dataset.live='typing';
     }else{
-      currentText.textContent=name+' = '+(binding.known?(JSON.stringify(binding.value) ?? String(binding.value)):'unknown');
-      currentText.title=currentText.textContent;
-      currentOrigin.textContent=(binding.known?binding.origin:(runObserves?'Run to observe':'Typing preview only'))+' · '+type;
-      currentValue.dataset.live=binding.known&&binding.origin==='Typing preview'?'typing':'';
+      const text=name+' = '+(binding.known?(JSON.stringify(binding.value) ?? String(binding.value)):'unknown');
+      setText(currentText,text);
+      if(currentText.title!==text)currentText.title=text;
+      setText(currentOrigin,(binding.known?binding.origin:(runObserves?'Run to observe':'Typing preview only'))+' · '+type);
+      const live=binding.known&&binding.origin==='Typing preview'?'typing':'';
+      if(currentValue.dataset.live!==live)currentValue.dataset.live=live;
     }
-    valueCaption.textContent=binding.known?binding.origin+(Array.isArray(binding.value)?' · '+binding.value.length+' items':''):(runObserves?'Value available after execution':'No certain value yet');
-    if(binding.known)showValue(valueDisplay,binding.value);else valueDisplay.replaceChildren();
+    setText(valueCaption,binding.known?binding.origin+(Array.isArray(binding.value)?' · '+binding.value.length+' items':''):(runObserves?'Value available after execution':'No certain value yet'));
+    if(binding.known)showValue(valueDisplay,binding.value);
+    else{shownValues.delete(valueDisplay);if(valueDisplay.firstChild)valueDisplay.replaceChildren();}
     browseContext=current?.receiver===name?current:{receiver:name,chain:[],prefix:''};
     if(userEngaged || force){
       const browseKey=`${language}\u0000${name}\u0000${browseContext.receiver}\u0000${(browseContext.chain||[]).join('.')}\u0000${type}\u0000${showOperatorsNow()?1:0}`;
@@ -236,14 +283,14 @@ export function createEditor(target,options) {
         lastBrowseKey=browseKey;
         browsePendingKey=browseKey;
         browseLoadedKey='';
-        methodList.replaceChildren(new Option('Loading operations…',''));
+        methodList.replaceChildren(new Option('Loading operations…',''));syncSelectVisibility(methodList);
         listMethods(name,browseContext,browseKey);
       }
     }else{
       lastBrowseKey='';
       browseLoadedKey='';
       browsePendingKey='';
-      methodList.replaceChildren(new Option('Run or click to browse methods',''));
+      if(methodList.options.length!==1 || methodList.options[0].textContent!=='Run or click to browse methods'){methodList.replaceChildren(new Option('Run or click to browse methods',''));syncSelectVisibility(methodList);}
     }
   }
   valueName.onchange=()=>{userEngaged=true;refreshBinding(true);};
@@ -376,7 +423,7 @@ export function createEditor(target,options) {
       }
       if(requestKey){browsePendingKey='';browseLoadedKey=requestKey;}
       browseItems=visible;
-      methodList.replaceChildren(new Option('Browse '+methods.length+' operations',''),...methods.map((n,i)=>new Option(n,String(i))));
+      methodList.replaceChildren(new Option('Browse '+methods.length+' operations',''),...methods.map((n,i)=>new Option(n,String(i))));syncSelectVisibility(methodList);
       if(!methods.length){delete picker.dataset.docsList;picker.replaceChildren(new Option('No known methods',''));detail.textContent='No methods could be inferred for this selection. Try a known value or consult the language reference.';options.onReferenceMethods?.([],{receiver,chain:context.chain || []});return;}
       referenceType=visible[0]?.receiverType || inferred?.type || bindings[receiver] || '';
       delete picker.dataset.docsList;picker.replaceChildren(new Option((referenceType || 'Available')+' methods',''),...methods.filter(n=>/^[a-zA-Z_]/.test(n)).map(n=>new Option(n,n)));
@@ -387,7 +434,7 @@ export function createEditor(target,options) {
       if(revision===selectionRevision && requestKey && requestKey===browsePendingKey){
         browsePendingKey='';
         browseLoadedKey=requestKey;
-        methodList.replaceChildren(new Option('Run or click to browse methods',''));
+        methodList.replaceChildren(new Option('Run or click to browse methods',''));syncSelectVisibility(methodList);
       }
     }
   }
@@ -539,24 +586,29 @@ export function createEditor(target,options) {
       button.onclick=()=>editor.find(name);symbols.append(button);
     }
   }
-  let expressionCard;
+  let expressionCard, expressionCode, expressionValue;
   function updateExpression(allowLoad=true){
     if(!isAnalysisLoaded()){
       if(allowLoad) void loadAnalysis().then(()=>{if(!editorDestroyed){updateExpression(false);refreshBinding(true);}}).catch(()=>{});
       return;
     }
-    const result=expressionPreview(editor.getValue(),editor.getCaret(),language,observation());
-    refreshBinding(false,result);
+    const observed=observation();
+    const result=expressionPreview(editor.getValue(),editor.getCaret(),language,observed);
+    refreshBinding(false,result,observed);
     if(!expressionCard)return;
-    expressionCard.hidden=!result;
+    if(expressionCard.hidden!==!result)expressionCard.hidden=!result;
     if(!result)return;
-    expressionCard.replaceChildren();
-    const live=document.createElement('span');live.className='xp-live';live.textContent='LIVE';
-    const expression=document.createElement('code');expression.className='xp-expression';expression.textContent=result.expression;
-    const arrow=document.createElement('span');arrow.className='xp-arrow';arrow.textContent='→';
-    const value=document.createElement('span');value.className='xp-value';showValue(value,result.after);
-    expressionCard.append(live,expression,arrow,value);
-    expressionCard.title=result.label+' · updates as you type';
+    if(!expressionValue){
+      const live=document.createElement('span');live.className='xp-live';live.textContent='LIVE';
+      expressionCode=document.createElement('code');expressionCode.className='xp-expression';
+      const arrow=document.createElement('span');arrow.className='xp-arrow';arrow.textContent='→';
+      expressionValue=document.createElement('span');expressionValue.className='xp-value';
+      expressionCard.append(live,expressionCode,arrow,expressionValue);
+    }
+    setText(expressionCode,result.expression);
+    showValue(expressionValue,result.after);
+    const title=result.label+' · updates as you type';
+    if(expressionCard.title!==title)expressionCard.title=title;
   }
   const wakeExpression=()=>{userEngaged=true;schedulePreview();};
   if(has('preview')||has('values')){
@@ -806,6 +858,7 @@ export function createEditor(target,options) {
     }
     // The toolbar lives on the editor panel, not inside the editor host.
     const toolbar=host.closest('.editor-panel')?.querySelector('.editor-tools');
+    mountCellsToolbarButton();
     if(options.playground && toolbar){
       // Explore is the working default: it keeps the old analysis pipeline
       // (current value, value history, method peek, code map, insights) in
@@ -902,11 +955,67 @@ export function createEditor(target,options) {
     editor.selectTraceStep=index=>{const step=session.selectStep(index);insights?.selectTraceStep?.(session.stepIndex);return step;};
     editor.setTrace=trace=>session.recordTrace(trace);
   }
+  let cellLab=null;
+  let cellsToolbarButton=null;
+  async function openCells(){
+    if(cellLab)return cellLab;
+    const [sqlModule, tsModule] = await Promise.all([import('./sql-cell.js'), import('./typescript-preview.js')]);
+    if(editorDestroyed)return null;
+    sqlModule.ensureCellStyles(document);
+    const dialog=document.createElement('dialog');
+    dialog.className='cell-lab-dialog';
+    dialog.setAttribute('aria-label','SQL and TypeScript cells');
+    const head=document.createElement('div');head.className='cell-lab-head';
+    const title=document.createElement('h2');title.textContent='SQL and TypeScript cells';
+    const closeButton=document.createElement('button');closeButton.type='button';closeButton.className='cell-lab-close';closeButton.textContent='Close';closeButton.setAttribute('aria-label','Close cells');
+    head.append(title,closeButton);
+    const grid=document.createElement('div');grid.className='cell-lab-grid';
+    const sqlSection=document.createElement('section');sqlSection.className='cell-lab-section';
+    const sqlTitle=document.createElement('h3');sqlTitle.textContent='SQL cell';
+    const sqlHost=document.createElement('div');
+    sqlSection.append(sqlTitle,sqlHost);
+    const tsSection=document.createElement('section');tsSection.className='cell-lab-section';
+    const tsTitle=document.createElement('h3');tsTitle.textContent='TypeScript preview';
+    const tsHost=document.createElement('div');
+    tsSection.append(tsTitle,tsHost);
+    grid.append(sqlSection,tsSection);
+    dialog.append(head,grid);
+    document.body.append(dialog);
+    const base=typeof options.cellsBase==='string'?options.cellsBase.replace(/\/?$/,'/'):'./';
+    const sqlCell=sqlModule.mountSqlCell(sqlHost,{document,workerUrl:base+'sql-worker.js'});
+    const tsPreview=tsModule.mountTypeScriptPreview(tsHost,{document,workerUrl:base+'typescript-worker.js'});
+    let closed=false;
+    const closeCells=()=>{if(closed)return;closed=true;try{dialog.close?.()}catch{}sqlCell?.destroy?.();tsPreview?.destroy?.();dialog.remove();if(cellLab?.dialog===dialog)cellLab=null;};
+    closeButton.onclick=closeCells;
+    dialog.addEventListener('cancel',event=>{event.preventDefault();closeCells();});
+    dialog.addEventListener('close',()=>{if(!closed)closeCells();});
+    if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+    cellLab={dialog,sqlCell,tsPreview,close:closeCells};
+    return cellLab;
+  }
   editor.model=session;
+  editor.sourceRevision=()=>sourceRevision(editor.getValue());
   editor.plan=plan;
   editor.openAtlas=()=>ensureAtlas(true);
   editor.openScene=()=>ensureScene(true);
+  editor.getValueExplanation=()=>scene?.valueExplanation || null;
+  editor.openCells=()=>openCells();
+  cellsButton.onclick=()=>{void openCells().catch(()=>{});};
+  function mountCellsToolbarButton(){
+    if(cellsToolbarButton)return;
+    const toolbar=host.closest('.editor-panel')?.querySelector('.editor-tools');
+    if(!toolbar || toolbar.querySelector('.open-cells-toolbar'))return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='text-button open-cells-toolbar';
+    button.title='Open SQL and TypeScript cells';
+    button.textContent='Cells';
+    button.onclick=()=>{void openCells().catch(()=>{});};
+    toolbar.append(button);
+    cellsToolbarButton=button;
+  }
+  mountCellsToolbarButton();
   editor.mountViewControls=mountViewControls;
-  editor.destroy=()=>{editorDestroyed=true;cancelAnimationFrame(previewFrame);previewFrame=0;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.destroy=()=>{editorDestroyed=true;cellLab?.close?.();cellLab=null;cancelAnimationFrame(previewFrame);previewFrame=0;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();cellsToolbarButton?.remove();cellsToolbarButton=null;typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

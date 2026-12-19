@@ -1,7 +1,6 @@
-import {mountWorkspaceRail} from '../workspace-rail.js';
+import '../unified-nav.js';
 import {downloadText} from '../download.js';
 import {sha256Bytes} from '../portable-hash.js';
-mountWorkspaceRail(document.querySelector('body > header'), './');
 import {createEditor} from '../workspace-editor.js';
 import {compile,extensions} from '../iron-engine/core.js';
 import {snapshot,restore} from './workspace.js';

@@ -6,6 +6,7 @@
 // the editor can all light the same canvas from the same steps.
 
 import {buildSceneModel, iterationOutcome, sceneCaption, sceneSummary} from './execution-scene-model.js';
+import {createStepEvents} from './step-events.js';
 
 const TAU = Math.PI * 2;
 const COLORS = Object.freeze({
@@ -35,6 +36,14 @@ const TONE_COLORS = Object.freeze({
 // Data-type motion grammar: one short, replaceable transition per trace beat.
 // Number displays tween, collections cascade by cell, and loops hand off focus.
 const MOTION = Object.freeze({duration: 0.34, stagger: 0.032});
+
+const CHANGE_KIND_LABELS = Object.freeze({
+  alias: 'SHARED REFERENCE',
+  branch: 'BRANCH',
+  loop: 'LOOP PASS',
+  recursion: 'RECURSIVE CALL',
+  assignment: 'VALUE CHANGE'
+});
 
 let stylesheet = false;
 
@@ -747,12 +756,32 @@ function drawValueCard(context, value, box, time, motion = null) {
   context.fillText(fitText(context, value.missing ? 'gone' : value.type, 58), box.x + box.w - 9, contentTop + 15);
   context.textAlign = 'left';
 
+  let transitionLimit = box.w - 18;
+  const delta = numericDelta(value);
+  if (delta && box.w >= 96) {
+    context.font = '700 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    const deltaWidth = Math.min(44, Math.max(24, Math.ceil(context.measureText(delta).width) + 10));
+    const deltaX = box.x + box.w - deltaWidth - 8;
+    const deltaY = contentTop + 22;
+    const deltaColor = delta.startsWith('+') ? COLORS.mint : COLORS.gold;
+    roundedRect(context, deltaX, deltaY, deltaWidth, 14, 7);
+    context.fillStyle = alpha(deltaColor, .14);
+    context.fill();
+    context.strokeStyle = alpha(deltaColor, .45);
+    context.lineWidth = 1;
+    context.stroke();
+    context.fillStyle = deltaColor;
+    context.textAlign = 'center';
+    context.fillText(fitText(context, delta, deltaWidth - 6), deltaX + deltaWidth / 2, deltaY + 10);
+    context.textAlign = 'left';
+    transitionLimit = Math.max(24, box.w - 18 - deltaWidth - 5);
+  }
   context.font = '500 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
   context.fillStyle = value.missing ? alpha(COLORS.coral, .58) : alpha(COLORS.ink, .83);
   const transitionText = from && from.display !== value.display
     ? String(from.display) + ' → ' + value.display
     : valueTransition(value);
-  context.fillText(fitText(context, transitionText, box.w - 18), box.x + 9, contentTop + 31);
+  context.fillText(fitText(context, transitionText, transitionLimit), box.x + 9, contentTop + 31);
 
   const visualTop = contentTop + 39;
   const innerWidth = box.w - 18;
@@ -836,6 +865,26 @@ function valueTransition(value) {
   const display = String(value?.display ?? '');
   if (!value?.changed || !value.previous || value.previous === display) return display;
   return value.previous + ' → ' + display;
+}
+
+const NUMERIC_DISPLAY = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+// A compact signed delta gives the changed card a persistent magnitude cue in
+// addition to its previous -> current transition text.
+function numericDelta(value) {
+  if (!value?.changed || value.missing) return '';
+  const beforeText = String(value.previous ?? '').trim();
+  const afterText = String(value.display ?? '').trim();
+  if (!NUMERIC_DISPLAY.test(beforeText) || !NUMERIC_DISPLAY.test(afterText)) return '';
+  const before = Number(beforeText);
+  const after = Number(afterText);
+  if (!Number.isFinite(before) || !Number.isFinite(after) || before === after) return '';
+  const delta = after - before;
+  if (!Number.isFinite(delta)) return '';
+  const places = Math.max(decimalPlaces(beforeText), decimalPlaces(afterText));
+  const amount = Math.abs(delta).toFixed(places).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  if (!amount || amount === '0') return '';
+  return (delta > 0 ? '+' : '-') + amount;
 }
 
 function drawCondition(context, condition, box, time, label = 'CONDITION') {
@@ -1399,6 +1448,13 @@ export function mountExecutionScene(host, options = {}) {
   const cornerBottom = element('span', 'xscene-corner xscene-corner-bottom', '↳ values write straight into the scene');
   stage.append(canvas, empty, cornerTop, cornerBottom);
 
+  const changeWrap = element('div', 'xscene-value-change');
+  changeWrap.hidden = true;
+  const changeKind = element('span', 'xscene-change-kind');
+  changeKind.hidden = true;
+  const changeText = element('p', 'xscene-value-change-text');
+  changeWrap.append(changeKind, changeText);
+
   const foot = element('footer', 'xscene-foot');
   const caption = options.captions ? element('p', 'xscene-caption') : null;
   if (caption) section.classList.add('has-caption');
@@ -1430,7 +1486,7 @@ export function mountExecutionScene(host, options = {}) {
   foot.append(transport, range, meta);
   const live = element('p', 'sr-only');
   live.setAttribute('aria-live', 'polite');
-  section.append(head, stage, foot, live);
+  section.append(head, stage, changeWrap, foot, live);
   (wrapper || host).append(section);
 
   const context = canvas.getContext('2d');
@@ -1438,7 +1494,8 @@ export function mountExecutionScene(host, options = {}) {
   let steps = Array.isArray(options.steps) ? options.steps : [];
   let source = String(options.source || '');
   let index = 0;
-  let model = buildSceneModel({source, steps, index});
+  let currentStepEvents = null;
+  let model = buildSceneModel({source, steps, index, stepEvents: currentStepEvents});
   let motion = null;
   let outcome = null;
   let outcomeTimer = 0;
@@ -1473,6 +1530,8 @@ export function mountExecutionScene(host, options = {}) {
     stateChip.textContent = emptyState ? (pending ? 'TRACING' : 'IDLE') : 'LIVE';
     stateChip.dataset.state = emptyState ? (pending ? 'pending' : 'idle') : 'live';
     section.dataset.state = emptyState ? (pending ? 'pending' : 'idle') : 'live';
+    section.dataset.traceId = model.traceId || '';
+    section.dataset.stepEvent = model.currentStepEvent?.id || '';
     empty.hidden = !emptyState;
     if (emptyState) {
       emptyTitle.textContent = pending ? 'Tracing this run…' : 'The scene is waiting.';
@@ -1500,6 +1559,17 @@ export function mountExecutionScene(host, options = {}) {
       if (caption.textContent !== text) caption.textContent = text;
       caption.title = text;
     }
+    const explanation = emptyState ? null : model.valueExplanation;
+    const changeCopy = explanation?.text || '';
+    const kindLabel = changeCopy ? (CHANGE_KIND_LABELS[explanation?.kind] || '') : '';
+    if (changeKind.textContent !== kindLabel) changeKind.textContent = kindLabel;
+    changeKind.hidden = !kindLabel;
+    if (changeText.textContent !== changeCopy) changeText.textContent = changeCopy;
+    changeWrap.hidden = !changeCopy;
+    if (explanation?.kind) changeWrap.dataset.kind = explanation.kind;
+    else delete changeWrap.dataset.kind;
+    if (explanation?.accessibleText) changeWrap.setAttribute('aria-label', explanation.accessibleText);
+    else changeWrap.removeAttribute('aria-label');
   }
 
   function measure() {
@@ -1634,7 +1704,7 @@ export function mountExecutionScene(host, options = {}) {
   }
 
   function rebuild(previousModel = null) {
-    model = buildSceneModel({source, steps, index});
+    model = buildSceneModel({source, steps, index, stepEvents: currentStepEvents});
     if (previousModel) beginMotion(previousModel, model);
     else motion = null;
     syncUI();
@@ -1665,11 +1735,12 @@ export function mountExecutionScene(host, options = {}) {
     setIndex(next, true);
   }
 
-  function setSteps(nextSteps, nextSource = source, nextIndex = null) {
+  function setSteps(nextSteps, nextSource = source, nextIndex = null, nextStepEvents = null) {
     stopPlayback();
     resetOutcome();
     steps = Array.isArray(nextSteps) ? nextSteps.filter(step => step && typeof step === 'object') : [];
     source = String(nextSource || '');
+    currentStepEvents = Array.isArray(nextStepEvents) ? nextStepEvents : null;
     pending = false;
     pendingMessage = '';
     emptyMessage = '';
@@ -1683,7 +1754,8 @@ export function mountExecutionScene(host, options = {}) {
       clear('Run the code to wake the scene.');
       return;
     }
-    setSteps(trace.steps, trace.source || source, null);
+    const events = createStepEvents({source: trace.source || source, language: trace.language || '', trace}).events;
+    setSteps(trace.steps, trace.source || source, null, events);
     if (autoplay) play({restart: true});
   }
 
@@ -1693,6 +1765,7 @@ export function mountExecutionScene(host, options = {}) {
     steps = [];
     source = String(nextSource || '');
     index = 0;
+    currentStepEvents = null;
     pending = false;
     pendingMessage = '';
     emptyMessage = message;
@@ -1709,6 +1782,7 @@ export function mountExecutionScene(host, options = {}) {
     steps = [];
     source = String(nextSource || '');
     index = 0;
+    currentStepEvents = null;
     pending = true;
     pendingMessage = message;
     emptyMessage = '';
@@ -1899,6 +1973,12 @@ export function mountExecutionScene(host, options = {}) {
     clear,
     setEmptyMessage,
     refresh: rebuild,
+    get stepEvents() {
+      return model.stepEvents || [];
+    },
+    get valueExplanation() {
+      return model.valueExplanation || null;
+    },
     isOpen: () => modal && !wrapper.hidden,
     isExpanded: () => expanded,
     destroy

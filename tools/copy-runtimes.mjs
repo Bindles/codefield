@@ -9,4 +9,9 @@ for(const file of ['ruby+stdlib.wasm','LICENSE','NOTICE']){
   await copyFile('node_modules/@ruby/4.0-wasm-wasi/dist/'+file,dir+'/'+file);
 }
 await build({entryPoints:['node_modules/@ruby/wasm-wasi/dist/esm/browser.js'],bundle:true,format:'esm',outfile:dir+'/ruby.mjs',platform:'browser',minify:true});
+const sqlDir='app/vendor/sql';
+await mkdir(sqlDir,{recursive:true});
+for(const file of ['sql-wasm.js','sql-wasm.wasm']){
+  await copyFile('node_modules/sql.js/dist/'+file,sqlDir+'/'+file);
+}
 

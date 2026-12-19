@@ -758,7 +758,18 @@ body { zoom: .88; }
 .run-cheer[data-tone=streak]{border-color:#c9b6ff;background:#211a33;color:#e4d8ff}
 .run-cheer-spark{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#a8f0d4;opacity:0;animation:run-cheer-spark .65s ease-out forwards;animation-delay:var(--delay,0ms)}
 .run-cheer[data-tone=recovered] .run-cheer-spark{background:#ffd79a}
+
+/* RUN03: previous Practice results stay visible while busy and carry a stale banner. */
+.practice-stale-banner{flex:none;margin:0 0 .35rem;padding:.32rem .5rem;border:1px solid #7a6338;border-left:3px solid #f5c46a;border-radius:.35rem;color:#ffe1a2;background:#2a2316;font:700 10px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em}
+.practice-stale-banner[hidden]{display:none!important}
+#results[aria-busy="true"]{cursor:progress}
+#results[data-stale="true"]{border-left:2px solid #f5c46a;padding-left:.35rem}
 .run-cheer[data-tone=streak] .run-cheer-spark{background:#c9b6ff}
 @keyframes run-cheer-in{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes run-cheer-spark{0%{opacity:1;transform:translate(-50%,-50%) scale(.6)}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,0px))) scale(1)}}
+/* RUN04: explicit Stop control and stopped stage styling. */
+#stop-run[hidden]{display:none!important}
+#stop-run{display:inline-flex;align-items:center;justify-content:center;min-height:29px;padding:4px 10px;border:1px solid #ff8f9e;border-radius:7px;background:#3a1a22;color:#ffd0d6;font:650 11px/1.2 system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+#stop-run:hover{background:#4a202b}
+#stop-run:focus-visible{outline:2px solid #ffd0d6;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.run-cheer{animation:none}.run-cheer-spark{display:none}}

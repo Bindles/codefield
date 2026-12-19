@@ -2,7 +2,7 @@
 
 One portable JSON format for tutorials, runnable problems, timed problem sets, and ordered learning paths.
 
-- **Format:** `open-learning-pack`, version `1`
+- **Format:** `open-learning-pack`, version `1` or `2` (v2 adds concepts, lesson steps, trace fixtures, practice, hints, projects, media, reviews, variants)
 - **Extension:** `.learning-pack.json`
 - **Schema:** [`learning-pack.schema.json`](./learning-pack.schema.json) (normalized export shape; authoring shorthand is normalized by the SDK first)
 - **Full specification:** [`docs/learning-pack-format.md`](../../docs/learning-pack-format.md)
@@ -43,7 +43,7 @@ console.log(exportLearningPack(pack));
 console.log(learningPackStats(pack));
 ```
 
-`defineLearningPack` normalizes shorthand and fills defaults. `readLearningPack` is strict: it requires `format: "open-learning-pack"` and `version: 1`.
+`defineLearningPack` normalizes shorthand and fills defaults. `readLearningPack` is strict: it requires `format: "open-learning-pack"` and `version: 1` or `2`. Version 1 packs stay valid and keep `version: 1`; new drafts use `version: 2`.
 
 `validateLearningPack(input)` never throws. It returns:
 
@@ -57,7 +57,7 @@ console.log(learningPackStats(pack));
 
 | Export | Purpose |
 | --- | --- |
-| `LEARNING_PACK_FORMAT`, `LEARNING_PACK_VERSION` | Constants for the standard. |
+| `LEARNING_PACK_FORMAT`, `LEARNING_PACK_VERSION`, `LEARNING_PACK_LEGACY_VERSIONS` | Constants for the standard (current version `2`; legacy version `1`). |
 | `defineLearningPack(input)` | Validate and normalize a draft or a normalized pack. |
 | `readLearningPack(value)` | Parse and validate a standard object or JSON string. |
 | `validateLearningPack(input)` | Non-throwing validation with issue paths. |

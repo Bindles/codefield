@@ -38,7 +38,7 @@
       "headline": "See your code think: the Codefield launch story",
       "description": "A local-first coding workspace that keeps the program visible while you learn, run, and practice.",
       "datePublished": "2026-12-09",
-      "dateModified": "2026-12-13",
+      "dateModified": "2026-12-18",
       "mainEntityOfPage": "https://codefield.freebuff.site/app/blog",
       "image": "https://codefield.freebuff.site/app/og-codefield.png",
       "publisher": {
@@ -301,7 +301,7 @@
       <p class="kicker">Field notes / 01 · Launch story</p>
       <h1>See your code <span>think.</span></h1>
       <p class="dek">Most tools tell you what your program printed. Codefield shows how it got there: the values, the path, and the method you are about to use — while the code is still under your hands.</p>
-      <p class="byline"><span>December 15, 2026</span><span class="dot" aria-hidden="true"></span><span>10 min read</span><span class="dot" aria-hidden="true"></span><span>Alpha field notes</span></p>
+      <p class="byline"><span>December 18, 2026</span><span class="dot" aria-hidden="true"></span><span>12 min read</span><span class="dot" aria-hidden="true"></span><span>Alpha field notes</span></p>
     </header>
 
     <figure class="hero-shot shot">
@@ -314,9 +314,9 @@
 
       <p>Codefield started as a different kind of editor: one that keeps the program in view. It is a coding workspace for learning, experimenting, and practicing problems. It runs in the browser, keeps your work on your machine, and works best when you can see the shape of an idea before you name it.</p>
 
-      <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12–13 December pass and the 15 December pass.</p>
+      <p>This is the launch story: the idea, the build behind it, and the small cockpit changes that made it feel ready to sit in front of. It now includes the 12–13 December, 15 December, 16 December and 18 December passes.</p>
 
-      <div class="note"><strong>15 December update</strong>This story was first published on 11 December. It now covers the final account path — one email link, a local-first queue, one small Supabase table, and no account server — plus the Learn first-paint work, the Program Board, compact run errors, the phone and editor-split layout cards, and the iPhone Add to Home Screen guide. This update adds Explore value and method panels, compiler status and inline error lines, the shared run lifecycle in Voice, Learn and Practice, lighter lazy startup with a responsive CSS split, and the collapsible Practice statement column.</div>
+      <div class="note"><strong>18 December 2.0 update</strong>This story was first published on 11 December. The 18 December pass adds the first Codefield 2.0 learning loop: a concept graph and evidence ledger, prediction before run, Today next actions, Recall Deck v2 cards with source links, trace disclosure, a four-level hint ladder, a local learning report, and Open Learning Pack v2 with the BookBot and Fix-It packs. The <a href="https://github.com/bindlez/codefield-learning/blob/main/docs/codefield-2.0-implementation.md">implementation contract</a> lists what shipped and what is still open.</div>
 
       <h2>The problem with “it works”</h2>
       <p>When a run only returns output, a learner has very little to hold. A string becomes an array; an array becomes a tally; a loop visits one more element than expected. The final line can be right while the mental model is wrong.</p>
@@ -399,11 +399,26 @@
 
       <p>The checks for this pass: build with 320 JS files and 31 CSS files; 1,415 unit tests with 1,411 passing, 0 failing and 4 skipped; 177 core workflow checks (including Explore at five widths, closed peek and marker reuse); 1,315 layout checks; the Voice/Learn/Practice browser check; and two identical reproducible builds. These are local headless results.</p>
 
+      <h2>The 16 December pass</h2>
+      <p>The Playground learned to paint a static shell first and hydrate on intent. Inline critical CSS mirrors the cockpit with one UI weight and four sizes; first paint needs no subresources. The editor paints one HTML string per line, which cut the 144-key typing mean from 6.2 to 1.0 ms per key. The service worker now serves route chunks cache-first, Brotli sidecar files speed first requests on Learn and Practice, and v2 backups add a CRC32 checksum with an excluded-data list. Learn Study tools and Practice panels load only when opened.</p>
+
+      <h2>The 18 December 2.0 pass</h2>
+      <p>Codefield 2.0 starts with one learning loop instead of more separate pages. The shared <a href="https://github.com/bindlez/codefield-learning/blob/main/docs/codefield-2.0-implementation.md">concept graph and evidence ledger</a> connect a lesson prediction, a trace step, a failed recall card and a practice attempt. The ledger stays in the one local learner state.</p>
+      <ul class="feature-list">
+        <li><strong>Predict before you run.</strong> Authored lessons open a prediction lock. A learner commits an answer, then reveals the result. A later retry records fresh evidence.</li>
+        <li><strong>Today shows one next action.</strong> The Learn Today panel uses the shared model to name a weak concept or due review and explain why it is next.</li>
+        <li><strong>Recall cards carry their source.</strong> Evidence-derived cards link back to the lesson, and a later pass closes an earlier failed card.</li>
+        <li><strong>Trace steps disclose one layer at a time.</strong> Trace Walkthrough separates Now, State and Model, with a screen-reader summary.</li>
+        <li><strong>Packs are portable and executable.</strong> Open Learning Pack v2 adds concepts, steps, trace fixtures, practice, hints, projects, media, reviews and variants. The <a href="https://github.com/bindlez/codefield-learning/tree/main/examples/learning-packs">learning-loop-v2, BookBot and Fix-It</a> packs validate, and the CLI runs their trace fixtures.</li>
+        <li><strong>Local measurement.</strong> A learning report can be exported from the browser and checked with <code>node tools/learning-measure-check.mjs</code>.</li>
+      </ul>
+      <p>The first 2.0 pass is a foundation, not a finished school. Packs are not loaded into the default Learn catalog yet. Today does not read an active project. The hint ladder is ready but the coach UI still uses its older path. Project Studio, visual SQL/Git/HTTP models, Tier B trace and Stage 3–8 content are still ahead.</p>
+
       <h2>Not just a playground</h2>
       <p>Codefield grew into one workspace with several kinds of attention. The same editor appears in lessons, practice, books, and the reference shelf, so a concept can move from reading to running without a new tool.</p>
       <ul class="feature-list">
         <li>11 languages, from Ruby and Python to Rust, Go, C, and C++</li>
-        <li>12 guided learning paths and hundreds of authored tutorials</li>
+        <li>16 learning tracks and 253 lessons, including 12 authored paths</li>
         <li>LeetCode-style practice with published examples and local traces</li>
         <li>Books: import a PDF or EPUB and read it beside the code</li>
         <li>Rustlings Rebuilt and the Rustlings 6.5.0 port</li>
@@ -412,6 +427,8 @@
         <li>Web Lab, Voice, Bug Hunt, and Learning Lab</li>
         <li>An offline coach that never calls a model</li>
         <li>Local files, versions, recall cards, and progress</li>
+        <li>Codefield 2.0 evidence ledger, prediction lock and Today next actions</li>
+        <li>Open Learning Pack v1 and v2 with BookBot and Fix-It packs</li>
         <li>A living UI map built from the pages that ship</li>
       </ul>
 
@@ -420,11 +437,11 @@
       <p>The aim is not to hide those edges. It is to make every result, estimate, and suggestion clear enough that a learner can decide what to trust.</p>
 
       <h2>The board is part of the product</h2>
-      <p>The last mile is not a feeling. The <a href="./delivery-board.html#wave">Delivery Pulse</a> makes it visible: 44 weighted release cards, a public Kanban for the current wave, and a ranked list of the next 22. The first wave moved five independent cards in parallel. Three are done, first-paint verification is in progress, and the preview-owner card is next. The mobile and editor layout cards are done; safe-area and keyboard work is queued.</p>
+      <p>The last mile is not a feeling. The <a href="./delivery-board.html#wave">Delivery Pulse</a> makes it visible: 44 weighted release cards, a public Kanban for the current wave, and a ranked list of the next 22. That board records the 11 December release snapshot. The 18 December 2.0 work is tracked in the <a href="https://github.com/bindlez/codefield-learning/blob/main/docs/codefield-2.0-implementation.md">2.0 implementation contract</a> and the <a href="./roadmap/">workspace Kanban</a>.</p>
       <p>The layout work has a score, not an opinion. The real browser probe covers 20 surfaces at five widths and four dimensions: complete, efficient, effective, and visible. The 12 December release gate reported a Layout Quality Index of <strong>100</strong> over 1,261 checks, ready on three consecutive runs; the 15 December layout audit passes 1,315 of 1,315 checks. That number only counts when the primary action is in the viewport, every pane has one scroll owner, touch targets are at least 24 px, and the reading surface is visible. The probe and its history ship with the source.</p>
 
       <h2>What comes next</h2>
-      <p>The next work is practical: real-phone and screen-reader coverage, sync for more local tools, deeper trace support in more languages, clearer comparisons between approaches, and more ways to carry a lesson into a real project. The learning loop is already here. The work is to make it feel inevitable at every width and every step.</p>
+      <p>The next 2.0 work is practical: load the shipped packs into Learn, carry an active project into Today, wire the hint ladder into the coach, add the Project Studio runner and Stage 3–8 content, and widen trace coverage. Real-phone and screen-reader checks, deeper language traces, and clearer comparisons between approaches remain open too. The learning loop is already here. The work is to make it feel inevitable at every width and every step.</p>
 
       <div class="cta">
         <h2>Open the cockpit.</h2>

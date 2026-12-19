@@ -321,13 +321,31 @@
       "fingerprint": "ee27835eeb7e239ef40ede3820a7b1448523bd08ff597d14c592679d83bbbe6d"
     },
     {
-      "id": "24eb102223c8",
+      "id": "7c7de8e8e1f3",
       "capturedAt": "2026-12-17",
       "routes": 30,
       "surfaces": 11,
-      "sourceFiles": 445,
-      "bytes": 6888528,
-      "fingerprint": "24eb102223c8cae99e65c4147f91007113bda72bf31b8a41c90013613257a912"
+      "sourceFiles": 467,
+      "bytes": 7177033,
+      "fingerprint": "7c7de8e8e1f390f6c9b75bb015fa078d9f4d7b0c9dbbeab68dac297e73e36fb4"
+    },
+    {
+      "id": "1df01bc75880",
+      "capturedAt": "2026-12-18",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 470,
+      "bytes": 7294865,
+      "fingerprint": "1df01bc758804d0938d398c425670a76a4526e88e2df43f504ca286d107cf4fb"
+    },
+    {
+      "id": "2943cee3d30a",
+      "capturedAt": "2026-12-19",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 479,
+      "bytes": 7424785,
+      "fingerprint": "2943cee3d30a63f72135f7cbbd339a1028e0eaacee5a256b22e0317288f9cf16"
     }
   ]
 }

@@ -1,0 +1,2411 @@
+{
+  "loop-mutate-array": {
+    "version": 2,
+    "language": "python",
+    "status": "complete",
+    "sourceVersion": "fnv1a-dd0a6aa7",
+    "steps": [
+      {
+        "index": 0,
+        "id": "s0",
+        "event": "start",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "line": 1,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": []
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Started solve."
+      },
+      {
+        "index": 1,
+        "id": "s1",
+        "event": "call",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[1, 2, 3]"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called solve with nums = [1, 2, 3]; entered solve at depth 0."
+      },
+      {
+        "index": 2,
+        "id": "s2",
+        "event": "assignment",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[1, 2, 3]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "0"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "add",
+            "path": "i",
+            "before": null,
+            "after": {
+              "type": "Integer",
+              "display": "0"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: i was set to 0."
+      },
+      {
+        "index": 3,
+        "id": "s3",
+        "event": "assignment",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 2, 3]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "0"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "nums",
+            "before": {
+              "type": "Array",
+              "display": "[1, 2, 3]"
+            },
+            "after": {
+              "type": "Array",
+              "display": "[2, 2, 3]"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: nums changed from [1, 2, 3] to [2, 2, 3]."
+      },
+      {
+        "index": 4,
+        "id": "s4",
+        "event": "assignment",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 2, 3]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "1"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "i",
+            "before": {
+              "type": "Integer",
+              "display": "0"
+            },
+            "after": {
+              "type": "Integer",
+              "display": "1"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: i changed from 0 to 1."
+      },
+      {
+        "index": 5,
+        "id": "s5",
+        "event": "assignment",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 3, 3]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "1"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "nums",
+            "before": {
+              "type": "Array",
+              "display": "[2, 2, 3]"
+            },
+            "after": {
+              "type": "Array",
+              "display": "[2, 3, 3]"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: nums changed from [2, 2, 3] to [2, 3, 3]."
+      },
+      {
+        "index": 6,
+        "id": "s6",
+        "event": "assignment",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 3, 3]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "i",
+            "before": {
+              "type": "Integer",
+              "display": "1"
+            },
+            "after": {
+              "type": "Integer",
+              "display": "2"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: i changed from 1 to 2."
+      },
+      {
+        "index": 7,
+        "id": "s7",
+        "event": "assignment",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 3, 4]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "nums",
+            "before": {
+              "type": "Array",
+              "display": "[2, 3, 3]"
+            },
+            "after": {
+              "type": "Array",
+              "display": "[2, 3, 4]"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: nums changed from [2, 3, 3] to [2, 3, 4]."
+      },
+      {
+        "index": 8,
+        "id": "s8",
+        "event": "line",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 3, 4]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: line begins with nums = [2, 3, 4], i = 2."
+      },
+      {
+        "index": 9,
+        "id": "s9",
+        "event": "line",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 3, 4]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: line begins with nums = [2, 3, 4], i = 2."
+      },
+      {
+        "index": 10,
+        "id": "s10",
+        "event": "return",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "nums",
+              "type": "Array",
+              "display": "[2, 3, 4]"
+            },
+            {
+              "name": "i",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Array",
+          "display": "[2, 3, 4]"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: solve returned [2, 3, 4] to the caller."
+      },
+      {
+        "index": 11,
+        "id": "s11",
+        "event": "end",
+        "line": null,
+        "frameId": null,
+        "stack": [],
+        "snapshot": null,
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Recording ended."
+      }
+    ],
+    "output": "",
+    "error": null,
+    "limits": {
+      "steps": 240,
+      "frames": 16,
+      "variablesPerFrame": 50,
+      "collectionEntries": 12,
+      "collectionDepth": 2,
+      "outputBytes": 4096
+    },
+    "truncated": {
+      "steps": false,
+      "frames": false,
+      "variables": false,
+      "collections": false,
+      "output": false
+    }
+  },
+  "map-set-delete": {
+    "version": 2,
+    "language": "python",
+    "status": "complete",
+    "sourceVersion": "fnv1a-b421f47a",
+    "steps": [
+      {
+        "index": 0,
+        "id": "s0",
+        "event": "start",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "line": 1,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": []
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Started solve."
+      },
+      {
+        "index": 1,
+        "id": "s1",
+        "event": "call",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'old': 2}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('y')"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called solve with seen = {'old': 2}, tags = set('y'); entered solve at depth 0."
+      },
+      {
+        "index": 2,
+        "id": "s2",
+        "event": "assignment",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'old': 2, 'a': 1}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('y')"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "seen",
+            "before": {
+              "type": "Object",
+              "display": "{'old': 2}"
+            },
+            "after": {
+              "type": "Object",
+              "display": "{'old': 2, 'a': 1}"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: seen changed from {'old': 2} to {'old': 2, 'a': 1}."
+      },
+      {
+        "index": 3,
+        "id": "s3",
+        "event": "assignment",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'a': 1}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('y')"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "seen",
+            "before": {
+              "type": "Object",
+              "display": "{'old': 2, 'a': 1}"
+            },
+            "after": {
+              "type": "Object",
+              "display": "{'a': 1}"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: seen changed from {'old': 2, 'a': 1} to {'a': 1}."
+      },
+      {
+        "index": 4,
+        "id": "s4",
+        "event": "assignment",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'a': 1}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('x', 'y')"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "tags",
+            "before": {
+              "type": "Set",
+              "display": "set('y')"
+            },
+            "after": {
+              "type": "Set",
+              "display": "set('x', 'y')"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: tags changed from set('y') to set('x', 'y')."
+      },
+      {
+        "index": 5,
+        "id": "s5",
+        "event": "assignment",
+        "line": 5,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'a': 1}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('x')"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "tags",
+            "before": {
+              "type": "Set",
+              "display": "set('x', 'y')"
+            },
+            "after": {
+              "type": "Set",
+              "display": "set('x')"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 5: tags changed from set('x', 'y') to set('x')."
+      },
+      {
+        "index": 6,
+        "id": "s6",
+        "event": "line",
+        "line": 6,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'a': 1}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('x')"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 6: line begins with seen = {'a': 1}, tags = set('x')."
+      },
+      {
+        "index": 7,
+        "id": "s7",
+        "event": "return",
+        "line": 6,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "seen",
+              "type": "Object",
+              "display": "{'a': 1}"
+            },
+            {
+              "name": "tags",
+              "type": "Set",
+              "display": "set('x')"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "1"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 6: solve returned 1 to the caller."
+      },
+      {
+        "index": 8,
+        "id": "s8",
+        "event": "end",
+        "line": null,
+        "frameId": null,
+        "stack": [],
+        "snapshot": null,
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Recording ended."
+      }
+    ],
+    "output": "",
+    "error": null,
+    "limits": {
+      "steps": 240,
+      "frames": 16,
+      "variablesPerFrame": 50,
+      "collectionEntries": 12,
+      "collectionDepth": 2,
+      "outputBytes": 4096
+    },
+    "truncated": {
+      "steps": false,
+      "frames": false,
+      "variables": false,
+      "collections": false,
+      "output": false
+    }
+  },
+  "call-return": {
+    "version": 2,
+    "language": "python",
+    "status": "complete",
+    "sourceVersion": "fnv1a-00285667",
+    "steps": [
+      {
+        "index": 0,
+        "id": "s0",
+        "event": "start",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "line": 4,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": []
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Started solve."
+      },
+      {
+        "index": 1,
+        "id": "s1",
+        "event": "call",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: called solve with n = 4; entered solve at depth 0."
+      },
+      {
+        "index": 2,
+        "id": "s2",
+        "event": "call",
+        "line": 1,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "double",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "x",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called double with x = 4; entered double at depth 1."
+      },
+      {
+        "index": 3,
+        "id": "s3",
+        "event": "line",
+        "line": 2,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "double",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "x",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: line begins with x = 4."
+      },
+      {
+        "index": 4,
+        "id": "s4",
+        "event": "return",
+        "line": 2,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "double",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "x",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "8"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: double returned 8 to the caller."
+      },
+      {
+        "index": 5,
+        "id": "s5",
+        "event": "line",
+        "line": 5,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 5: line begins with n = 4."
+      },
+      {
+        "index": 6,
+        "id": "s6",
+        "event": "return",
+        "line": 5,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "9"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 5: solve returned 9 to the caller."
+      },
+      {
+        "index": 7,
+        "id": "s7",
+        "event": "end",
+        "line": null,
+        "frameId": null,
+        "stack": [],
+        "snapshot": null,
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Recording ended."
+      }
+    ],
+    "output": "",
+    "error": null,
+    "limits": {
+      "steps": 240,
+      "frames": 16,
+      "variablesPerFrame": 50,
+      "collectionEntries": 12,
+      "collectionDepth": 2,
+      "outputBytes": 4096
+    },
+    "truncated": {
+      "steps": false,
+      "frames": false,
+      "variables": false,
+      "collections": false,
+      "output": false
+    }
+  },
+  "recursion-factorial": {
+    "version": 2,
+    "language": "python",
+    "status": "complete",
+    "sourceVersion": "fnv1a-e645e800",
+    "steps": [
+      {
+        "index": 0,
+        "id": "s0",
+        "event": "start",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "line": 1,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": []
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Started factorial."
+      },
+      {
+        "index": 1,
+        "id": "s1",
+        "event": "call",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called factorial with n = 4; entered factorial at depth 0."
+      },
+      {
+        "index": 2,
+        "id": "s2",
+        "event": "condition",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": false,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: condition was false."
+      },
+      {
+        "index": 3,
+        "id": "s3",
+        "event": "call",
+        "line": 1,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "3"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called factorial with n = 3; entered factorial at depth 1."
+      },
+      {
+        "index": 4,
+        "id": "s4",
+        "event": "condition",
+        "line": 2,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "3"
+            }
+          ]
+        },
+        "changes": [],
+        "result": false,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: condition was false."
+      },
+      {
+        "index": 5,
+        "id": "s5",
+        "event": "call",
+        "line": 1,
+        "frameId": "f3",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f3",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called factorial with n = 2; entered factorial at depth 2."
+      },
+      {
+        "index": 6,
+        "id": "s6",
+        "event": "condition",
+        "line": 2,
+        "frameId": "f3",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f3",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": false,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: condition was false."
+      },
+      {
+        "index": 7,
+        "id": "s7",
+        "event": "call",
+        "line": 1,
+        "frameId": "f4",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          },
+          {
+            "id": "f4",
+            "name": "factorial",
+            "depth": 3,
+            "parentId": "f3"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f4",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called factorial with n = 1; entered factorial at depth 3."
+      },
+      {
+        "index": 8,
+        "id": "s8",
+        "event": "condition",
+        "line": 2,
+        "frameId": "f4",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          },
+          {
+            "id": "f4",
+            "name": "factorial",
+            "depth": 3,
+            "parentId": "f3"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f4",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": true,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: condition was true."
+      },
+      {
+        "index": 9,
+        "id": "s9",
+        "event": "line",
+        "line": 3,
+        "frameId": "f4",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          },
+          {
+            "id": "f4",
+            "name": "factorial",
+            "depth": 3,
+            "parentId": "f3"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f4",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: line begins with n = 1."
+      },
+      {
+        "index": 10,
+        "id": "s10",
+        "event": "return",
+        "line": 3,
+        "frameId": "f4",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          },
+          {
+            "id": "f4",
+            "name": "factorial",
+            "depth": 3,
+            "parentId": "f3"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f4",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "1"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: factorial returned 1 to the caller."
+      },
+      {
+        "index": 11,
+        "id": "s11",
+        "event": "line",
+        "line": 4,
+        "frameId": "f3",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f3",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: line begins with n = 2."
+      },
+      {
+        "index": 12,
+        "id": "s12",
+        "event": "return",
+        "line": 4,
+        "frameId": "f3",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          },
+          {
+            "id": "f3",
+            "name": "factorial",
+            "depth": 2,
+            "parentId": "f2"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f3",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "2"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "2"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: factorial returned 2 to the caller."
+      },
+      {
+        "index": 13,
+        "id": "s13",
+        "event": "line",
+        "line": 4,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "3"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: line begins with n = 3."
+      },
+      {
+        "index": 14,
+        "id": "s14",
+        "event": "return",
+        "line": 4,
+        "frameId": "f2",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          },
+          {
+            "id": "f2",
+            "name": "factorial",
+            "depth": 1,
+            "parentId": "f1"
+          }
+        ],
+        "snapshot": {
+          "frameId": "f2",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "3"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "6"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: factorial returned 6 to the caller."
+      },
+      {
+        "index": 15,
+        "id": "s15",
+        "event": "line",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: line begins with n = 4."
+      },
+      {
+        "index": 16,
+        "id": "s16",
+        "event": "return",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "factorial",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "24"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: factorial returned 24 to the caller."
+      },
+      {
+        "index": 17,
+        "id": "s17",
+        "event": "end",
+        "line": null,
+        "frameId": null,
+        "stack": [],
+        "snapshot": null,
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Recording ended."
+      }
+    ],
+    "output": "",
+    "error": null,
+    "limits": {
+      "steps": 240,
+      "frames": 16,
+      "variablesPerFrame": 50,
+      "collectionEntries": 12,
+      "collectionDepth": 2,
+      "outputBytes": 4096
+    },
+    "truncated": {
+      "steps": false,
+      "frames": false,
+      "variables": false,
+      "collections": false,
+      "output": false
+    }
+  },
+  "exception": {
+    "version": 2,
+    "language": "python",
+    "status": "error",
+    "sourceVersion": "fnv1a-0c157022",
+    "steps": [
+      {
+        "index": 0,
+        "id": "s0",
+        "event": "start",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "fail",
+            "line": 1,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": []
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Started fail."
+      },
+      {
+        "index": 1,
+        "id": "s1",
+        "event": "call",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "fail",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "-1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called fail with n = -1; entered fail at depth 0."
+      },
+      {
+        "index": 2,
+        "id": "s2",
+        "event": "condition",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "fail",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "-1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": true,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: condition was true."
+      },
+      {
+        "index": 3,
+        "id": "s3",
+        "event": "line",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "fail",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "-1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: line begins with n = -1."
+      },
+      {
+        "index": 4,
+        "id": "s4",
+        "event": "exception",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "fail",
+            "line": 1,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "n",
+              "type": "Integer",
+              "display": "-1"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": {
+          "type": "ValueError",
+          "message": "negative"
+        },
+        "outputDelta": "",
+        "story": "Line 3: ValueError: negative."
+      }
+    ],
+    "output": "",
+    "error": {
+      "type": "ValueError",
+      "message": "negative"
+    },
+    "limits": {
+      "steps": 240,
+      "frames": 16,
+      "variablesPerFrame": 50,
+      "collectionEntries": 12,
+      "collectionDepth": 2,
+      "outputBytes": 4096
+    },
+    "truncated": {
+      "steps": false,
+      "frames": false,
+      "variables": false,
+      "collections": false,
+      "output": false
+    }
+  },
+  "output-interleave": {
+    "version": 2,
+    "language": "python",
+    "status": "complete",
+    "sourceVersion": "fnv1a-d27c55e9",
+    "steps": [
+      {
+        "index": 0,
+        "id": "s0",
+        "event": "start",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "line": 1,
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": []
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Started solve."
+      },
+      {
+        "index": 1,
+        "id": "s1",
+        "event": "call",
+        "line": 1,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 1: called solve with start = 4; entered solve at depth 0."
+      },
+      {
+        "index": 2,
+        "id": "s2",
+        "event": "assignment",
+        "line": 2,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "add",
+            "path": "total",
+            "before": null,
+            "after": {
+              "type": "Integer",
+              "display": "4"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 2: total was set to 4."
+      },
+      {
+        "index": 3,
+        "id": "s3",
+        "event": "line",
+        "line": 3,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "4"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 3: line begins with start = 4, total = 4."
+      },
+      {
+        "index": 4,
+        "id": "s4",
+        "event": "assignment",
+        "line": 4,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "7"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "total",
+            "before": {
+              "type": "Integer",
+              "display": "4"
+            },
+            "after": {
+              "type": "Integer",
+              "display": "7"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 4: total changed from 4 to 7."
+      },
+      {
+        "index": 5,
+        "id": "s5",
+        "event": "line",
+        "line": 5,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "7"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 5: line begins with start = 4, total = 7."
+      },
+      {
+        "index": 6,
+        "id": "s6",
+        "event": "assignment",
+        "line": 6,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "14"
+            }
+          ]
+        },
+        "changes": [
+          {
+            "kind": "set",
+            "path": "total",
+            "before": {
+              "type": "Integer",
+              "display": "7"
+            },
+            "after": {
+              "type": "Integer",
+              "display": "14"
+            }
+          }
+        ],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 6: total changed from 7 to 14."
+      },
+      {
+        "index": 7,
+        "id": "s7",
+        "event": "line",
+        "line": 7,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "14"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 7: line begins with start = 4, total = 14."
+      },
+      {
+        "index": 8,
+        "id": "s8",
+        "event": "line",
+        "line": 8,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "14"
+            }
+          ]
+        },
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 8: line begins with start = 4, total = 14."
+      },
+      {
+        "index": 9,
+        "id": "s9",
+        "event": "return",
+        "line": 8,
+        "frameId": "f1",
+        "stack": [
+          {
+            "id": "f1",
+            "name": "solve",
+            "depth": 0,
+            "parentId": null
+          }
+        ],
+        "snapshot": {
+          "frameId": "f1",
+          "vars": [
+            {
+              "name": "start",
+              "type": "Integer",
+              "display": "4"
+            },
+            {
+              "name": "total",
+              "type": "Integer",
+              "display": "14"
+            }
+          ]
+        },
+        "changes": [],
+        "result": {
+          "type": "Integer",
+          "display": "14"
+        },
+        "error": null,
+        "outputDelta": "",
+        "story": "Line 8: solve returned 14 to the caller."
+      },
+      {
+        "index": 10,
+        "id": "s10",
+        "event": "end",
+        "line": null,
+        "frameId": null,
+        "stack": [],
+        "snapshot": null,
+        "changes": [],
+        "result": null,
+        "error": null,
+        "outputDelta": "",
+        "story": "Recording ended."
+      }
+    ],
+    "output": "start 4\nmiddle 7\nend 14",
+    "error": null,
+    "limits": {
+      "steps": 240,
+      "frames": 16,
+      "variablesPerFrame": 50,
+      "collectionEntries": 12,
+      "collectionDepth": 2,
+      "outputBytes": 4096
+    },
+    "truncated": {
+      "steps": false,
+      "frames": false,
+      "variables": false,
+      "collections": false,
+      "output": false
+    }
+  }
+}

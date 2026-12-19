@@ -13,8 +13,10 @@ import {
   completedLessonIds,
   formatNextDue,
   formatRecallInterval,
+  isOpenRecallCard,
   previewReviewInterval,
   loadRecallState,
+  recallCardKindLabel,
   recallQueue,
   recallSummary,
   recordRecallChoice,
@@ -22,6 +24,7 @@ import {
   saveRecallState,
   setRecallNote
 } from './recall-model.js';
+import {readLearnerState} from './learner-state.js';
 
 let deckSequence = 0;
 
@@ -181,7 +184,8 @@ export function mountRecallDeck(host, options = {}) {
 
   function refresh() {
     state = loadRecallState(storage);
-    cards = includeLedger ? [...contentCards, ...buildLedgerCards(state)] : contentCards;
+    const learnerState = readLearnerState(storage);
+    cards = includeLedger ? [...contentCards, ...buildLedgerCards(state, {learnerState})] : contentCards;
     const summary = recallSummary(state, cards, {completedIds, scope});
     const total = summary.due + summary.new;
     paintCounts(counts, summary);
@@ -264,8 +268,8 @@ export function mountRecallDeck(host, options = {}) {
       return;
     }
     const saved = state.cards?.[card.id] || {};
-    const open = Boolean(card.open || card.kind !== 'quiz');
-    const kindLabel = card.kind === 'checkpoint' ? 'CHECKPOINT RECALL' : card.kind === 'bug' ? 'BUG RECALL' : card.kind === 'problem' ? 'PRACTICE RECALL' : '';
+    const open = isOpenRecallCard(card);
+    const kindLabel = recallCardKindLabel(card.kind);
     const progress = element('div', 'recall-progress');
     setSessionProgress(progress, kindLabel || (saved.reviewedAt ? 'DUE REVIEW' : 'NEW CARD'));
     const article = element('article', 'recall-card');
@@ -388,7 +392,8 @@ export function mountRecallDeck(host, options = {}) {
   }
 
   function answerCard(card, index) {
-    if (session?.answered || card?.open || card?.kind !== 'quiz') return;
+    if (!session || session.answered || isOpenRecallCard(card)) return;
+    if (!Number.isInteger(index) || index < 0 || index >= (card.options?.length || 0)) return;
     session.answered = true;
     session.choice = index;
     session.correct = index === card.answer;

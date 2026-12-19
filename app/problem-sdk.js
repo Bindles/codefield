@@ -178,4 +178,3 @@ export function mergeProblemPacks(packs) {
   return makeProblemPack(packs.flatMap(pack => readProblemPack(pack).problems));
 }
 
-export const makeProblemSet = defineProblemSet;

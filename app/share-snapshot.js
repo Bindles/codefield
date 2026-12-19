@@ -131,18 +131,62 @@ export async function decodeSnapshot(payload) {
 const ESCAPES = {'&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;'};
 const escapeAttribute = text => String(text).replace(/[&"<>]/g, letter => ESCAPES[letter]);
 
+export const EMBED_THEMES = ['dark', 'light', 'auto'];
+export const SNAPSHOT_HEIGHT_MESSAGE = 'codefield:snapshot-height';
+export const MIN_EMBED_HEIGHT = 120;
+export const MAX_EMBED_HEIGHT = 4000;
+
+/** Keep one of the three embed themes; unknown values fall back to dark. */
+export function normalizeEmbedTheme(value, fallback = 'dark') {
+  const theme = String(value ?? '').trim().toLowerCase();
+  return EMBED_THEMES.includes(theme) ? theme : fallback;
+}
+
+/** Clamp a reported content height to a safe pixel range. */
+export function clampSnapshotHeight(value, {min = MIN_EMBED_HEIGHT, max = MAX_EMBED_HEIGHT} = {}) {
+  const height = Number(value);
+  if (!Number.isFinite(height) || height <= 0) return null;
+  return Math.min(max, Math.max(min, Math.round(height)));
+}
+
+/** The message the embedded viewer sends to its host page. */
+export function snapshotHeightMessage(height) {
+  const clamped = clampSnapshotHeight(height);
+  return clamped === null ? null : {type: SNAPSHOT_HEIGHT_MESSAGE, height: clamped};
+}
+
+/** Read a host message; return the safe height or null for anything else. */
+export function readSnapshotHeightMessage(data) {
+  if (!data || typeof data !== 'object' || data.type !== SNAPSHOT_HEIGHT_MESSAGE) return null;
+  return clampSnapshotHeight(data.height);
+}
+
 /** The same snapshot, in the compact read-only layout for an iframe. */
-export function embedUrl(url) {
+export function embedUrl(url, {theme = 'dark'} = {}) {
   const link = new URL(url);
   link.searchParams.set('embed', '1');
+  const cleanTheme = normalizeEmbedTheme(theme);
+  if (cleanTheme === 'dark') link.searchParams.delete('theme');
+  else link.searchParams.set('theme', cleanTheme);
   return link.href;
 }
 
 /** The iframe HTML an author pastes into a page. */
-export function embedSnippet(url, {title = 'Codefield snapshot', height = 420} = {}) {
-  const tall = Math.min(1200, Math.max(240, Math.round(Number(height) || 420)));
-  return '<iframe src="' + escapeAttribute(embedUrl(url)) + '" title="' + escapeAttribute(title)
-    + '" width="100%" height="' + tall + '" loading="lazy" style="border:0;border-radius:12px;max-width:100%" referrerpolicy="no-referrer"></iframe>';
+export function embedSnippet(url, {title = 'Codefield snapshot', height = 420, theme = 'dark'} = {}) {
+  const auto = height === 'auto';
+  const tall = auto ? 420 : Math.min(1200, Math.max(240, Math.round(Number(height) || 420)));
+  const cleanTheme = normalizeEmbedTheme(theme);
+  const style = 'border:0;border-radius:12px;max-width:100%' + (auto ? ';height:' + tall + 'px' : '');
+  const iframe = '<iframe src="' + escapeAttribute(embedUrl(url, {theme: cleanTheme})) + '" title="' + escapeAttribute(title)
+    + '" width="100%" height="' + tall + '" loading="lazy" data-theme="' + cleanTheme
+    + '" data-height="' + (auto ? 'auto' : 'fixed') + '" style="' + style
+    + '" referrerpolicy="no-referrer"></iframe>';
+  const listener = '<script>(function(){var f=document.currentScript&&document.currentScript.previousElementSibling;'
+    + 'if(!f||f.tagName!=="IFRAME")return;window.addEventListener("message",function(e){'
+    + 'if(e.source!==f.contentWindow)return;var d=e.data;if(!d||d.type!=="' + SNAPSHOT_HEIGHT_MESSAGE + '")return;'
+    + 'var h=Math.round(Number(d.height));if(!isFinite(h))return;h=Math.max(' + MIN_EMBED_HEIGHT + ',Math.min(' + MAX_EMBED_HEIGHT + ',h));'
+    + 'f.dataset.reportedHeight=String(h);if(f.dataset.height==="auto")f.style.height=h+"px";});})();<\/script>';
+  return iframe + listener;
 }
 
 /** One label for the viewer. The id stays the source of truth. */

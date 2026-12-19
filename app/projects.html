@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="stylesheet" href="./route-projects.C707EA9737.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./shell.css,./unified-nav.css,./board-ui.css,./ui-system.css,./file-workspace.css,./file-finder.css">
+  <link rel="stylesheet" href="./route-projects.21BCBC5E84.css" data-sources="./field.css,./studio-layout.css,../src/editor.css,./shell.css,./unified-nav.css,./board-ui.css,./ui-system.css,./file-workspace.css,./file-finder.css">
   <script defer src="./studio-layout.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -19,8 +19,8 @@
   <meta name="apple-mobile-web-app-title" content="Codefield">
   <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
   
-  <link rel="modulepreload" href="./route-projects.6F88FCC207.bundle.js">
-  <script type="module" src="./route-projects.6F88FCC207.bundle.js" data-modules="unified-nav.js,projects.js,section-coach.js"></script>
+  <link rel="modulepreload" href="./route-projects.C2087BA426.bundle.js">
+  <script type="module" src="./route-projects.C2087BA426.bundle.js" data-modules="unified-nav.js,projects.js,section-coach.js"></script>
 </head>
 <body class="files-page">
 <header class="top files-top">
@@ -138,9 +138,13 @@
         <div>
           <button type="button" id="file-import" class="files-link-button">Import</button>
           <button type="button" id="file-export" class="files-link-button">Export</button>
+          <button type="button" id="backup-export" class="files-link-button">Backup</button>
+          <button type="button" id="backup-restore" class="files-link-button">Restore</button>
+          <button type="button" id="storage-recovery" class="files-link-button">Storage</button>
         </div>
       </footer>
       <input id="file-import-input" type="file" multiple hidden>
+      <input id="backup-input" type="file" accept="application/json,.json" hidden>
     </aside>
 
     <section class="files-editor-area" aria-label="Editor">
@@ -182,7 +186,7 @@
         </details>
       </div>
       <footer class="files-statusbar">
-        <span id="file-status" role="status">Select a file to begin.</span>
+        <div id="file-status" role="status">Select a file to begin.</div>
         <span>Ctrl/Cmd + S saves a version</span>
       </footer>
     </section>

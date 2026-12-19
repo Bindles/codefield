@@ -11,6 +11,7 @@ import {runLocalProgram} from './local-execution.js';
 import {mapResultWithOfficial} from '../src/official-error.js';
 import {rustCompilerBaseline} from '../src/compiler-baseline.js';
 import {CODE_LANGUAGES} from './code-languages.js';
+import {retryRuntimeLoad, classifyRuntimeFailure} from './runtime-loader.js';
 
 export const languages = CODE_LANGUAGES;
 export const tokenizers = {javascript:tokenizeJavaScript, ruby:tokenizeRuby, python:tokenizePython, rust:tokenizeRust, c:tokenizeCpp, cpp:tokenizeCpp, csharp:tokenizeCpp,java:tokenizeCpp,crystal:tokenizeRuby,go:tokenizeGo,elixir:tokenizeElixir};
@@ -19,31 +20,48 @@ export function languageOptions(select, selected = 'javascript') {
   select.value = selected;
 }
 
+function runBrowserWorker(language, code, {signal, url}) {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try { worker = new Worker(url, {type:'module'}); }
+    catch (error) { reject(error); return; }
+    let settled = false;
+    let timer = setTimeout(() => failStartup(new Error('Runtime did not start in time.')), 60000);
+    const abort = () => finish({ok:false,error:'Cancelled.',output:''});
+    function cleanup() { clearTimeout(timer); signal?.removeEventListener('abort', abort); try { worker.terminate(); } catch {} }
+    function finish(result) { if (settled) return; settled = true; cleanup(); resolve(result && typeof result === 'object' ? {provider:'browser-worker', tool:language, phase:'run', ...result} : result); }
+    function failStartup(error) { if (settled) return; settled = true; cleanup(); reject(error instanceof Error ? error : new Error(String(error))); }
+    signal?.addEventListener('abort', abort, {once:true});
+    if (signal?.aborted) { abort(); return; }
+    worker.onerror = event => failStartup(new Error(languages[language]+' could not start. Retry the run, or rebuild local runtimes with npm run build. '+(event?.message || '')));
+    worker.onmessage = ({data}) => {
+      if (data.type === 'ready') {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish({ok:false,error:'Execution timed out.',output:''}), 10000);
+        worker.postMessage({type:'run',code});
+      } else if (data.type === 'result') finish(data.result);
+      else if (data.type === 'failure') failStartup(new Error(data.error || 'Runtime failed to start.'));
+    };
+    if (language === 'ruby') worker.postMessage({type:'init'});
+  });
+}
+
 export async function runProgram(language, code, {signal} = {}) {
   code=debugSource(language,code);
   if (signal?.aborted) return {ok:false,error:'Cancelled.',output:''};
   if (['javascript','ruby','python'].includes(language)) {
-    return new Promise(resolve => {
-      let worker;
-      try { worker = new Worker('./' + ({javascript:'javascript',ruby:'ruby',python:'python'}[language]) + '-worker.js?v=20261214-core08', {type:'module'}); }
-      catch (error) { resolve({ok:false,error:error.message,output:''}); return; }
-      let settled = false;
-      let timer = setTimeout(() => finish({ok:false,error:'Runtime did not start in time.',output:''}), 60000);
-      const abort = () => finish({ok:false,error:'Cancelled.',output:''});
-      function finish(result) { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); worker.terminate(); resolve(result && typeof result === 'object' ? {provider:'browser-worker', tool:language, phase:'run', ...result} : result); }
-      signal?.addEventListener('abort', abort, {once:true});
-      if (signal?.aborted) { abort(); return; }
-      worker.onerror = event => finish({ok:false,error:languages[language]+' could not start. Retry the run, or rebuild local runtimes with npm run build. '+(event.message || ''),output:''});
-      worker.onmessage = ({data}) => {
-        if (data.type === 'ready') {
-          clearTimeout(timer);
-          timer = setTimeout(() => finish({ok:false,error:'Execution timed out.',output:''}), 10000);
-          worker.postMessage({type:'run',code});
-        } else if (data.type === 'result') finish(data.result);
-        else if (data.type === 'failure') finish({ok:false,error:data.error,output:''});
-      };
-      if (language === 'ruby') worker.postMessage({type:'init'});
-    });
+    const baseUrl = './' + ({javascript:'javascript',ruby:'ruby',python:'python'}[language]) + '-worker.js?v=20261214-core08';
+    try {
+      return await retryRuntimeLoad({
+        runtime: language,
+        url: baseUrl,
+        attempts: 2,
+        load: url => runBrowserWorker(language, code, {signal, url})
+      });
+    } catch (error) {
+      const failure = error?.runtimeFailure || classifyRuntimeFailure(error);
+      return {provider:'browser-worker', tool:language, phase:'run', ok:false, error: failure.message, output:'', runtimeFailure: failure};
+    }
   }
   if (language === 'elixir') return {ok:false, output:'', error:'Elixir execution is unavailable. Export your .exs file to run locally.'};
   if (!['rust','c','cpp','csharp','java','crystal','go'].includes(language)) return {ok:false,error:'Unsupported language.',output:''};

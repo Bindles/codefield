@@ -91,13 +91,17 @@ self.onmessage = async event => {
   }
   const lines=[];
   const outputLimit=200000;
+  const outputLimitText='Output limit reached (200,000 characters). Run stopped.';
   let outputBytes=0,outputLimited=false;
+  const limitError=()=>{const error=new Error(outputLimitText);error.name='OutputLimitError';return error};
   const write=message=>{
-    if(outputBytes>=outputLimit){outputLimited=true;return}
-    const room=outputLimit-outputBytes;const line=message.length>room?message.slice(0,room):message;
-    lines.push(line);outputBytes+=line.length;if(message.length>room)outputLimited=true;
+    const used=outputBytes+(lines.length?1:0);
+    if(used>=outputLimit){outputLimited=true;throw limitError()}
+    const room=outputLimit-used;const line=message.length>room?message.slice(0,room):message;
+    lines.push(line);outputBytes=used+line.length;
+    if(message.length>room){outputLimited=true;throw limitError()}
   };
-  const format = v => {if(typeof v==='string') return v.slice(0,50000);if(v===undefined)return 'undefined';try{return JSON.stringify(v,null,2) ?? String(v)}catch{return String(v).slice(0,50000)}};
+  const format = v => {if(typeof v==='string') return v.slice(0,50000);if(v===undefined)return 'undefined';try{const text=JSON.stringify(v,null,2) ?? String(v);return text.length>50000?text.slice(0,50000)+'…':text}catch{return String(v).slice(0,50000)}};
   const outputText=()=>{const joined=lines.join('\n');if(joined.length>outputLimit){outputLimited=true;return joined.slice(0,outputLimit)}return joined};
   const code=/^\s*p[ \t]+\S/m.test(event.data.code) ? (await import('../src/debug-print.js')).debugSource('javascript',event.data.code) : event.data.code;
   const old=console.log; console.log=(...args)=>{write(args.map(format).join(' '))};
@@ -114,6 +118,6 @@ self.onmessage = async event => {
     } catch {}
     self.postMessage({type:'result',id:event.data.id,result:{ok:true,value:format(value).slice(0,200000),type:value===null?'null':typeof value,output:outputText(),outputLimited,methods:value == null?[]:Object.getOwnPropertyNames(Object.getPrototypeOf(value)).sort().slice(0,400),vars}});
   }
-  catch(error){self.postMessage({type:'result',id:event.data.id,result:{ok:false,error:`${error.name}: ${error.message}`,errorInfo:errorDetails(error),output:outputText(),outputLimited}})} finally {console.log=old}
+  catch(error){self.postMessage({type:'result',id:event.data.id,result:{ok:false,error:error.name==='OutputLimitError'?error.message:`${error.name}: ${error.message}`,errorInfo:errorDetails(error),output:outputText(),outputLimited}})} finally {console.log=old}
 };
 self.postMessage({type:'ready'});

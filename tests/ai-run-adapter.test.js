@@ -166,3 +166,89 @@ test('adapter caps events and steps and survives a throwing listener', () => {
   assert.equal(copyRun.events()[0].kind, 'run.started');
   assert.equal(copyRun.events().length, 1);
 });
+
+test('Book Studio workflow emits read, request, write and finish with metadata only', async () => {
+  const {createBookGuideWorkflow, runBookGuideWorkflow} = await import('../app/ai-run-workflow.js');
+  const bookSecret = 'SECRET_BOOK_TEXT_do_not_emit_123';
+  const guideSecret = 'SECRET_GUIDE_TEXT_do_not_emit_456';
+  const book = {
+    id: 'theme-book',
+    title: 'Theme Book',
+    chapters: [{id: 'c1', title: 'Chapter 1', sections: [{id: 's1', type: 'prose', text: bookSecret}]}]
+  };
+  const guide = {source: 'local', overview: guideSecret, chapters: [{chapterId: 'c1', focus: guideSecret}]};
+
+  const workflow = createBookGuideWorkflow({book, runId: 'book-guide-1', now: fixedNow});
+  workflow.read();
+  workflow.request({summary: 'Ask for a study guide.'});
+  workflow.write(guide);
+  workflow.finish({summary: 'Study guide ready.'});
+  const events = workflow.events();
+  assert.deepEqual(events.map(event => event.kind), [
+    'run.started',
+    'step.started', 'file.read', 'step.finished',
+    'step.started', 'step.finished',
+    'step.started', 'file.write', 'step.finished',
+    'run.finished'
+  ]);
+  const read = events.find(event => event.kind === 'file.read');
+  assert.equal(read.target.path, 'books/theme-book/book.json');
+  assert.equal(read.data.language, 'json');
+  assert.ok(read.data.bytes > 0);
+  assert.ok(read.data.lines > 0);
+  assert.equal(read.data.revision, 'theme-book');
+  assert.equal('content' in read.data, false);
+  assert.equal('code' in read.data, false);
+  const write = events.find(event => event.kind === 'file.write');
+  assert.equal(write.target.path, 'books/theme-book/guide.json');
+  assert.equal(write.data.action, 'write');
+  assert.ok(write.data.added > 0);
+  assert.equal(write.data.removed, 0);
+  assert.equal(write.data.language, 'json');
+  assert.equal(write.data.revision, 'local');
+  assert.equal('content' in write.data, false);
+  assert.equal('code' in write.data, false);
+  const serialized = JSON.stringify(events);
+  assert.equal(serialized.includes(bookSecret), false);
+  assert.equal(serialized.includes(guideSecret), false);
+  assert.equal(serialized.includes('SECRET_'), false);
+
+  let saved = null;
+  const result = await runBookGuideWorkflow({
+    book,
+    runId: 'book-guide-2',
+    now: fixedNow,
+    ask: async () => ({guide, message: 'Guide ready.'}),
+    save: async value => { saved = value; }
+  });
+  assert.equal(saved, guide);
+  assert.equal(result.guide, guide);
+  assert.deepEqual(result.events.map(event => event.kind), [
+    'run.started',
+    'step.started', 'file.read', 'step.finished',
+    'step.started', 'step.finished',
+    'step.started', 'file.write', 'step.finished',
+    'run.finished'
+  ]);
+  assert.equal(JSON.stringify(result.events).includes(guideSecret), false);
+  assert.equal(JSON.stringify(result.events).includes(bookSecret), false);
+});
+
+test('Book Studio workflow marks a failed guide run without leaking the error text', async () => {
+  const {runBookGuideWorkflow} = await import('../app/ai-run-workflow.js');
+  const secret = 'SECRET_PROVIDER_ERROR_789';
+  const seen = [];
+  await assert.rejects(
+    () => runBookGuideWorkflow({
+      book: {id: 'fail-book', title: 'Fail Book', chapters: []},
+      runId: 'book-guide-fail',
+      now: fixedNow,
+      onEvent: event => seen.push(event),
+      ask: async () => { throw new Error(secret); }
+    }),
+    /SECRET_PROVIDER_ERROR_789/
+  );
+  assert.equal(seen[seen.length - 1].kind, 'run.failed');
+  assert.equal(seen[seen.length - 1].data.message, 'The guide request failed.');
+  assert.equal(JSON.stringify(seen).includes('SECRET_'), false);
+});

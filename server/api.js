@@ -24,7 +24,7 @@ import {
   startSignIn,
   verifySignIn
 } from './account.js';
-import { executionCapabilities, runLocal } from './execution.js';
+import { executionCapabilities, runLocal, runLocalStream } from './execution.js';
 import {
   bootstrapDisplaySession,
   closeDisplaySession,
@@ -285,6 +285,44 @@ export async function handleApi(req, res, url) {
       } catch (error) {
         return json(res, Number.isInteger(error.status) ? error.status : 500, { error: redactSensitiveText(error.message || 'Local execution failed.') });
       }
+    }
+    if (path === '/api/execution/stream' && req.method === 'POST') {
+      if (!isLoopbackRequest(req)) return json(res, 403, { error: 'Local execution is available only on this computer.' });
+      const body = await readBody(req);
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.flushHeaders?.();
+      const controller = new AbortController();
+      let closed = false;
+      const onClose = () => {
+        closed = true;
+        controller.abort();
+      };
+      res.on('close', onClose);
+      try {
+        await runLocalStream({
+          language: body.language,
+          code: body.code,
+          signal: controller.signal,
+          onEvent: event => {
+            if (closed || res.destroyed || res.writableEnded) return;
+            sse(res, event);
+          }
+        });
+      } catch (error) {
+        if (!closed && !res.destroyed && !res.writableEnded) {
+          sse(res, {type: 'error', error: redactSensitiveText(error.message || 'Local execution stream failed.')});
+        }
+      } finally {
+        res.off('close', onClose);
+        if (!closed && !res.destroyed && !res.writableEnded) res.end();
+      }
+      return;
     }
     if (path === '/api/ai/providers' && req.method === 'GET') {
       return json(res, 200, { providers: publicProviders() });

@@ -43,7 +43,19 @@ test('iterator callbacks record the value produced for each input', () => {
 
 test('Ruby structured traces observe block returns and carry their value', () => {
   const code=instrumentRubyStructured('numbers = [1, 2]\nnumbers.map { |n| n * 2 }');
-  assert.match(code, /TracePoint\.new\(:line, :return, :b_return\)/);
+  assert.match(code, /TracePoint\.new\(:line, :call, :return, :b_call, :b_return, :raise\)/);
   assert.match(code, /record\[:result\] = result/);
   assert.match(code, /event\.return_value/);
+});
+
+test('Ruby structured tracer flushes post-line snapshots and closes its trace', () => {
+  const code=instrumentRubyStructured('def double(x)\n  x * 2\nend\ny = double(3)');
+  assert.match(code, /__cf_emit = lambda/);
+  assert.match(code, /__cf_flush_frame\.call/);
+  assert.match(code, /__cf_trace\.disable/);
+  assert.match(code, /__CODEFIELD_STEP__/);
+  assert.match(code, /__cf_frames = \[\]/);
+  assert.match(code, /:call, :return, :b_call, :b_return, :raise\)/);
+  assert.match(code, /__cf_flush_frame\.call/);
+  assert.doesNotMatch(code, /puts "\[line /);
 });

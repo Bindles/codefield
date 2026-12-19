@@ -32,7 +32,7 @@ export function createRunJournal({limit = DEFAULT_LIMIT, now = () => Date.now()}
   const counters = new Map();
   let sequence = 0;
 
-  function begin({surface = 'playground', revision = '', language = '', trigger = 'manual', label = ''} = {}) {
+  function begin({surface = 'playground', revision = '', language = '', trigger = 'manual', label = '', traceId = ''} = {}) {
     sequence += 1;
     const kind = trigger === 'auto' ? 'a' : 'm';
     const counterKey = surface + ':' + kind;
@@ -47,6 +47,7 @@ export function createRunJournal({limit = DEFAULT_LIMIT, now = () => Date.now()}
       language: String(language ?? ''),
       trigger: trigger === 'auto' ? 'auto' : 'manual',
       label: clean(label, 80),
+      traceId: clean(traceId, 120),
       startedAt: now(),
       settledAt: null,
       settled: false,

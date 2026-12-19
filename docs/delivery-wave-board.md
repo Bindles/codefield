@@ -2,7 +2,7 @@
 
 - Public page: <https://codefield.freebuff.site/app/delivery-board.html#wave>
 - Local page: <http://127.0.0.1:8765/app/delivery-board.html#wave>
-- Contract: [parallel-delivery-wave.md](parallel-delivery-wave.md)
+- Contract: the original parallel-delivery contract was removed with the frozen contract layers (see `docs/unified-app-tasklist.md`). This page is the historical 11 December release snapshot; current work is in [codefield-2.0-implementation.md](codefield-2.0-implementation.md) and [WORKSPACE-KANBAN.md](WORKSPACE-KANBAN.md).
 
 The Delivery Pulse page now opens with a four-column Kanban board. It shows the
 first five independent cards after integration and all three phone-chain

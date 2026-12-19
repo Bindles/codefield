@@ -25,7 +25,7 @@ function plural(count, noun) {
 }
 
 function kindLabel(kind) {
-  return ({review: 'REVIEW FIRST', checkpoint: 'CHECKPOINT', bug: 'BUG HUNT', quiz: 'WEAK QUIZ', learn: 'NEW TUTORIAL', problem: 'NEXT PROBLEM', practice: 'PRACTICE'})[kind] || 'NEXT MOVE';
+  return ({review: 'REVIEW FIRST', checkpoint: 'CHECKPOINT', bug: 'BUG HUNT', quiz: 'WEAK QUIZ', concept: 'WEAK CONCEPT', project: 'ACTIVE PROJECT', learn: 'NEW TUTORIAL', problem: 'NEXT PROBLEM', practice: 'PRACTICE'})[kind] || 'NEXT MOVE';
 }
 
 function scoreLabel(row) {

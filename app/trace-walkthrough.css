@@ -49,7 +49,59 @@
   background: var(--cf-0c141a, #0c141a);
 }
 
+.tw [hidden] { display: none !important; }
 .tw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.tw-levels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.tw-level {
+  border: 1px solid var(--cf-33424b, #33424b);
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: transparent;
+  color: var(--cf-aebebb, #aebebb);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tw-level[aria-pressed="true"] {
+  border-color: var(--cf-85ddba, #85ddba);
+  background: var(--cf-15261f, #15261f);
+  color: var(--cf-cfe4dc, #cfe4dc);
+}
+.tw-level:focus-visible { outline: 2px solid var(--cf-85ddba, #85ddba); outline-offset: 2px; }
+.tw-now,
+.tw-state,
+.tw-model {
+  display: grid;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 1px solid var(--cf-26343d, #26343d);
+  border-radius: 7px;
+  background: var(--cf-111b22, #111b22);
+}
+.tw-now { border-color: var(--cf-2e4a41, #2e4a41); }
+.tw-now-label { color: var(--cf-85ddba, #85ddba); font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.tw-now-key,
+.tw-now-output,
+.tw-now-empty { margin: 0; color: var(--cf-d6e2df, #d6e2df); font-size: 11.5px; line-height: 1.45; }
+.tw-now-key { font-weight: 600; }
+.tw-now-empty { color: var(--cf-7f918f, #7f918f); }
+.tw-block { display: grid; gap: 3px; }
+.tw-block-title { margin: 2px 0 0; color: var(--cf-85ddba, #85ddba); font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.tw-block-title:first-child { font-size: 10px; }
+.tw-block-list { margin: 0; padding-left: 17px; color: var(--cf-c6d5d2, #c6d5d2); font-size: 11px; line-height: 1.5; }
+.tw-block-empty { margin: 0; color: var(--cf-6f817f, #6f817f); font-size: 10.5px; }
+.tw-disclosure-summary {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--cf-202c34, #202c34);
+  color: var(--cf-8ea09d, #8ea09d);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.tw-level:focus-visible,
+.tw-quiet:focus-visible,
+.tw-play:focus-visible,
+.tw-primary:focus-visible { outline: 2px solid var(--cf-85ddba, #85ddba); outline-offset: 2px; }
 .tw-quiet,
 .tw-play,
 .tw-primary {

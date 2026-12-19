@@ -6,6 +6,99 @@
 import { sourceVersion } from './trace-contract.js';
 
 export const TRACE_FILTERS = Object.freeze(['all', 'changes', 'calls', 'output', 'errors']);
+export const TRACE_PANEL_STATES = Object.freeze(['empty', 'stale', 'unsupported', 'error', 'truncated', 'no-change', 'ready']);
+
+/**
+ * One state for the shared Trace panel. A stale source always wins: an edited
+ * source never shows an old trace as if it were current.
+ */
+export function tracePanelState(trace, {source = null, supported = true} = {}) {
+  const steps = Array.isArray(trace?.steps) ? trace.steps : [];
+  const inferredSteps = steps.filter(step => step?.inferred === true).length;
+  const base = {
+    stale: false,
+    truncated: false,
+    truncatedKinds: [],
+    inferredSteps,
+    hasChanges: false,
+    canStep: false,
+    canRecord: true
+  };
+  if (!trace) {
+    return {
+      ...base,
+      state: 'empty',
+      title: 'No trace yet',
+      message: 'Record a run to see each step.'
+    };
+  }
+  const truncatedKinds = trace.truncated && typeof trace.truncated === 'object'
+    ? Object.keys(trace.truncated).filter(key => trace.truncated[key])
+    : [];
+  const hasChanges = steps.some(step => Array.isArray(step?.changes) && step.changes.length > 0);
+  const stale = source !== null && source !== undefined && Boolean(trace.sourceVersion) && trace.sourceVersion !== sourceVersion(source);
+  if (stale) {
+    return {
+      ...base,
+      state: 'stale',
+      title: 'Source changed',
+      message: 'This trace belongs to an earlier version of the source. Record again to refresh it.',
+      stale: true
+    };
+  }
+  if (!supported || trace.status === 'unsupported') {
+    return {
+      ...base,
+      state: 'unsupported',
+      title: 'Trace is not available',
+      message: 'This language or item cannot record structured trace steps.'
+    };
+  }
+  if (trace.status === 'error' || trace.error) {
+    return {
+      ...base,
+      state: 'error',
+      title: 'Run ended with an error',
+      message: 'The steps before the error are still available.',
+      inferredSteps,
+      hasChanges,
+      truncatedKinds,
+      canStep: steps.length > 0
+    };
+  }
+  if (trace.status === 'truncated' || truncatedKinds.length) {
+    return {
+      ...base,
+      state: 'truncated',
+      title: 'Trace is incomplete',
+      message: 'The recording reached a limit. The steps shown are the recorded ones.',
+      truncated: true,
+      truncatedKinds,
+      hasChanges,
+      canStep: steps.length > 0
+    };
+  }
+  if (!hasChanges) {
+    return {
+      ...base,
+      state: 'no-change',
+      title: 'No tracked values changed',
+      message: 'The run finished without a changed variable. Calls and output may still be present.',
+      inferredSteps,
+      hasChanges,
+      canStep: steps.length > 0
+    };
+  }
+  return {
+    ...base,
+    state: 'ready',
+    title: 'Trace ready',
+    message: 'Use the steps to follow the recorded values.',
+    inferredSteps,
+    hasChanges,
+    canStep: steps.length > 0
+  };
+}
 
 function matchesFilter(step, filter) {
   if (filter === 'changes') return Array.isArray(step.changes) && step.changes.length > 0;
@@ -126,6 +219,9 @@ export function createTraceView(trace, options = {}) {
     },
     sourcePeek,
     stale,
+    panelState({source = null, supported = true} = {}) {
+      return tracePanelState(current, {source, supported});
+    },
     outputBeforeSelected
   };
 }

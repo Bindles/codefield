@@ -1,4 +1,14 @@
-import { buildAtlasModel, atlasPointPath, atlasStepSummary, atlasStepLabel, ATLAS_LAYOUT } from './trace-atlas-model.js';
+import {
+  buildAtlasModel,
+  atlasPointPath,
+  atlasStepSummary,
+  atlasStepLabel,
+  ATLAS_LAYOUT,
+  atlasValueHistory,
+  ATLAS_EVENT_GROUPS,
+  atlasEventCounts,
+  nextAtlasEventIndex
+} from './trace-atlas-model.js';
 import { sourceVersion } from '../src/trace-contract.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -137,6 +147,7 @@ export function mountTraceAtlas(options = {}) {
             </label>
             <span class="atlas-position" data-position>0 / 0</span>
           </div>
+          <div class="atlas-landmarks" data-landmarks role="group" aria-label="Jump to landmarks" hidden></div>
           <div class="atlas-minimap-wrap">
             <span class="atlas-minimap-label">WHOLE RUN</span>
             <svg class="atlas-minimap" data-minimap aria-hidden="true"></svg>
@@ -159,6 +170,10 @@ export function mountTraceAtlas(options = {}) {
           <section class="atlas-focus-block">
             <h4>What moved</h4>
             <div data-focus-changes></div>
+          </section>
+          <section class="atlas-focus-block atlas-history-block" data-focus-history-wrap aria-live="off" hidden>
+            <h4>Value history</h4>
+            <div class="atlas-history" data-focus-history></div>
           </section>
           <section class="atlas-focus-block">
             <h4>Frame values</h4>
@@ -201,7 +216,10 @@ export function mountTraceAtlas(options = {}) {
   const focusCode = overlay.querySelector('[data-focus-code]');
   const focusResult = overlay.querySelector('[data-focus-result]');
   const focusChanges = overlay.querySelector('[data-focus-changes]');
+  const focusHistoryWrap = overlay.querySelector('[data-focus-history-wrap]');
+  const focusHistory = overlay.querySelector('[data-focus-history]');
   const focusValues = overlay.querySelector('[data-focus-values]');
+  const landmarks = overlay.querySelector('[data-landmarks]');
   const previous = overlay.querySelector('[data-action="prev"]');
   const next = overlay.querySelector('[data-action="next"]');
   const stale = overlay.querySelector('[data-stale]');
@@ -233,6 +251,9 @@ export function mountTraceAtlas(options = {}) {
   let fitMode = true;
   let fitScale = 1;
   let drag = null;
+  let historyName = '';
+  let historyModel = null;
+  let historyList = [];
   let playTimer = null;
   let previousFocus = null;
   let resizeObserver = null;
@@ -476,6 +497,7 @@ export function mountTraceAtlas(options = {}) {
     runOutputText.textContent = runText;
     renderMap();
     renderMinimap();
+    renderLandmarks();
     renderFocus();
     if (!getCount()) {
       position.textContent = '0 / 0';
@@ -496,6 +518,40 @@ export function mountTraceAtlas(options = {}) {
     next.disabled = index === getCount() - 1;
     paintSelection();
     if (!fitMode) applyTransform();
+  }
+
+  function renderLandmarks() {
+    if (!landmarks) return;
+    landmarks.replaceChildren();
+    const points = getPoints();
+    if (!points.length) {
+      landmarks.hidden = true;
+      return;
+    }
+    const counts = atlasEventCounts(points);
+    const groups = ATLAS_EVENT_GROUPS.filter(group => counts[group.id] > 0);
+    if (!groups.length) {
+      landmarks.hidden = true;
+      return;
+    }
+    landmarks.hidden = false;
+    landmarks.append(node('span', 'atlas-landmarks-label', 'LANDMARKS'));
+    for (const group of groups) {
+      const count = counts[group.id];
+      const button = node('button', 'atlas-landmark');
+      button.type = 'button';
+      button.dataset.landmark = group.id;
+      button.setAttribute('aria-label', `${group.label}: ${count} beat${count === 1 ? '' : 's'}. Jump to next.`);
+      button.append(
+        node('span', 'atlas-landmark-label', group.label),
+        node('b', 'atlas-landmark-count', String(count))
+      );
+      button.addEventListener('click', () => {
+        const nextIndex = nextAtlasEventIndex(getPoints(), index, group.id);
+        if (nextIndex >= 0) select(nextIndex, { emit: true, center: true });
+      });
+      landmarks.append(button);
+    }
   }
 
   function renderMap() {
@@ -544,9 +600,13 @@ export function mountTraceAtlas(options = {}) {
     }
 
     // Every line is a lane. Executed lanes glow; untouched lanes stay quiet.
+    // Visited lines are focusable jump targets and show their beat count.
+    const lineStats = new Map((model.lineStats || []).map(stat => [stat.line, stat]));
     model.lines.forEach((text, lineIndex) => {
+      const lineNumberValue = lineIndex + 1;
+      const stat = lineStats.get(lineNumberValue);
+      const visited = Boolean(stat && stat.visits > 0);
       const y = ATLAS_LAYOUT.top + lineIndex * ATLAS_LAYOUT.row;
-      const visited = getPoints().some(point => point.line === lineIndex + 1);
       const lane = svgNode('line', {
         x1: ATLAS_LAYOUT.codeWidth + 12,
         x2: model.width - 24,
@@ -554,18 +614,43 @@ export function mountTraceAtlas(options = {}) {
         y2: y,
         class: visited ? 'atlas-lane is-visited' : 'atlas-lane'
       });
-      scene.append(lane);
       const lineNumber = svgNode('text', {
         x: ATLAS_LAYOUT.codeLeft,
         y,
         class: visited ? 'atlas-line-number is-visited' : 'atlas-line-number'
-      }, String(lineIndex + 1).padStart(2, '0'));
+      }, String(lineNumberValue).padStart(2, '0'));
       const code = svgNode('text', {
         x: ATLAS_LAYOUT.codeLeft + 28,
         y,
         class: visited ? 'atlas-code-text is-visited' : 'atlas-code-text'
       }, truncate(text || ' ', 42));
-      scene.append(lineNumber, code);
+      if (!visited) {
+        scene.append(lane, lineNumber, code);
+        return;
+      }
+      const visits = svgNode('text', {
+        x: ATLAS_LAYOUT.codeLeft + 6,
+        y,
+        class: 'atlas-line-visits'
+      }, '×' + stat.visits);
+      const row = svgNode('g', {
+        class: 'atlas-line-row',
+        'data-line': lineNumberValue,
+        role: 'button',
+        tabindex: '0',
+        'aria-label': `Line ${lineNumberValue}, ${stat.visits} visit${stat.visits === 1 ? '' : 's'}. Jump to next beat on this line.`
+      });
+      const hit = svgNode('rect', {
+        x: 4,
+        y: y - ATLAS_LAYOUT.row + 7,
+        width: ATLAS_LAYOUT.codeWidth + 14,
+        height: ATLAS_LAYOUT.row - 4,
+        rx: 4,
+        class: 'atlas-line-hit',
+        'aria-hidden': 'true'
+      });
+      row.append(hit, lane, lineNumber, code, visits);
+      scene.append(row);
     });
 
     const axisY = 19;
@@ -662,6 +747,168 @@ export function mountTraceAtlas(options = {}) {
     }
   }
 
+  function histories() {
+    if (historyModel !== model) {
+      historyModel = model;
+      historyList = atlasValueHistory(getPoints());
+    }
+    return historyList;
+  }
+
+  function renderHistory() {
+    if (!focusHistoryWrap || !focusHistory) return;
+    const list = histories();
+    if (!list.length || !model || model.empty) {
+      focusHistoryWrap.hidden = true;
+      focusHistory.replaceChildren();
+      return;
+    }
+    focusHistoryWrap.hidden = false;
+    if (!list.some(item => item.name === historyName)) historyName = list[0].name;
+    const active = list.find(item => item.name === historyName) || list[0];
+    const points = active.points;
+    const totalSteps = Math.max(1, getCount());
+    const currentPoint = points.find(point => point.index === index) || null;
+    const focusedElement = document.activeElement;
+    const focusedDotStep = focusedElement?.classList?.contains('atlas-history-dot') ? focusedElement.dataset.step : '';
+    const focusedPicker = focusedElement?.tagName === 'SELECT' && focusHistory.contains(focusedElement);
+    focusHistory.replaceChildren();
+    if (list.length > 1) {
+      const picker = node('label', 'atlas-history-picker');
+      picker.append(node('span', undefined, 'Tracked value'));
+      const select = node('select');
+      select.setAttribute('aria-label', 'Tracked value');
+      for (const item of list) {
+        const option = node('option', undefined, item.name);
+        option.value = item.name;
+        option.selected = item.name === active.name;
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        historyName = select.value;
+        renderHistory();
+      });
+      picker.append(select);
+      focusHistory.append(picker);
+    } else {
+      focusHistory.append(node('p', 'atlas-history-name', 'Tracking ' + active.name));
+    }
+    let shown = points;
+    if (points.length > 240) {
+      const stride = Math.ceil(points.length / 240);
+      shown = points.filter((point, pointIndex) => pointIndex % stride === 0 || pointIndex === points.length - 1);
+      if (currentPoint && !shown.some(point => point.index === currentPoint.index)) {
+        shown.push(currentPoint);
+        shown.sort((a, b) => a.index - b.index);
+      }
+    }
+    const chartWidth = 240;
+    const chartHeight = 64;
+    const left = 30;
+    const right = 8;
+    const top = 9;
+    const bottom = 16;
+    const plotWidth = chartWidth - left - right;
+    const plotHeight = chartHeight - top - bottom;
+    const xAt = stepIndex => totalSteps <= 1
+      ? left + plotWidth / 2
+      : left + (clamp(stepIndex, 0, totalSteps - 1) / (totalSteps - 1)) * plotWidth;
+    const span = active.max - active.min;
+    const yAt = value => span === 0
+      ? top + plotHeight / 2
+      : top + plotHeight - ((value - active.min) / span) * plotHeight;
+    const svg = svgNode('svg', {
+      class: 'atlas-history-chart',
+      viewBox: `0 0 ${chartWidth} ${chartHeight}`,
+      role: 'group',
+      'aria-label': `Value history for ${active.name}, from step ${points[0].index + 1} to ${points.at(-1).index + 1}. Range ${active.min} to ${active.max}.`
+    });
+    for (const fraction of [0, 0.5, 1]) {
+      const y = top + plotHeight * fraction;
+      svg.append(svgNode('line', { x1: left, x2: left + plotWidth, y1: y, y2: y, class: 'atlas-history-grid' }));
+    }
+    const bounds = svgNode('g', { class: 'atlas-history-bounds', 'aria-hidden': 'true' });
+    bounds.append(
+      svgNode('text', { x: left - 5, y: top + 3, 'text-anchor': 'end', class: 'atlas-history-bound' }, String(active.max)),
+      svgNode('text', { x: left - 5, y: top + plotHeight + 3, 'text-anchor': 'end', class: 'atlas-history-bound' }, String(active.min))
+    );
+    svg.append(bounds);
+    const d = shown.map((point, pointIndex) => (
+      `${pointIndex ? 'L' : 'M'} ${xAt(point.index).toFixed(2)} ${yAt(point.value).toFixed(2)}`
+    )).join(' ');
+    svg.append(svgNode('path', { d, class: 'atlas-history-line' }));
+    const markerX = xAt(index);
+    svg.append(svgNode('line', {
+      x1: markerX,
+      x2: markerX,
+      y1: top - 3,
+      y2: top + plotHeight + 3,
+      class: 'atlas-history-marker'
+    }));
+    const chartPoints = shown.map(point => ({
+      point,
+      x: xAt(point.index),
+      y: yAt(point.value),
+      active: point.index === index
+    }));
+    const tabbableStep = chartPoints.some(item => item.active) ? index : (chartPoints[0]?.point.index ?? -1);
+    for (const item of chartPoints) {
+      const hit = svgNode('circle', {
+        cx: item.x.toFixed(2),
+        cy: item.y.toFixed(2),
+        r: 12,
+        class: 'atlas-history-hit',
+        'aria-hidden': 'true'
+      });
+      hit.addEventListener('click', event => {
+        event.stopPropagation();
+        select(item.point.index, { emit: true, center: true });
+      });
+      svg.append(hit);
+    }
+    chartPoints.forEach((item, shownIndex) => {
+      const point = item.point;
+      const dot = svgNode('circle', {
+        cx: item.x.toFixed(2),
+        cy: item.y.toFixed(2),
+        r: item.active ? 4.4 : 2.8,
+        class: 'atlas-history-dot' + (item.active ? ' is-active' : ''),
+        'data-step': point.index,
+        tabindex: point.index === tabbableStep ? '0' : '-1',
+        role: 'button',
+        'aria-label': `Step ${point.index + 1}: ${active.name} = ${point.display}`,
+        'aria-pressed': String(item.active)
+      });
+      dot.append(svgNode('title', {}, `Step ${point.index + 1}: ${active.name} = ${point.display}`));
+      dot.addEventListener('click', event => {
+        event.stopPropagation();
+        select(point.index, { emit: true, center: true });
+      });
+      dot.addEventListener('keydown', event => {
+        let nextShown = -1;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextShown = Math.min(chartPoints.length - 1, shownIndex + 1);
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextShown = Math.max(0, shownIndex - 1);
+        else if (event.key === 'Home') nextShown = 0;
+        else if (event.key === 'End') nextShown = chartPoints.length - 1;
+        if (nextShown < 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const targetStep = chartPoints[nextShown].point.index;
+        if (targetStep !== index) select(targetStep, { emit: true, center: true });
+        focusHistory.querySelector(`.atlas-history-dot[data-step="${targetStep}"]`)?.focus({ preventScroll: true });
+      });
+      svg.append(dot);
+    });
+    const note = currentPoint
+      ? 'Step ' + (index + 1) + ' · ' + active.name + ' = ' + currentPoint.display + ' · range ' + active.min + ' to ' + active.max
+      : 'Step ' + (index + 1) + ' · ' + active.name + ' not recorded on this beat · range ' + active.min + ' to ' + active.max;
+    focusHistory.append(svg, node('p', 'atlas-history-note', note));
+    if (focusedPicker) focusHistory.querySelector('select')?.focus({ preventScroll: true });
+    else if (focusedDotStep) {
+      focusHistory.querySelector(`.atlas-history-dot[data-step="${focusedDotStep}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
   function emptyFocus() {
     focusStep.textContent = '— / —';
     focusEvent.textContent = '—';
@@ -670,6 +917,8 @@ export function mountTraceAtlas(options = {}) {
     focusCode.textContent = '';
     focusResult.hidden = true;
     focusChanges.replaceChildren(node('p', 'atlas-muted', 'No recorded changes yet.'));
+    focusHistoryWrap.hidden = true;
+    focusHistory.replaceChildren();
     focusValues.replaceChildren(node('p', 'atlas-muted', 'No recorded frame values yet.'));
   }
 
@@ -742,6 +991,7 @@ export function mountTraceAtlas(options = {}) {
       }
       if (values.length > 16) focusValues.append(node('p', 'atlas-muted', `+ ${values.length - 16} more values`));
     }
+    renderHistory();
 
     range.value = index;
     position.textContent = `${pad(index + 1)} / ${pad(points.length)}`;
@@ -793,6 +1043,17 @@ export function mountTraceAtlas(options = {}) {
     applyTransform();
   }
 
+  function nextPointOnLine(line) {
+    const stat = (model?.lineStats || []).find(item => item.line === line);
+    if (!stat || !stat.indexes?.length) return -1;
+    return stat.indexes.find(pointIndex => pointIndex > index) ?? stat.indexes[0];
+  }
+
+  function jumpToLine(line) {
+    const nextIndex = nextPointOnLine(Number(line));
+    if (nextIndex >= 0) select(nextIndex, { emit: true, center: true });
+  }
+
   function onPointerDown(event) {
     if (event.button !== 0 || event.target.closest('[data-close]')) return;
     drag = {
@@ -803,7 +1064,7 @@ export function mountTraceAtlas(options = {}) {
       tx,
       ty,
       moved: false,
-      target: event.target.closest?.('.atlas-step')
+      target: event.target.closest?.('.atlas-step, .atlas-line-row')
     };
     viewport.classList.add('is-dragging');
     try { viewport.setPointerCapture(event.pointerId); } catch { /* pointer capture is a progressive enhancement */ }
@@ -829,7 +1090,8 @@ export function mountTraceAtlas(options = {}) {
     drag = null;
     viewport.classList.remove('is-dragging');
     if (!moved && target) {
-      select(Number(target.dataset.index), { emit: true, center: true });
+      if (target.matches('.atlas-line-row')) jumpToLine(Number(target.dataset.line));
+      else select(Number(target.dataset.index), { emit: true, center: true });
     }
     try { viewport.releasePointerCapture(event.pointerId); } catch { /* already released */ }
   }
@@ -848,8 +1110,8 @@ export function mountTraceAtlas(options = {}) {
       return;
     }
     if (event.key === 'Tab') {
-      const focusable = [...shell.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')]
-        .filter(element => element.offsetParent !== null);
+      const focusable = [...shell.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]')]
+        .filter(element => element.getClientRects().length > 0);
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -870,6 +1132,16 @@ export function mountTraceAtlas(options = {}) {
     if (target.closest?.('.atlas-step') && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       select(Number(target.closest('.atlas-step').dataset.index), { emit: true, center: true });
+      return;
+    }
+    if (target.closest?.('.atlas-line-row') && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      jumpToLine(Number(target.closest('.atlas-line-row').dataset.line));
+      return;
+    }
+    if (target.closest?.('.atlas-history-dot') && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      select(Number(target.closest('.atlas-history-dot').dataset.step), { emit: true, center: true });
       return;
     }
     if (target.matches?.('button')) return;

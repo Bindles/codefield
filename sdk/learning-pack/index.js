@@ -9,13 +9,18 @@
  */
 
 export const LEARNING_PACK_FORMAT = 'open-learning-pack';
-export const LEARNING_PACK_VERSION = 1;
+export const LEARNING_PACK_VERSION = 2;
+export const LEARNING_PACK_LEGACY_VERSIONS = Object.freeze([1]);
 export const LEARNING_PACK_EXTENSION = '.learning-pack.json';
 
 export const LEVELS = Object.freeze(['beginner', 'intermediate', 'advanced']);
 export const DIFFICULTIES = Object.freeze(['Easy', 'Medium', 'Hard']);
 export const SECTION_TYPES = Object.freeze(['prose', 'code', 'callout', 'quiz', 'retrieval', 'lab']);
 export const TONES = Object.freeze(['tip', 'warn', 'note']);
+export const STEP_TYPES = Object.freeze(['read', 'predict', 'trace', 'debug', 'explain', 'build', 'quiz']);
+export const PRACTICE_KINDS = Object.freeze(['predict', 'trace', 'write', 'debug', 'explain', 'extend']);
+export const MEDIA_TYPES = Object.freeze(['diagram', 'narration', 'image', 'chart']);
+export const REVIEW_KINDS = Object.freeze(['quiz', 'predict', 'next-step', 'spot-bug', 'write', 'explain']);
 
 const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/;
 const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -36,6 +41,12 @@ const MAX_ISSUES = 100;
 const LEVEL_SET = new Set(LEVELS);
 const DIFFICULTY_BY_KEY = new Map(DIFFICULTIES.map(value => [value.toLowerCase(), value]));
 const TONE_SET = new Set(TONES);
+const STEP_TYPE_SET = new Set(STEP_TYPES);
+const PRACTICE_KIND_SET = new Set(PRACTICE_KINDS);
+const MEDIA_TYPE_SET = new Set(MEDIA_TYPES);
+const REVIEW_KIND_SET = new Set(REVIEW_KINDS);
+const PRACTICE_TEST_KINDS = new Set(['write', 'debug', 'extend']);
+const PRACTICE_ANSWER_KINDS = new Set(['predict', 'trace', 'explain']);
 
 export class LearningPackError extends TypeError {
   constructor(issues, message) {
@@ -534,6 +545,191 @@ function normalizeCheckpoint(context, value, path, tutorialLanguage) {
   return { prompt, starter, expect, hints, solution, language };
 }
 
+function httpsList(context, value, path) {
+  const items = context.list(value, path);
+  const urls = [];
+  for (const [index, item] of items.entries()) {
+    const url = normalizeUrl(context, item, itemPath(path, index));
+    if (url) urls.push(url);
+  }
+  return urls;
+}
+
+function optionalSlug(context, value, path) {
+  if (value === undefined || value === null || value === '') return '';
+  return context.slug(value, path);
+}
+
+function normalizeConcept(context, value, path) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const stage = context.integer(object.stage, at(path, 'stage'), { required: true, min: 0, max: 8 });
+  return {
+    id: context.slug(object.id, at(path, 'id')),
+    title: context.text(object.title, at(path, 'title'), { max: MAX_TITLE_LENGTH }),
+    summary: context.text(object.summary, at(path, 'summary'), { max: MAX_SUMMARY_LENGTH }),
+    stage: Number.isInteger(stage) && stage >= 0 && stage <= 8 ? stage : 0,
+    prerequisites: context.list(object.prerequisites, at(path, 'prerequisites'))
+      .map((item, index) => context.slug(item, itemPath(at(path, 'prerequisites'), index)))
+      .filter(Boolean),
+    languageNeutral: context.boolean(object.languageNeutral, at(path, 'languageNeutral'), true),
+    misconceptions: stringList(context, object.misconceptions, at(path, 'misconceptions')),
+    resourceRefs: httpsList(context, object.resourceRefs, at(path, 'resourceRefs'))
+  };
+}
+
+function normalizeStep(context, value, path) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const type = context.text(object.type, at(path, 'type'), { required: true, max: 30 });
+  if (type && !STEP_TYPE_SET.has(type)) context.add(at(path, 'type'), `must be one of ${STEP_TYPES.join(', ')}`);
+  const promptRequired = type !== 'read';
+  return {
+    id: context.slug(object.id, at(path, 'id')),
+    type: STEP_TYPE_SET.has(type) ? type : 'read',
+    title: context.text(object.title, at(path, 'title'), { required: false, max: MAX_TITLE_LENGTH }),
+    prompt: context.text(object.prompt, at(path, 'prompt'), { required: promptRequired, max: MAX_TEXT_LENGTH }),
+    conceptId: optionalSlug(context, object.conceptId, at(path, 'conceptId')),
+    required: context.boolean(object.required, at(path, 'required'), true)
+  };
+}
+
+function normalizeTraceFixture(context, value, path, tutorialLanguage) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  if (object.language === undefined || object.language === null || object.language === '') {
+    context.add(at(path, 'language'), 'is required');
+  }
+  const language = object.language === undefined || object.language === null || object.language === ''
+    ? tutorialLanguage
+    : languageValue(context, object.language, at(path, 'language'), tutorialLanguage);
+  const expectedPath = at(path, 'expected');
+  const expectedObject = object.expected === undefined || object.expected === null
+    ? (context.add(expectedPath, 'is required'), {})
+    : (context.object(object.expected, expectedPath) || {});
+  if (Object.hasOwn(expectedObject, 'steps') || Object.hasOwn(expectedObject, 'trace')) {
+    context.add(expectedPath, 'must not contain hand-written steps or trace; use output or minSteps and facts from a real run');
+  }
+  let output;
+  if (Object.hasOwn(expectedObject, 'output')) {
+    if (typeof expectedObject.output !== 'string') context.add(at(expectedPath, 'output'), 'must be a string');
+    else output = expectedObject.output;
+  }
+  let minSteps = null;
+  if (expectedObject.minSteps !== undefined && expectedObject.minSteps !== null) {
+    minSteps = context.integer(expectedObject.minSteps, at(expectedPath, 'minSteps'), { min: 1, max: 100000 });
+  }
+  if (output === undefined && minSteps === null) {
+    context.add(expectedPath, 'needs expected.output or expected.minSteps');
+  }
+  const facts = stringList(context, expectedObject.facts, at(expectedPath, 'facts'), { required: true });
+  if (facts.length < 2) context.add(at(expectedPath, 'facts'), 'needs at least two facts');
+  const expected = { facts };
+  if (output !== undefined) expected.output = output;
+  if (minSteps !== null) expected.minSteps = minSteps;
+  return {
+    id: context.slug(object.id, at(path, 'id')),
+    conceptId: optionalSlug(context, object.conceptId, at(path, 'conceptId')),
+    language,
+    code: context.raw(object.code, at(path, 'code'), { required: true, max: MAX_CODE_LENGTH }),
+    expected
+  };
+}
+
+function normalizePractice(context, value, path, tutorialLanguage) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const kind = context.text(object.kind, at(path, 'kind'), { required: true, max: 30 });
+  if (kind && !PRACTICE_KIND_SET.has(kind)) context.add(at(path, 'kind'), `must be one of ${PRACTICE_KINDS.join(', ')}`);
+  const normalizedKind = PRACTICE_KIND_SET.has(kind) ? kind : 'predict';
+  const language = object.language === undefined || object.language === null || object.language === ''
+    ? tutorialLanguage
+    : languageValue(context, object.language, at(path, 'language'), tutorialLanguage);
+  let answer = '';
+  if (typeof object.answer === 'number' && Number.isFinite(object.answer)) answer = String(object.answer);
+  else if (object.answer !== undefined && object.answer !== null) {
+    answer = context.text(object.answer, at(path, 'answer'), { required: false, max: MAX_TEXT_LENGTH });
+  }
+  const options = stringList(context, object.options, at(path, 'options'));
+  const hints = stringList(context, object.hints, at(path, 'hints'));
+  const rubric = stringList(context, object.rubric, at(path, 'rubric'));
+  const tests = [];
+  const testsPath = at(path, 'tests');
+  for (const [index, item] of context.list(object.tests, testsPath).entries()) {
+    const testPath = itemPath(testsPath, index);
+    const test = context.object(item, testPath);
+    if (!test) continue;
+    const argsPath = at(testPath, 'args');
+    const rawArgs = context.list(test.args, argsPath, { required: true });
+    const args = rawArgs.map((arg, argIndex) => context.json(arg, itemPath(argsPath, argIndex)));
+    let expected = null;
+    if (!Object.hasOwn(test, 'expected')) context.add(at(testPath, 'expected'), 'is required');
+    else expected = context.json(test.expected, at(testPath, 'expected'));
+    tests.push({ args, expected });
+  }
+  if (PRACTICE_TEST_KINDS.has(normalizedKind) && !tests.length) {
+    context.add(testsPath, 'needs at least one test with args and expected for write, debug, or extend practice');
+  }
+  if (PRACTICE_ANSWER_KINDS.has(normalizedKind) && !answer && options.length < 2) {
+    context.add(at(path, 'answer'), 'needs answer text or at least two options');
+  }
+  return {
+    id: context.slug(object.id, at(path, 'id')),
+    kind: normalizedKind,
+    prompt: context.text(object.prompt, at(path, 'prompt'), { max: MAX_TEXT_LENGTH }),
+    conceptId: optionalSlug(context, object.conceptId, at(path, 'conceptId')),
+    language,
+    starter: context.raw(object.starter, at(path, 'starter'), { required: false }),
+    solution: context.raw(object.solution, at(path, 'solution'), { required: false }),
+    hints,
+    tests,
+    answer,
+    options,
+    rubric
+  };
+}
+
+function normalizeHint(context, value, path) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const level = context.integer(object.level, at(path, 'level'), { required: true, min: 1, max: 4 });
+  return {
+    level: Number.isInteger(level) && level >= 1 && level <= 4 ? level : 1,
+    text: context.text(object.text, at(path, 'text'), { max: MAX_TEXT_LENGTH }),
+    evidence: context.text(object.evidence, at(path, 'evidence'), { required: false, max: MAX_SUMMARY_LENGTH })
+  };
+}
+
+function normalizeVariants(context, value, path, packLanguage) {
+  const variants = [];
+  const seen = new Set();
+  for (const [index, item] of context.list(value, path).entries()) {
+    const current = itemPath(path, index);
+    const object = context.object(item, current);
+    if (!object) continue;
+    const language = object.language === undefined || object.language === null || object.language === ''
+      ? (context.add(at(current, 'language'), 'is required'), packLanguage)
+      : languageValue(context, object.language, at(current, 'language'), packLanguage);
+    if (seen.has(language)) context.add(at(current, 'language'), `duplicates variant language "${language}"`);
+    seen.add(language);
+    const variant = { language };
+    if (object.title !== undefined) variant.title = context.text(object.title, at(current, 'title'), { max: MAX_TITLE_LENGTH });
+    if (object.summary !== undefined) variant.summary = context.text(object.summary, at(current, 'summary'), { max: MAX_SUMMARY_LENGTH });
+    if (object.sections !== undefined) {
+      variant.sections = [];
+      for (const [sectionIndex, section] of context.list(object.sections, at(current, 'sections'), { required: true }).entries()) {
+        const normalized = normalizeSection(context, section, itemPath(at(current, 'sections'), sectionIndex), language);
+        if (normalized) variant.sections.push(normalized);
+      }
+    }
+    if (object.checkpoint !== undefined) {
+      variant.checkpoint = normalizeCheckpoint(context, object.checkpoint, at(current, 'checkpoint'), language);
+    }
+    variants.push(variant);
+  }
+  return variants;
+}
+
 function normalizeTutorial(context, value, path, packLanguage, packLevel) {
   const object = context.object(value, path);
   if (!object) return null;
@@ -574,6 +770,70 @@ function normalizeTutorial(context, value, path, packLanguage, packLevel) {
   const uniquePrerequisites = [...new Set(prerequisites)];
   if (uniquePrerequisites.includes(id)) context.add(at(path, 'prerequisites'), 'cannot include the tutorial itself');
 
+  const conceptIdsPath = at(path, 'conceptIds');
+  const conceptIds = context.list(object.conceptIds, conceptIdsPath)
+    .map((item, index) => context.slug(item, itemPath(conceptIdsPath, index)))
+    .filter(Boolean);
+  const uniqueConceptIds = [...new Set(conceptIds)];
+
+  const rawSteps = context.list(object.steps, at(path, 'steps'));
+  const steps = [];
+  const stepIds = new Set();
+  for (const [index, item] of rawSteps.entries()) {
+    const current = itemPath(at(path, 'steps'), index);
+    const step = normalizeStep(context, item, current);
+    if (!step) continue;
+    if (stepIds.has(step.id)) context.add(at(current, 'id'), `duplicates step id "${step.id}"`);
+    stepIds.add(step.id);
+    steps.push(step);
+  }
+  if (rawSteps.length) {
+    const types = new Set(steps.map(step => step.type));
+    if (!types.has('predict')) context.add(at(path, 'steps'), 'needs at least one predict step');
+    if (!types.has('trace')) context.add(at(path, 'steps'), 'needs at least one trace step');
+    if (!types.has('debug') && !types.has('build') && !types.has('quiz')) {
+      context.add(at(path, 'steps'), 'needs at least one debug, build, or quiz step');
+    }
+  }
+
+  const traceFixtures = [];
+  const fixtureIds = new Set();
+  for (const [index, item] of context.list(object.traceFixtures, at(path, 'traceFixtures')).entries()) {
+    const current = itemPath(at(path, 'traceFixtures'), index);
+    const fixture = normalizeTraceFixture(context, item, current, language);
+    if (!fixture) continue;
+    if (fixtureIds.has(fixture.id)) context.add(at(current, 'id'), `duplicates trace fixture id "${fixture.id}"`);
+    fixtureIds.add(fixture.id);
+    traceFixtures.push(fixture);
+  }
+
+  const practice = [];
+  const practiceIds = new Set();
+  for (const [index, item] of context.list(object.practice, at(path, 'practice')).entries()) {
+    const current = itemPath(at(path, 'practice'), index);
+    const itemPractice = normalizePractice(context, item, current, language);
+    if (!itemPractice) continue;
+    if (practiceIds.has(itemPractice.id)) context.add(at(current, 'id'), `duplicates practice id "${itemPractice.id}"`);
+    practiceIds.add(itemPractice.id);
+    practice.push(itemPractice);
+  }
+
+  const hints = [];
+  const hintsPath = at(path, 'hints');
+  for (const [index, item] of context.list(object.hints, hintsPath).entries()) {
+    const hint = normalizeHint(context, item, itemPath(hintsPath, index));
+    if (hint) hints.push(hint);
+  }
+  if (rawSteps.length || practice.length) {
+    const levels = new Set(hints.map(hint => hint.level));
+    if (levels.size < 2) context.add(hintsPath, 'needs at least two hints with distinct levels when the tutorial has steps or practice');
+    if (hints.length && hints.every(hint => hint.level === 4)) {
+      context.add(hintsPath, 'needs a hint below level 4 before reveal');
+    }
+  }
+
+  const variants = normalizeVariants(context, object.variants, at(path, 'variants'), language);
+
   return {
     id,
     title: context.text(object.title, at(path, 'title'), { max: MAX_TITLE_LENGTH }),
@@ -589,7 +849,13 @@ function normalizeTutorial(context, value, path, packLanguage, packLevel) {
     problem: problems[0] || null,
     problems,
     references: normalizeReferences(context, object.references, at(path, 'references')),
-    metadata: normalizeMetadata(context, object.metadata, at(path, 'metadata'))
+    metadata: normalizeMetadata(context, object.metadata, at(path, 'metadata')),
+    conceptIds: uniqueConceptIds,
+    steps,
+    traceFixtures,
+    practice,
+    hints,
+    variants
   };
 }
 
@@ -879,10 +1145,142 @@ function normalizeGlossary(context, value, path) {
   return glossary;
 }
 
+function normalizeCommandTest(context, value, path, { withHidden = false } = {}) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const test = {
+    name: context.text(object.name, at(path, 'name'), { max: MAX_TITLE_LENGTH }),
+    command: context.text(object.command, at(path, 'command'), { max: MAX_SUMMARY_LENGTH })
+  };
+  if (withHidden) test.hidden = context.boolean(object.hidden, at(path, 'hidden'), false);
+  return test;
+}
+
+function normalizeProject(context, value, path, packLanguage) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const language = object.language === undefined || object.language === null || object.language === ''
+    ? packLanguage
+    : languageValue(context, object.language, at(path, 'language'), packLanguage);
+  const milestonesPath = at(path, 'milestones');
+  const milestones = [];
+  const milestoneIds = new Set();
+  for (const [index, item] of context.list(object.milestones, milestonesPath, { required: true }).entries()) {
+    const current = itemPath(milestonesPath, index);
+    const milestoneObject = context.object(item, current);
+    if (!milestoneObject) continue;
+    const id = context.slug(milestoneObject.id, at(current, 'id'));
+    if (id && milestoneIds.has(id)) context.add(at(current, 'id'), `duplicates milestone id "${id}"`);
+    milestoneIds.add(id);
+    const milestoneTestsPath = at(current, 'tests');
+    const tests = [];
+    for (const [testIndex, testItem] of context.list(milestoneObject.tests, milestoneTestsPath).entries()) {
+      const test = normalizeCommandTest(context, testItem, itemPath(milestoneTestsPath, testIndex));
+      if (test) tests.push(test);
+    }
+    milestones.push({
+      id,
+      title: context.text(milestoneObject.title, at(current, 'title'), { max: MAX_TITLE_LENGTH }),
+      doneWhen: context.text(milestoneObject.doneWhen, at(current, 'doneWhen'), { max: MAX_SUMMARY_LENGTH }),
+      tests,
+      reflectionPrompt: context.text(milestoneObject.reflectionPrompt, at(current, 'reflectionPrompt'), { required: false, max: MAX_SUMMARY_LENGTH })
+    });
+  }
+  if (!milestones.length) context.add(milestonesPath, 'needs at least one milestone');
+  const testsPath = at(path, 'tests');
+  const tests = [];
+  for (const [index, item] of context.list(object.tests, testsPath).entries()) {
+    const test = normalizeCommandTest(context, item, itemPath(testsPath, index), { withHidden: true });
+    if (test) tests.push(test);
+  }
+  const rubric = stringList(context, object.rubric, at(path, 'rubric'));
+  if (!rubric.length) context.add(at(path, 'rubric'), 'needs at least one rubric item');
+  const artifactPath = at(path, 'artifact');
+  const artifact = context.object(object.artifact, artifactPath) || {};
+  const project = {
+    id: context.slug(object.id, at(path, 'id')),
+    title: context.text(object.title, at(path, 'title'), { max: MAX_TITLE_LENGTH }),
+    goal: context.text(object.goal, at(path, 'goal'), { max: MAX_TEXT_LENGTH }),
+    language,
+    conceptIds: context.list(object.conceptIds, at(path, 'conceptIds'))
+      .map((item, index) => context.slug(item, itemPath(at(path, 'conceptIds'), index)))
+      .filter(Boolean),
+    milestones,
+    tests,
+    rubric,
+    artifact: {
+      type: context.text(artifact.type, at(artifactPath, 'type'), { required: false, fallback: 'artifact', max: 40 }) || 'artifact',
+      description: context.text(artifact.description, at(artifactPath, 'description'), { max: MAX_SUMMARY_LENGTH })
+    },
+    tools: stringList(context, object.tools, at(path, 'tools'))
+  };
+  if (object.estimateMinutes !== undefined && object.estimateMinutes !== null) {
+    project.estimateMinutes = context.integer(object.estimateMinutes, at(path, 'estimateMinutes'), { min: 1, max: 100000 });
+  }
+  return project;
+}
+
+function normalizeMedia(context, value, path) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const type = context.text(object.type, at(path, 'type'), { required: true, max: 30 });
+  if (type && !MEDIA_TYPE_SET.has(type)) context.add(at(path, 'type'), `must be one of ${MEDIA_TYPES.join(', ')}`);
+  const normalizedType = MEDIA_TYPE_SET.has(type) ? type : 'diagram';
+  const narration = normalizedType === 'narration';
+  return {
+    id: context.slug(object.id, at(path, 'id')),
+    type: normalizedType,
+    alt: context.text(object.alt, at(path, 'alt'), { required: !narration, max: MAX_SUMMARY_LENGTH }),
+    caption: context.text(object.caption, at(path, 'caption'), { required: false, max: MAX_SUMMARY_LENGTH }),
+    transcript: context.text(object.transcript, at(path, 'transcript'), { required: narration, max: MAX_TEXT_LENGTH }),
+    captions: context.text(object.captions, at(path, 'captions'), { required: false, max: MAX_TEXT_LENGTH }),
+    src: context.text(object.src, at(path, 'src'), { required: false, max: 2000 }),
+    tutorialId: optionalSlug(context, object.tutorialId, at(path, 'tutorialId'))
+  };
+}
+
+function normalizeReview(context, value, path) {
+  const object = context.object(value, path);
+  if (!object) return null;
+  const kind = context.text(object.kind, at(path, 'kind'), { required: true, max: 30 });
+  if (kind && !REVIEW_KIND_SET.has(kind)) context.add(at(path, 'kind'), `must be one of ${REVIEW_KINDS.join(', ')}`);
+  const normalizedKind = REVIEW_KIND_SET.has(kind) ? kind : 'explain';
+  const options = stringList(context, object.options, at(path, 'options'));
+  let answer;
+  if (normalizedKind === 'quiz') {
+    if (options.length < 2) context.add(at(path, 'options'), 'needs at least two options for a quiz review');
+    let rawAnswer = object.answer;
+    if (typeof rawAnswer === 'string' && /^[A-Za-z]$/.test(rawAnswer)) {
+      rawAnswer = rawAnswer.toUpperCase().charCodeAt(0) - 65;
+    }
+    if (!Number.isInteger(rawAnswer) || rawAnswer < 0 || rawAnswer >= options.length) {
+      context.add(at(path, 'answer'), 'must be the zero-based index of a correct option');
+      answer = 0;
+    } else answer = rawAnswer;
+  } else {
+    answer = context.text(object.answer, at(path, 'answer'), { max: MAX_TEXT_LENGTH });
+  }
+  const review = {
+    id: context.slug(object.id, at(path, 'id')),
+    tutorialId: optionalSlug(context, object.tutorialId, at(path, 'tutorialId')),
+    conceptId: optionalSlug(context, object.conceptId, at(path, 'conceptId')),
+    kind: normalizedKind,
+    prompt: context.text(object.prompt, at(path, 'prompt'), { max: MAX_TEXT_LENGTH }),
+    answer,
+    options
+  };
+  if (object.intervalDays !== undefined && object.intervalDays !== null) {
+    review.intervalDays = context.integer(object.intervalDays, at(path, 'intervalDays'), { min: 1, max: 3650 });
+  }
+  return review;
+}
+
 function validateReferences(context, pack) {
   const tutorialById = new Map();
   const problemById = new Map();
   const setById = new Map();
+  const conceptById = new Map();
+  const projectById = new Map();
   const allIds = new Map();
 
   const collect = (items, kind, basePath, map) => {
@@ -897,10 +1295,50 @@ function validateReferences(context, pack) {
       if (map) map.set(item.id, item);
     }
   };
+  collect(pack.concepts, 'concept', 'concepts', conceptById);
   collect(pack.tutorials, 'tutorial', 'tutorials', tutorialById);
   collect(pack.problems, 'problem', 'problems', problemById);
   collect(pack.problemSets, 'problem set', 'problemSets', setById);
   collect(pack.paths, 'path', 'paths', null);
+  collect(pack.projects, 'project', 'projects', projectById);
+  collect(pack.media, 'media', 'media', null);
+  collect(pack.review, 'review', 'review', null);
+
+  const checkConceptRef = (value, path) => {
+    if (value && !conceptById.has(value)) context.add(path, `references missing concept "${value}"`);
+  };
+
+  for (const [index, concept] of pack.concepts.entries()) {
+    const current = itemPath('concepts', index);
+    for (const [prereqIndex, prereq] of concept.prerequisites.entries()) {
+      if (prereq === concept.id) {
+        context.add(itemPath(at(current, 'prerequisites'), prereqIndex), 'cannot list itself');
+      } else if (!conceptById.has(prereq)) {
+        context.add(itemPath(at(current, 'prerequisites'), prereqIndex), `references missing concept "${prereq}"`);
+      }
+    }
+  }
+  const conceptState = new Map();
+  const conceptStack = [];
+  const visitConcept = (id, path) => {
+    const status = conceptState.get(id);
+    if (status === 2) return;
+    if (status === 1) {
+      const start = conceptStack.indexOf(id);
+      const cycle = [...conceptStack.slice(start < 0 ? 0 : start), id];
+      context.add(at(path, 'prerequisites'), `creates a cycle: ${cycle.join(' -> ')}`);
+      return;
+    }
+    conceptState.set(id, 1);
+    conceptStack.push(id);
+    const concept = conceptById.get(id);
+    for (const prereq of concept ? concept.prerequisites : []) {
+      if (conceptById.has(prereq) && prereq !== id) visitConcept(prereq, path);
+    }
+    conceptStack.pop();
+    conceptState.set(id, 2);
+  };
+  for (const [index, concept] of pack.concepts.entries()) visitConcept(concept.id, itemPath('concepts', index));
 
   for (const [index, tutorial] of pack.tutorials.entries()) {
     const current = itemPath('tutorials', index);
@@ -914,6 +1352,40 @@ function validateReferences(context, pack) {
         context.add(itemPath(at(current, 'prerequisites'), prereqIndex), `references missing tutorial "${prereq}"`);
       }
     }
+    for (const [conceptIndex, conceptId] of tutorial.conceptIds.entries()) {
+      checkConceptRef(conceptId, itemPath(at(current, 'conceptIds'), conceptIndex));
+    }
+    for (const [stepIndex, step] of tutorial.steps.entries()) {
+      if (step.conceptId) checkConceptRef(step.conceptId, at(itemPath(at(current, 'steps'), stepIndex), 'conceptId'));
+    }
+    for (const [fixtureIndex, fixture] of tutorial.traceFixtures.entries()) {
+      if (fixture.conceptId) checkConceptRef(fixture.conceptId, at(itemPath(at(current, 'traceFixtures'), fixtureIndex), 'conceptId'));
+    }
+    for (const [practiceIndex, item] of tutorial.practice.entries()) {
+      if (item.conceptId) checkConceptRef(item.conceptId, at(itemPath(at(current, 'practice'), practiceIndex), 'conceptId'));
+    }
+  }
+
+  for (const [index, project] of pack.projects.entries()) {
+    const current = itemPath('projects', index);
+    for (const [conceptIndex, conceptId] of project.conceptIds.entries()) {
+      checkConceptRef(conceptId, itemPath(at(current, 'conceptIds'), conceptIndex));
+    }
+  }
+
+  for (const [index, media] of pack.media.entries()) {
+    const current = itemPath('media', index);
+    if (media.tutorialId && !tutorialById.has(media.tutorialId)) {
+      context.add(at(current, 'tutorialId'), `references missing tutorial "${media.tutorialId}"`);
+    }
+  }
+
+  for (const [index, review] of pack.review.entries()) {
+    const current = itemPath('review', index);
+    if (review.tutorialId && !tutorialById.has(review.tutorialId)) {
+      context.add(at(current, 'tutorialId'), `references missing tutorial "${review.tutorialId}"`);
+    }
+    if (review.conceptId) checkConceptRef(review.conceptId, at(current, 'conceptId'));
   }
 
   const state = new Map();
@@ -1002,8 +1474,9 @@ export function defineLearningPack(input) {
   if (input.format !== undefined && input.format !== LEARNING_PACK_FORMAT) {
     context.add('format', `must be "${LEARNING_PACK_FORMAT}"`);
   }
-  if (input.version !== undefined && input.version !== LEARNING_PACK_VERSION) {
-    context.add('version', `must be ${LEARNING_PACK_VERSION}`);
+  const version = input.version === undefined || input.version === null ? LEARNING_PACK_VERSION : input.version;
+  if (version !== 1 && version !== 2) {
+    context.add('version', 'must be 1 or 2');
   }
 
   const id = context.slug(input.id, 'id');
@@ -1046,13 +1519,33 @@ export function defineLearningPack(input) {
     if (path) paths.push(path);
   }
   const glossary = normalizeGlossary(context, input.glossary, 'glossary');
+  const concepts = [];
+  for (const [index, item] of context.list(input.concepts, 'concepts').entries()) {
+    const concept = normalizeConcept(context, item, itemPath('concepts', index));
+    if (concept) concepts.push(concept);
+  }
+  const projects = [];
+  for (const [index, item] of context.list(input.projects, 'projects').entries()) {
+    const project = normalizeProject(context, item, itemPath('projects', index), language);
+    if (project) projects.push(project);
+  }
+  const media = [];
+  for (const [index, item] of context.list(input.media, 'media').entries()) {
+    const mediaItem = normalizeMedia(context, item, itemPath('media', index));
+    if (mediaItem) media.push(mediaItem);
+  }
+  const review = [];
+  for (const [index, item] of context.list(input.review, 'review').entries()) {
+    const reviewItem = normalizeReview(context, item, itemPath('review', index));
+    if (reviewItem) review.push(reviewItem);
+  }
   if (!tutorials.length && !problems.length && !problemSets.length) {
     context.add('', 'needs at least one tutorial, problem, or problem set');
   }
 
   const pack = {
     format: LEARNING_PACK_FORMAT,
-    version: LEARNING_PACK_VERSION,
+    version: version === 1 ? 1 : LEARNING_PACK_VERSION,
     id,
     title,
     description,
@@ -1076,7 +1569,11 @@ export function defineLearningPack(input) {
     tutorials,
     problems,
     problemSets,
-    paths
+    paths,
+    concepts,
+    projects,
+    media,
+    review
   };
   validateReferences(context, pack);
   assertContext(context);
@@ -1112,15 +1609,15 @@ export function readLearningPack(value) {
       message: `expected "${LEARNING_PACK_FORMAT}"; legacy Codefield packs can be imported with readAnyLearningPack`
     }]);
   }
-  if (object.version !== LEARNING_PACK_VERSION) {
-    throw new LearningPackError([{ path: 'version', message: `expected version ${LEARNING_PACK_VERSION}` }]);
+  if (object.version !== 1 && object.version !== 2) {
+    throw new LearningPackError([{ path: 'version', message: 'must be 1 or 2' }]);
   }
   return defineLearningPack(object);
 }
 
 /** True for a standard pack object, without validating its contents. */
 export function isLearningPack(value) {
-  return plainObject(value) && value.format === LEARNING_PACK_FORMAT && value.version === LEARNING_PACK_VERSION;
+  return plainObject(value) && value.format === LEARNING_PACK_FORMAT && (value.version === 1 || value.version === 2);
 }
 
 /** Serialize a normalized pack. Stable key order makes diffs reviewable. */
@@ -1148,6 +1645,11 @@ export function learningPackStats(pack) {
     problems: normalized.problems.length,
     problemSets: normalized.problemSets.length,
     glossary: normalized.glossary.length,
+    concepts: normalized.concepts.length,
+    projects: normalized.projects.length,
+    traceFixtures: normalized.tutorials.reduce((total, tutorial) => total + tutorial.traceFixtures.length, 0),
+    practice: normalized.tutorials.reduce((total, tutorial) => total + tutorial.practice.length, 0),
+    reviews: normalized.review.length,
     minutes: normalized.tutorials.reduce((total, tutorial) => total + tutorial.minutes, 0),
     practiceMinutes: normalized.problemSets.reduce((total, set) => total + (set.timeLimitMinutes || 0), 0),
     tests: normalized.problems.reduce((total, problem) => total + problem.tests.length, 0),
@@ -1195,7 +1697,9 @@ export function learningPackOutline(pack) {
     unassignedTutorials: normalized.tutorials
       .filter(tutorial => !listed.has(tutorial.id))
       .map(tutorial => ({ id: tutorial.id, title: tutorial.title })),
-    glossary: normalized.glossary.map(item => item.term)
+    glossary: normalized.glossary.map(item => item.term),
+    concepts: normalized.concepts.map(item => ({ id: item.id, title: item.title, stage: item.stage })),
+    projects: normalized.projects.map(item => ({ id: item.id, title: item.title, milestones: item.milestones.length }))
   };
 }
 
@@ -1209,6 +1713,7 @@ export function mergeLearningPacks(packs, metadata = {}) {
   }
   const items = packs.map(readLearningPack);
   const merged = defineLearningPack({
+    version: Math.max(...items.map(pack => pack.version || 1)),
     id: metadata.id || 'merged-learning-pack',
     title: metadata.title || 'Merged learning pack',
     description: metadata.description || '',
@@ -1225,7 +1730,11 @@ export function mergeLearningPacks(packs, metadata = {}) {
     tutorials: items.flatMap(pack => pack.tutorials),
     problems: items.flatMap(pack => pack.problems),
     problemSets: items.flatMap(pack => pack.problemSets),
-    paths: items.flatMap(pack => pack.paths)
+    paths: items.flatMap(pack => pack.paths),
+    concepts: items.flatMap(pack => pack.concepts || []),
+    projects: items.flatMap(pack => pack.projects || []),
+    media: items.flatMap(pack => pack.media || []),
+    review: items.flatMap(pack => pack.review || [])
   });
   return merged;
 }
@@ -1270,7 +1779,11 @@ export function createLearningPackDraft({ id, title, language = 'ruby', level = 
     tutorials: [],
     problems: [],
     problemSets: [],
-    paths: []
+    paths: [],
+    concepts: [],
+    projects: [],
+    media: [],
+    review: []
   };
 }
 

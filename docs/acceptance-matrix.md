@@ -1,0 +1,186 @@
+# Acceptance matrix (Q01)
+
+Status: contract/source gate and built-app browser journey gate passed on
+18 December 2026. The five seeded journey contract steps (46 checks) and the
+live-offer audit pass. The built-app browser journey passed all six steps
+(35 checks) against `http://127.0.0.1:8765` with 0 console errors and 0 failed
+local requests after `npm run build` rebuilt the route bundles. Console error
+capture covers page errors, `console.error`/`assert`, uncaught exceptions, and
+browser log errors. The seeded
+journey is start → Learn checkpoint → Practice problem → Playground trace and
+draft reload → Files save, backup export, and conflict restore. Browser-only
+items listed under **Not tested** still have no pass, including LC10, full
+RUN07 evidence, VIS06, live AI/voice hardware, and Astra layout checks.
+
+Run these checks:
+
+```bash
+node tools/claims-check.mjs
+node tools/journey-gate.mjs
+node tools/journey-gate.mjs --browser
+node tools/journey-browser.mjs
+node --test tests/journey-gate.test.js
+```
+
+Evidence files:
+
+- `.cache/qa/claims.json` — README/doc claims and U02 agreement.
+- `.cache/qa/journey-gate.json` — seeded journey, offers, warnings, browser
+  report summary, not-tested list.
+- `.cache/qa/journey-browser/latest.json` — six browser steps, checks,
+  console errors, failed requests, screenshots, and remaining not-tested items.
+- `.cache/qa/journey-browser/<timestamp>/report.json` — per-run browser report.
+
+## Cards
+
+| Card | Status | Evidence | What is verified | What remains |
+| --- | --- | --- | --- | --- |
+| U01 | Foundation only | `tools/surface-catalog.js`, `tools/surface-map-check.mjs` | 41 routes, alias HTML redirects, navigation exposure | Surface adoption stays in later cards |
+| U02 | Foundation only | `app/capability-registry.js`, `tools/capability-check.mjs` | 88 cells match source and picker | Surface gating adoption stays in later cards |
+| U03 | Partial adoption (Learn, Practice, Playground resume; other pages use old keys) | `app/learner-state.js`, `app/learner-state-migrate.js`, `tests/learner-state.test.js` | Dedupe, shared credit, migration, backup round trip; Learn, Practice, Playground resume read it | Other track/lab pages still keep their own progress keys |
+| U04 | Partial (wired flow uses narrow flow-context; Learn hub uses full contract) | `app/flow-context.js`, `app/session-context.js`, `app/context-route.js`, `app/resume.js`, `docs/session-context.md`, `tests/session-context.test.js` | Wired flow core keeps file, language, lesson, problem and page modes; shared version-1 session key preserves extra fields; URL/session/default order; URL/route normalization shared in `app/context-route.js`; full compatibility contract still covers seven fields, recovery, and link handoff for Learn hub | Playground flow no longer loads full `session-context.js`, but U02 capability lookup still loads `runtime-registry.js` and the Learn hub still uses the full contract; unused compatibility helper exports removed; total U04 source is larger than before the split, so this is an internal trim; other pages still read URL fields directly |
+| U05 | Partial (narrow run-result feeds status/output; pages use legacy results) | `app/run-result.js`, `app/run-text.js`, `docs/run-contract.md`, `tests/run-output.test.js` | Narrow result and diagnostic core feeds active status/output; shared text helpers; journey gate checks result fields, failed diagnostics, and stale status mapping | Playground, Practice, and Learn still use legacy run objects; the frozen state machine and compatibility barrel were removed |
+| T01 | Goldens + panel model (browser panel/parity open) | `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/`, `src/trace-view.js` | Six real-runtime goldens for JS/Python/Ruby, frames/returns, panel states | Browser panel/extension parity and visual gate not run; picker stays gated |
+| C01 | Partial (Learn wired; old tracks keep old keys) | `app/learn-hub.js`, `tools/learn-hub-check.mjs`, `tests/learn-hub.test.js` | Alias redirects, catalog, next lesson, Practice handoff, Learn ledger use | Some track/lab pages still use old progress keys |
+| C02 | Partial (model + credit wired; LC06 UI and LC10 open) | `app/practice-loop.js`, `tools/practice-loop-check.mjs`, `tests/practice-loop.test.js` | Loop stages, finder filters, mismatch/retry, credit, draft round trip | LC06 control UI and LC10 ten-problem browser signoff not done |
+| R01 | Partial (Files backup/restore browser pass; quota dialog wired) | `app/backup.js`, `app/storage-recovery.js`, `app/projects.js`, `tools/storage-recovery-check.mjs`, `tools/journey-browser.mjs` | Preview restore, conflict choices, quota plan; Files backup, restore, and recovery dialogs wired; browser backup export/download, restore preview, Keep both conflict choice, conflict copy, and reload pass | Quota recovery dialog browser click-through remains open; the unused workspace-store migration prototype was removed |
+| R02 | Partial (Learn/Practice/Files messages wired; Playground note and full browser check open) | `app/status-message.js`, `app/status-view.js`, `tools/status-rule-check.mjs`, `tests/state-rule.test.js`, `tools/journey-browser.mjs` | 7 states on 3 wired pages (12 seeded scenarios), page `renderStatus()` states checked against the seed map, retry input, U05 mapping, redaction; Learn, Practice, and Files render messages through the adapter; active status module no longer imports capability registry or full run contract; browser journey observes normal status text | Playground runtime notes, quota/migration states, and full R02 state browser checks remain open; unsupported state/capability lookup removed from active table; 19-route × 8-state matrix intentionally not expanded |
+| R04 | Check + docs done (non-JS execution not proven) | `tools/language-content-check.mjs`, `docs/language-parity.md`, `tests/language-content.test.js` | Real JS checkpoints/examples, starter coverage, C entry points, U02 agreement | Non-JS solutions not executed; Language path picker now guarded by U02 |
+| S01 | Partial (wired flow only: Playground start/Continue and Learn/Practice nextAction; browser pass) | `app/next-step.js`, `app/resume.js`, `app/learn.js`, `app/practice.js`, `app/index-deferred.tpl`, `app/playground-workspace.css`, `tests/next-step.test.js`, `tools/journey-browser.mjs` | Three goals, language picker with language-matched first lessons, Continue, next action, back link for Playground/Learn/Practice only; unwired trail/Files/board/scene routes fall back to Playground; Learn footer and Practice next-problem call nextAction; visible start choices, saved language context, next-lesson click, one visible Continue after reload, and legacy practice-key fallback pass in browser | Other pages keep local next-action controls; trail/board/scene/Files/end-state rules removed; Astra layout review remains open |
+| Q01 | Contract/source and built-app browser journey gates pass | `tools/journey-gate.mjs`, `tools/journey-browser.mjs`, `tools/claims-check.mjs`, `docs/acceptance-matrix.md` | Seeded contract journey (5/5, 46 checks), built-app browser journey (6/6, 35 checks, 0 console errors, 0 failed local requests), claims check, source offer audit, not-tested record (7 items) | Practice Elixir offer fixed; Language path guarded by U02; LC10, full RUN07 browser evidence, VIS06, optional assistant/voice UI, quota/R02 states, non-JS runtimes, other viewports, cross-browser/OS/assistive checks, live AI/voice, and Astra layout checks remain open |
+
+## Claims
+
+- U02 facts: 11 offered languages; Run works in 10; Practice works in 10;
+  Trace has 0 `ready` languages (9 `limited`); Lesson solutions work in 9.
+- README claim fixed: "guided practice in 10 languages (Elixir is export-only)."
+  The old line claimed 11 languages.
+- README Practice example list (Ruby, Python, JavaScript, Rust, C++, C#, Java,
+  Crystal) matches U02 `practice` works.
+- Trace picker claim rule: no README sentence claims the picker offers Trace
+  while U02 has 0 `ready` languages. `docs/trace2-language-coverage.md` states
+  the picker stays closed.
+- Every new contract doc must carry an honest status/limitation note; the
+  acceptance matrix must list every card, record the built-app browser pass,
+  and keep the remaining not-tested browser items visible.
+- Passing contract tests do not mean page adoption. Removed contract-only
+  layers (U06, C03, C04, R03) are no longer listed as checks.
+
+## Tested
+
+- Full unit suite (`npm run test:unit`): 1816 tests, 1812 pass, 4 skipped,
+  0 fail.
+- App build (`npm run build`): passed and rebuilt the route bundles (28 route
+  entries, 387 JS files, 10853 KiB; 33 CSS files, 5259 KiB);
+  `node --test tests/route-build.test.js`: 6/6 pass.
+- Built-app browser journey gate (`node tools/journey-gate.mjs --browser` and
+  `node tools/journey-browser.mjs`): 6/6 steps, 35 checks, 0 console errors,
+  0 failed local requests on local Edge headless at 1280×900 against
+  `http://127.0.0.1:8765`:
+  - `start` (8 checks): built Playground hydrates; dedicated
+    `#start-flow-host` is visible while the old `.learning-shortcuts` bar stays
+    hidden; visible three-goal start choices; Learn language choices appear;
+    JavaScript choice saves goal and language to the ledger, stores language in
+    the narrow U04 flow context, and opens Learn.
+  - `learn` (5 checks): Welcome lesson checkpoint draft passes with `Run & check`;
+    completion saves once in the shared ledger; clicking the footer next action
+    opens the next lesson.
+  - `practice` (5 checks): Two Sum opens in JavaScript; solution passes all
+    published examples; next unsolved action opens a new non-loading problem
+    title and changed problem URL.
+  - `playground` (6 checks): one visible Continue item; JavaScript run prints
+    the marker; browser trace steps are recorded; draft and language restore
+    after reload; Continue stays visible.
+  - `files` (10 checks): Files saves an edit; Backup downloads valid JSON with
+    the library; local edit creates a restore conflict; preview dialog opens;
+    choosing Keep both restores the backup value, keeps the local edit in
+    conflict copies, and closes the dialog.
+  - `legacy` (1 check): old practice key shows one visible Resume link in the
+    dedicated `#start-flow-host` while the old `.learning-shortcuts` bar stays
+    hidden.
+- Legacy critical journey (`node tools/critical-journey.mjs`): 12/12 steps
+  (Playground edit, run, save, reload, restore, break, retry; Practice open,
+  run, break, retry), 3 traces, 0 console errors, 0 failed requests. This run
+  follows the hydration wait added to `tools/critical-journey.mjs` and the
+  current `?p=` Practice query; evidence `.cache/qa/journey/latest.json`.
+- R01/R02/S01 page wiring and browser checks: `node tools/status-rule-check.mjs`
+  passes 12 seeded messages across the 3 wired pages and the 7 states they
+  render with 0 errors, and records 3 pages using the status adapter
+  (`learn.html`, `problems-v2.html`, `projects.html`);
+  `node tools/storage-recovery-check.mjs` passes 28/28 checks including the
+  Files backup/restore/recovery UI source checks and recovery export of the
+  open editor edit; `node tools/claims-check.mjs`,
+  `node tools/journey-gate.mjs`, `node tools/language-content-check.mjs`, and
+  `node tools/perf-module-check.mjs` pass. The browser journey exercised the
+  backup/restore dialogs; quota recovery and all R02 states were not clicked
+  through.
+- Performance polish: the `next-step` static source closure is 78,418 bytes
+  in 7 files (down from 91,401), because the wired flow imports the narrow
+  `app/flow-context.js` and shared `app/context-route.js` instead of full
+  `app/session-context.js`. The `status-message` static closure is 49,827 bytes
+  in 6 files (down from 78,117 bytes in 7 files), because it imports
+  `app/run-result.js` and shared `app/run-text.js` and no longer loads the run
+  state machine, capability registry, or runtime registry. The `run-output`
+  closure is 58,792 bytes in 10 files (down from 65,161 bytes in 9 files).
+  `node tools/perf-module-check.mjs` reports repeated legacy migration
+  5.513 ms, `readHubLessonCompletions` 5.614 ms, first migration of a fresh
+  legacy profile 2.086 ms, `updateLearnerState` 0.421 ms, and `pageFlow`
+  1.770 ms on the 120-lesson model. Browser timings were not measured.
+- Seeded journey contract steps: start (11 checks), Learn (7), Practice (7),
+  Playground (9), Files (12) — all pass.
+- `node tools/journey-gate.mjs` — seeded contract steps and source offer
+  audit pass; exit code is 0. `node tools/journey-gate.mjs --browser` adds the
+  browser report (`contract-source+browser`) and passes 5/5 contract steps and
+  6/6 browser steps; exit code is 0.
+- `node tools/claims-check.mjs` — README claim and doc disclosure rules pass
+  after the README fix.
+- `node --test tests/journey-gate.test.js` — claims drift, offer failure,
+  seeded journey, real README/docs/matrix, browser report merge, and evidence
+  shape pass.
+- Card check scripts and tests listed in the table above ran in earlier waves
+  of this work; each card doc records its own focused command and result. The
+  polish pass re-ran the docs, claims, journey-gate, and language checks.
+
+## Failed
+
+- No failures in the contract/source or built-app browser gate after this pass.
+- Resolved: `app/resume.js` mounted the first-use start choices and Continue
+  link in `.learning-shortcuts`, but Playground density rules hid that slot
+  and its `div` children after hydration. The browser gate caught the hidden
+  choices. `app/resume.js` now mounts them in the dedicated `#start-flow-host`
+  with compact rules in `app/playground-workspace.css`; the old shortcut bar
+  stays hidden. The browser start step verifies the visible host, goal and
+  language choices, and hidden old bar.
+- Resolved: `app/problems-v2.html#practice-language` no longer offers Elixir,
+  which U02 marks `unavailable` for Practice. `app/language-path.js` now filters
+  its picker with `capabilityWorks(language, 'lessonExamples')`.
+
+## Not tested
+
+- Astra layout, CSS, spacing, and responsive visual checks (owned by Astra 6.3).
+  The browser gate checked functional visibility only, not visual design.
+- Live AI model send, provider fallback over the network, microphone, and
+  speaker hardware.
+- Optional assistant/voice UI click-through.
+- LC10 ten-problem browser signoff, RUN07 all-language browser trace evidence,
+  and extension-tab draft round trip (these browser gates are not tested).
+- VIS06 visual-truth comparison and app/extension trace parity browser check.
+- Quota recovery dialog, all R02 retry states, non-JS runtime execution, and
+  viewports other than 1280×900.
+- Cross-browser, OS, and assistive-technology checks.
+
+## Gate IDs
+
+| ID | Evidence link | Result |
+| --- | --- | --- |
+| RUN07 | `docs/run-contract.md`, `.cache/qa/journey-gate.json` (Playground step), `.cache/qa/journey-browser/latest.json` | Result core and journey checks pass; seeded Playground browser run recorded a JavaScript trace; all-language trace browser evidence not tested |
+| LC10 | `.cache/qa/practice-loop.json`, `.cache/qa/journey-gate.json` (Practice step) | Model checks pass; browser Practice step passes one problem; ten-problem browser signoff recorded `not-run` |
+| DOC10 | `.cache/qa/claims.json` | Claims check pass after README fix |
+| G01 | `.cache/qa/journey-gate.json`, `.cache/qa/journey-browser/latest.json` | Seeded contract journey (5/5, 46 checks) and built-app browser journey (6/6, 35 checks) pass; remaining browser gates are in **Not tested** |
+
+## Warnings
+
+- No source-offer warnings remain. LC10, full RUN07 browser evidence, VIS06,
+  optional assistant/voice UI click-through, quota/R02 states, non-JS runtimes,
+  other viewports, cross-browser/OS/assistive checks, live AI/voice hardware,
+  and Astra layout checks remain open as listed in **Not tested**.

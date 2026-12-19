@@ -65,10 +65,14 @@ export function planWalkthrough(source, steps = [], {notes = [], limit = WALKTHR
   }
   const beats = chosen.map((step, index) => {
     const sourceLine = lines[step.line - 1] || '';
-    const variables = (Array.isArray(step.variables) ? step.variables : [])
+    // Canonical trace steps keep values in snapshot.vars with display strings;
+    // raw adapter steps carry a flat variables list with value strings.
+    const rawVariables = Array.isArray(step.variables) ? step.variables
+      : Array.isArray(step.snapshot?.vars) ? step.snapshot.vars : [];
+    const variables = rawVariables
       .filter(item => item && item.name && !String(item.name).startsWith('__'))
       .slice(0, 12)
-      .map(item => ({name: String(item.name), value: String(item.value ?? '')}));
+      .map(item => ({name: String(item.name), value: String(item.value ?? item.display ?? '')}));
     return {
       line: step.line,
       code: sourceLine.trim(),

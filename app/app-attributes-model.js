@@ -6,7 +6,6 @@
 
 import {normalizeFieldValue} from './script-board-model.js';
 
-export const APP_ATTRIBUTE_VERSION = 1;
 
 export const APP_ATTRIBUTE_FIELDS = Object.freeze([
   {key: 'accent', label: 'Accent', type: 'color', default: '#8bffda'},

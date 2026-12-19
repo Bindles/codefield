@@ -1,7 +1,7 @@
 // Scripted AI workflow demo fixture (AW03).
 //
 // Eight deterministic steps for the "Add a dark-mode toggle" scenario in
-// docs/ai-workflow-visualization.md section 9. The fixture is pure data: no
+// Scripted fixture for the live run view and its tests. Pure data: no
 // DOM, no network, no clock and no randomness. Every call returns a fresh copy
 // so a view or test cannot change the next run. The diff and the test result
 // are synthetic and carry synthetic: true; the demo label says so too.

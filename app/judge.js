@@ -1,4 +1,5 @@
 import {debugSource} from '../src/debug-print.js';
+import {RUN_LIMITS, outputLimitMessage, practiceTimeoutMessage} from './resource-bound.js';
 // Executes a learner's function against structured tests inside a Web Worker.
 // LeetCode publishes example inputs as one raw value per line plus a function signature in
 // metaData; this module turns those into typed arguments and comparable results.
@@ -152,7 +153,6 @@ export function testsFromProblem(problem) {
   return { tests, functionName: meta.name, params: meta.params, returns: meta.returns, unordered: problemExpectsAnyOrder(problem), note };
 }
 
-const toJsLiteral = value => JSON.stringify(value === undefined ? null : value);
 
 /**
  * Produce the source evaluated in the worker. It defines the LeetCode node helpers,
@@ -211,17 +211,31 @@ ${code}
 if (!__fn) {
   self.postMessage({ type: 'judge', id: __id, report: { ok: false, loadError: __loadError || 'No function named ' + __name + ' was defined.' }, results: [] });
 } else {
+  const __codefieldLog = { chars: 0, limited: false };
   for (let index = 0; index < __tests.length; index++) {
     const test = __tests[index];
     const logs = [];
     const original = console.log;
     console.log = (...args) => {
-      ${boundedLogs ? "if (logs.length === 200) logs.push('Further console output omitted.'); if (logs.length > 200) return;" : ''}
       const line=args.map(item => {
         if(typeof item==='string')return item;
         try{return JSON.stringify(item) ?? String(item);}catch{return String(item);}
       }).join(' ');
-      logs.push(${boundedLogs ? 'line.slice(0,2000)' : 'line'});
+      ${boundedLogs ? `
+      const limitError=()=>{const error=new Error(${JSON.stringify(outputLimitMessage(RUN_LIMITS.outputChars))});error.name='OutputLimitError';return error;};
+      if (__codefieldLog.limited) throw limitError();
+      if (logs.length === 200) logs.push('Further console output omitted.');
+      if (logs.length > 200) return;
+      const room = ${RUN_LIMITS.outputChars} - __codefieldLog.chars;
+      const text = line.slice(0, 2000);
+      if (text.length > room) {
+        if (room > 0) { logs.push(text.slice(0, room)); __codefieldLog.chars += room; }
+        __codefieldLog.limited = true;
+        throw limitError();
+      }
+      logs.push(text);
+      __codefieldLog.chars += text.length;
+      ` : 'logs.push(line);'}
     };
     const started = Date.now();
     try {
@@ -253,10 +267,20 @@ if (!__fn) {
 }
 
 /** A small worker pool wrapper with a hard timeout for runaway user code. */
-export function createJudgeRunner({ timeoutMs = 8000 } = {}) {
+export function createJudgeRunner({ timeoutMs = RUN_LIMITS.practiceRunMs } = {}) {
   let worker = null;
   let sequence = 0;
   const pending = new Map();
+
+  const settlePending = (loadError, { cancelled = false } = {}) => {
+    for (const [id, callback] of pending) {
+      clearTimeout(callback.timer);
+      callback.resolve({ report: { ok: false, loadError, ...(cancelled ? { cancelled: true } : {}) }, results: [] });
+      pending.delete(id);
+    }
+    worker?.terminate();
+    worker = null;
+  };
 
   const ensure = () => {
     if (worker) return worker;
@@ -271,13 +295,8 @@ export function createJudgeRunner({ timeoutMs = 8000 } = {}) {
       callback.resolve({ report: message.report, results: message.results || [] });
     };
     worker.onerror = () => {
-      for (const [id, callback] of pending) {
-        clearTimeout(callback.timer);
-        callback.resolve({ report: { ok: false, loadError: 'The JavaScript worker crashed.' }, results: [] });
-        pending.delete(id);
-      }
-      worker?.terminate();
-      worker = null;
+      if (!worker) return;
+      settlePending('The JavaScript runtime could not load. Check your connection, then run again.');
     };
     return worker;
   };
@@ -293,10 +312,11 @@ export function createJudgeRunner({ timeoutMs = 8000 } = {}) {
       }
       return new Promise(resolve => {
         const timer = setTimeout(() => {
+          if (!pending.has(id)) return;
           pending.delete(id);
-          worker?.terminate();
-          worker = null;
-          resolve({ report: { ok: false, loadError: 'Stopped after 8 seconds. Check for an infinite loop.' }, results: [] });
+          const message = practiceTimeoutMessage(timeoutMs);
+          settlePending(message);
+          resolve({ report: { ok: false, loadError: message, timedOut: true }, results: [] });
         }, timeoutMs);
         pending.set(id, { resolve, timer });
         try {
@@ -308,14 +328,13 @@ export function createJudgeRunner({ timeoutMs = 8000 } = {}) {
         }
       });
     },
+    // Stop one in-flight run or Live trace. The next run starts a fresh worker.
+    cancel(reason = 'Run stopped.') {
+      if (!pending.size) return;
+      settlePending(reason, { cancelled: true });
+    },
     dispose() {
-      for (const [id, callback] of pending) {
-        clearTimeout(callback.timer);
-        callback.resolve({ report: { ok: false, loadError: 'Runner closed.' }, results: [] });
-        pending.delete(id);
-      }
-      worker?.terminate();
-      worker = null;
+      settlePending('Runner closed.');
     }
   };
 }

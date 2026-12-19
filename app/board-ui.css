@@ -769,6 +769,9 @@ body .run-stage[data-state="pass"] {
 body .run-stage[data-state="fail"] {
   border-color: color-mix(in srgb, #ff9aa8 50%, var(--sb-line, #26384b));
 }
+body .run-stage[data-state="stale"] {
+  border-color: color-mix(in srgb, #f5c46a 46%, var(--sb-line, #26384b));
+}
 body .run-stage[data-state="running"]::before {
   content: '';
   position: absolute;
@@ -835,6 +838,9 @@ body .run-stage[data-state="running"] .run-stage-state::before { animation: run-
 body .run-stage[data-state="pass"] .run-stage-state { color: #8ef0cb; border-color: #2f6253; background: #10251f; }
 body .run-stage[data-state="fail"] .run-stage-state { color: #ffb4bf; border-color: #63343c; background: #26151a; }
 body .run-stage[data-state="done"] .run-stage-state { color: #a9c6de; border-color: #36506a; background: #12202e; }
+body .run-stage[data-state="stale"] .run-stage-state { color: #ffe1a2; border-color: #6b552d; background: #2a2316; }
+body .run-stage[data-state="stopped"] { border-color: color-mix(in srgb, #ff9aa8 38%, var(--sb-line, #26384b)); }
+body .run-stage[data-state="stopped"] .run-stage-state { color: #ffd0d6; border-color: #63343c; background: #2a1b21; }
 @keyframes run-stage-pulse { 50% { opacity: .35; transform: scale(.8); } }
 
 body .run-stage-actions { display: flex; align-items: center; gap: 5px; flex: none; }
@@ -941,6 +947,7 @@ body .run-stage-foot {
 body .run-stage-status { color: #8ea3b8; }
 body .run-stage[data-state="pass"] .run-stage-status { color: var(--ui-accent, #7de3bf); }
 body .run-stage[data-state="fail"] .run-stage-status { color: #ffb4bf; }
+body .run-stage[data-state="stale"] .run-stage-status { color: #ffe1a2; }
 body .run-stage-meta {
   margin-left: auto;
   min-width: 0;

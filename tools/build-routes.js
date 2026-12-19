@@ -173,7 +173,7 @@ function indexBootScript(bundle, modules) {
   // a quiet reader gets the full app after a short fallback, and no route
   // bundle competes with the first paint. Below-the-fold panels live in a
   // template so the browser does not style or lay them out before then.
-  return `<script data-bundle="./${bundle}" data-modules="${modules.join(',')}">(()=>{let started=false,pendingRun=false,runUp=false,ran=false;const root=document.documentElement,events=['pointerdown','keydown','touchstart','focusin','pointermove','wheel','click'];const cleanup=()=>events.forEach(t=>removeEventListener(t,start,true));const runNow=()=>{if(ran)return;ran=true;const button=document.getElementById('run');if(button)button.click()};const release=()=>{if(!pendingRun)return;runUp=true;if(root.dataset.cfHydrated==='1')runNow()};const cancel=()=>{pendingRun=false};function start(event){if(started)return;const target=event&&event.target;if(target&&typeof target.closest==='function'&&target.closest('[data-static-run]')){pendingRun=true;if(event.type==='keydown'||event.type==='click')runUp=true;else{addEventListener('pointerup',release,{capture:true,once:true});addEventListener('touchend',release,{capture:true,once:true});addEventListener('pointercancel',cancel,{capture:true,once:true});addEventListener('touchcancel',cancel,{capture:true,once:true})}}started=true;cleanup();const styles=window.__cfRouteStyles&&window.__cfRouteStyles.ensure?window.__cfRouteStyles.ensure():Promise.resolve();const extras=()=>{if(!document.querySelector('script[data-cf-studio]')){const s=document.createElement('script');s.src='./studio-layout.js';s.dataset.cfStudio='';document.head.append(s)}setTimeout(()=>{if(!document.querySelector('link[rel=manifest]')){const l=document.createElement('link');l.rel='manifest';l.href='./manifest.webmanifest';document.head.append(l)}},1500)};const finish=()=>Promise.resolve().then(()=>window.__cfRouteStyles?.activate?.()).then(()=>{root.dataset.cfHydrated='1'}).then(extras).then(()=>{if(pendingRun&&runUp)runNow()});Promise.resolve(styles).catch(()=>{}).then(()=>{const run=()=>Promise.resolve(window.__cfRouteStyles?.activate?.()).then(()=>{root.dataset.cfBoot='1';return import('./${bundle}').then(finish)});if(document.startViewTransition){document.startViewTransition(run).updateCallbackDone.catch(error=>console.error('Codefield boot failed',error));return}return run().catch(error=>console.error('Codefield boot failed',error))})}events.forEach(t=>addEventListener(t,start,{capture:true,passive:true}));addEventListener('load',()=>setTimeout(start,3500),{once:true});window.__cfHydrate=start})()</script>`;
+  return `<script data-bundle="./${bundle}" data-modules="${modules.join(',')}">(()=>{let started=false,pendingRun=false,runUp=false,ran=false,pendingIntent=null;const root=document.documentElement,events=['pointerdown','keydown','touchstart','focusin','pointermove','wheel','click'];const cleanup=()=>events.forEach(t=>removeEventListener(t,start,true));const runNow=()=>{if(ran)return;ran=true;const button=document.getElementById('run');if(button)button.click()};const release=()=>{if(!pendingRun)return;runUp=true;if(root.dataset.cfHydrated==='1')runNow()};const cancel=()=>{pendingRun=false};const replayIntent=()=>{if(!pendingIntent)return;const selector=pendingIntent;pendingIntent=null;setTimeout(()=>{const el=document.querySelector(selector);if(el)el.click()},0)};function start(event){if(started)return;const target=event&&event.target;const closest=target&&typeof target.closest==='function'?target.closest.bind(target):null;if(closest&&closest('[data-static-run]')){pendingRun=true;if(event.type==='keydown'||event.type==='click')runUp=true;else{addEventListener('pointerup',release,{capture:true,once:true});addEventListener('touchend',release,{capture:true,once:true});addEventListener('pointercancel',cancel,{capture:true,once:true});addEventListener('touchcancel',cancel,{capture:true,once:true})}}else if(closest){if(closest('#coach-toggle'))pendingIntent='#coach-toggle';else if(closest('#playground-rail-tab'))pendingIntent='#playground-rail-tab';else if(closest('.unified-more > summary'))pendingIntent='.unified-more > summary'}started=true;cleanup();const styles=window.__cfRouteStyles&&window.__cfRouteStyles.ensure?window.__cfRouteStyles.ensure():Promise.resolve();const extras=()=>{if(!document.querySelector('script[data-cf-studio]')){const s=document.createElement('script');s.src='./studio-layout.js';s.dataset.cfStudio='';document.head.append(s)}setTimeout(()=>{if(!document.querySelector('link[rel=manifest]')){const l=document.createElement('link');l.rel='manifest';l.href='./manifest.webmanifest';document.head.append(l)}},1500)};const finish=()=>Promise.resolve().then(()=>window.__cfRouteStyles?.activate?.()).then(()=>{root.dataset.cfHydrated='1'}).then(extras).then(()=>{if(pendingRun&&runUp)runNow();replayIntent()});Promise.resolve(styles).catch(()=>{}).then(()=>{const run=()=>Promise.resolve(window.__cfRouteStyles?.activate?.()).then(()=>{root.dataset.cfBoot='1';return import('./${bundle}').then(finish)});return run().catch(error=>{console.error('Codefield boot failed',error);try{window.dispatchEvent(new CustomEvent('cf:chunk-error',{detail:{error}}))}catch{}try{const b=document.createElement('button');b.id='cf-update-ready';b.className='cf-update-ready';b.type='button';b.textContent='Update ready — Reload';b.setAttribute('aria-label','Reload Codefield to use the new version. Your drafts are saved.');b.addEventListener('click',()=>location.reload());document.body.append(b)}catch{}})})}events.forEach(t=>addEventListener(t,start,{capture:true,passive:true}));addEventListener('load',()=>setTimeout(start,3500),{once:true});window.__cfHydrate=start})()</script>`;
 }
 
 const brotli = promisify(brotliCompress);
@@ -540,59 +540,6 @@ async function buildScenes() {
   }
   return {names,changedMarkup};
 }
-// Keep the experimental AI workflow demo out of the shared route graph. Its
-// classic bootstrap loads the hashed bundle and stylesheet only when
-// ?aiwork=1 is present, so existing routes stay unchanged and the default
-// page makes no module or stylesheet request.
-async function buildAiWorkflowDemo() {
-  const htmlPath = join(appDirectory, 'ai-workflow.html');
-  const entryPath = join(appDirectory, 'ai-workflow.js');
-  const stylesheetPath = join(appDirectory, 'ai-run.css');
-  const before = await readFile(htmlPath, 'utf8');
-
-  const built = await build({
-    absWorkingDir: root,
-    entryPoints: [entryPath],
-    outfile: join(appDirectory, 'ai-workflow.bundle.js'),
-    bundle: true,
-    splitting: false,
-    format: 'esm',
-    platform: 'browser',
-    target: ['es2022'],
-    minify: true,
-    sourcemap: false,
-    legalComments: 'none',
-    write: false,
-    logLevel: 'warning'
-  });
-  const script = built.outputFiles.find(output => /\.js$/.test(output.path))?.contents;
-  if (!script) throw new Error('AI workflow demo build produced no JavaScript.');
-  const scriptDigest = createHash('sha256').update(script).digest('hex').slice(0, 10).toUpperCase();
-  const scriptName = `ai-workflow.${scriptDigest}.js`;
-
-  const cssSource = await readFile(stylesheetPath, 'utf8');
-  const cssOutput = await transform(cssSource, {loader: 'css', minify: true});
-  const styleDigest = createHash('sha256').update(cssOutput.code).digest('hex').slice(0, 10).toUpperCase();
-  const styleName = `ai-workflow.${styleDigest}.css`;
-
-  await writeFile(join(appDirectory, scriptName), script);
-  await writeFile(join(appDirectory, styleName), cssOutput.code);
-
-  let markup = before;
-  for (const [name, value] of [['aiwork-script', `./${scriptName}`], ['aiwork-style', `./${styleName}`]]) {
-    const pattern = new RegExp('(<meta\\s+name="' + name + '"\\s+content=")[^"]*(")');
-    if (!pattern.test(markup)) throw new Error('ai-workflow.html needs a meta[name="' + name + '"] tag.');
-    markup = markup.replace(pattern, `$1${value}$2`);
-  }
-  if (markup !== before) await writeFile(htmlPath, markup);
-
-  const stale = (await readdir(appDirectory)).filter(file =>
-    /^ai-workflow\.[A-Z0-9]{10}\.(?:js|css)$/.test(file) && file !== scriptName && file !== styleName
-  );
-  await Promise.all(stale.map(file => rm(join(appDirectory, file), {force: true})));
-  return {names: [scriptName, styleName], changedMarkup: markup !== before};
-}
-
 async function buildRouteTree() {
   const timing = process.env.CODEFIELD_BUILD_TIMING === '1';
   const serial = process.env.CODEFIELD_BUILD_SERIAL === '1';
@@ -743,18 +690,50 @@ async function buildRouteTree() {
   const scenes = await buildScenes();
   for (const name of scenes.names) generated.add(name);
   for (const route of scenes.changedMarkup) changedMarkup.add(route);
-  const aiWorkflow = await buildAiWorkflowDemo();
-  for (const name of aiWorkflow.names) generated.add(name);
-  if (aiWorkflow.changedMarkup) changedMarkup.add('ai-workflow.html');
   for (const name of styleNames) generated.add(name);
   const precompressNames = new Set([...generated].filter(name => /^route-[\w.-]+\.(?:js|css)$/.test(name)));
   for (const name of await readdir(appDirectory)) if (name.endsWith('.html')) precompressNames.add(name);
   await writePrecompressedSidecars([...precompressNames]);
+  // Include the unhashed shell files in the build identity so a shell-only
+  // deploy still changes /api/build/version and triggers the update notice.
+  const shellAssets = {};
+  for (const name of ['pwa.js', 'update-recovery.js', 'offline-readiness.js', 'sw.js', 'offline.html', 'manifest.webmanifest']) {
+    try {
+      shellAssets[name] = createHash('sha256').update(await readFile(join(appDirectory, name))).digest('hex').slice(0, 16);
+    } catch {}
+  }
+  const manifest = buildManifestFrom({
+    assets: [...generated],
+    routeBundles: Object.fromEntries(bundleByRoute),
+    shell: shellAssets
+  });
+  await writeFile(join(appDirectory, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   const scripts = outputs.filter(output => /\.js$/.test(output.path));
   const stylesheets = await Promise.all(styleNames.map(name => readFile(join(appDirectory, name), 'utf8').then(text => text.length, () => 0)));
   console.log(`Built ${Object.keys(routes).length} route entries (${scripts.length} JS files, ${(scripts.reduce((total, output) => total + output.contents.length, 0) / 1024).toFixed(0)} KiB; ${stylesheets.length} CSS files, ${(stylesheets.reduce((total, bytes) => total + bytes, 0) / 1024).toFixed(0)} KiB).`);
   if (changedMarkup.size) console.log(`Updated ${[...changedMarkup].join(', ')}.`);
   return {generated,changedMarkup};
+}
+
+export function buildManifestFrom({ assets = [], routeBundles = {}, shell = {} } = {}) {
+  const normalizedAssets = [...new Set((Array.isArray(assets) ? assets : [])
+    .filter(value => typeof value === 'string')
+    .map(value => value.trim().replace(/^\.\//, '').replace(/\\/g, '/'))
+    .filter(Boolean))].sort();
+  const bundles = Object.fromEntries(Object.entries(routeBundles && typeof routeBundles === 'object' ? routeBundles : {})
+    .filter(([key, value]) => typeof key === 'string' && typeof value === 'string' && key && value)
+    .map(([key, value]) => [key, value.replace(/^\.\//, '')])
+    .sort(([a], [b]) => a.localeCompare(b)));
+  const shellHashes = Object.fromEntries(Object.entries(shell && typeof shell === 'object' && !Array.isArray(shell) ? shell : {})
+    .filter(([key, value]) => typeof key === 'string' && key && typeof value === 'string' && value)
+    .map(([key, value]) => [key.replace(/^\.\//, ''), value])
+    .sort(([a], [b]) => a.localeCompare(b)));
+  const buildId = createHash('sha256')
+    .update(JSON.stringify({ version: 1, assets: normalizedAssets, routeBundles: bundles, shell: shellHashes }))
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase();
+  return { version: 1, buildId, assets: normalizedAssets, routeBundles: bundles, shell: shellHashes };
 }
 
 async function removeStaleRoutes(generated) {
@@ -793,7 +772,10 @@ async function main() {
   await removeStaleRoutes(result.generated);
 }
 
-main().catch(error => {
-  console.error(error.message || error);
-  process.exitCode = 1;
-});
+const isMain = Boolean(process.argv[1]) && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+  main().catch(error => {
+    console.error(error.message || error);
+    process.exitCode = 1;
+  });
+}

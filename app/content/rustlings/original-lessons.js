@@ -163,7 +163,3 @@ export const tutorials = RUSTLINGS_TOPICS.map((topic, index) => {
   };
 });
 
-export const originalTopicById = new Map(tutorials.map((tutorial, index) => [tutorial.id, {
-  ...RUSTLINGS_TOPICS[index],
-  tutorialId: tutorial.id
-}]));

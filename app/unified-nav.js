@@ -1,4 +1,5 @@
 import {mountWorkspaceRail} from './workspace-rail.js';
+import {PRIMARY_GROUPS, MORE_GROUPS, DESTINATION_SECTIONS, isPrimaryPage, isMorePage} from './navigation-model.js';
 // Unified header and navigation.
 //
 // Every routed page mounts the same board-style header: brand, grouped nav,
@@ -19,7 +20,11 @@ function loadBrain() {
 }
 // Brain adds a floating launcher and tooltips. Load it on the first gesture
 // or after the first paint has settled instead of competing with boot.
-whenIdleAfterPaint(() => { loadBrain(); });
+if (document.body.dataset.core !== 'off') {
+  // Wait for the click to finish before Brain adds header controls; otherwise
+  // the first tap on More can miss when the header reflows under the pointer.
+  whenIdleAfterPaint(() => { loadBrain(); }, {events: ['click', 'keydown']});
+}
 
 
 // The display dialog is not needed for first paint. Load it on intent. The
@@ -44,42 +49,7 @@ if (document.body.dataset.core !== 'off') {
 }
 
 const path = location.pathname.split('/').pop() || 'index.html';
-
-const MORE_ONLY = new Set(['Books', 'Web Lab', 'Program Board', 'Voice']);
-
-const GROUPS = [
-  ['Playground', './index.html', ['index.html']],
-  ['Learn', './learn.html', ['learn.html', 'learn-v2.html', 'first-problem.html', 'beginner.html']],
-  ['Books', './book-studio.html', ['book-studio.html']],
-  ['Web Lab', './web-lab.html', ['web-lab.html']],
-  ['Practice', './problems-v2.html?mode=problem', ['problems-v2.html', 'practice.html']],
-  ['Programs', './problem-trails.html', ['problem-trails.html', 'learning-paths.html', 'skill-explorer.html']],
-  ['Board', './script-board.html', ['script-board.html']],
-  ['Program Board', './program-board.html', ['program-board.html']],
-  ['Voice', './voice.html', ['voice.html']]
-];
-
-// Only unique destinations live here. Group links above already cover the
-// canonical Playground, Learn, Practice, Programs, Board, and Voice routes.
-const DESTINATIONS = [
-  ['Learning Lab', './learning-lab.html'],
-  ['Bug Hunt', './bug-hunt.html'],
-  ['Languages & runtimes', '#runtimes'],
-  ['Language reference', './language-reference.html'],
-  ['UI history', './ui-history.html'],
-  ['Delivery board', './delivery-board.html'],
-  ['Rustlings, compared', './rustlings.html'],
-  ['Files', './projects.html'],
-  ['Algorithm Studio', './algorithm.html'],
-  ['Visual Studio', './visualization.html'],
-  ['Ruby Trail', './ruby-trail.html'],
-  ['Original challenges', './original-track.html'],
-  ['The Forge Line', './learn.html?lesson=forge-line-keeper-lamp'],
-  ['Problem Maker', './problem-maker.html'],
-  ['Content Pack Maker', './content-pack-maker.html'],
-  ['Phase One demo', './demo.html'],
-  ['Offline playground', './offline.html']
-];
+const ALL_GROUPS = [...PRIMARY_GROUPS, ...MORE_GROUPS];
 
 function link(name, href, current) {
   const item = document.createElement('a');
@@ -89,27 +59,24 @@ function link(name, href, current) {
   return item;
 }
 
+function heading(text) {
+  const element = document.createElement('h3');
+  element.className = 'unified-more-heading';
+  element.textContent = text;
+  return element;
+}
+
 function buildNav() {
   const nav = document.createElement('nav');
   nav.className = 'unified-nav';
   nav.setAttribute('aria-label', 'Main navigation');
   const links = document.createElement('div');
   links.className = 'unified-links';
-  // These four destinations live in More; the rail keeps the six primary routes.
-  const moreLinks = [];
-  for (const [name, href, pages] of GROUPS) {
-    const item = link(name, href, pages.includes(path));
-    if (MORE_ONLY.has(name)) {
-      moreLinks.push(item);
-      continue;
-    }
+  for (const group of PRIMARY_GROUPS) {
+    const item = link(group.name, group.href, group.pages.includes(path));
     item.dataset.navPrimary = 'true';
     links.append(item);
   }
-  const scene = link('Scene Lab', './scene-lab.html', path === 'scene-lab.html');
-  scene.className = 'scene-link';
-  scene.dataset.navPrimary = 'true';
-  links.append(scene);
   nav.append(links);
   const more = document.createElement('details');
   more.className = 'unified-more';
@@ -117,12 +84,12 @@ function buildNav() {
   summary.textContent = 'More';
   more.append(summary);
   const menu = document.createElement('div');
-  // On a narrow rail some group links move into More. Repeat them here so
-  // every primary destination stays reachable from the menu.
+  // On a narrow rail some group links move into More. Repeat every group
+  // here so every destination stays reachable from the menu.
   const menuGroups = document.createElement('div');
   menuGroups.className = 'unified-more-groups';
-  for (const [name, href, pages] of GROUPS) {
-    menuGroups.append(link(name, href, pages.includes(path)));
+  for (const group of ALL_GROUPS) {
+    menuGroups.append(link(group.name, group.href, group.pages.includes(path)));
   }
   // Display setup is an action, not a destination, so it sits above the
   // navigation list and never participates in the current-page state.
@@ -142,19 +109,37 @@ function buildNav() {
   display.addEventListener('pointerenter', warm, {once: true});
   display.addEventListener('focus', warm, {once: true});
   menu.append(display);
-  for (const item of moreLinks) menu.append(item);
-  // Only repeat destinations which remain on the primary rail.
-  for (const item of Array.from(menuGroups.children)) {
-    if (menu.querySelector('a[href="' + item.getAttribute('href') + '"]')) item.remove();
+
+  const workspaces = document.createElement('section');
+  workspaces.className = 'unified-more-workspaces';
+  workspaces.dataset.navSection = 'workspaces';
+  workspaces.setAttribute('aria-label', 'Workspaces');
+  workspaces.append(heading('Workspaces'));
+  for (const group of MORE_GROUPS) {
+    workspaces.append(link(group.name, group.href, group.pages.includes(path)));
   }
-  menuGroups.append(scene.cloneNode(true));
+  menu.append(workspaces);
+
   const divider = document.createElement('div');
   divider.className = 'unified-more-divider';
   divider.setAttribute('aria-hidden', 'true');
   menu.append(divider);
-  for (const [name, href] of DESTINATIONS) {
-    const page = href.split('?')[0].replace('./', '');
-    menu.append(link(name, href, page === path));
+
+  for (const section of DESTINATION_SECTIONS) {
+    const group = document.createElement('section');
+    group.className = 'unified-more-section';
+    group.dataset.navSection = section.title.toLowerCase();
+    group.setAttribute('aria-label', section.title);
+    group.append(heading(section.title));
+    for (const item of section.links) {
+      const page = item.href.split('?')[0].replace('./', '');
+      group.append(link(item.name, item.href, page === path));
+    }
+    menu.append(group);
+  }
+  // Only repeat destinations which remain on the primary rail.
+  for (const item of Array.from(menuGroups.children)) {
+    if (menu.querySelector('a[href="' + item.getAttribute('href') + '"]')) item.remove();
   }
   menu.append(menuGroups);
   addMenuSearch(more, menu);
@@ -184,6 +169,10 @@ function addMenuSearch(more, menu) {
       const match = item.textContent.toLowerCase().includes(value);
       item.classList.toggle('is-filtered-out', !match);
       if (match && item.getClientRects().length) count++;
+    }
+    for (const section of menu.querySelectorAll('.unified-more-workspaces, .unified-more-section, .unified-more-groups')) {
+      const hasMatch = Array.from(section.querySelectorAll('a,button')).some(item => !item.classList.contains('is-filtered-out'));
+      section.classList.toggle('is-empty', Boolean(value) && !hasMatch);
     }
     empty.hidden = !value || count > 0;
   }
@@ -275,8 +264,7 @@ function mount() {
   const menu = more?.querySelector(':scope > div');
   const menuGroups = menu?.querySelector('.unified-more-groups');
   const primaryLinks = Array.from(rail.querySelectorAll('a[data-nav-primary]'));
-  const summaryDestinationCurrent = GROUPS.some(([name, , pages]) => MORE_ONLY.has(name) && pages.includes(path))
-    || DESTINATIONS.some(([, href]) => href.replace('./', '') === path);
+  const summaryDestinationCurrent = isMorePage(path) && !isPrimaryPage(path);
   const layoutNavLinks = () => {
     if (!primaryLinks.length) return;
     for (const item of primaryLinks) item.style.removeProperty('display');
@@ -370,6 +358,7 @@ function mount() {
       if (width === lastNavWidth) return;
       lastNavWidth = width;
       relayoutNav();
+      placeMenu();
     }).observe(nav);
   }
   more?.addEventListener('toggle', () => {
@@ -421,7 +410,7 @@ function mount() {
   // The app inspector is not used on board pages, and it is not needed for
   // first paint anywhere. Load it on its own so the header stays light.
   let attributes = header.querySelector('.attr-toggle');
-  if (!document.body.classList.contains('board-page')) {
+  if (!document.body.classList.contains('board-page') && document.body.dataset.attributes !== 'off') {
     whenIdleAfterPaint(() => {
       routeLateCss().then(() => import('./app-attributes.js')).then(({mountAppAttributes}) => {
         mountAppAttributes(header);
@@ -528,7 +517,7 @@ function mount() {
 
   requestAnimationFrame(relayoutNav);
   document.fonts?.ready?.then(relayoutNav).catch(() => {});
-  installShellLauncher();
+  if (document.body.dataset.core !== 'off') installShellLauncher();
 }
 
 // The shell is a lazy feature. Its launcher is tiny and always ready; the

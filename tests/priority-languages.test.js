@@ -5,7 +5,6 @@ import {visibleBindings,previewKnownValue} from '../src/method-preview.js';
 import {inferExpression} from '../src/inference.js';
 import {cExamples,cStarter} from '../app/c-practice.js';
 import {voiceCode} from '../src/voice-code.js';
-import {compiledFirstSteps} from '../app/first-step-examples.js';
 import {curriculum} from '../app/curriculum.js';
 import {cLessonSolutions} from '../app/lesson-c-solutions.js';
 
@@ -35,9 +34,7 @@ test('C supplies writable array arguments and output size for a practice solutio
   assert.match(cExamples(cStarter(plan),plan,true),/runningSum\(arg0,3,&size\)/);
   assert.equal(cExamples(cStarter(plan),{...plan,returns:{type:'TreeNode'}},true),null);
 });
-test('all core checkpoints have native C examples and beginner exercises cover compiled priorities',()=>{
+test('all core checkpoints have native C examples and voice code covers compiled priorities',()=>{
   for(const lesson of curriculum.lessons)assert.ok(cLessonSolutions[lesson.id],lesson.id);
-  for(const id of ['values','variables','list','loop','functions','maps'])
-    for(const lang of ['rust','go','c'])assert.ok(compiledFirstSteps[id][lang]);
   for(const lang of ['rust','go','c'])assert.ok(voiceCode('define function solve with parameter count',lang)?.code.includes('count'));
 });

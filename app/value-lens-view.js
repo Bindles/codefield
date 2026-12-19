@@ -8,12 +8,6 @@ export function node(tag, cls, text) {
   return el;
 }
 
-export function lensStats(stats) {
-  const row = node('div', 'flow-stats');
-  for (const stat of stats) row.append(node('span', 'flow-stat', stat));
-  return row;
-}
-
 export function lensGauge(percent) {
   const gauge = node('div', 'flow-gauge');
   gauge.setAttribute('aria-hidden', 'true');

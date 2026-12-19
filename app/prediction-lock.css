@@ -1,0 +1,208 @@
+/* Prediction lock: a compact guess-first card above the lesson notes. */
+
+body.learn-page .lesson-prediction-host {
+  margin: 0 0 20px;
+}
+
+.prediction-lock {
+  border: 1px solid var(--sig-line, #3b3450);
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: var(--sig-panel, #15121e);
+  color: var(--sig-text, #f3eefb);
+}
+
+.prediction-head {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 11px;
+}
+
+.prediction-kicker {
+  margin: 0;
+  font: 700 10px/1.2 ui-monospace, Consolas, monospace;
+  letter-spacing: .12em;
+  color: var(--sig-gold, #ffd28a);
+}
+
+.prediction-prompt {
+  margin: 0;
+  font-size: clamp(15px, 1.25vw, 18px);
+  line-height: 1.35;
+}
+
+.prediction-code {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--sig-line, #3b3450);
+  border-radius: 9px;
+  background: var(--sig-panel-2, #1d1a2b);
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+}
+
+.prediction-options {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.prediction-legend {
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--sig-muted, #b7aacb);
+}
+
+.prediction-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--sig-line, #3b3450);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.prediction-option:hover {
+  border-color: var(--sig-line-strong, #5b4f7d);
+}
+
+.prediction-option:focus-within {
+  outline: 2px solid var(--sig-mint, #8bffda);
+  outline-offset: 1px;
+}
+
+.prediction-option b {
+  font: 700 11px/1 ui-monospace, Consolas, monospace;
+  color: var(--sig-muted, #b7aacb);
+}
+
+.prediction-option.is-correct {
+  border-color: #2f6b52;
+  background: #13251d;
+  color: #b6f0d3;
+}
+
+.prediction-option.is-wrong {
+  border-color: #64343d;
+  background: #25161b;
+  color: #ffc0c9;
+}
+
+.prediction-field {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--sig-muted, #b7aacb);
+}
+
+.prediction-input-field {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--sig-line, #3b3450);
+  border-radius: 9px;
+  background: var(--sig-panel-2, #1d1a2b);
+  color: var(--sig-text, #f3eefb);
+  font: 13px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.prediction-input-field:focus-visible {
+  outline: 2px solid var(--sig-mint, #8bffda);
+  outline-offset: 1px;
+}
+
+.prediction-feedback {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--sig-muted, #b7aacb);
+}
+
+.prediction-lock.is-correct .prediction-feedback {
+  color: #b6f0d3;
+}
+
+.prediction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.prediction-primary,
+.prediction-secondary {
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font: 600 12px/1.2 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.prediction-primary {
+  border: 1px solid transparent;
+  background: var(--sig-mint, #8bffda);
+  color: #0b141e;
+}
+
+.prediction-secondary {
+  border: 1px solid var(--sig-line, #3b3450);
+  background: transparent;
+  color: var(--sig-text, #f3eefb);
+}
+
+.prediction-primary:focus-visible,
+.prediction-secondary:focus-visible {
+  outline: 2px solid var(--sig-gold, #ffd28a);
+  outline-offset: 2px;
+}
+
+.prediction-status-text {
+  font-size: 12px;
+  color: var(--sig-muted, #b7aacb);
+}
+
+.prediction-answer {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--sig-line, #3b3450);
+  border-radius: 10px;
+  background: var(--sig-panel-2, #1d1a2b);
+}
+
+.prediction-answer-label {
+  margin: 0 0 4px;
+  font: 700 10px/1.2 ui-monospace, Consolas, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--sig-mint, #8bffda);
+}
+
+.prediction-answer-text {
+  margin: 0;
+  font: 13px/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.prediction-explanation {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sig-muted, #b7aacb);
+}
+
+@media (max-width: 700px) {
+  .prediction-lock { padding: 13px 12px; }
+  .prediction-primary,
+  .prediction-secondary { flex: 1 1 150px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prediction-lock * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

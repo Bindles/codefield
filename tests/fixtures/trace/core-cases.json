@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "loop-mutate-array",
+      "title": "Mutate an array inside a loop",
+      "source": {
+        "javascript": "function solve(nums) {\n  for (let i = 0; i < nums.length; i++) {\n    nums[i] = nums[i] + 1;\n  }\n  return nums;\n}\nsolve([1, 2, 3]);",
+        "python": "def solve(nums):\n    for i in range(len(nums)):\n        nums[i] = nums[i] + 1\n    return nums\n\nsolve([1, 2, 3])",
+        "ruby": "def solve(nums)\n  i = 0\n  while i < nums.length\n    nums[i] = nums[i] + 1\n    i += 1\n  end\n  nums\nend\nsolve([1, 2, 3])"
+      }
+    },
+    {
+      "id": "map-set-delete",
+      "title": "Update a map and delete from a set",
+      "source": {
+        "javascript": "function solve(seen, tags) {\n  seen.set('a', 1);\n  seen.delete('old');\n  tags.add('x');\n  tags.delete('y');\n  return seen.size;\n}\nsolve(new Map([['old', 2]]), new Set(['y']));",
+        "python": "def solve(seen, tags):\n    seen['a'] = 1\n    del seen['old']\n    tags.add('x')\n    tags.discard('y')\n    return len(seen)\n\nsolve({'old': 2}, {'y'})",
+        "ruby": "def solve(seen, tags)\n  seen['a'] = 1\n  seen.delete('old')\n  tags.add('x')\n  tags.delete('y')\n  seen.size\nend\nsolve({'old' => 2}, Set['y'])"
+      }
+    },
+    {
+      "id": "call-return",
+      "title": "Call a helper and pair its return",
+      "source": {
+        "javascript": "function double(x) {\n  return x * 2;\n}\nfunction solve(n) {\n  return double(n) + 1;\n}\nsolve(4);",
+        "python": "def double(x):\n    return x * 2\n\ndef solve(n):\n    return double(n) + 1\n\nsolve(4)",
+        "ruby": "def double(x)\n  x * 2\nend\ndef solve(n)\n  double(n) + 1\nend\nsolve(4)"
+      }
+    },
+    {
+      "id": "recursion-factorial",
+      "title": "Recurse through nested frames",
+      "source": {
+        "javascript": "function factorial(n) {\n  if (n <= 1) return 1;\n  return n * factorial(n - 1);\n}\nfactorial(4);",
+        "python": "def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n\nfactorial(4)",
+        "ruby": "def factorial(n)\n  return 1 if n <= 1\n  n * factorial(n - 1)\nend\nfactorial(4)"
+      }
+    },
+    {
+      "id": "exception",
+      "title": "Stop with an exception and keep prior steps",
+      "source": {
+        "javascript": "function fail(n) {\n  if (n < 0) {\n    throw new Error('negative');\n  }\n  return n;\n}\nfail(-1);",
+        "python": "def fail(n):\n    if n < 0:\n        raise ValueError('negative')\n    return n\n\nfail(-1)",
+        "ruby": "def fail(n)\n  raise 'negative' if n < 0\n  n\nend\nfail(-1)"
+      }
+    },
+    {
+      "id": "output-interleave",
+      "title": "Print between value changes",
+      "source": {
+        "javascript": "function solve(start) {\n  let total = start;\n  console.log('start ' + total);\n  total = total + 3;\n  console.log('middle ' + total);\n  total = total * 2;\n  console.log('end ' + total);\n  return total;\n}\nsolve(4);",
+        "python": "def solve(start):\n    total = start\n    print('start', total)\n    total = total + 3\n    print('middle', total)\n    total = total * 2\n    print('end', total)\n    return total\n\nsolve(4)",
+        "ruby": "def solve(start)\n  total = start\n  puts \"start #{total}\"\n  total = total + 3\n  puts \"middle #{total}\"\n  total = total * 2\n  puts \"end #{total}\"\n  total\nend\nsolve(4)"
+      }
+    }
+  ]
+}

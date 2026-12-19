@@ -9,6 +9,7 @@ import {tokenizeJavaScript} from '../src/languages/javascript.js';
 import {runProgram} from './languages.js';
 import {traceFromPracticeLogs} from './practice-trace.js';
 import {planWalkthrough, beatWindow} from './trace-walkthrough-model.js';
+import {TRACE_DISCLOSURE_LEVELS, buildTraceDisclosure, disclosureSummary} from './trace-disclosure-model.js';
 
 function node(tag, className, text) {
   const item = document.createElement(tag);
@@ -38,6 +39,7 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
   let index = 0;
   let timer = 0;
   let traceToken = 0;
+  let disclosureLevel = 'now';
 
   host.replaceChildren();
   const root = node('section', 'tw');
@@ -63,7 +65,28 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
   const stepNote = node('p', 'tw-step-note', '');
   const variables = node('div', 'tw-vars');
   const eventLine = node('p', 'tw-event', '');
-  narrative.append(controls, stepTitle, eventLine, variables, stepNote);
+  const levelControls = node('div', 'tw-levels');
+  levelControls.setAttribute('role', 'group');
+  levelControls.setAttribute('aria-label', 'Trace detail level');
+  const levelButtons = new Map();
+  for (const item of TRACE_DISCLOSURE_LEVELS) {
+    const levelButton = button(item.label, 'tw-level', () => {
+      if (disclosureLevel === item.id) return;
+      disclosureLevel = item.id;
+      renderBeat();
+    });
+    levelButton.title = item.description;
+    levelButton.setAttribute('aria-pressed', item.id === disclosureLevel ? 'true' : 'false');
+    levelButtons.set(item.id, levelButton);
+    levelControls.append(levelButton);
+  }
+  const nowCard = node('div', 'tw-now');
+  const statePanel = node('div', 'tw-state');
+  const modelPanel = node('div', 'tw-model');
+  const disclosureLive = node('p', 'tw-disclosure-summary', '');
+  disclosureLive.setAttribute('aria-live', 'polite');
+  disclosureLive.setAttribute('aria-atomic', 'true');
+  narrative.append(controls, stepTitle, eventLine, levelControls, nowCard, stepNote, variables, statePanel, modelPanel, disclosureLive);
 
   const focus = node('div', 'tw-focus');
   const focusLabel = node('p', 'tw-focus-label', 'CODE AT THIS BEAT');
@@ -102,11 +125,126 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
     }
   }
 
+  function disclosureScene(beat) {
+    const previous = index > 0 ? plan.beats[index - 1] : null;
+    return {
+      activeLine: beat.line,
+      source: plan.lines.join('\n'),
+      codeLine: beat.code,
+      event: beat.event,
+      eventLabel: stepEventLabel(beat),
+      note: beat.note,
+      result: beat.result,
+      variables: (beat.variables || []).map(item => ({name: item.name, value: item.value})),
+      previousVariables: (previous?.variables || []).map(item => ({name: item.name, value: item.value})),
+      trail: plan.beats
+        .map((item, itemIndex) => {
+          const earlier = itemIndex > 0 ? plan.beats[itemIndex - 1] : null;
+          const before = new Map((earlier?.variables || []).map(variable => [variable.name, variable.value]));
+          const changed = (item.variables || []).some(variable =>
+            !before.has(variable.name) || before.get(variable.name) !== variable.value);
+          return {
+            index: itemIndex,
+            line: item.line,
+            event: item.event,
+            changed,
+            active: itemIndex === index
+          };
+        })
+        .slice(Math.max(0, index - 4), index + 1),
+      index,
+      facts: [{label: 'Steps from', value: plan.source === 'trace' ? `${plan.stepCount} real trace steps` : 'code-only beats'}]
+    };
+  }
+
+  function listBlock(title, rows) {
+    const wrap = node('div', 'tw-block');
+    wrap.append(node('h3', 'tw-block-title', title));
+    if (!rows.length) {
+      wrap.append(node('p', 'tw-block-empty', 'None recorded at this beat.'));
+      return wrap;
+    }
+    const list = node('ul', 'tw-block-list');
+    for (const row of rows) {
+      const item = node('li');
+      item.textContent = row;
+      list.append(item);
+    }
+    wrap.append(list);
+    return wrap;
+  }
+
+  function renderDisclosure(disclosure) {
+    for (const [id, levelButton] of levelButtons) {
+      levelButton.setAttribute('aria-pressed', id === disclosure.level ? 'true' : 'false');
+    }
+    nowCard.replaceChildren();
+    nowCard.append(node('span', 'tw-now-label', 'NOW'));
+    if (disclosure.now.keyValue) {
+      nowCard.append(node('p', 'tw-now-key', `Key value: ${disclosure.now.keyValue}`));
+    }
+    if (disclosure.now.output) {
+      nowCard.append(node('p', 'tw-now-output', `Output: ${disclosure.now.output}`));
+    }
+    if (!disclosure.now.keyValue && !disclosure.now.output) {
+      nowCard.append(node('p', 'tw-now-empty', 'No value or output is shown at this beat.'));
+    }
+
+    variables.hidden = !disclosure.state;
+    statePanel.hidden = !disclosure.state;
+    statePanel.replaceChildren();
+    if (disclosure.state) {
+      statePanel.append(node('h3', 'tw-block-title', 'STATE'));
+      const rows = [];
+      for (const item of disclosure.state.diff) {
+        rows.push(item.removed
+          ? `${item.name} removed (was ${item.before})`
+          : `${item.name}: ${item.before ? `${item.before} → ` : ''}${item.after}`);
+      }
+      statePanel.append(listBlock('Changes at this beat', rows));
+      statePanel.append(listBlock(
+        'Call stack',
+        disclosure.state.callStack.map(frame => frame.line ? `${frame.name} · line ${frame.line}` : frame.name)
+      ));
+    }
+
+    modelPanel.hidden = !disclosure.model;
+    modelPanel.replaceChildren();
+    if (disclosure.model) {
+      modelPanel.append(node('h3', 'tw-block-title', 'MODEL'));
+      modelPanel.append(listBlock(
+        'Heap objects',
+        disclosure.model.heap.map(item => `${item.id}${item.type ? ` (${item.type})` : ''}: ${item.value}${item.label ? ` · ${item.label}` : ''}`)
+      ));
+      modelPanel.append(listBlock(
+        'References',
+        disclosure.model.references.map(item => `${item.from}${item.to ? ` → ${item.to}` : ''}${item.label ? ` · ${item.label}` : ''}`)
+      ));
+      modelPanel.append(listBlock(
+        'Timeline',
+        disclosure.model.timeline.map(item => `Step ${item.index + 1} · line ${item.line || '?'} · ${item.event || 'line'}${item.changed ? ' · changed' : ''}${item.active ? ' · current' : ''}`)
+      ));
+      modelPanel.append(listBlock('Trace facts', disclosure.model.facts));
+      if (disclosure.model.unknowns.length) {
+        modelPanel.append(listBlock('Unknown values (not invented)', disclosure.model.unknowns));
+      }
+    }
+    disclosureLive.textContent = disclosureSummary(disclosure);
+  }
+
   function renderBeat() {
     const beat = plan.beats[index];
     if (!beat) {
       stepTitle.textContent = 'No beats yet';
       stepNote.textContent = 'Edit the code and choose Trace my edit.';
+      stepNote.hidden = false;
+      variables.replaceChildren();
+      variables.hidden = true;
+      statePanel.hidden = true;
+      modelPanel.hidden = true;
+      nowCard.replaceChildren();
+      disclosureLive.textContent = 'No trace beat is available.';
+      for (const item of levelButtons.values()) item.setAttribute('aria-pressed', 'false');
       return;
     }
     stepTitle.textContent = `Step ${index + 1} of ${plan.beats.length} · line ${beat.line}`;
@@ -122,6 +260,7 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
       }
     }
     stepNote.textContent = beat.note || 'Read this line, predict what changes, then move to the next beat.';
+    renderDisclosure(buildTraceDisclosure(disclosureScene(beat), disclosureLevel));
     counter.textContent = `${index + 1} / ${plan.beats.length}`;
     prev.disabled = index === 0;
     next.disabled = index >= plan.beats.length - 1;

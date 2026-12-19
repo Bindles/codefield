@@ -131,4 +131,7 @@ test('the registration offers a controlled update and reload', async () => {
   assert.match(pwa, /getEntriesByType\?\.\('resource'\)/, 'pwa.js reads loaded resource URLs');
   assert.match(pwa, /firstVisitUncontrolled/, 'only an uncontrolled first visit sends the warm list');
   assert.match(pwa, /if \(!phone && !deferredInstallPrompt\)/, 'desktop visits without an install prompt skip the install observer');
+  assert.match(pwa, /ensureUpdateRecovery/, 'pwa.js loads the shared update-recovery state machine');
+  assert.match(pwa, /cf:flush-drafts/, 'the update button flushes drafts before reload');
+  assert.match(pwa, /__cfUpdateRecovery/, 'the recovery controller is exposed for local checks');
 });

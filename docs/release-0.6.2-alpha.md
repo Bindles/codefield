@@ -2,6 +2,14 @@
 
 This release is about the moment after the code runs. The workspace had the features; this pass made the run, the method explorer, and the surrounding controls agree.
 
+## 18 December 2.0 update
+
+- **One learning graph and evidence ledger.** `app/learning-graph.js` defines 16 Stage 0–2 concepts with prerequisites and seven evidence levels. `app/learning-evidence.js` records prediction, recall, trace and practice results in the existing learner ledger with duplicate-safe IDs. See [the 2.0 implementation contract](./codefield-2.0-implementation.md).
+- **Prediction lock, Today and Recall v2.** Learn mounts a prediction lock for `values-types` and `arrays-loops`, with fresh evidence on a later retry. The Today panel names a weak-concept next action. Evidence-derived Recall cards carry lesson links and close after a later passing check.
+- **Trace disclosure, hint ladder and measurement.** Trace Walkthrough separates Now, State and Model with a screen-reader summary. `app/hint-ladder.js` adds a deterministic four-level hint ladder. `app/learning-measure.js` exports a local JSON learning report.
+- **Open Learning Pack v2 and three packs.** The SDK and CLI accept versions 1 and 2 and validate concepts, steps, trace fixtures, practice, hints, projects, media, reviews and variants. The reference `learning-loop-v2`, `BookBot` and `Fix-It Pack` validate; the CLI runs expected-output trace fixtures in the local runtime.
+- **Checks and limits.** Full unit suite: 1,903 tests (1,899 passed, 4 skipped, 0 failed) on the combined tree. Final focused suite after fixes: 158/158. Build: 28 route entries, 389 JS files (10,911 KiB), 33 CSS files (5,267 KiB). All 8 pack trace fixtures pass and `node tools/claims-check.mjs` passes. The browser journey gate passed 6/6 steps before the final fixes; a later full-suite/browser rerun hit a full system drive (0 bytes free), so those runs are not a final-tree pass. Honest gaps: packs are not in the default Learn catalog, the native adapter drops v2 `steps`/`traceFixtures`, Today passes no active project, the hint ladder is not wired into the coach UI, and Project Studio, visual SQL/Git/HTTP models, Tier B trace and Stage 3–8 content remain open.
+
 ## 16 December update
 
 - **The Playground paints a static shell first.** Inline critical CSS mirrors the hydrated cockpit with one UI weight and four sizes (16,812 B raw); first paint requests 0 subresources and transfers 7.8 KiB including the document. Hidden markup lives in `app/index-deferred.tpl` and `app/index-shell.js`, the app hydrates on first intent or a fallback timer, and the full route sheet plus late CSS load after hydration. The final cold-load budget on build `route-index.94BB4E7749.bundle.js` passed 6/6: 73 ms load, 108 ms LCP, 0.6 MB heap, 7.7 KiB transfer, 0 resources and 0 ms longest long task. See [the performance notes](./performance-notes.md).

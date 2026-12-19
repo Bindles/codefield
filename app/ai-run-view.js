@@ -111,6 +111,17 @@ const ACTION_LABELS = Object.freeze({
 export const TIMELINE_VIRTUALIZE_ABOVE = 100;
 export const TIMELINE_ROW_HEIGHT = 96;
 export const TIMELINE_WINDOW = 16;
+export const KEYBOARD_SHORTCUTS = Object.freeze({
+  playPause: 'Space',
+  back: 'ArrowLeft',
+  forward: 'ArrowRight',
+  first: 'Home',
+  last: 'End',
+  open: 'Enter',
+  close: 'Escape',
+  next: 'ArrowDown',
+  previous: 'ArrowUp'
+});
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -718,15 +729,19 @@ export function mountRunView(container, options = {}) {
   const playBtn = makeElement(doc, 'button', 'ai-run-btn ai-run-btn-primary', 'Play');
   playBtn.type = 'button';
   playBtn.dataset.action = 'toggle';
+  playBtn.setAttribute('aria-keyshortcuts', KEYBOARD_SHORTCUTS.playPause);
   const backBtn = makeElement(doc, 'button', 'ai-run-btn', 'Back');
   backBtn.type = 'button';
   backBtn.dataset.action = 'back';
+  backBtn.setAttribute('aria-keyshortcuts', KEYBOARD_SHORTCUTS.back);
   const forwardBtn = makeElement(doc, 'button', 'ai-run-btn', 'Step');
   forwardBtn.type = 'button';
   forwardBtn.dataset.action = 'forward';
+  forwardBtn.setAttribute('aria-keyshortcuts', KEYBOARD_SHORTCUTS.forward);
   const restartBtn = makeElement(doc, 'button', 'ai-run-btn', 'Restart');
   restartBtn.type = 'button';
   restartBtn.dataset.action = 'restart';
+  restartBtn.setAttribute('aria-keyshortcuts', KEYBOARD_SHORTCUTS.first);
   controls.append(playBtn, backBtn, forwardBtn, restartBtn);
 
   const speedWrap = makeElement(doc, 'div', 'ai-run-speed');
@@ -737,6 +752,7 @@ export function mountRunView(container, options = {}) {
     button.type = 'button';
     button.dataset.action = 'speed';
     button.dataset.speed = String(speed);
+    button.setAttribute('aria-label', `Playback speed ${speed} times`);
     button.setAttribute('aria-pressed', 'false');
     return button;
   });
@@ -768,6 +784,7 @@ export function mountRunView(container, options = {}) {
   const followBtn = makeElement(doc, 'button', 'ai-run-btn ai-run-follow', 'Follow');
   followBtn.type = 'button';
   followBtn.dataset.view = 'follow';
+  followBtn.setAttribute('aria-label', 'Follow current step');
   followBtn.setAttribute('aria-pressed', 'true');
   timelineHead.append(stepsTitle, followBtn);
 
@@ -793,6 +810,7 @@ export function mountRunView(container, options = {}) {
   stepsList.dataset.now = 'steps';
   stepsList.setAttribute('role', 'listbox');
   stepsList.setAttribute('aria-label', 'Run steps');
+  stepsList.setAttribute('aria-keyshortcuts', `${KEYBOARD_SHORTCUTS.next} ${KEYBOARD_SHORTCUTS.previous} ${KEYBOARD_SHORTCUTS.first} ${KEYBOARD_SHORTCUTS.last} ${KEYBOARD_SHORTCUTS.open}`);
   stepsList.tabIndex = 0;
   const emptyEl = makeElement(doc, 'p', 'ai-run-empty');
   emptyEl.dataset.now = 'empty';
@@ -823,6 +841,7 @@ export function mountRunView(container, options = {}) {
   body.append(timeline, mapSection);
 
   const drawer = makeElement(doc, 'aside', 'ai-run-drawer');
+  drawer.id = `${viewId}-drawer`;
   drawer.hidden = true;
   drawer.tabIndex = -1;
   drawer.setAttribute('aria-label', 'Step details');
@@ -1217,7 +1236,8 @@ export function mountRunView(container, options = {}) {
     drawerSignature = signature;
     const focused = doc.activeElement;
     const focusKey = focused && drawer.contains(focused)
-      ? (focused.dataset?.view || (focused.classList?.contains('ai-run-diff') ? 'diff' : ''))
+      ? (focused.classList?.contains('ai-run-drawer-title') ? 'heading'
+        : (focused.dataset?.view || (focused.classList?.contains('ai-run-diff') ? 'diff' : '')))
       : '';
     const diffScrollTop = focusKey === 'diff' ? focused.scrollTop : 0;
     const diffScrollLeft = focusKey === 'diff' ? focused.scrollLeft : 0;
@@ -1230,6 +1250,7 @@ export function mountRunView(container, options = {}) {
     const closeBtn = makeElement(doc, 'button', 'ai-run-btn ai-run-drawer-close', 'Close details');
     closeBtn.type = 'button';
     closeBtn.dataset.view = 'close-drawer';
+    closeBtn.setAttribute('aria-keyshortcuts', KEYBOARD_SHORTCUTS.close);
     headingRow.append(heading, closeBtn);
     drawer.setAttribute('aria-labelledby', headingId);
     drawer.removeAttribute('aria-label');
@@ -1329,7 +1350,9 @@ export function mountRunView(container, options = {}) {
       const target = drawer.querySelector('.ai-run-drawer-title');
       if (target && typeof target.focus === 'function') target.focus();
     } else if (focusKey) {
-      const target = drawer.querySelector(`[data-view="${focusKey}"]`);
+      const target = focusKey === 'heading'
+        ? drawer.querySelector('.ai-run-drawer-title')
+        : drawer.querySelector(focusKey === 'diff' ? '.ai-run-diff' : `[data-view="${focusKey}"]`);
       if (target && typeof target.focus === 'function') target.focus();
       if (focusKey === 'diff' && target) {
         target.scrollTop = diffScrollTop;
@@ -1415,6 +1438,11 @@ export function mountRunView(container, options = {}) {
     renderTimeline(lastInfo);
     if (drawerOpen) renderDrawer();
     if (followActive) scrollActiveIntoView(lastInfo);
+    const message = activeFilter === 'all'
+      ? `Showing all ${lastInfo.steps.length} steps.`
+      : `Showing ${entries.length} of ${lastInfo.steps.length} steps.`;
+    lastAnnouncement = message;
+    announcer.textContent = message;
   }
 
   function update(input) {

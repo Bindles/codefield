@@ -54,6 +54,7 @@ test('backup v2 includes work, checksum and excluded data list', () => {
   assert.deepEqual(backup.excluded, [...BACKUP_EXCLUDED]);
   assert.equal(backupKeyAllowed('codefield.account.session'), false);
   assert.equal(backupKeyAllowed('codefield.ai.apiKey'), false);
+  assert.equal(backupKeyAllowed('codefield.recovery.conflicts.v1'), false, 'conflict-copy helper state is excluded from backups');
   assert.equal(backupKeyAllowed('codefield.workspace.library.v2'), true);
 });
 

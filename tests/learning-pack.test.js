@@ -1,13 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   LearningPackError,
   createLearningPackDraft,
   defineLearningPack,
   exportLearningPack,
+  isLearningPack,
   learningPackOutline,
   learningPackStats,
   mergeLearningPacks,
@@ -29,7 +32,17 @@ import { parseContentPackDraft, STARTER_CONTENT_PACK } from '../app/content-pack
 
 const examplePath = new URL('../examples/learning-packs/python-arrays.learning-pack.json', import.meta.url);
 const example = JSON.parse(readFileSync(examplePath, 'utf8'));
+const v2ExamplePath = new URL('../examples/learning-packs/learning-loop-2.0.learning-pack.json', import.meta.url);
+const v2Example = JSON.parse(readFileSync(v2ExamplePath, 'utf8'));
 const clone = value => JSON.parse(JSON.stringify(value));
+
+function v2Issues(mutator) {
+  const draft = clone(v2Example);
+  mutator(draft);
+  const result = validateLearningPack(draft);
+  assert.equal(result.ok, false, 'expected the mutated v2 pack to fail');
+  return result.issues;
+}
 
 function minimalProblem(overrides = {}) {
   return {
@@ -505,7 +518,11 @@ test('legacy problem packs become a one-set practice pack and convert back', () 
 
 test('readAnyLearningPack reports a version mismatch as a version issue', () => {
   assert.throws(
-    () => readAnyLearningPack({ ...example, version: 2 }),
+    () => readAnyLearningPack({ ...example, version: 3 }),
+    error => error instanceof LearningPackError && error.issues.some(issue => issue.path === 'version')
+  );
+  assert.throws(
+    () => readLearningPack({ ...example, version: 3 }),
     error => error instanceof LearningPackError && error.issues.some(issue => issue.path === 'version')
   );
 });
@@ -586,5 +603,303 @@ test('the JSON Schema is valid JSON and describes the six section types', () => 
   for (const section of ['prose', 'callout']) {
     assert.equal(schema.$defs[section].oneOf.length, 2);
     assert.equal(schema.$defs[section].oneOf.every(branch => branch.not?.required?.length === 1), true);
+  }
+});
+
+test('the v2 reference pack validates, preserves every field, and reports v2 stats', () => {
+  const pack = readLearningPack(v2Example);
+  assert.equal(pack.version, 2);
+  assert.equal(pack.id, 'learning-loop-v2');
+  assert.equal(pack.concepts.length, 2);
+  assert.equal(pack.concepts[0].id, 'predict-before-run');
+  assert.equal(pack.concepts[1].prerequisites[0], 'predict-before-run');
+  assert.equal(pack.tutorials.length, 1);
+  assert.equal(pack.tutorials[0].conceptIds[0], 'predict-before-run');
+  assert.deepEqual(pack.tutorials[0].steps.map(step => step.type), ['read', 'predict', 'trace', 'explain', 'quiz']);
+  assert.equal(pack.tutorials[0].traceFixtures.length, 1);
+  assert.equal(pack.tutorials[0].traceFixtures[0].expected.output, '6');
+  assert.equal(pack.tutorials[0].traceFixtures[0].expected.minSteps, 5);
+  assert.equal(pack.tutorials[0].practice.length, 3);
+  assert.equal(pack.tutorials[0].hints.length, 3);
+  assert.equal(pack.tutorials[0].variants.length, 1);
+  assert.equal(pack.tutorials[0].variants[0].language, 'javascript');
+  assert.equal(pack.projects.length, 1);
+  assert.equal(pack.projects[0].id, 'bookbot');
+  assert.equal(pack.projects[0].milestones.length, 3);
+  assert.equal(pack.projects[0].milestones[0].tests[0].name, 'reads sample book');
+  assert.equal(pack.projects[0].tests[1].hidden, true);
+  assert.equal(pack.projects[0].artifact.type, 'cli');
+  assert.equal(pack.media.length, 2);
+  assert.equal(pack.media[0].type, 'narration');
+  assert.equal(pack.media[0].transcript.startsWith('First predict'), true);
+  assert.equal(pack.media[1].alt.startsWith('A loop passes'), true);
+  assert.equal(pack.review.length, 2);
+  assert.equal(pack.review[0].kind, 'quiz');
+  assert.equal(pack.review[0].answer, 1);
+  assert.equal(pack.review[1].kind, 'explain');
+  assert.equal(pack.review[1].answer.startsWith('The loop adds'), true);
+
+  const roundTrip = readLearningPack(exportLearningPack(pack));
+  assert.deepEqual(roundTrip, pack);
+
+  const stats = learningPackStats(pack);
+  assert.equal(stats.version, undefined);
+  assert.equal(stats.concepts, 2);
+  assert.equal(stats.projects, 1);
+  assert.equal(stats.traceFixtures, 1);
+  assert.equal(stats.practice, 3);
+  assert.equal(stats.reviews, 2);
+  assert.equal(stats.tutorials, 1);
+  assert.equal(stats.minutes, 10);
+});
+
+test('the v2 reference pack fixture runs in the host Python runtime and prints expected output', t => {
+  const pack = readLearningPack(v2Example);
+  const fixture = pack.tutorials[0].traceFixtures[0];
+  const candidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
+  let python = '';
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, ['--version'], {encoding: 'utf8'});
+    if (!probe.error && probe.status === 0) { python = candidate; break; }
+  }
+  if (!python) {
+    t.skip('No Python runtime is available; the fixture was not executed');
+    return;
+  }
+  const run = spawnSync(python, ['-c', fixture.code], {encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr || 'python exited with an error');
+  assert.equal(run.stdout.trim(), fixture.expected.output.trim());
+});
+
+test('v1 packs keep version 1, new drafts default to version 2, and versions outside 1 and 2 fail', () => {
+  const v1 = readLearningPack(example);
+  assert.equal(v1.version, 1);
+  assert.deepEqual(v1.concepts, []);
+  assert.deepEqual(v1.projects, []);
+  assert.deepEqual(v1.media, []);
+  assert.deepEqual(v1.review, []);
+  assert.equal(exportLearningPack(v1).includes('"version": 1'), true);
+
+  const draft = createLearningPackDraft({ id: 'version-check', title: 'Version check' });
+  assert.equal(draft.version, 2);
+  for (const key of ['concepts', 'projects', 'media', 'review']) assert.deepEqual(draft[key], []);
+  const missingVersion = defineLearningPack(minimalPack());
+  assert.equal(missingVersion.version, 2);
+  assert.equal(readLearningPack(missingVersion).version, 2);
+  assert.equal(isLearningPack({ format: 'open-learning-pack', version: 1 }), true);
+  assert.equal(isLearningPack({ format: 'open-learning-pack', version: 2 }), true);
+  assert.equal(isLearningPack({ format: 'open-learning-pack', version: 3 }), false);
+
+  const bad = validateLearningPack({ ...clone(v2Example), version: 3 });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.issues.some(issue => issue.path === 'version'), true);
+  assert.equal(v2Issues(pack => { pack.version = 3; }).some(issue => issue.path === 'version'), true);
+});
+
+test('the CLI validates the v2 reference pack and reports v2 counts', () => {
+  const cli = fileURLToPath(new URL('../tools/learning-pack.js', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, 'validate', fileURLToPath(v2ExamplePath)], { encoding: 'utf8' });
+  assert.match(output, /learning-loop-v2/);
+  assert.match(output, /2 concepts/);
+  assert.match(output, /1 project/);
+  assert.match(output, /1 trace fixture/);
+  assert.match(output, /3 practice items/);
+  assert.match(output, /2 reviews/);
+});
+
+test('v2 concept references and concept cycles fail with indexed paths', () => {
+  const issues = v2Issues(pack => {
+    pack.tutorials[0].conceptIds.push('missing-concept');
+    pack.tutorials[0].steps[1].conceptId = 'missing-step-concept';
+    pack.projects[0].conceptIds.push('missing-project-concept');
+    pack.review[0].conceptId = 'missing-review-concept';
+    pack.concepts[0].prerequisites.push('ghost-prerequisite');
+  });
+  const has = (path, pattern) => issues.some(issue => issue.path === path && pattern.test(issue.message));
+  assert.equal(has('tutorials[0].conceptIds[1]', /missing concept "missing-concept"/), true);
+  assert.equal(has('tutorials[0].steps[1].conceptId', /missing concept "missing-step-concept"/), true);
+  assert.equal(has('projects[0].conceptIds[2]', /missing concept "missing-project-concept"/), true);
+  assert.equal(has('review[0].conceptId', /missing concept "missing-review-concept"/), true);
+  assert.equal(has('concepts[0].prerequisites[0]', /missing concept "ghost-prerequisite"/), true);
+
+  const cycle = v2Issues(pack => { pack.concepts[0].prerequisites = ['files-and-errors']; });
+  assert.equal(cycle.some(issue => /creates a cycle/.test(issue.message)), true);
+
+  const shared = v2Issues(pack => { pack.concepts[0].id = 'py-predict-before-run'; });
+  assert.equal(shared.some(issue => /duplicates/.test(issue.message)), true);
+});
+
+test('v2 lesson steps require predict, trace, and practice steps with unique ids and prompts', () => {
+  const readOnly = v2Issues(pack => {
+    pack.tutorials[0].steps = [{ id: 'read-only', type: 'read', prompt: 'Read it.', required: true }];
+  });
+  const stepIssues = readOnly.filter(issue => issue.path === 'tutorials[0].steps').map(issue => issue.message).join(' | ');
+  assert.match(stepIssues, /predict step/);
+  assert.match(stepIssues, /trace step/);
+  assert.match(stepIssues, /debug, build, or quiz step/);
+
+  const duplicate = v2Issues(pack => { pack.tutorials[0].steps[1].id = pack.tutorials[0].steps[0].id; });
+  assert.equal(duplicate.some(issue => issue.path === 'tutorials[0].steps[1].id' && /duplicates step id/.test(issue.message)), true);
+
+  const missingPrompt = v2Issues(pack => { delete pack.tutorials[0].steps[1].prompt; });
+  assert.equal(missingPrompt.some(issue => issue.path === 'tutorials[0].steps[1].prompt' && /is required/.test(issue.message)), true);
+
+  const unknownType = v2Issues(pack => { pack.tutorials[0].steps[0].type = 'watch'; });
+  assert.equal(unknownType.some(issue => issue.path === 'tutorials[0].steps[0].type' && /must be one of/.test(issue.message)), true);
+});
+
+test('v2 trace fixtures reject hand-written traces and need real expected facts', () => {
+  const handWritten = v2Issues(pack => {
+    const expected = pack.tutorials[0].traceFixtures[0].expected;
+    delete expected.output;
+    delete expected.minSteps;
+    expected.steps = ['line 1: total = 0', 'line 2: total = 1'];
+  });
+  const path = 'tutorials[0].traceFixtures[0].expected';
+  assert.equal(handWritten.some(issue => issue.path === path && /hand-written steps or trace/.test(issue.message)), true);
+  assert.equal(handWritten.some(issue => issue.path === path && /output or expected.minSteps/.test(issue.message)), true);
+
+  const traceObject = v2Issues(pack => {
+    pack.tutorials[0].traceFixtures[0].expected.trace = { steps: [] };
+  });
+  assert.equal(traceObject.some(issue => issue.path === path && /hand-written steps or trace/.test(issue.message)), true);
+
+  const oneFact = v2Issues(pack => { pack.tutorials[0].traceFixtures[0].expected.facts = ['only one fact']; });
+  assert.equal(oneFact.some(issue => issue.path === 'tutorials[0].traceFixtures[0].expected.facts' && /at least two facts/.test(issue.message)), true);
+});
+
+test('v2 hints need two distinct levels and a hint below reveal for step lessons', () => {
+  const oneHint = v2Issues(pack => { pack.tutorials[0].hints = [{ level: 1, text: 'Only one hint.' }]; });
+  assert.equal(oneHint.some(issue => issue.path === 'tutorials[0].hints' && /at least two hints with distinct levels/.test(issue.message)), true);
+
+  const allReveal = v2Issues(pack => {
+    pack.tutorials[0].hints = [
+      { level: 4, text: 'Reveal one.' },
+      { level: 4, text: 'Reveal two.' }
+    ];
+  });
+  assert.equal(allReveal.some(issue => issue.path === 'tutorials[0].hints' && /below level 4/.test(issue.message)), true);
+
+  const badLevel = v2Issues(pack => { pack.tutorials[0].hints[0].level = 9; });
+  assert.equal(badLevel.some(issue => issue.path === 'tutorials[0].hints[0].level' && /at most 4/.test(issue.message)), true);
+});
+
+test('v2 practice requires tests for write/debug/extend and an answer for predict/trace/explain', () => {
+  const noTests = v2Issues(pack => { pack.tutorials[0].practice[1].tests = []; });
+  assert.equal(noTests.some(issue => issue.path === 'tutorials[0].practice[1].tests' && /needs at least one test/.test(issue.message)), true);
+
+  const noAnswer = v2Issues(pack => {
+    pack.tutorials[0].practice[0].answer = '';
+    pack.tutorials[0].practice[0].options = [];
+  });
+  assert.equal(noAnswer.some(issue => issue.path === 'tutorials[0].practice[0].answer' && /needs answer text or at least two options/.test(issue.message)), true);
+
+  const missingExpected = v2Issues(pack => { pack.tutorials[0].practice[1].tests[0] = { args: [[]] }; });
+  assert.equal(missingExpected.some(issue => issue.path === 'tutorials[0].practice[1].tests[0].expected' && /is required/.test(issue.message)), true);
+
+  const debugPractice = clone(v2Example);
+  debugPractice.tutorials[0].practice = [{
+    id: 'debug-one', kind: 'debug', prompt: 'Fix the loop.', tests: [{ args: [3], expected: 6 }]
+  }];
+  debugPractice.tutorials[0].steps = clone(v2Example.tutorials[0].steps);
+  assert.equal(validateLearningPack(debugPractice).ok, true);
+});
+
+test('v2 media needs alt text or a narration transcript and a real tutorial reference', () => {
+  const noAlt = v2Issues(pack => { delete pack.media[1].alt; });
+  assert.equal(noAlt.some(issue => issue.path === 'media[1].alt' && /is required/.test(issue.message)), true);
+
+  const noTranscript = v2Issues(pack => { delete pack.media[0].transcript; });
+  assert.equal(noTranscript.some(issue => issue.path === 'media[0].transcript' && /is required/.test(issue.message)), true);
+
+  const missingTutorial = v2Issues(pack => { pack.media[0].tutorialId = 'ghost-lesson'; });
+  assert.equal(missingTutorial.some(issue => issue.path === 'media[0].tutorialId' && /missing tutorial "ghost-lesson"/.test(issue.message)), true);
+});
+
+test('v2 project validation checks milestones, rubric, artifact, and references', () => {
+  const noMilestones = v2Issues(pack => { pack.projects[0].milestones = []; });
+  assert.equal(noMilestones.some(issue => issue.path === 'projects[0].milestones' && /needs at least one milestone/.test(issue.message)), true);
+
+  const duplicate = v2Issues(pack => { pack.projects[0].milestones[1].id = pack.projects[0].milestones[0].id; });
+  assert.equal(duplicate.some(issue => issue.path === 'projects[0].milestones[1].id' && /duplicates milestone id/.test(issue.message)), true);
+
+  const noRubric = v2Issues(pack => {
+    pack.projects[0].rubric = [];
+    pack.projects[0].artifact.description = '';
+    pack.projects[0].milestones[0].doneWhen = '';
+    pack.projects[0].conceptIds.push('ghost-project-concept');
+  });
+  assert.equal(noRubric.some(issue => issue.path === 'projects[0].rubric' && /needs at least one rubric item/.test(issue.message)), true);
+  assert.equal(noRubric.some(issue => issue.path === 'projects[0].artifact.description' && /is required/.test(issue.message)), true);
+  assert.equal(noRubric.some(issue => issue.path === 'projects[0].milestones[0].doneWhen' && /is required/.test(issue.message)), true);
+  assert.equal(noRubric.some(issue => issue.path === 'projects[0].conceptIds[2]' && /missing concept "ghost-project-concept"/.test(issue.message)), true);
+});
+
+test('v2 review validation checks quiz options, answers, kinds, and links', () => {
+  const badQuiz = v2Issues(pack => {
+    pack.review[0].options = ['only one'];
+    pack.review[0].answer = 5;
+    pack.review[1].kind = 'essay';
+    delete pack.review[1].answer;
+    pack.review[0].tutorialId = 'ghost-review-lesson';
+  });
+  assert.equal(badQuiz.some(issue => issue.path === 'review[0].options' && /at least two options/.test(issue.message)), true);
+  assert.equal(badQuiz.some(issue => issue.path === 'review[0].answer' && /zero-based index/.test(issue.message)), true);
+  assert.equal(badQuiz.some(issue => issue.path === 'review[1].kind' && /must be one of/.test(issue.message)), true);
+  assert.equal(badQuiz.some(issue => issue.path === 'review[1].answer' && /is required/.test(issue.message)), true);
+  assert.equal(badQuiz.some(issue => issue.path === 'review[0].tutorialId' && /missing tutorial "ghost-review-lesson"/.test(issue.message)), true);
+});
+
+test('the v2 JSON Schema accepts versions 1 and 2 and describes v2 fields', () => {
+  const schema = JSON.parse(readFileSync(new URL('../sdk/learning-pack/learning-pack.schema.json', import.meta.url), 'utf8'));
+  assert.deepEqual(schema.properties.version.enum, [1, 2]);
+  for (const field of ['concepts', 'projects', 'media', 'review']) {
+    assert.equal(schema.properties[field].type, 'array');
+  }
+  for (const def of ['concept', 'step', 'traceFixture', 'practice', 'hint', 'variant', 'project', 'media', 'review']) {
+    assert.ok(schema.$defs[def], `schema defines ${def}`);
+  }
+  for (const field of ['conceptIds', 'steps', 'traceFixtures', 'practice', 'hints', 'variants']) {
+    assert.ok(schema.$defs.tutorial.properties[field], `tutorial schema defines ${field}`);
+  }
+  assert.equal(schema.$defs.traceFixture.properties.expected.not.anyOf.length, 2);
+});
+
+test('v2 fields on a version 1 pack are validated and v2 packs merge with version 2', () => {
+  const badV1 = validateLearningPack({ ...clone(example), media: [{ id: 'diagram', type: 'diagram' }] });
+  assert.equal(badV1.ok, false);
+  assert.equal(badV1.issues.some(issue => issue.path === 'media[0].alt'), true);
+
+  const merged = mergeLearningPacks([readLearningPack(example), readLearningPack(v2Example)], { id: 'merged-v2', title: 'Merged v2' });
+  assert.equal(merged.version, 2);
+  assert.equal(merged.concepts.length, 2);
+  assert.equal(merged.projects.length, 1);
+  assert.equal(merged.media.length, 2);
+  assert.equal(merged.review.length, 2);
+  assert.equal(merged.tutorials.length, 3);
+});
+
+test('the CLI runs v2 trace fixtures and rejects an unverified expected output', () => {
+  const cli = fileURLToPath(new URL('../tools/learning-pack.js', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'codefield-pack-v2-'));
+  try {
+    const good = clone(v2Example);
+    good.tutorials[0].traceFixtures[0].language = 'javascript';
+    good.tutorials[0].traceFixtures[0].code = 'console.log(6);';
+    good.tutorials[0].traceFixtures[0].expected.output = '6';
+    const goodFile = join(dir, 'good.learning-pack.json');
+    writeFileSync(goodFile, JSON.stringify(good));
+    const goodRun = execFileSync(process.execPath, [cli, 'validate', goodFile], { encoding: 'utf8' });
+    assert.match(goodRun, /trace fixtures: 1 passed/);
+
+    const bad = clone(good);
+    bad.tutorials[0].traceFixtures[0].expected.output = 'definitely-wrong-output';
+    const badFile = join(dir, 'bad.learning-pack.json');
+    writeFileSync(badFile, JSON.stringify(bad));
+    const badRun = spawnSync(process.execPath, [cli, 'validate', badFile], { encoding: 'utf8' });
+    assert.equal(badRun.status, 1);
+    assert.match(badRun.stderr, /trace fixture check failed/);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
   }
 });

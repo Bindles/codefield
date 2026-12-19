@@ -78,6 +78,43 @@ def __codefield_bounded(text)
   [text.slice(0, 200_000), true]
 end
 
+class CodefieldOutputLimitError < StandardError; end
+
+# Bounded stdout/stderr: keep the first 200,000 characters and stop a
+# runaway print loop while it is running, not after it fills memory.
+class CodefieldBoundedIO < StringIO
+  attr_reader :limited
+  def initialize(limit = 200_000)
+    super()
+    @limit = limit
+    @limited = false
+  end
+  def write(*objects)
+    total = 0
+    objects.each do |object|
+      text = object.to_s
+      if string.length + text.length > @limit
+        room = @limit - string.length
+        super(text[0, room]) if room > 0
+        @limited = true
+        raise CodefieldOutputLimitError, 'Output limit reached (200,000 characters). Run stopped.'
+      end
+      total += super(text)
+    end
+    total
+  end
+  def <<(object)
+    write(object)
+    self
+  end
+end
+
+def __codefield_io_result(io)
+  text = io.string
+  limited = io.limited || text.length > 200_000
+  [limited ? text.slice(0, 200_000) : text, limited]
+end
+
 def __codefield_error_text(value, limit)
   text = value.to_s.scrub.gsub(/\\e\\[[\\d;]*m/, '')
   text = text[0, limit] + '…' if text.length > limit
@@ -112,7 +149,7 @@ end
 
 def __codefield_run(source, observe)
   previous_stdout, previous_stderr = $stdout, $stderr
-  output, errors = StringIO.new, StringIO.new
+  output, errors = CodefieldBoundedIO.new, CodefieldBoundedIO.new
   $stdout, $stderr = output, errors
   # IRB-style underscore carries the last result into the next entry.
   $codefield_binding.local_variable_set(:_, $codefield_last) if defined?($codefield_last)
@@ -123,8 +160,8 @@ def __codefield_run(source, observe)
     $codefield_last = value
     $codefield_binding.local_variable_set(:_, value)
     history&.record('Result', value, nil)
-    output_text, output_limited = __codefield_bounded(output.string)
-    error_text, error_limited = __codefield_bounded(errors.string)
+    output_text, output_limited = __codefield_io_result(output)
+    error_text, error_limited = __codefield_io_result(errors)
     # Give the Value lens real JSON for the shapes people inspect most. Plain
     # inspect output stays the transcript's display text.
     visual_json = begin
@@ -135,14 +172,19 @@ def __codefield_run(source, observe)
     { ok: true, value: value.inspect, type: value.class.to_s, visualJson: visual_json, output: output_text, outputLimited: output_limited, stderr: error_text, errorLimited: error_limited,
       methods: value.methods.map(&:to_s).sort.take(200), observations: history&.entries, observationsLimited: history&.limited }.to_json
   rescue Exception => error
-    output_text, output_limited = __codefield_bounded(output.string)
-    error_text, error_limited = __codefield_bounded(errors.string)
+    output_text, output_limited = __codefield_io_result(output)
+    error_text, error_limited = __codefield_io_result(errors)
     info = begin
-      __codefield_error_info(error)
+      if error.is_a?(CodefieldOutputLimitError)
+        { 'runtime' => 'ruby', 'class' => 'OutputLimitError', 'message' => error.message, 'detail' => error.message, 'line' => nil, 'frames' => [] }
+      else
+        __codefield_error_info(error)
+      end
     rescue Exception
       { 'class' => error.class.to_s, 'message' => 'Ruby stopped.', 'detail' => '', 'line' => nil, 'frames' => [] }
     end
-    { ok: false, error: "#{info['class']}: #{info['message']}", errorInfo: info, output: output_text, outputLimited: output_limited, stderr: error_text, errorLimited: error_limited,
+    error_message = error.is_a?(CodefieldOutputLimitError) ? info['message'] : "#{info['class']}: #{info['message']}"
+    { ok: false, error: error_message, errorInfo: info, output: output_text, outputLimited: output_limited, stderr: error_text, errorLimited: error_limited,
       observations: history&.entries, observationsLimited: history&.limited }.to_json
   ensure
     $stdout, $stderr = previous_stdout, previous_stderr

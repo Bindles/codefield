@@ -37,9 +37,6 @@ function nextId(prefix, used) {
   return id;
 }
 
-export function allSectionIds(book) {
-  return sectionIds(book);
-}
 
 /** Keep chapter numbers in reading order after a move or removal. */
 export function renumberChapters(chapters = []) {

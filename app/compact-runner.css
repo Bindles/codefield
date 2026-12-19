@@ -112,6 +112,27 @@
   background: #3a1a22;
 }
 
+.compact-runner-state[data-state="stale"] {
+  border-color: #d6b76c;
+  color: #ffe1a2;
+  background: #2c2517;
+}
+
+.compact-runner-state[data-state="stopped"] {
+  border-color: #7d5a66;
+  color: #ffd0d6;
+  background: #2a1b21;
+}
+
+/* A busy rerun keeps the previous output readable, dimmed and marked stale. */
+.compact-runner-output .output[data-stale="true"] .history-entry { opacity: .58; }
+.compact-runner-output .output[data-stale="true"] .history-entry:last-child { opacity: .72; }
+.compact-runner-output:has(.output[data-stale="true"]) .compact-runner-output-head > span:first-child::after {
+  content: " · STALE PREVIOUS OUTPUT";
+  color: #f5c46a;
+}
+.compact-runner-output .output[aria-busy="true"] { cursor: progress; }
+
 .compact-runner-run {
   min-height: 30px;
   padding: 6px 10px;

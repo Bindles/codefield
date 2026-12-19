@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runOutputParts, runOutputText, renderRunOutput, buildStatusText} from '../app/run-output.js';
+import {buildStatusText} from '../app/build-status.js';
+import {runOutputParts, runOutputText, renderRunOutput} from '../app/run-output.js';
 
 const diagnostic = 'error[E0502]: cannot borrow `values` as mutable\n --> main.rs:3:5';
 

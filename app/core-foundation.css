@@ -21,6 +21,11 @@ html body .code-editor.code-editor--highlighted textarea.code-input {
   background: transparent !important;
   caret-color: var(--editor-caret, #ffe099) !important;
 }
+html body .code-editor.code-editor--highlighted.code-editor--typing textarea.code-input {
+  color: var(--editor-foreground, var(--cf-e5ecf8, #e5ecf8)) !important;
+  -webkit-text-fill-color: var(--editor-foreground, var(--cf-e5ecf8, #e5ecf8)) !important;
+}
+html body .code-editor--typing .code-highlight { display: none !important; }
 html body .code-highlight { background: transparent !important; }
 html body .code-token-keyword { color: var(--editor-keyword, #d5a6ff) !important; }
 html body .code-token-string { color: var(--editor-string, #94f0ba) !important; }
@@ -42,7 +47,8 @@ html body .code-token-constant { color: var(--editor-constant, #f0b7ff) !importa
 html body .code-token-operator { color: var(--editor-operator, #ff9ec8) !important; }
 html body .code-token-punctuation { color: var(--editor-punctuation, #bcb0e8) !important; }
 @media (forced-colors: active) {
-  html body .code-editor.code-editor--highlighted textarea.code-input { color: CanvasText !important; -webkit-text-fill-color: CanvasText !important; }
+  html body .code-editor.code-editor--highlighted textarea.code-input,
+  html body .code-editor.code-editor--highlighted.code-editor--typing textarea.code-input { color: CanvasText !important; -webkit-text-fill-color: CanvasText !important; }
   html body .code-highlight { display: none !important; }
 }
 html body :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #a9eaff !important; outline-offset: 3px; }

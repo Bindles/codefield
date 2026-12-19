@@ -417,7 +417,7 @@ export function mountPlaygroundStage(options = {}) {
 
   function paint(next, text) {
     state.dataset.state = next;
-    state.textContent = {idle: 'IDLE', running: 'RUNNING', pass: 'PASS', fail: 'ERROR', done: 'READY'}[next] || 'IDLE';
+    state.textContent = {idle: 'IDLE', running: 'RUNNING', pass: 'PASS', fail: 'ERROR', done: 'READY', stale: 'STALE', stopped: 'STOPPED'}[next] || 'IDLE';
     runner.classList.toggle('is-failed', next === 'fail');
     if (text) state.title = text;
   }
@@ -446,6 +446,12 @@ export function mountPlaygroundStage(options = {}) {
       paint('fail', text);
       setDrawerTab('run');
       selectPane('output');
+    },
+    stale(text = 'Previous output is stale') {
+      paint('stale', text);
+    },
+    stopped(text = 'Run stopped') {
+      paint('stopped', text);
     },
     showAuto() {
       setDrawerTab('auto');
@@ -531,7 +537,7 @@ export function mountPlaygroundStage(options = {}) {
   };
 }
 
-export function mountPracticeStage() {
+export function mountPracticeStage(options = {}) {
   const rail = document.querySelector('.practice-result-rail');
   const workbench = document.querySelector('.workbench');
   const panelBar = workbench?.querySelector('.panel-bar');
@@ -548,6 +554,7 @@ export function mountPracticeStage() {
     runButton: run,
     clearLabel: 'Clear',
     onClear: () => {
+      if (typeof options.onClear === 'function') { options.onClear(); return; }
       results.innerHTML = '<div class="results-empty">Run the examples to see each case, then read the diff instead of guessing.</div>';
       stage.reset('Results cleared');
     }

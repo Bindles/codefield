@@ -1,4 +1,5 @@
 import {languages,languageOptions} from './languages.js';
+import {capabilityWorks} from './capability-registry.js';
 import {content} from './content.js';
 import {lessonSolutions} from './lesson-solutions.js';
 import {goLessonSolutions} from './lesson-go-solutions.js';
@@ -15,8 +16,12 @@ const select=document.getElementById('path-language'),host=document.getElementBy
 let initial='go';
 try{const saved=JSON.parse(localStorage.getItem('codefield.workspace.v2'));if(saved?.language && languages[saved.language])initial=saved.language;}catch{}
 languageOptions(select,initial);
+// This page opens lessons, so offer only languages with lesson examples (U02).
+for(const option of [...select.options]) if(!capabilityWorks(option.value,'lessonExamples')) option.remove();
+if(![...select.options].some(option=>option.value===select.value)) select.value=select.options[0]?.value || '';
 function render(){
   const lang=select.value;
+  if(!lang) return;
   document.getElementById('language-docs').href=docs[lang];
   document.getElementById('language-lab').href='./documentation-lab.html?language='+encodeURIComponent(lang);
   const blocks=document.getElementById('language-blocks');

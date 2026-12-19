@@ -1,0 +1,7 @@
+{
+  "name": "code-visualization",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Codefield code-visualization core: trace normalization, execution scene, Run/Trace Atlas, X-Ray flow and value-change explanations."
+}

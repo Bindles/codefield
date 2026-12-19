@@ -235,6 +235,61 @@
 
 .xscene-trace:hover { border-color: rgba(201, 182, 255, .66); background: rgba(201, 182, 255, .17); }
 
+.xscene-value-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(201, 182, 255, .1);
+  background: rgba(15, 10, 28, .55);
+  color: rgba(234, 223, 247, .9);
+  font: 500 10px/1.45 system-ui, sans-serif;
+}
+
+.xscene-change-kind {
+  flex: none;
+  padding: 2px 5px;
+  border: 1px solid rgba(201, 182, 255, .28);
+  border-radius: 4px;
+  color: #d9c4ff;
+  background: rgba(201, 182, 255, .08);
+  font: 750 7.5px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+
+.xscene-value-change[data-kind="alias"] .xscene-change-kind {
+  border-color: rgba(168, 240, 212, .4);
+  color: #c8fbe6;
+  background: rgba(168, 240, 212, .09);
+}
+
+.xscene-value-change[data-kind="branch"] .xscene-change-kind {
+  border-color: rgba(255, 215, 154, .4);
+  color: #ffe2b3;
+  background: rgba(255, 215, 154, .08);
+}
+
+.xscene-value-change[data-kind="loop"] .xscene-change-kind {
+  border-color: rgba(201, 182, 255, .42);
+  color: #e5d9ff;
+  background: rgba(201, 182, 255, .1);
+}
+
+.xscene-value-change[data-kind="recursion"] .xscene-change-kind {
+  border-color: rgba(168, 200, 255, .4);
+  color: #d6e5ff;
+  background: rgba(168, 200, 255, .08);
+}
+
+.xscene-value-change-text {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .xscene-foot {
   display: flex;
   align-items: center;

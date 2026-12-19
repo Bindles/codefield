@@ -51,6 +51,8 @@
 .loop-badge--checkpoint,
 .loop-badge--bug { border-color: var(--cf-5c4a2e, #5c4a2e); color: var(--cf-e8c58a, #e8c58a); }
 .loop-badge--quiz { border-color: var(--cf-4a3f5c, #4a3f5c); color: var(--cf-cbb8ea, #cbb8ea); }
+.loop-badge--concept { border-color: var(--cf-365045, #365045); color: var(--cf-85ddba, #85ddba); }
+.loop-badge--project { border-color: var(--cf-2e455c, #2e455c); color: var(--cf-9bc8f0, #9bc8f0); }
 
 .loop-next-why {
   margin: 0;

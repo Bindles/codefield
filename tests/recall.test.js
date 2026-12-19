@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  LEDGER_KINDS,
+  RECALL_CARD_KINDS,
+  RECALL_CARD_KIND_LABELS,
   RECALL_LEGACY_STORAGE_KEY,
   RECALL_STORAGE_KEY,
   buildLedgerCards,
@@ -13,11 +16,13 @@ import {
   completedLessonIds,
   formatRecallInterval,
   historyDays,
+  isOpenRecallCard,
   loadRecallState,
   newRecallCards,
   normalizeRecallState,
   previewReviewInterval,
   recallCardId,
+  recallCardKindLabel,
   recallQueue,
   recallSummary,
   recordRecallChoice,
@@ -303,4 +308,138 @@ test('checkpoint, bug and failed-test evidence share one ledger', () => {
   assert.equal(broken.cards.good.note.length, 240);
   assert.equal(broken.history.nonsense, undefined);
   assert.equal(broken.history['2026-12-02'], 2);
+});
+
+test('recall v2 exports card kinds, labels, and preserves concept metadata', () => {
+  assert.deepEqual(LEDGER_KINDS, ['quiz', 'checkpoint', 'bug', 'problem']);
+  for (const kind of ['quiz', 'predict', 'next-step', 'spot-bug', 'write', 'explain', 'checkpoint', 'bug', 'problem']) {
+    assert.equal(RECALL_CARD_KINDS.includes(kind), true, kind);
+  }
+  assert.equal(recallCardKindLabel('predict'), 'PREDICTION RECALL');
+  assert.equal(recallCardKindLabel('next-step'), 'NEXT-STEP RECALL');
+  assert.equal(recallCardKindLabel('spot-bug'), 'BUG RECALL');
+  assert.equal(recallCardKindLabel('write'), 'WRITE-FROM-MEMORY RECALL');
+  assert.equal(recallCardKindLabel('explain'), 'EXPLANATION RECALL');
+  assert.equal(recallCardKindLabel('quiz'), '');
+  assert.equal(recallCardKindLabel('unknown'), '');
+  assert.equal(Object.keys(RECALL_CARD_KIND_LABELS).length, 8);
+
+  const state = normalizeRecallState({
+    cards: {
+      'predict-card': {kind: 'predict', attempts: 1, correct: 0, sourceId: 'reading-code', conceptId: 'predict-before-run'},
+      'legacy-card': {kind: 'quiz', attempts: 2, correct: 1}
+    }
+  });
+  assert.equal(state.cards['predict-card'].kind, 'predict');
+  assert.equal(state.cards['predict-card'].sourceId, 'reading-code');
+  assert.equal(state.cards['predict-card'].conceptId, 'predict-before-run');
+  assert.equal(state.cards['legacy-card'].kind, 'quiz');
+  assert.equal(state.cards['legacy-card'].sourceId, '');
+  assert.equal(state.cards['legacy-card'].conceptId, '');
+});
+
+test('choice and open behavior follows card kind and options', () => {
+  assert.equal(isOpenRecallCard({kind: 'quiz', options: ['a', 'b'], answer: 0}), false);
+  assert.equal(isOpenRecallCard({kind: 'predict', options: ['a', 'b'], answer: 1}), false);
+  assert.equal(isOpenRecallCard({kind: 'next-step', options: ['a', 'b'], answer: 0}), false);
+  assert.equal(isOpenRecallCard({kind: 'predict', options: [], answer: -1}), true);
+  assert.equal(isOpenRecallCard({kind: 'next-step', options: ['only one'], answer: 0}), true);
+  assert.equal(isOpenRecallCard({kind: 'predict', options: ['a', 'b'], answer: 5}), true);
+  assert.equal(isOpenRecallCard({kind: 'spot-bug', options: [], answer: -1}), true);
+  assert.equal(isOpenRecallCard({kind: 'write', options: [], answer: -1}), true);
+  assert.equal(isOpenRecallCard({kind: 'explain', options: [], answer: -1}), true);
+  assert.equal(isOpenRecallCard({kind: 'problem', options: [], answer: -1, open: true}), true);
+  assert.equal(isOpenRecallCard({kind: 'quiz', options: ['a', 'b'], answer: 0, open: true}), true);
+});
+
+test('2.0 learning evidence becomes deduped open recall cards', () => {
+  const event = (id, level, result, conceptId, sourceId, extra = {}) => ({
+    id,
+    kind: 'learning.evidence',
+    surface: 'learn',
+    targetId: `${conceptId}::${sourceId}`,
+    at: '2026-12-18T10:00:00.000Z',
+    meta: {conceptId, level, result, sourceId, source: 'lesson', at: '2026-12-18T10:00:00.000Z', ...extra}
+  });
+  const state = normalizeRecallState({cards: {}});
+  state.activity = {
+    a: event('a', 'predict', 'fail', 'predict-before-run', 'welcome', {detail: 'I expected 2 but saw 1.'}),
+    b: event('b', 'trace', 'partial', 'tracing-state', 'reading-code'),
+    c: event('c', 'debug', 'fail', 'debugging-with-tests', 'debugging-tests'),
+    d: event('d', 'explain', 'fail', 'functions-and-scope', 'functions-scope'),
+    e: event('e', 'transfer', 'fail', 'arrays-and-loops', 'arrays-loops'),
+    f: event('f', 'predict', 'pass', 'values-and-types', 'values-types'),
+    g: event('g', 'recognize', 'fail', 'run-and-read', 'reading-code'),
+    h: event('h', 'predict', 'fail', 'predict-before-run', 'welcome')
+  };
+  const cards = buildLedgerCards(state);
+  assert.equal(cards.length, 5);
+  const byId = new Map(cards.map(card => [card.id, card]));
+  assert.equal(byId.has('evidence::predict-before-run::predict::welcome'), true);
+  assert.equal(byId.has('evidence::tracing-state::trace::reading-code'), true);
+  assert.equal(byId.has('evidence::debugging-with-tests::debug::debugging-tests'), true);
+  assert.equal(byId.has('evidence::functions-and-scope::explain::functions-scope'), true);
+  assert.equal(byId.has('evidence::arrays-and-loops::transfer::arrays-loops'), true);
+  assert.equal(byId.has('evidence::values-and-types::predict::values-types'), false);
+  assert.equal(byId.has('evidence::run-and-read::recognize::reading-code'), false);
+
+  const predict = byId.get('evidence::predict-before-run::predict::welcome');
+  assert.equal(predict.kind, 'predict');
+  assert.equal(predict.conceptId, 'predict-before-run');
+  assert.equal(predict.sourceId, 'welcome');
+  assert.equal(predict.lessonTitle, 'Predict before you run');
+  assert.equal(predict.trackTitle, 'From learning evidence');
+  assert.equal(predict.question, 'You did not confirm the prediction for “Predict before you run”. What happens next, and why?');
+  assert.equal(predict.answerText, 'I expected 2 but saw 1.');
+  assert.equal(predict.always, true);
+  assert.equal(predict.open, true);
+  assert.equal(isOpenRecallCard(predict), true);
+  assert.equal(byId.get('evidence::tracing-state::trace::reading-code').kind, 'spot-bug');
+  assert.equal(byId.get('evidence::debugging-with-tests::debug::debugging-tests').kind, 'spot-bug');
+  assert.equal(byId.get('evidence::functions-and-scope::explain::functions-scope').kind, 'explain');
+  assert.equal(byId.get('evidence::arrays-and-loops::transfer::arrays-loops').kind, 'write');
+  assert.equal(byId.get('evidence::tracing-state::trace::reading-code').answerText.includes('Revisit'), true);
+
+  const again = buildLedgerCards(state);
+  assert.equal(again.length, 5);
+  assert.deepEqual([...new Set(again.map(card => card.id))], again.map(card => card.id));
+  const viaLearner = buildLedgerCards(normalizeRecallState(), {learnerState: {activity: state.activity}});
+  assert.equal(viaLearner.length, 5);
+  const queue = recallQueue(normalizeRecallState(), cards, {scope: 'all', now, limit: 5});
+  assert.equal(queue.length, 5);
+  assert.equal(queue.every(card => card.kind !== 'quiz'), true);
+});
+
+test('recall deck wires learner ledger evidence and 2.0 card labels', async () => {
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(new URL('../app/recall-deck.js', import.meta.url), 'utf8');
+  assert.match(source, /readLearnerState\(storage\)/);
+  assert.match(source, /buildLedgerCards\(state, \{learnerState\}\)/);
+  assert.match(source, /recallCardKindLabel\(card\.kind\)/);
+  assert.match(source, /isOpenRecallCard\(card\)/);
+  assert.doesNotMatch(source, /card\.kind !== 'quiz'/);
+});
+
+test('evidence cards derive a source lesson link and close after a later passing check', () => {
+  const event = (id, level, result, conceptId, sourceId, at, extra = {}) => ({
+    id,
+    kind: 'learning.evidence',
+    at,
+    targetId: `${conceptId}::${sourceId}`,
+    meta: {conceptId, level, result, sourceId, source: 'lesson', at, ...extra}
+  });
+  const state = normalizeRecallState({cards: {}});
+  state.activity = {
+    failPredict: event('a', 'predict', 'fail', 'values-and-types', 'values-types::predict-1@2026-12-18T10:00:00.000Z', '2026-12-18T10:00:00.000Z'),
+    passPredict: event('b', 'predict', 'pass', 'values-and-types', 'values-types::predict-1@2026-12-19T10:00:00.000Z', '2026-12-19T10:00:00.000Z'),
+    openTrace: event('c', 'trace', 'fail', 'tracing-state', 'reading-code', '2026-12-18T11:00:00.000Z'),
+    lowerPass: event('d', 'predict', 'pass', 'tracing-state', 'reading-code', '2026-12-19T11:00:00.000Z')
+  };
+  const cards = buildLedgerCards(state);
+  const byId = new Map(cards.map(card => [card.id, card]));
+  assert.equal(byId.has('evidence::values-and-types::predict::values-types::predict-1@2026-12-18T10:00:00.000Z'), false, 'a later pass closes the failed prediction card');
+  const trace = byId.get('evidence::tracing-state::trace::reading-code');
+  assert.ok(trace, 'a lower-level pass does not close a higher-level trace card');
+  assert.equal(trace.lessonId, 'reading-code');
+  assert.match(trace.href, /^\.\/learn\.html\?lesson=reading-code/);
 });

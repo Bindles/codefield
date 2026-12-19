@@ -17,6 +17,8 @@ import {mountPaneWidths} from './pane-widths.js';
 import {buildStatusNode} from './build-status.js';
 import {errorLinesFor} from './error-lines.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
+import {createRuntimeRecovery,classifyRuntimeFailure,runtimeAssetUrl} from './runtime-loader.js';
+import {createLivePreviewEngine,previewProgram} from '../src/live-preview.js';
 import {mountResultLinks} from './result-links.js';
 import {readBookHandoff} from './book-handoff.js';
 import {activeEditor as findActiveEditor} from '../src/active-editor.js';
@@ -57,6 +59,7 @@ import { createEditor } from './workspace-editor.js';
 import { setRubyInferContext } from '../src/languages/ruby-inference.js';
 import { selectionContext } from '../src/completion.js';
 import { mountMethodDock } from './method-dock.js';
+import { buildMethodDockRecord } from './method-record.js';
 import { content } from './content-core.js';
 import { loadDocs, loadedDocs, docsReady } from './content-docs.js';
 import { documentationUrl } from './documentation.js';
@@ -68,6 +71,8 @@ import { visibleMethodName } from './method-filter.js';
 import { lazyCoach } from './lazy-coach.js';
 import { mountPlaygroundStage } from './run-stage-adapters.js';
 import {createRunOwner} from './run-owner.js';
+import {completionAnnouncement, outputStatusLabel, staleAnnouncement, STALE_RUN_NOTE, STALE_DRAFT_NOTE} from './run-stability.js';
+import {RUN_LIMITS, timeoutMessage, stoppedNote, stoppedStatus, stoppedAnnouncement} from './resource-bound.js';
 import {methodGuide,ensureMethodGuides} from './method-guides-lite.js';
 import {loadMethodInfo} from './method-info-loader.js';
 import {startPlaygroundSync, playgroundDraftChanged, playgroundVersionsChanged} from './account-sync-loader.js';
@@ -184,9 +189,20 @@ if(entryParams.get('from')==='book'){
  history.replaceState({},'',clean.pathname+clean.search+clean.hash);
 }
 let editor, worker, timer, ready=false, pending=false, booting=false, currentMethods=[], submittedCode="", completionId=0, playgroundStage=null, playgroundTraceVersion=0, methodDock=null, methodModal=null;
+let runtimeRetryAttempt=0,lastFailedRuntime=null,offlineReadiness=null,offlineNoteShowing=false;
+const runtimeRecovery=createRuntimeRecovery();
 let workspaceInitialized=false;
 let applyingAccountSync=false, accountSyncReady=false;
 const runButton = $('#run');
+const stopButton = document.createElement('button');
+stopButton.id = 'stop-run';
+stopButton.type = 'button';
+stopButton.className = 'text-button run-stop';
+stopButton.textContent = 'Stop';
+stopButton.hidden = true;
+stopButton.setAttribute('aria-label', 'Stop running code');
+stopButton.onclick = () => stopActiveRun();
+if (runButton) runButton.before(stopButton);
 let runGuardId=0,runGuardActive=false;
 const runGuard={
  begin(){if(runGuardActive)return null;runGuardActive=true;runGuardId+=1;return runGuardId;},
@@ -227,7 +243,7 @@ function completionOwnsPreview(){
 }
 let inferTimer, methodPreviewRefreshTimer=0, rustAbort;
 let activeProblem=null, editingProblemId=null, problemControl;
-let previewTimer, previewWorker, previewTimeout, explorationKey='', liveTraceToken=0;
+let previewTimer, previewWorker, previewTimeout, explorationKey='', liveTraceToken=0, livePreviewEngine=null;
 const learningPanel=document.createElement('section');
 learningPanel.className='panel learning-panel';
 learningPanel.setAttribute('aria-label','Method learning details');
@@ -319,6 +335,65 @@ const layoutObserver = new ResizeObserver(alignSidePanels);
 layoutObserver.observe(document.querySelector('.editor-panel'));
 alignSidePanels();
 const outputView = $('#output');
+// RUN03: one concise live region announces completion and stale results. The
+// output log stays readable as a log, without reading every entry twice.
+outputView.setAttribute('aria-live', 'off');
+$('#output-status')?.setAttribute('aria-live', 'off');
+const runAnnouncement = document.createElement('span');
+runAnnouncement.id = 'run-announce';
+runAnnouncement.className = 'cf-sr-only';
+runAnnouncement.setAttribute('role', 'status');
+runAnnouncement.setAttribute('aria-live', 'polite');
+runAnnouncement.setAttribute('aria-atomic', 'true');
+document.body.append(runAnnouncement);
+function announceRun(text) {
+  if (!text) return;
+  runAnnouncement.textContent = '';
+  runAnnouncement.textContent = String(text);
+}
+function hasRunOutput() {
+  return Boolean(outputView.querySelector('.history-entry'));
+}
+function setOutputRunState({busy = false, stale = false} = {}) {
+  const hasOutput = hasRunOutput();
+  const showStale = Boolean(stale) && hasOutput;
+  outputView.setAttribute('aria-busy', String(Boolean(busy)));
+  if (showStale) outputView.dataset.stale = 'true';
+  else delete outputView.dataset.stale;
+  outputPanel?.classList.toggle('is-busy', Boolean(busy));
+  outputPanel?.classList.toggle('is-stale', showStale);
+  return {hasOutput, stale: showStale};
+}
+function markOutputEdited() {
+  if (!hasRunOutput()) return;
+  if (activeRun) {
+    setOutputRunState({busy: true, stale: true});
+    status(outputStatusLabel({busy: true, hasOutput: true}));
+    return;
+  }
+  setOutputRunState({busy: false, stale: true});
+  status('STALE');
+  $('#execution-note').textContent = STALE_DRAFT_NOTE;
+  playgroundStage?.stale?.('Stale · draft changed');
+}
+function markRunStale({stopRuntime = false} = {}) {
+  if (stopRuntime) stop();
+  setOutputRunState({busy: false, stale: true});
+  status('STALE');
+  $('#execution-note').textContent = STALE_RUN_NOTE;
+  playgroundStage?.stale?.('Stale · previous output');
+  announceRun(staleAnnouncement('run'));
+}
+// The execution note is shared by start, finish, Clear and Reset. Returning it
+// to the fresh-session wording keeps a stale note from outliving a new run.
+function freshExecutionNote(language = state.language) {
+  if (language === 'ruby') return 'Ruby runs in your browser. State lasts until reset or reload.';
+  if (language === 'python') return 'Python runs in your browser. State lasts until reset or reload.';
+  if (language === 'javascript') return 'JavaScript runs in your browser. Use var or globalThis for names you want to reuse.';
+  if (language === 'rust') return 'Rust runs as a fresh program. Codefield uses local rustc when it is installed, otherwise the public Rust Playground.';
+  if (['c', 'cpp', 'go'].includes(language)) return 'Runs with a local toolchain when installed, otherwise Compiler Explorer. C++ snippets are wrapped in main().';
+  return 'Runtime starts on your first Run or edit.';
+}
 const historyButton=document.createElement('button');
 historyButton.type='button';
 historyButton.className='text-button run-history-toggle';
@@ -391,11 +466,41 @@ $('#editor').addEventListener('selectionchange',()=>{
   }catch{}
 },true);
 let codeMapFrame=0;
+let codeMapRows=[], codeMapEmpty=null;
+let codeMapData={editor:null,source:null,language:null,observed:undefined,vars:null,live:null};
 function scheduleCodeMap(){
  // Coalesce typing updates into one map pass per frame so the input handler
  // stays short; direct calls below still refresh immediately.
  if(codeMapFrame)return;
  codeMapFrame=requestAnimationFrame(()=>{codeMapFrame=0;updateCodeMap();});
+}
+function createCodeMapRow(){
+ const button=document.createElement('button');button.type='button';button.className='map-chip';
+ const label=document.createElement('span');button.append(label);
+ const jump=document.createElement('button');jump.type='button';jump.className='map-chip';jump.textContent='↗';
+ return {name:'',button,label,jump,code:null};
+}
+function syncCodeMapRow(row,name,shownType,raw,showRaw){
+ if(row.name!==name){
+  row.name=name;
+  row.button.onclick=()=>inspectSelection(name);
+  row.jump.setAttribute('aria-label','Select assignment for '+name);
+  // Variable names can contain `$`, which is a regex anchor unless escaped.
+  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const assignment=new RegExp('(?:^|\\n)\\s*(?:let\\s+(?:mut\\s+)?|const\\s+|var\\s+)?'+escaped+'\\s*(?::[^=]+)?=');
+  row.jump.onclick=()=>{const source=editor.getValue();const match=source.match(assignment);if(!match)return;const pos=match.index+match[0].indexOf(name);editor.selectRange(pos,pos+name.length);inspectSelection(name)};
+ }
+ const labelText=`${name} · ${shownType}`;
+ if(row.label.textContent!==labelText)row.label.textContent=labelText;
+ if(row.button.dataset.type!==shownType)row.button.dataset.type=shownType;
+ const title=raw!==null?`${name} = ${raw}`:`Inspect ${name}`;
+ if(row.button.title!==title)row.button.title=title;
+ if(showRaw&&raw!==null){
+  const shown=raw.length>24?raw.slice(0,23)+'…':raw;
+  if(!row.code){row.code=document.createElement('code');row.code.className='map-chip-live';row.button.append(row.code);}
+  if(row.code.textContent!==shown)row.code.textContent=shown;
+  if(row.code.title!==title)row.code.title=title;
+ }else if(row.code){row.code.remove();row.code=null;}
 }
 function updateCodeMap(){
  if(codeMapFrame){cancelAnimationFrame(codeMapFrame);codeMapFrame=0;}
@@ -408,15 +513,41 @@ function updateCodeMap(){
   return;
  }
  void ensureValueFlow();
- const source=editor.getValue(),vars=inferVariables(source,source.length,state.language),live=visibleBindings(source,state.language,editor.getObservedValues?.()),mount=$('#code-map-vars');mount.replaceChildren();
+ const source=editor.getValue(),observed=editor.getObservedValues?.();
+ if(codeMapData.editor!==editor||codeMapData.source!==source||codeMapData.language!==state.language||codeMapData.observed!==observed){
+  codeMapData={editor,source,language:state.language,observed,vars:inferVariables(source,source.length,state.language),live:visibleBindings(source,state.language,observed)};
+ }
+ const vars=codeMapData.vars,live=codeMapData.live,mount=$('#code-map-vars');
  flowBindings=live;
  renderValueFlow(editor,state.language,live);
  const entries=new Map(vars);
  for(const [name,entry] of live)if(!entries.has(name)&&entry?.known)entries.set(name,liveTypeName(entry.value));
  const listed=[...entries.entries()].slice(-24);
- for(const [index,[name,type]] of listed.entries()){const known=live.get(name);const shownType=known?.known?liveTypeName(known.value):type;const button=document.createElement('button');button.type='button';button.className='map-chip';button.dataset.type=shownType;const label=document.createElement('span');label.textContent=`${name} · ${shownType}`;button.append(label);const raw=known?.known?(JSON.stringify(known.value)??String(known.value)):null;if(raw!==null&&(listed.length<=3||index===listed.length-1)){const code=document.createElement('code');code.className='map-chip-live';code.textContent=raw.length>24?raw.slice(0,23)+'…':raw;code.title=`${name} = ${raw}`;button.append(code);button.title=`${name} = ${raw}`}else button.title=raw!==null?`${name} = ${raw}`:`Inspect ${name}`;button.onclick=()=>inspectSelection(name);const jump=document.createElement('button');jump.type='button';jump.className='map-chip';jump.textContent='↗';jump.setAttribute('aria-label','Select assignment for '+name);jump.onclick=()=>{const source=editor.getValue();const match=source.match(new RegExp('(?:^|\\n)\\s*(?:let\\s+(?:mut\\s+)?|const\\s+|var\\s+)?'+name+'\\s*(?::[^=]+)?='));if(match){const pos=match.index+match[0].indexOf(name);editor.focus();const input=document.querySelector('#editor textarea');input.setSelectionRange(pos,pos+name.length);inspectSelection(name)}};mount.append(button,jump)}
-   if(!mount.childElementCount){const empty=document.createElement('span');empty.className='map-empty';empty.textContent='Variables appear as you write.';mount.append(empty)}
-  syncExpressionPath();
+ if(!listed.length){
+  if(codeMapRows.length){for(const row of codeMapRows){row.button.remove();row.jump.remove();}codeMapRows=[];}
+  if(!codeMapEmpty){codeMapEmpty=document.createElement('span');codeMapEmpty.className='map-empty';codeMapEmpty.textContent='Variables appear as you write.';}
+  if(mount.childElementCount!==1||mount.firstElementChild!==codeMapEmpty)mount.replaceChildren(codeMapEmpty);
+ }else{
+  let rows=codeMapRows;
+  if(rows.length!==listed.length||mount.childElementCount!==rows.length*2||rows.some((row,index)=>row.name!==listed[index][0])){
+   const existing=new Map(rows.map(row=>[row.name,row]));
+   const next=listed.map(([name])=>existing.get(name)||createCodeMapRow());
+   const used=new Set(next);
+   for(const row of rows)if(!used.has(row)){row.button.remove();row.jump.remove();}
+   const fragment=document.createDocumentFragment();
+   for(const row of next)fragment.append(row.button,row.jump);
+   mount.replaceChildren(fragment);
+   rows=codeMapRows=next;
+  }
+  for(let index=0;index<listed.length;index+=1){
+   const [name,type]=listed[index];
+   const known=live.get(name);
+   const shownType=known?.known?liveTypeName(known.value):type;
+   const raw=known?.known?(JSON.stringify(known.value)??String(known.value)):null;
+   syncCodeMapRow(rows[index],name,shownType,raw,raw!==null&&(listed.length<=3||index===listed.length-1));
+  }
+ }
+ syncExpressionPath();
 }
 // The code map is a live map, not a record of the last selection. Re-derive the
 // expression path whenever the source/caret changes so a previous program's
@@ -433,8 +564,9 @@ function syncExpressionPath(){
   const vars=inferVariables(source,caret,language);
   const last=[...vars.keys()].at(-1);
   if(last){renderParents(selectionContext(last));return}
-  $('#parent-path')?.replaceChildren();
-  map.textContent='Move the caret over a value or type a method chain.';
+  const path=$('#parent-path');if(path?.childNodes.length)path.replaceChildren();
+  const hint='Move the caret over a value or type a method chain.';
+  if(map.textContent!==hint)map.textContent=hint;
 }
 const wrapLabel=document.createElement('label');wrapLabel.className='rust-wrap-toggle';wrapLabel.innerHTML='<input id="rust-wrap-toggle" type="checkbox" checked> Wrap snippets in fn main()';$('.editor-tools').append(wrapLabel);
 const wrapStart=document.createElement('pre'),wrapEnd=document.createElement('pre');wrapStart.className=wrapEnd.className='rust-wrapper';wrapStart.textContent='fn main() {';wrapEnd.textContent='}';$('#editor').before(wrapStart);$('#editor').after(wrapEnd);
@@ -497,10 +629,16 @@ function setCodeSource(source, saved=true){
 }
 addEventListener('pagehide',flushDraft);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushDraft()});
+addEventListener('cf:flush-drafts',flushDraft);
+addEventListener('cf:chunk-error',flushDraft);
+window.codefieldFlushDrafts=flushDraft;
 function setRunBusy(busy, label){
+ if(stopButton){stopButton.hidden=!busy;stopButton.disabled=!busy}
  if(!runButton)return;
  if(!runButtonLabel)runButtonLabel=runButton.innerHTML;
- runButton.disabled=busy;
+ const blocked=Boolean(busy||runtimeBlocked());
+ runButton.disabled=blocked;
+ runButton.setAttribute('aria-disabled',String(blocked));
  runButton.setAttribute('aria-busy',String(busy));
  if(busy)runButton.textContent=label||'Running…';
  else runButton.innerHTML=runButtonLabel;
@@ -518,6 +656,18 @@ function stop(){
  clearRunTimers();selectionId++;
  for(const resolve of completionRequests.values())resolve({methods:[],receiverType:null});completionRequests.clear();
  ready=false;booting=false;pending=false;playgroundTraceVersion++;setRunBusy(false);
+ setOutputRunState({busy:false,stale:outputView.dataset.stale==='true'});
+}
+function stopActiveRun(){
+ const busy=runGuardActive||activeRun||queuedRun||pending||booting||rustAbort||previewController||previewWorker||previewTimer;
+ if(!busy)return false;
+ stop();stopLivePreview();
+ clearRunValues('Run stopped',valueRunEpoch);
+ status(stoppedStatus());$('#execution-note').textContent=stoppedNote();
+ playgroundStage?.stopped?.('Run stopped');
+ announceRun(stoppedAnnouncement());
+ if(runButton&&!runButton.hidden)runButton.focus?.({preventScroll:true});
+ return true;
 }
 async function requestMethods({receiver,chain,staticType}){
  const language=state.language;
@@ -614,11 +764,74 @@ async function complete(context){
   return {label,display:call?label+'()':label,insert:call?call.insert:label,cursorOffset:call?call.cursorOffset:undefined,description,signature:info.signature,returns:info.returns,receiverType:result.receiverType,detail:[description, owner, info.returns, inferred?.uncertain?'Tentative type':''].filter(Boolean).join(' · '),explore:{context,result,inferred,language:state.language}};
  })];
 }
+let parentSignature='', parentTitle=null, parentPathChips=[], parentMapChips=[];
+const parentChipKey=item=>item.part+'\u0000'+item.dataType+'\u0000'+item.title+'\u0000'+(item.blockArray?'1':'0');
+function syncParentChip(chip,item){
+ if(chip.textContent!==item.part)chip.textContent=item.part;
+ if(chip.dataset.type!==item.dataType)chip.dataset.type=item.dataType;
+ if(chip.title!==item.title)chip.title=item.title;
+ if(chip._parentKey!==item.key){chip.onclick=item.onclick;chip._parentKey=item.key;}
+}
+function syncParentTarget(target,chips,items,withTitle){
+ const valid=withTitle
+  ? Boolean(parentTitle&&target.firstElementChild===parentTitle&&target.childElementCount===chips.length+1&&chips.every((chip,index)=>target.children[index+1]===chip))
+  : target.childElementCount===chips.length&&chips.every((chip,index)=>target.children[index]===chip);
+ if(!valid){
+  while(chips.length>items.length){const extra=chips.pop();if(extra.parentNode===target)extra.remove();}
+  for(let index=0;index<items.length;index+=1){
+   let chip=chips[index];
+   if(!chip){chip=document.createElement('button');chip.type='button';chip.className='map-chip';chips[index]=chip;}
+   syncParentChip(chip,items[index]);
+  }
+  if(withTitle){
+   if(parentTitle.textContent!=='EXPRESSION PATH')parentTitle.textContent='EXPRESSION PATH';
+   target.replaceChildren(parentTitle,...chips);
+  }else target.replaceChildren(...chips);
+  return;
+ }
+ while(chips.length>items.length)chips.pop().remove();
+ for(let index=0;index<items.length;index+=1){
+  let chip=chips[index];
+  if(!chip){chip=document.createElement('button');chip.type='button';chip.className='map-chip';chips.push(chip);syncParentChip(chip,items[index]);target.append(chip);}
+  else syncParentChip(chip,items[index]);
+ }
+}
 function renderParents(context){
- const path=$('#parent-path'),map=$('#code-map-path');path.replaceChildren();map.replaceChildren();if(!context){map.textContent='Select a value or type a method chain.';return}
- const title=document.createElement('span');title.className='parent-label';title.textContent='EXPRESSION PATH';path.append(title);
- const parts=[context.receiver,...context.chain];let expression='';
-   parts.forEach((part,index)=>{expression+=index?(part.startsWith('[')?part:'.'+part):part;const current=expression;const type=inferContext(editor.getValue(),editor.getCaret(),state.language,context.receiver,context.chain.slice(0,index));const blockArray=context.blockResult&&index===parts.length-1&&['map','collect'].includes(part) && index===context.chain.indexOf(context.blockMethod)+1;for(const target of [path,map]){const button=document.createElement('button');button.type='button';button.className='map-chip';button.dataset.type=blockArray?'Array':type?.type||'';button.textContent=part;button.title='Inspect '+current+(blockArray?' · Array (block)':type?.type?' · '+type.type:'');button.onclick=()=>blockArray?inspectSelection(current,null,'Array'):inspectSelection(current);target.append(button)}});
+ const path=$('#parent-path'),map=$('#code-map-path');
+ if(!path||!map)return;
+ if(!context){
+  if(parentTitle?.parentNode===path||path.childNodes.length||map.childNodes.length||map.textContent!=='Select a value or type a method chain.'){
+   path.replaceChildren();map.replaceChildren();map.textContent='Select a value or type a method chain.';
+  }
+  parentSignature='';parentTitle=null;parentPathChips=[];parentMapChips=[];
+  return;
+ }
+ const source=editor?.getValue?.()||'',caret=editor?.getCaret?.()||0,language=state.language;
+ const parts=[context.receiver,...(context.chain||[])];
+ const items=[];let expression='';
+ for(let index=0;index<parts.length;index+=1){
+  const part=parts[index];
+  expression+=index?(part.startsWith('[')?part:'.'+part):part;
+  const current=expression;
+  const blockArray=Boolean(context.blockResult&&index===parts.length-1&&['map','collect'].includes(part)&&index===context.chain.indexOf(context.blockMethod)+1);
+  const type=blockArray?null:inferContext(source,caret,language,context.receiver,context.chain.slice(0,index));
+  const dataType=blockArray?'Array':type?.type||'';
+  const title='Inspect '+current+(blockArray?' · Array (block)':type?.type?' · '+type.type:'');
+  const item={part,dataType,title,blockArray,onclick:blockArray?()=>inspectSelection(current,null,'Array'):()=>inspectSelection(current)};
+  item.key=parentChipKey(item);
+  items.push(item);
+ }
+ const signature=items.map(item=>item.key).join('\u0001');
+ if(signature===parentSignature&&parentTitle?.parentNode===path&&parentTitle.textContent==='EXPRESSION PATH'&&parentPathChips.length===items.length&&parentMapChips.length===items.length){
+  const fieldOk=(chip,item)=>chip&&chip.parentNode&&chip._parentKey===item.key&&chip.textContent===item.part&&chip.dataset.type===item.dataType&&chip.title===item.title;
+  if(path.childElementCount===parentPathChips.length+1&&map.childElementCount===parentMapChips.length&&parentPathChips.every((chip,index)=>path.children[index+1]===chip&&fieldOk(chip,items[index]))&&parentMapChips.every((chip,index)=>map.children[index]===chip&&fieldOk(chip,items[index])))return;
+ }
+ if(!parentTitle){
+  parentTitle=document.createElement('span');parentTitle.className='parent-label';parentTitle.textContent='EXPRESSION PATH';
+ }
+ syncParentTarget(path,parentPathChips,items,true);
+ syncParentTarget(map,parentMapChips,items,false);
+ parentSignature=signature;
 }
 // The right rail has one visible pane at a time. Reveal Methods whenever an
 // explicit inspection starts so deep-code exploration is never hidden behind
@@ -1335,6 +1548,13 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  }).catch(()=>{});
  let snippets=null;try{snippets=await loadSnippets()}catch{}
  const exampleText=snippets?snippets.methodExample(language,methodType,name,info,methodGuide(language,name,doc)):'';
+ if(methodDock?.setRecord){
+  const topicUrl=info?.validation?.primaryUrl||info?.url||'';
+  methodDock.setRecord(buildMethodDockRecord({
+   name, methodType, methodReceiver, info, doc, example:exampleText, owner,
+   topic:{title:docsTitle,url:topicUrl}
+  }));
+ }
  if(exampleText){const example=document.createElement('pre');example.className='method-example';example.setAttribute('aria-label','Example for '+name);example.textContent=exampleText;detail.append(example)}
  const actions=document.createElement('div');actions.className='method-reader-actions';
  if(doc){const use=document.createElement('button');use.className='text-button method-use';use.type='button';use.textContent='Use example';use.onclick=()=>{editor.setValue(doc.insert);state.code[state.language]=doc.insert;save();editor.focus()};actions.append(use)}
@@ -1527,6 +1747,7 @@ function appendEntry(code,result,announce=true){
     cheerRun(runButton,{ok:result.ok});
   }
   const atEnd = followOutput;
+  if(announce)setOutputRunState({busy:false,stale:false});
   outputView.append(div);
   while(outputView.childElementCount>50)outputView.firstElementChild.remove();
   displayHistory();
@@ -1544,6 +1765,7 @@ function appendEntry(code,result,announce=true){
     const brainState={kind:result.ok?'success':'error',code,language:state.language,output:result,title:result.ok?'Latest playground run completed':'Latest playground run failed',host:outputView.closest('.output-panel') || outputView.parentElement};
     if(result.ok)publishBrainState({...brainState,compilerFailure:false});
     else void loadCompilerBaseline().then(({compilerBaseline})=>compilerBaseline(result,resultLanguage)).catch(()=>null).then(failure=>publishBrainState({...brainState,compilerFailure:Boolean(failure)}));
+    announceRun(completionAnnouncement({surface:'playground',ok:result.ok,error:result.error||result.stderr}));
   }
 }
 function inspect(result){currentMethods=result.methods||[];$('#inspection').hidden=false;$('#inspect-type').textContent=result.type;$('#inspect-value').textContent=result.value;renderMethods();}
@@ -1578,8 +1800,63 @@ function startQueuedRun(){
   revealRailPane('run');
   playgroundStage?.showOutput?.({reveal:false});
 }
-function ensureWorker(){
+function workerUrlFor(language,attempt=0){
+ const base=(language==='ruby'?'./ruby-worker.js':language==='python'?'./python-worker.js':'./javascript-worker.js')+'?v=20261217-run04';
+ return attempt>0?runtimeAssetUrl(base,attempt):base;
+}
+function retryLastRuntimeOnReconnect(){
+ const last=lastFailedRuntime;
+ if(!last || state.language!==last.runtime)return;
+ const source=editor?.getValue?.() ?? state.code[state.language] ?? '';
+ if(!String(source).trim())return;
+ lastFailedRuntime=null;
+ runtimeRetryAttempt=1;
+ queuedRun={code:source,language:last.runtime};
+ pending=true;
+ setRunBusy(true,'Starting…');
+ ensureWorker(1);
+}
+function handleRuntimeStartupFailure(error){
+ const failure=classifyRuntimeFailure(error);
+ const url=workerUrlFor(state.language,runtimeRetryAttempt);
+ runtimeRecovery.recordFailure({runtime:state.language,url,error});
+ const pendingRun=activeRun||queuedRun;
+ lastFailedRuntime={runtime:state.language,url,code:pendingRun?.code||editor?.getValue?.()||state.code[state.language]||''};
+ const offline=failure.kind==='offline' && typeof navigator!=='undefined' && navigator.onLine===false;
+ if(failure.retryable && !offline && runtimeRetryAttempt<1){
+  runtimeRetryAttempt+=1;
+  stop();
+  if(pendingRun){queuedRun={code:pendingRun.code,language:pendingRun.language};pending=true;setRunBusy(true,'Starting…');}
+  status('STARTING');
+  $('#execution-note').textContent=failure.message+' Retrying with a fresh copy…';
+  ensureWorker(runtimeRetryAttempt);
+  return;
+ }
+ void failRuntimeStartup(failure.message+' Run again to retry. Your draft is saved.');
+}
+addEventListener('online',()=>{runtimeRecovery.markOnline();retryLastRuntimeOnReconnect();});
+async function failRuntimeStartup(noteText=null){
+ const pendingRun=activeRun||queuedRun;
+ if(!lastFailedRuntime)lastFailedRuntime={runtime:state.language,url:workerUrlFor(state.language,runtimeRetryAttempt),code:pendingRun?.code||editor?.getValue?.()||state.code[state.language]||''};
+ clearLiveRubyError();editor?.clearErrorLine?.();
+ const message=noteText||'Runtime unavailable. Run again to retry, or use the language menu to switch. Your draft is saved.';
+ // Settle the active run as an error before stop() clears owners and journals.
+ if(pendingRun)emitRunState('error',{language:pendingRun.language,source:'manual'});
+ stop();status('ERROR');$('#execution-note').textContent=message;
+ playgroundStage?.fail?.('Could not load the runtime');
+ if(!pendingRun)return;
+ try{
+  const pipeline=await loadRunPipeline();
+  clearRunValues('This run has no values',pendingRun.valueEpoch??valueRunEpoch);
+  const result=pipeline.normalizeRunResult({ok:false,error:'Could not load the runtime.'},{language:pendingRun.language||''});
+  appendEntry(pendingRun.code,result);state.history.push(pipeline.historyEntry({language:pendingRun.language,code:pendingRun.code,result}));state.history=state.history.slice(-50);save();
+  emitRunComplete(result,{language:pendingRun.language,source:'manual',startedAt:pendingRun.startedAt});
+  status('ERROR');$('#execution-note').textContent=message;
+ }catch{}
+}
+function ensureWorker(attempt=0){
  if(worker || booting)return;
+ if(runtimeBlocked()){syncRuntimeAvailabilityUI();return}
  if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(state.language)){
   ready=true;status('READY');
   $('#execution-note').textContent=state.language==='rust'?'Rust runs as a fresh program. Codefield uses local rustc when it is installed, otherwise the public Rust Playground.':['c','cpp','go'].includes(state.language)?'Runs with a local toolchain when installed, otherwise Compiler Explorer. C++ snippets are wrapped in main().':'Run sends code to Compiler Explorer.';
@@ -1587,7 +1864,7 @@ function ensureWorker(){
   return;
  }
  booting=true;status('STARTING');$('#execution-note').textContent=state.language==='ruby'?'Loading Ruby into this browser. First load may take a moment.':state.language==='python'?'Loading Python into this browser…':'Starting JavaScript session…';
- try{worker=new Worker((state.language==='ruby'?'./ruby-worker.js':state.language==='python'?'./python-worker.js':'./javascript-worker.js')+'?v=20261214-core08',{type:'module'})}catch(e){booting=false;status('ERROR');setRunBusy(false);$('#execution-note').textContent=String(e);return}
+ try{worker=new Worker(workerUrlFor(state.language,attempt),{type:'module'})}catch(e){booting=false;handleRuntimeStartupFailure(e);return}
  const sessionWorker=worker;
  worker.onmessage=async event=>{
   if(worker!==sessionWorker)return;
@@ -1598,7 +1875,7 @@ function ensureWorker(){
    return;
   }
   if(message.type==='ready'){
-   clearTimeout(timer);booting=false;ready=true;status('READY');
+   clearTimeout(timer);booting=false;ready=true;runtimeRetryAttempt=0;lastFailedRuntime=null;runtimeRecovery.clear(state.language);status('READY');
    $('#execution-note').textContent=state.language==='ruby'?'Ruby runs in your browser. State lasts until reset or reload.':state.language==='python'?'Python runs in your browser. State lasts until reset or reload.':'JavaScript runs in your browser. Use var or globalThis for names you want to reuse.';
    if(queuedRun)startQueuedRun();else{setRunBusy(false);queueInference(editor.getValue(),editor.getCaret())}
    return;
@@ -1610,7 +1887,7 @@ function ensureWorker(){
    const pipeline=await loadRunPipeline();
    if(!runGuard.is(id) || message.id!==id)return;
    if(!finishRun(id))return;
-   if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
+   if(!runStillApplies('manual')){markRunStale();return}
    const result=pipeline.normalizeRunResult(message.result,{language});
    if(code===editor.getValue())showRunValues(result,run.valueEpoch);
    delete result.observations;delete result.observationsLimited;
@@ -1629,42 +1906,70 @@ function ensureWorker(){
    // A failure caused by runtime startup has no run id. A failure for a run
    // must carry the matching id, so a late worker error cannot fail a newer run.
    if(message.id != null && (!run || !runGuard.is(run.id) || message.id!==run.id))return;
-   if(!run){stop();status('ERROR');$('#execution-note').textContent='Runtime error: '+message.error+' Use Reset session to retry.';return}
+   if(!run){handleRuntimeStartupFailure(new Error(message.error||'Runtime failed to start.'));return}
    const id=run.id,code=run.code,language=run.language;
    const pipeline=await loadRunPipeline();
    if(!runGuard.is(id))return;
    if(!finishRun(run.id))return;
-   if(!runStillApplies('manual')){stop();status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
+   if(!runStillApplies('manual')){markRunStale({stopRuntime:true});return}
    const result=pipeline.normalizeRunResult({ok:false,error:'Runtime error: '+message.error},{language});
    clearRunValues('This run has no values',run.valueEpoch);
    appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
-   stop();status('ERROR');$('#execution-note').textContent='Runtime error: '+message.error+' Use Reset session to retry.';
-   if(playgroundStage?.isRunning())playgroundStage.fail('Runtime error');
    emitRunState('error',{language,source:'manual'});
+   stop();status('ERROR');$('#execution-note').textContent='Runtime error: '+message.error+' Run again to retry.';
+   if(playgroundStage?.isRunning())playgroundStage.fail('Runtime error');
    emitRunComplete(result,{language,source:'manual',startedAt:run.startedAt});
   }
  };
- worker.onerror=()=>{
+ worker.onerror=event=>{
   if(worker!==sessionWorker)return;
-  clearLiveRubyError();editor?.clearErrorLine?.();
-  const pendingRun=activeRun||queuedRun;
-  const finishError=()=>{
-   stop();status('ERROR');$('#execution-note').textContent='Runtime unavailable. Run again to retry, or use the language menu to switch. Your draft is saved.';
-   if(playgroundStage?.isRunning())playgroundStage.fail('Could not load the runtime');
-  };
-  if(!pendingRun){finishError();return;}
-  void loadRunPipeline().then(pipeline=>{
-   if(worker!==sessionWorker)return;
-   clearRunValues('This run has no values',pendingRun.valueEpoch ?? valueRunEpoch);
-   const result=pipeline.normalizeRunResult({ok:false,error:'Could not load the runtime.'},{language:pendingRun?.language||''});
-   appendEntry(pendingRun.code,result);state.history.push(pipeline.historyEntry({language:pendingRun.language,code:pendingRun.code,result}));state.history=state.history.slice(-50);save();
-   emitRunState('error',{language:pendingRun.language,source:'manual'});
-   emitRunComplete(result,{language:pendingRun.language,source:'manual',startedAt:pendingRun.startedAt});
-   finishError();
-  }).catch(finishError);
+  handleRuntimeStartupFailure(new Error(event?.message||'Runtime worker failed to load.'));
  };
- timer=setTimeout(()=>{stop();status('TIMEOUT');$('#execution-note').textContent='Runtime startup timed out. Reset the session to try again.'},60000);
+ timer=setTimeout(()=>{
+  if(worker!==sessionWorker)return;
+  void failRuntimeStartup('Runtime startup timed out. Run again to retry.');
+ },RUN_LIMITS.startMs);
  if(state.language==='ruby')worker.postMessage({type:'init'});
+}
+async function runStreamingLocal(language,code,signal){
+ if(!['go','rust'].includes(language)||typeof fetch!=='function')return null;
+ let streamModule,localModule;
+ try{[streamModule,localModule]=await Promise.all([import('./trace-stream.js'),import('./local-execution.js')]);}catch{return null;}
+ const host=$('#output');
+ const basePainter=host?streamModule.createTraceDiffPainter({host,document,now:()=>Date.now()}):null;
+ let started=false;
+ const painter=basePainter?{
+  onEvent(event){if(event.type==='compile.finished'&&!started){started=true;host.replaceChildren();host.dataset.streaming='true';}basePainter.onEvent(event);},
+  paint(event){return basePainter.paint(event);},
+  stats(){return basePainter.stats();}
+ }:null;
+ let streamed=null;
+ try{streamed=await localModule.runLocalTraceStream({language,code,signal,painter});}catch{}
+ if(host)delete host.dataset.streaming;
+ if(!streamed)return null;
+ const compile=streamed.compile||{};
+ const finished=streamed.events.find(event=>event.type==='run.finished');
+ const stdout=[],stderr=[];
+ for(const event of streamed.events){
+  if(event.type!=='trace.diff')continue;
+  const line=streamModule.formatTraceDiff(event);
+  if(!line)continue;
+  if(event.stream==='stderr')stderr.push(line.replace(/^! /,''));
+  else stdout.push(line);
+ }
+ const diagnostics=(Array.isArray(compile.diagnostics)?compile.diagnostics:[]).map(item=>item?.message||String(item||'')).filter(Boolean);
+ const ok=Boolean(streamed.ok&&compile.ok&&finished?.ok);
+ const output=stdout.join('\n');
+ const stderrText=[...stderr,...diagnostics].filter(Boolean).join('\n');
+ return {
+  ok,output,stderr:stderrText,
+  error:ok?'':(compile.error||finished?.error||diagnostics[0]||streamed.error||'Execution failed.'),
+  value:ok?'Program finished':'',
+  provider:'local',tool:language==='go'?'go':'rustc',phase:compile.ok?'run':'compile',
+  ...(Number.isFinite(finished?.exitCode)?{exitCode:finished.exitCode}:{}),
+  ...(Number.isFinite(finished?.durationMs)?{durationMs:finished.durationMs}:{}),
+  ...(Number.isFinite(compile.compileMs)?{compileMs:compile.compileMs}:{})
+ };
 }
 async function compileProgram(language,code,signal){
  const {mapResultWithOfficial}=await import('../src/official-error.js');
@@ -1680,6 +1985,10 @@ async function compileProgram(language,code,signal){
   return {...r,...(traced&&r.ok?splitCObservations(r.output||''):{observations:[]})};
  }
  if(language!=='rust'){
+  if(language==='go'){
+   const streamed=await runStreamingLocal('go',code,signal);
+   if(streamed)return {...mapResultWithOfficial(streamed,0,language),value:streamed.value ?? (streamed.ok?'Program finished':'')};
+  }
   const r=await runProgram(language,code,{signal});
   // Short C++ snippets get a generated main and includes. Map any diagnostic
   // coordinates back to the snippet the learner can actually edit.
@@ -1690,6 +1999,8 @@ async function compileProgram(language,code,signal){
   const {runLocalProgram}=await import('./local-execution.js');
   const program=rustProgram(debugSource(language,code),$('#rust-wrap-toggle').checked);
   const offset=program.wrapped?1:0;
+  const streamed=await runStreamingLocal('rust',program.code,signal);
+  if(streamed)return {...mapResultWithOfficial(streamed,offset,'rust'),value:streamed.value||(streamed.ok?'Program finished':'')};
   const local=await runLocalProgram('rust',program.code,{signal});
   if(local)return {...mapResultWithOfficial(local,offset,'rust'),value:local.value||(local.ok?'Program finished':'')};
   const response=await fetch('https://play.rust-lang.org/execute',{method:'POST',headers:{'Content-Type':'application/json'},signal:signal,body:JSON.stringify({channel:'stable',mode:'debug',edition:'2021',crateType:'bin',tests:false,code:program.code,backtrace:false})});
@@ -1715,14 +2026,14 @@ async function runCompiled(code,language,runId,valueEpoch){
  emitRunState('start',{language,source:'manual'});
  const controller=new AbortController();
  rustAbort=controller;
- const deadline=setTimeout(()=>controller.abort(),45000);
+ const deadline=setTimeout(()=>controller.abort(),RUN_LIMITS.compileMs);
  try{
   ({compilerBaseline}=await loadCompilerBaseline());
   const raw=await compileProgram(language,code,controller.signal);
   if(!runGuard.is(runId) || rustAbort!==controller)return;
   const result=pipeline.normalizeRunResult(raw,{language});
   if(!finishRun(runId))return;
-  if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
+  if(!runStillApplies('manual')){markRunStale();return}
      const compilerFailure=!result.ok && Boolean(compilerBaseline(result,language));
    showRunValues(result,valueEpoch);
   appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
@@ -1737,7 +2048,7 @@ async function runCompiled(code,language,runId,valueEpoch){
   if(compilerFailure)void revealCompilerOutput(result,language);
  }catch(error){
   if(runGuard.is(runId) && rustAbort===controller){
-   if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
+   if(!runStillApplies('manual')){markRunStale();return}
    const timed=controller.signal.aborted;
    const result=pipeline.normalizeRunResult({ok:false,error:timed?'Compiler request timed out.':String(error?.message||error)},{language});
    if(finishRun(runId)){
@@ -1759,7 +2070,20 @@ async function runCompiled(code,language,runId,valueEpoch){
 let previewController;
 let lastAutoRun=null;
 const recentPreviews=new Map();
-function stopLivePreview(){liveTraceToken++;previewController?.abort();previewController=null;clearTimeout(previewTimer);clearTimeout(previewTimeout);if(previewWorker)previewWorker.terminate();previewWorker=null;if(runOwnerIds.auto!==null||journalIds.auto!==null)dropOwnedRun('auto','cancelled')}
+function stopLivePreview(){liveTraceToken++;livePreviewEngine?.cancel();previewController?.abort();previewController=null;clearTimeout(previewTimer);clearTimeout(previewTimeout);if(previewWorker)previewWorker.terminate();previewWorker=null;if(runOwnerIds.auto!==null||journalIds.auto!==null)dropOwnedRun('auto','cancelled')}
+livePreviewEngine=createLivePreviewEngine({apply:({language,code,preview})=>{
+ if(!preview?.supported)return;
+ if(state.language!==language||editor?.getValue?.()!==code)return;
+ const output=$('#live-preview-output');
+ if(!output)return;
+ const valueEpoch=beginValueRun();
+ clearRunValues('Preview updated',valueEpoch);
+ output.dataset.verification='estimated';
+ output.setAttribute('aria-label','Estimated output, waiting for runtime');
+ output.textContent=preview.output||'No output';
+ const previewStatus=$('#live-preview-status');
+ if(previewStatus)previewStatus.textContent='Preview updated; full trace after you pause';
+}});
 function beginValueRun() {
   return ++valueRunEpoch;
 }
@@ -1840,27 +2164,6 @@ function showLiveTrace(trace, source) {
   const status = $('#live-preview-status');
   if (status && trace?.steps?.length) status.textContent = $('#live-preview-toggle')?.checked ? 'Fresh trace after you pause' : 'Run trace';
 }
-function traceLivePreview(code, language) {
-  // Map every complete auto-run, not just loops and branches. A short program
-  // such as `word.chars` still has useful line and value beats in the Atlas.
-  if (!['ruby', 'javascript'].includes(language) || !String(code || '').trim()) {
-    // A previous preview may have started mapping and then lost its source; do
-    // not leave the Atlas spinning on a program that no longer has a trace.
-    if (!activeRun && playgroundStage?.isRunning()) playgroundStage.traceSettled?.('Preview updated');
-    return;
-  }
-  const status = $('#live-preview-status');
-  if (status) status.textContent = 'Mapping this run…';
-  // Auto-run and Run share one mapping path, so an auto-run also turns the
-  // Atlas from IDLE to READY and seeds the execution scene exactly like a
-  // manual run. It used to update only the live insight and leave Atlas idle.
-  mapPlaygroundRun(code, language).then(() => {
-    if (!editor || editor.getValue() !== code || state.language !== language) return;
-    if (status) status.textContent = 'Fresh trace after you pause';
-  }).catch(() => {
-    if (editor?.getValue() === code && state.language === language && status) status.textContent = 'Live trace unavailable';
-  });
-}
 function queueLivePreview(){
  stopLivePreview();const output=$('#live-preview-output');
  // After a manual Run, the first edit should return the reader to the live
@@ -1877,7 +2180,7 @@ function queueLivePreview(){
  output.removeAttribute('aria-label');
  const hint=probePreview(editor.getValue());
  if(!$('#live-preview-toggle').checked){if(previewStatus)previewStatus.textContent='Auto-run is off';output.textContent=hint || 'Enable auto-run to preview your code as you type.';return}
- if(['rust','c','cpp','csharp','java','crystal','go','elixir','python'].includes(state.language)){
+ if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(state.language)){
   const language=state.language,code=editor.getValue();
   if(!fastEstimate){
    output.textContent=hint || 'Waiting for you to pause…';
@@ -1905,7 +2208,7 @@ function queueLivePreview(){
    const valueEpoch=beginValueRun();
    const startedAt=performance.now();
    if(!emitRunState('start',{language,source:'auto'})){if(previewController===controller)previewController=null;return}
-   previewTimeout=setTimeout(()=>controller.abort(),45000);
+   previewTimeout=setTimeout(()=>controller.abort(),RUN_LIMITS.compileMs);
    if(!estimate)output.textContent='Running preview…';
    try{
     const result=await compileProgram(language,code,controller.signal);
@@ -1947,8 +2250,11 @@ function queueLivePreview(){
   },1200);
   return;
  }
- if(!['ruby','javascript'].includes(state.language)){output.textContent='Use Run code for this language.';return}
- const language=state.language,code=editor.getValue();output.textContent=hint || 'Waiting for you to pause…';
+ if(!['ruby','javascript','python'].includes(state.language)){output.textContent='Use Run code for this language.';return}
+ const language=state.language,code=editor.getValue();
+ const fast=language==='ruby'?null:previewProgram(language,code);
+ if(fast?.supported)livePreviewEngine.schedule(language,code);
+ else output.textContent=hint || 'Waiting for you to pause…';
  previewTimer=setTimeout(async()=>{
   // Do not execute a half-typed member such as `word.ch` while the completion
   // list is open. Ruby would report an undefined method and replace the useful
@@ -2004,6 +2310,7 @@ function queueLivePreview(){
 try { const saved=localStorage.getItem('codefield.playground.autorun'); $('#live-preview-toggle').checked=saved===null?['ruby','python','javascript'].includes(state.language):saved==='1' && ['ruby','python','javascript'].includes(state.language); } catch {}
 $('#live-preview-toggle').onchange=()=>{try{localStorage.setItem('codefield.playground.autorun',$('#live-preview-toggle').checked?'1':'0')}catch{} queueLivePreview();};
 function execute(){
+ if(runtimeBlocked()){syncRuntimeAvailabilityUI();return}
  if(runButton?.disabled)return;
  followOutput=true;latestButton.hidden=true;
  const language=state.language,code=editor.getValue();
@@ -2016,8 +2323,13 @@ function execute(){
  stopLivePreview();
  clearLiveRubyError();editor?.clearErrorLine?.();
  if(!ready){
+  const hasOutput=hasRunOutput();
+  setOutputRunState({busy:true,stale:hasOutput});
   playgroundStage?.showOutput?.({reveal:false});
-  pending=true;queuedRun={code,language};setRunBusy(true,'Starting…');ensureWorker();return;
+  pending=true;queuedRun={code,language};setRunBusy(true,'Starting…');
+  status(hasOutput?'STARTING · PREVIOUS OUTPUT STALE':'STARTING');
+  $('#execution-note').textContent=freshExecutionNote(language);
+  ensureWorker();return;
  }
  // Running again replaces the previous run's record, so its result can never
  // land on the new program or leave the rail spinning.
@@ -2045,41 +2357,47 @@ function startRun(code,language){
  // must not leave old Ruby names under the new program's output.
  clearRunValues('Running… values update when this run finishes',valueEpoch,'Running…');
  submittedCode=code;pending=false;
- setRunBusy(true,'Running…');status('RUNNING');playgroundStage?.begin();
+ const hasOutput=hasRunOutput();
+ setOutputRunState({busy:true,stale:hasOutput});
+ setRunBusy(true,'Running…');status(outputStatusLabel({busy:true,hasOutput}));playgroundStage?.begin();
+ $('#execution-note').textContent=freshExecutionNote(language);
  const compiled=['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language);
  void loadRunPipeline().then(pipeline=>{
   if(!runGuard.is(id))return;
   if(compiled){runCompiled(code,language,id,valueEpoch);return}
   if(!worker || !ready){
-   runGuard.cancel();activeRun=null;pending=true;queuedRun={code,language};setRunBusy(true,'Starting…');ensureWorker();return;
+   runtimeRetryAttempt=0;runGuard.cancel();activeRun=null;pending=true;queuedRun={code,language};setRunBusy(true,'Starting…');ensureWorker();return;
   }
   clearTimeout(timer);
   emitRunState('start',{language,source:'manual'});
   worker.postMessage({type:'run',id,code,observe:language==='ruby'});
-  timer=setTimeout(()=>timeoutRun(id),10000);
+  timer=setTimeout(()=>timeoutRun(id),RUN_LIMITS.runMs);
  }).catch(()=>{
   if(!finishRun(id))return;
+  setOutputRunState({busy:false,stale:false});
   status('ERROR');$('#execution-note').textContent='The run could not start. Press Run to retry.';
+  playgroundStage?.fail?.('Could not start');
+  announceRun(completionAnnouncement({surface:'playground',ok:false,error:'The run could not start.'}));
  });
 }
 function timeoutRun(id){
  const run=activeRun;
  if(!run || !runGuard.is(id))return;
  if(!finishRun(id))return;
- if(!runStillApplies('manual')){status('STALE');$('#execution-note').textContent='The code changed during that run. Press Run again for the new code.';return}
+ if(!runStillApplies('manual')){markRunStale();return}
  playgroundTraceVersion++;
  if(worker)worker.terminate();
  worker=null;ready=false;booting=false;
  clearRunValues('This run has no values',run.valueEpoch);
  if(!runPipeline)return;
- const result=runPipeline.normalizeRunResult({ok:false,error:'Execution timed out after 10 seconds.'},{language:run.language});
+ const result=runPipeline.normalizeRunResult({ok:false,error:timeoutMessage(RUN_LIMITS.runMs)},{language:run.language});
  appendEntry(run.code,result);state.history.push(runPipeline.historyEntry({language:run.language,code:run.code,result}));state.history=state.history.slice(-50);save();
- status('TIMEOUT');$('#execution-note').textContent='Execution stopped after 10 seconds. The runtime was reset; press Run to start a fresh session.';
+ status('TIMEOUT');$('#execution-note').textContent=`${timeoutMessage(RUN_LIMITS.runMs)} The runtime was reset; press Run to start a fresh session.`;
  if(playgroundStage?.isRunning())playgroundStage.fail('Execution timed out');
  emitRunState('error',{language:run.language,source:'manual'});
  emitRunComplete(result,{language:run.language,source:'manual',startedAt:run.startedAt});
 }
-function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();resetCheer();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();scheduleCodeMap();queueLivePreview();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();scheduleCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(async()=>{if(await latestCompilerFailure(language))await revealCompilerOutput();},0);
+function selectLanguage(language){delete document.querySelector('#editor').exploreTrace;if(['c','elixir','go'].includes(language))void warmLanguageOperations();if(language!==state.language){if(['rust','c','cpp','csharp','java','crystal','go','elixir'].includes(language))$('#live-preview-toggle').checked=false;else{try{$('#live-preview-toggle').checked=localStorage.getItem('codefield.playground.autorun')!=='0'}catch{$('#live-preview-toggle').checked=true}}}activeProblem=null;stop();runtimeRetryAttempt=0;lastFailedRuntime=null;runtimeRecovery.clear();resetCheer();stopLivePreview();clearLiveRubyError();playgroundStage?.reset();explorationKey='';selectedItems=null;selectedReceiver='';selectedType='';selectedOwners={};selectedIsInferred=false;$('#selected-panel').hidden=true;$('#reference-list').hidden=false;$('#selected-detail').hidden=true;selectedMethodName='';if(methodReaderTitle)methodReaderTitle.textContent='Method details';if(methodReaderMeta)methodReaderMeta.textContent='';if(methodReaderEmpty)methodReaderEmpty.hidden=false;setMethodReaderOpen(false);$('#method-list-empty').hidden=false;$('#parent-path').replaceChildren();state.language=language;showReference();methodDock?.setRecord?.(null);methodDock?.show('methods');$('#selected-expression').textContent='';$('#selected-message').textContent='';$('#selected-search').value='';problemControl?.onLanguageChange();const data=content[language];if(editor)editor.destroy();editor=createEditor('#editor',{language,surface:'playground',playground:true,onOptionalMount:()=>{mountInsightsInFlow();},ctrlEnter:'run',value:typeof state.code[language]==='string'?state.code[language]:data.starter,label:`${language} code editor`,tokenize:tokenizers[language],complete,onCompletionHighlight:previewCompletion,onCompletionAccept:item=>{clearMethodPreview();acceptedCompletion=item||null;acceptedHold=item?{label:item.label,expression:item.previewExpression,ownerType:item.explore?.result?.receiverType||'',until:performance.now()+1200}:null;lastPreview=null;},onCompletionClose:({accepted,reason}={})=>{if(accepted){clearMethodPreview();return}if(reason==='escape'){clearMethodPreview();restorePreviewParent()}else if(methodCard.completion){clearMethodPreview();if(!activeLoopCall())setMethodReaderOpen(false)}},onSelection:inspectSelection,onEscape:()=>restorePreviewParent(),onSetValue:()=>{problemControl?.onEdit();clearLiveRubyError();editor?.clearErrorLine?.();refreshRustWrapper();scheduleCodeMap();queueLivePreview();markOutputEdited();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,editor?.getValue()||'');},autoIndent:autoIndentEnabled(),formatOnEnter:formatOnEnterEnabled(),onChange:(value,info)=>{problemControl?.onEdit();editor?.clearErrorLine?.();state.code[state.language]=value;scheduleSave();if(accountSyncReady&&!applyingAccountSync)playgroundDraftChanged(state.language,value);refreshRustWrapper();scheduleCodeMap();queueInference(value,info.caret);scheduleMethodPreviewRefresh();queueLivePreview();markOutputEdited();}});mountRunAtlasAfterEditor();mountInsightsInFlow();playgroundStage?.attach?.();refreshRustWrapper();updateCodeMap();$('#language').value=language;$('#file-name').textContent=data.filename;$('#editor-hint').textContent=language==='ruby'?'Ruby · persistent session':language==='python'?'Python · browser worker':language==='javascript'?'JavaScript · persistent worker':language==='rust'?'Rust · local rustc when available':language==='elixir'?'Elixir · execution unavailable':['c','cpp','go'].includes(language)?data.filename+' · local compiler when available':data.filename+' · run sends code to Compiler Explorer';$('#challenge-title').textContent=data.exercise.title;$('#challenge-text').textContent=data.exercise.text;$('#hint-text').textContent=data.exercise.hint;$('#hint-text').hidden=true;$('#hint').textContent='Show hint';$('#search').value='';$('#selected-search').value='';$('#inspection').hidden=true;setOutputRunState({busy:false,stale:false});$('#output').replaceChildren();displayHistory();for(const item of state.history.filter(h=>h.language===language))appendEntry(item.code,item.result,false);showReference();const saved=save();setCodeSource((typeof state.code[language]==='string'&&state.code[language]!==data.starter)?'Draft restored':'Starter',saved);setTimeout(async()=>{if(await latestCompilerFailure(language))await revealCompilerOutput();},0);
  const previewHint=probePreview(editor.getValue());
  const previewOutput=$('#live-preview-output');
  if(previewOutput) {
@@ -2090,6 +2408,7 @@ function selectLanguage(language){delete document.querySelector('#editor').explo
  }
  const previewStatus=$('#live-preview-status');if(previewStatus)previewStatus.textContent='Idle';
  status('IDLE');
+ syncRuntimeAvailabilityUI();
  $('#execution-note').textContent='Runtime starts on your first Run or edit.';
  // Populate the starter at every width from the built-in catalogue without booting a worker.
  // The first pass waits for a gesture or a quiet fallback so the 85 KiB
@@ -2104,7 +2423,16 @@ $('#selected-clear').onclick=()=>{selectionId++;selectedItems=null;selectedRecei
 $('#starter').onclick=()=>{const text=activeProblem?.language===state.language?activeProblem.starter:content[state.language].exercise.starter;editor.setValue(text);state.code[state.language]=text;const saved=save();setCodeSource(activeProblem?.language===state.language?'Problem starter':'Starter',saved);editor.focus()};
 $('#hint').onclick=()=>{const el=$('#hint-text');el.hidden=!el.hidden;$('#hint').textContent=el.hidden?'Show hint':'Hide hint'};
 $('#reset').onclick=()=>{if(editor.getValue()!==content[state.language].starter)captureVersion('Before reset');activeProblem=null;stop();resetCheer();playgroundStage?.reset();editor.setValue(content[state.language].starter);state.code[state.language]=content[state.language].starter;const saved=save();setCodeSource('Starter',saved);$('#inspection').hidden=true;status('IDLE');$('#execution-note').textContent='Session reset. Press Run to start a fresh runtime.'};
-$('#clear').onclick=()=>{$('#output').replaceChildren();displayHistory();state.history=state.history.filter(h=>h.language!==state.language);save()};
+$('#clear').onclick=()=>{
+ if (activeRun || queuedRun || pending || booting) stop();
+ setOutputRunState({busy:false,stale:false});
+ $('#output').replaceChildren();displayHistory();
+ status('IDLE');
+ $('#execution-note').textContent=freshExecutionNote();
+ playgroundStage?.reset?.('Ready');
+ state.history=state.history.filter(h=>h.language!==state.language);
+ save();
+};
 $('#notes').value=state.notes||'';$('#notes').oninput=e=>{state.notes=e.target.value;save()};
 $('#find-toggle').onclick=()=>{ $('#find-bar').hidden=false; $('#find-input').focus(); };
 $('#find-close').onclick=()=>{ $('#find-bar').hidden=true; $('#find-message').textContent=''; editor.focus(); };
@@ -2319,7 +2647,7 @@ function showMethods(){
 }
 
 async function mapPlaygroundRun(code,language,ok=true,recordedData=null){
-  if(!['ruby','javascript'].includes(language))return;
+  if(!['ruby','javascript','python'].includes(language))return;
   const token=++playgroundTraceVersion;
   playgroundStage?.traceStarted?.();
   try{
@@ -2332,6 +2660,14 @@ async function mapPlaygroundRun(code,language,ok=true,recordedData=null){
     lastTraceStep={index:Math.max(0,index),total:steps.length,line:Number.isFinite(currentStep?.line)?currentStep.line:null};
     editor.setTrace(recorded.trace);
     editor.setTraceSteps(steps,Math.max(0,index),next=>editor.selectTraceStep?.(next));
+    if(language==='python' && !recordedData){
+      const observations=observationsFromTrace(recorded.trace);
+      if(observations.length){
+        editor.valueHistory?.show(observations,false);
+        editor.setObservedValues(observations,'Last observed');
+        updateCodeMap();
+      }
+    }
     document.querySelector('#editor').exploreTrace={language,source:code,trace:recorded.trace};
     showLiveTrace(recorded.trace, code);
     const traceOk = ok && recorded.trace?.status !== 'error';
@@ -2375,7 +2711,7 @@ try{
 // The editor is the single source of truth, so a spoken replace or select is
 // the same operation the learner gets, including undo and draft saving.
 registerCoreCommand('run',()=>{execute();return {ok:true}});
-registerCoreCommand('stop',()=>{stop();return {ok:true}});
+registerCoreCommand('stop',()=>{stopActiveRun();return {ok:true}});
 registerCoreCommand('snapshot',()=>({ok:true,language:state.language,code:editor?.getValue?.()||'',selection:editor?.getSelection?.()||'',range:editor?.getSelectionRange?.()||null}));
 if($('#save-status'))$('#save-status').textContent=restoredDraft?'Draft restored':'Starter';
 accountSyncReady=true;
@@ -2728,3 +3064,64 @@ function warmRuntimeAfterIntent(event){
 const warmWorkspace = document.querySelector('.workspace');
 warmWorkspace?.addEventListener('keydown', warmRuntimeAfterIntent, {passive:true});
 warmWorkspace?.addEventListener('focusin', warmRuntimeAfterIntent, {passive:true});
+
+// OPS03: offline runtime availability. The Files workspace and Playground share
+// the same readiness controller from pwa.js; the Playground uses it to gate Run
+// so offline users never get a run control that cannot start.
+function currentRuntimeAvailability(language=state.language){
+ try{
+  const controller=offlineReadiness||window.__cfOfflineReadiness||null;
+  return controller?.availability?.(language)||null;
+ }catch{return null}
+}
+function runtimeBlocked(){
+ const info=currentRuntimeAvailability();
+ return Boolean(info && info.available===false);
+}
+function syncRuntimeAvailabilityUI(){
+ const info=currentRuntimeAvailability();
+ if(!info || !runButton)return;
+ const offline=typeof navigator!=='undefined' && navigator.onLine===false;
+ const blocked=info.available===false;
+ runButton.dataset.runtimeAvailable=String(info.available);
+ runButton.dataset.availabilityMode=String(info.mode||'');
+ runButton.dataset.offline=String(offline);
+ if(blocked){
+  runButton.disabled=true;
+  runButton.setAttribute('aria-disabled','true');
+  $('#execution-note').textContent=info.reason||(offline?'This runtime is not available offline.':'This runtime is unavailable.');
+  offlineNoteShowing=true;
+  return;
+ }
+ runButton.removeAttribute('aria-disabled');
+ const busy=Boolean(activeRun||queuedRun||pending||booting);
+ if(!busy)setRunBusy(false);
+ if(info.reason && info.mode==='remote')runButton.title=info.reason;
+ else runButton.removeAttribute('title');
+ if(offline){
+  $('#execution-note').textContent='Offline · '+(info.label||'Runtime')+(info.available?' is ready.':'');
+  offlineNoteShowing=true;
+ }else if(offlineNoteShowing){
+  $('#execution-note').textContent=freshExecutionNote(state.language);
+  offlineNoteShowing=false;
+ }
+}
+function ensureOfflineReadiness(){
+ if(offlineReadiness)return Promise.resolve(offlineReadiness);
+ if(window.__cfOfflineReadiness){offlineReadiness=window.__cfOfflineReadiness;return Promise.resolve(offlineReadiness);}
+ return import('./offline-readiness.js').then(({getOfflineReadiness})=>{
+  if(!offlineReadiness){
+   const fetchImpl=typeof fetch==='function'?fetch.bind(globalThis):null;
+   offlineReadiness=window.__cfOfflineReadiness||getOfflineReadiness({window,document,navigator,fetchImpl});
+   window.__cfOfflineReadiness=offlineReadiness;
+   if(!offlineReadiness.state?.initialized)void offlineReadiness.refresh();
+  }
+  return offlineReadiness;
+ }).catch(()=>null);
+}
+window.__cfRuntimeAvailability=language=>currentRuntimeAvailability(language);
+addEventListener('cf:offline-readiness',()=>syncRuntimeAvailabilityUI());
+addEventListener('online',()=>syncRuntimeAvailabilityUI());
+addEventListener('offline',()=>syncRuntimeAvailabilityUI());
+void ensureOfflineReadiness().then(()=>syncRuntimeAvailabilityUI());
+syncRuntimeAvailabilityUI();

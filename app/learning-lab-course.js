@@ -1,6 +1,6 @@
 import { $, $$, node } from './learning-lab-dom.js';
 import { LESSONS, SOURCES, STAGES, LAB_FACTS, courseMetaLabel, courseStart } from './learning-lab-data.js';
-import { LEARN_PROGRESS_KEY, readLearnProgress } from './learn-progress.js';
+import { LEARN_HUB_STORAGE_KEYS, readHubLessonCompletions } from './learn-hub.js';
 
 function lessonHref(id) {
   return `./learn.html?lesson=${encodeURIComponent(id)}&language=javascript`;
@@ -11,10 +11,7 @@ export function mountCourse() {
   const sources = $('#source-grid');
 
   function render() {
-    const progress = readLearnProgress();
-    const completed = progress.completed && typeof progress.completed === 'object' && !Array.isArray(progress.completed)
-      ? progress.completed
-      : {};
+    const completed = readHubLessonCompletions();
     const startState = courseStart(completed);
     const meta = $('#course-meta');
     if (meta) meta.textContent = courseMetaLabel(startState.doneCount);
@@ -67,7 +64,7 @@ export function mountCourse() {
 
   render();
   window.addEventListener('storage', event => {
-    if (event.key === LEARN_PROGRESS_KEY || event.key === null) render();
+    if (event.key === null || LEARN_HUB_STORAGE_KEYS.includes(event.key)) render();
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) render();

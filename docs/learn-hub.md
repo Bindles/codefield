@@ -1,0 +1,101 @@
+# One Learn hub (C01)
+
+## Route rule
+
+`app/learn-hub.js` is the Learn route map. `learn.html` is the one
+learner-facing Learn hub. Three old URLs redirect to it with their query and
+hash kept:
+
+- `learn-v2.html`
+- `beginner.html`
+- `first-problem.html`
+
+When an old link has `language=javascript|ruby|rust|go` and no `lesson`, the
+redirect adds that language's first lesson. An explicit `lesson` always wins.
+Other parameters such as `journey`, `course`, `path`, and `recall` are kept,
+and the hash is kept too.
+
+The dedicated tracks and labs stay separate because each has a distinct job
+and a link back to Learn:
+
+| Route | Role | Job | Link back |
+| --- | --- | --- | --- |
+| `learn.html` | hub | Guided lessons with checkpoints and Practice handoff | — |
+| `learning-lab.html` | lab | Attention, memory, and practice course | `learn.html?lesson=ltl-01-loop` |
+| `learning-paths.html` | lab | Skill-path overview with linked lessons | `learn.html?...` |
+| `original-track.html` | track | 27 Codefield original challenges | `learn.html?lesson=forge-line-keeper-lamp` |
+| `ruby-trail.html` | track | Ruby lessons, reference, and notebook | `learn.html?lesson=ruby-hello` |
+| `rustlings.html` | track | Rustlings comparison and rebuilt track | `learn.html?lesson=rlm-01-first-contact` |
+| `bug-hunt.html` | lab | Find the cause in broken code | `learn.html?recall=1` |
+
+The primary navigation has one Learn entry (`./learn.html`). The combined
+Learn catalog has 253 lessons and 16 tracks with no duplicate lesson or track
+ID. Every first-lesson redirect resolves to a real lesson ID.
+
+## One next-lesson rule
+
+`nextLessonStep({sequence, currentLessonId, track, tracks, hasLesson})` owns
+the footer decision for Learn:
+
+1. The next lesson in the current track.
+2. The first lesson of the next track.
+3. The Learning Lab finish action for the reflective path.
+4. The full path review for the final programming path.
+
+`learn.js` calls this helper in its lesson footer.
+
+## One Practice handoff
+
+`learnPracticeHref({lessonId, problem, language, fromHref, storage})` uses U04
+`contextHref` to send the learner to `problems-v2.html` with:
+
+- `p=<problem>` and `mode=problem`;
+- `lesson` and `fromLesson`;
+- the same `language`, `project`, `file`, and non-conflicting context;
+- other flow parameters from the current Learn link.
+
+A runtime that does not match the target language is left out so Practice
+derives the right one. `practiceNode()` in `learn.js` uses this helper.
+
+## Shared completion and context
+
+`readHubLessonCompletions(storage)` and
+`recordHubLessonCompletion(storage, {lessonId, language, title})` adapt the U03
+`codefield.learner.v1` ledger. The old `codefield.learn.v1` progress is
+migrated into the ledger first; old keys are not deleted. Repeated completion
+events dedupe by event ID. The Learning Lab course reads this shared map, so
+Learn completion updates the Lab meter on its next render.
+
+`resolveLearnContext()` and `rememberLearnContext()` use the U04 session
+context. `learn.js` reads URL / saved session / Learn defaults, opens the
+saved lesson or language when the URL does not name one, shows the first U04
+recovery message when an ID is missing, and remembers the current lesson and
+language when a lesson opens.
+
+## Verification
+
+- `node --test tests/learn-hub.test.js` covers the route map, real alias
+  redirects (query and hash kept, first-lesson rule), unique catalog IDs,
+  first-lesson IDs, next-lesson transitions, Practice handoff context, shared
+  completion dedupe, and the Learn source wiring.
+- `node tools/learn-hub-check.mjs` checks the route map against the real
+  surface catalog, page files, back-link evidence, and curriculum. It writes
+  `.cache/qa/learn-hub.json`.
+
+## Honest gaps
+
+- `learn.js` still writes its old `codefield.learn.v1` record for the existing
+  mastery UI and Rustlings momentum fields, and mirrors completion into the
+  U03 ledger. The old key is no longer the only source for the Lab meter, but
+  it is not gone yet; removing the legacy mirror waits for the remaining
+  Rustlings fields to move into U03.
+- `ruby-trail.js` (its own `codefield.ruby-trail.v1`), `original-track.js`
+  (Practice attempts plus its own reading), `bug-hunt.js`
+  (`codefield.bughunts.v1`), and `first-problem.js` / `learn-v2.js` (the two
+  redirect targets are aliases now) still keep their old local progress
+  records. Their pages are not yet writing to U03.
+- Only Learn uses the next-lesson helper; the separate track pages keep their
+  own previous/next controls.
+- The site build (`npm run build`) ran after this card and rebuilt the route
+  bundles. The focused Node checks pass. No browser run was done for this card,
+  so the rendered Learn UI is not tested.

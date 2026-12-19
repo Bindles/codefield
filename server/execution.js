@@ -238,6 +238,131 @@ function firstLine(value) {
   return String(value || '').split(/\r?\n/).find(Boolean)?.trim() || '';
 }
 
+/**
+ * Run a compiled program and emit each complete stdout/stderr line as it
+ * arrives. The parent process still enforces the same output and time limits
+ * as runProcess; a client abort kills the child and resolves with a normal
+ * result so the caller can close the stream cleanly.
+ */
+function runProcessStream(command, args, { cwd, timeout = 10_000, stdin = '', signal, onLine } = {}) {
+  return new Promise(resolve => {
+    const state = {
+      stdout: '',
+      stderr: '',
+      outputLimited: false,
+      errorLimited: false,
+      timedOut: false,
+      aborted: false,
+      spawnError: null,
+      settled: false
+    };
+    const buffers = {stdout: '', stderr: ''};
+    const lineCounts = {stdout: 0, stderr: 0};
+    let child;
+    let timer = 0;
+    let forceTimer = 0;
+
+    const emitLine = (stream, line) => {
+      if (typeof onLine !== 'function') return;
+      lineCounts[stream] += 1;
+      try {
+        onLine({stream, line: lineCounts[stream], text: scrubExecutionText(line)});
+      } catch {}
+    };
+
+    const flush = stream => {
+      const rest = buffers[stream];
+      buffers[stream] = '';
+      if (rest) emitLine(stream, rest.replace(/\r$/, ''));
+    };
+
+    const finish = (code, signalName) => {
+      if (state.settled) return;
+      state.settled = true;
+      clearTimeout(timer);
+      clearTimeout(forceTimer);
+      signal?.removeEventListener?.('abort', onAbort);
+      flush('stdout');
+      flush('stderr');
+      const error = state.spawnError?.message
+        || (state.aborted ? 'Cancelled.' : '')
+        || (state.timedOut ? `Timed out after ${(timeout / 1000).toFixed(timeout % 1000 ? 1 : 0)}s.` : '');
+      resolve({
+        ok: !state.timedOut && !state.aborted && !state.spawnError && code === 0,
+        code,
+        signal: signalName,
+        errorCode: state.spawnError?.code || '',
+        stdout: state.stdout,
+        stderr: state.stderr,
+        outputLimited: state.outputLimited,
+        errorLimited: state.errorLimited,
+        timedOut: state.timedOut,
+        aborted: state.aborted,
+        error
+      });
+    };
+
+    function onAbort() {
+      if (state.settled) return;
+      state.aborted = true;
+      try { child?.kill('SIGKILL'); } catch {}
+      forceTimer = setTimeout(() => finish(null, 'SIGKILL'), 1000);
+    }
+
+    try {
+      child = spawn(command, args, {
+        cwd,
+        env: compilerEnv(),
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+    } catch (error) {
+      state.spawnError = error;
+      finish(null, null);
+      return;
+    }
+
+    const collect = (stream, limitedKey, chunk) => {
+      if (state.settled) return;
+      const text = chunk.toString('utf8');
+      state[stream] = trimOutput(state[stream], text, limitedKey, state);
+      buffers[stream] += text;
+      let newline = buffers[stream].indexOf('\n');
+      while (newline >= 0) {
+        const line = buffers[stream].slice(0, newline).replace(/\r$/, '');
+        buffers[stream] = buffers[stream].slice(newline + 1);
+        emitLine(stream, line);
+        newline = buffers[stream].indexOf('\n');
+      }
+      if (state[limitedKey]) {
+        state.timedOut = false;
+        try { child.kill('SIGKILL'); } catch {}
+      }
+    };
+
+    child.stdout.on('data', chunk => collect('stdout', 'outputLimited', chunk));
+    child.stderr.on('data', chunk => collect('stderr', 'errorLimited', chunk));
+    child.on('error', error => {
+      state.spawnError = error;
+      finish(null, null);
+    });
+    child.on('close', (code, signalName) => finish(code, signalName));
+    child.stdin.on('error', () => {});
+    child.stdin.end(String(stdin ?? ''));
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener?.('abort', onAbort, {once: true});
+    timer = setTimeout(() => {
+      state.timedOut = true;
+      try { child.kill('SIGKILL'); } catch {}
+      forceTimer = setTimeout(() => finish(null, 'SIGKILL'), 1000);
+    }, timeout);
+  });
+}
+
 function failedCompile(message) {
   return {
     ok: false,
@@ -476,7 +601,7 @@ function schedulePrune() {
  * Compile once per source, then reuse the executable. Concurrent requests for
  * the same key share one compiler run instead of racing.
  */
-async function buildCached(language, provider, key, code) {
+async function buildCached(language, provider, key, code, compileTimeout = COMPILE_TIMEOUT) {
   const target = join(CACHE_ROOT, `${language}-${key}${EXE}`);
   try {
     const existing = await stat(target);
@@ -496,7 +621,7 @@ async function buildCached(language, provider, key, code) {
       await writeFile(join(staging, provider.source), code, 'utf8');
       compile = await runProcess(provider.tool, provider.compile(provider.source, OUTPUT_NAME), {
         cwd: staging,
-        timeout: COMPILE_TIMEOUT
+        timeout: compileTimeout
       });
     } catch (error) {
       compile = failedCompile(error?.message);
@@ -602,6 +727,174 @@ export async function runLocal({ language, code } = {}) {
  * user's programs: it loads the compiler, fills the cache with a known program
  * and leaves the OS file cache warm. Set CODEFIELD_WARM_EXECUTION=0 to skip it.
  */
+/**
+ * Stream a local compile and run as Server-Sent Event objects. Go and Rust
+ * callers get compile.started, compile.finished, trace.diff lines while the
+ * program runs, run.finished and done. The returned summary mirrors the
+ * non-streaming run shape so callers can log or test the same fields.
+ */
+export async function runLocalStream({
+  language,
+  code,
+  onEvent,
+  signal,
+  compileTimeout = COMPILE_TIMEOUT,
+  runTimeout = RUN_TIMEOUT
+} = {}) {
+  const provider = PROVIDERS[language];
+  if (!provider) throw requestError(`Local execution is not available for ${String(language || 'this language')}.`, 400);
+  if (typeof code !== 'string' || !code.trim()) throw requestError('The program is empty.', 400);
+  if (Buffer.byteLength(code, 'utf8') > MAX_SOURCE) throw requestError(`Programs are limited to ${MAX_SOURCE.toLocaleString('en-US')} bytes.`, 413);
+  if (code.includes('\0')) throw requestError('The program contains a null byte.', 400);
+
+  const emit = event => {
+    if (typeof onEvent !== 'function') return;
+    try { onEvent(event); } catch {}
+  };
+  const started = Date.now();
+  const summary = {
+    ok: false,
+    language,
+    compileMs: 0,
+    cached: false,
+    runMs: 0,
+    exitCode: null,
+    outputLimited: false,
+    timedOut: false,
+    aborted: false
+  };
+  const diagnosticsFor = stderr => parseDiagnostics(language, scrubExecutionText(stderr)).map(item => ({
+    ...item,
+    message: scrubExecutionText(item.message),
+    file: scrubExecutionText(item.file),
+    help: scrubExecutionText(item.help)
+  }));
+  const failCompile = (error, diagnostics = []) => {
+    summary.compileMs = Date.now() - started;
+    emit({
+      type: 'compile.finished',
+      language,
+      ok: false,
+      compileMs: summary.compileMs,
+      cached: false,
+      diagnostics,
+      error: error || 'Compilation failed.',
+      at: Date.now()
+    });
+    emit({type: 'done', ok: false, at: Date.now()});
+    return summary;
+  };
+
+  emit({type: 'compile.started', language, at: Date.now()});
+  if (signal?.aborted) {
+    summary.aborted = true;
+    return failCompile('Cancelled.');
+  }
+
+  const version = await toolVersion(language, provider);
+  if (!version) {
+    return failCompile(`${provider.tool} is not installed on this computer.`);
+  }
+
+  const key = cacheKey(language, provider, version, code);
+  let built = await buildCached(language, provider, key, code, compileTimeout);
+  if (built.compile?.errorCode === 'ENOENT') {
+    return failCompile(`${provider.tool} is not installed on this computer.`);
+  }
+  if (!built.path) {
+    const raw = built.compile?.stderr || built.compile?.error || '';
+    const error = built.compile?.timedOut ? 'Compilation timed out.' : 'Compilation failed.';
+    summary.compileMs = built.compileMs;
+    emit({
+      type: 'compile.finished',
+      language,
+      ok: false,
+      compileMs: built.compileMs,
+      cached: false,
+      diagnostics: diagnosticsFor(raw),
+      error,
+      at: Date.now()
+    });
+    emit({type: 'done', ok: false, at: Date.now()});
+    return summary;
+  }
+
+  summary.compileMs = built.compileMs;
+  summary.cached = Boolean(built.cached);
+  emit({
+    type: 'compile.finished',
+    language,
+    ok: true,
+    compileMs: built.compileMs,
+    cached: Boolean(built.cached),
+    diagnostics: [],
+    at: Date.now()
+  });
+
+  const directory = await mkdtemp(join(tmpdir(), 'codefield-exec-'));
+  try {
+    const runStarted = Date.now();
+    const runOnce = () => runProcessStream(built.path, [], {
+      cwd: directory,
+      timeout: runTimeout,
+      signal,
+      onLine: ({stream, line, text}) => emit({
+        type: 'trace.diff',
+        language,
+        stream,
+        line,
+        text,
+        at: Date.now()
+      })
+    });
+    let run = await runOnce();
+    if (run.errorCode === 'ENOENT' && built.cached) {
+      await rm(built.path, {force: true}).catch(() => {});
+      built = await buildCached(language, provider, key, code, compileTimeout);
+      if (!built.path) {
+        const raw = built.compile?.stderr || built.compile?.error || '';
+        const error = built.compile?.timedOut ? 'Compilation timed out.' : 'Compilation failed.';
+        emit({
+          type: 'compile.finished',
+          language,
+          ok: false,
+          compileMs: built.compileMs,
+          cached: false,
+          diagnostics: diagnosticsFor(raw),
+          error,
+          at: Date.now()
+        });
+        emit({type: 'done', ok: false, at: Date.now()});
+        return summary;
+      }
+      run = await runOnce();
+    }
+    summary.ok = run.ok;
+    summary.exitCode = run.code ?? null;
+    summary.timedOut = run.timedOut;
+    summary.aborted = run.aborted;
+    summary.outputLimited = run.outputLimited;
+    summary.runMs = Date.now() - runStarted;
+    emit({
+      type: 'run.finished',
+      language,
+      ok: run.ok,
+      exitCode: run.code ?? null,
+      timedOut: run.timedOut,
+      aborted: run.aborted,
+      durationMs: summary.runMs,
+      outputLimited: run.outputLimited,
+      error: run.error || '',
+      at: Date.now()
+    });
+    emit({type: 'done', ok: run.ok, aborted: run.aborted, at: Date.now()});
+    return summary;
+  } finally {
+    if (built.staging) await rm(built.staging, {recursive: true, force: true}).catch(() => {});
+    await rm(directory, {recursive: true, force: true, maxRetries: 3, retryDelay: 50}).catch(() => {});
+  }
+}
+
 export async function warmExecution() {
   const skipped = { skipped: true, providers: 0, warmed: [], durationMs: 0 };
   if (process.env.CODEFIELD_WARM_EXECUTION === '0') return skipped;

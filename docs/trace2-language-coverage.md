@@ -1,8 +1,9 @@
 # Trace 2.0 language coverage
 
-**Status:** Build started. This file records what the local trace pipeline can
-actually demonstrate today, not what is planned. No environment has a picker
-entry until it passes the six core goldens and the shared UI gate.
+**Status:** Core six goldens pass in JavaScript, Python 3, and Ruby. The
+picker stays closed: U02 still marks Trace as `limited` and requires `ready`
+for a picker entry. This file records what the local trace pipeline can
+actually demonstrate today, not what is planned.
 
 The canonical model is `src/trace-contract.js`. The one adapter boundary is
 `src/trace-normalize.js`. The safe formatter, diff, and story modules are
@@ -27,10 +28,10 @@ surface model is `app/editor-model.js`; every editor surface mounts the same
 
 | LeetCode environment | Adapter id | Status | Fixture mode | Evidence | Picker | Owner | Next decision |
 |---|---|---|---|---|---|---|---|
-| JavaScript | `javascript` | `building` | canonical envelope + unit tests; six goldens pending | `src/trace-normalize.js`, `src/trace-format.js`, `tests/trace2.test.js` | no | trace-core | Add structured call/return probes and the six golden fixtures. |
-| Vanilla JS | `javascript` (alias) | `alias` | inherits JavaScript | `normalizeTraceLanguage('Vanilla JS')` in `src/trace-normalize.js` | no | trace-core | Keep the alias; no separate adapter. |
-| Python 3 | `python` | `building` | canonical envelope from current `sys.settrace` records; six goldens pending | `app/python-record.py`, `src/trace-normalize.js`, `tests/trace2.test.js` | no | trace-core | Resolve condition results at the test line and add frames. |
-| Ruby | `ruby` | `building` | canonical envelope from current `TracePoint` records; six goldens pending | `app/ruby-value-history.js`, `src/trace-normalize.js`, `tests/trace2.test.js` | no | trace-core | Pair block/method returns and add frames. |
+| JavaScript | `javascript` | `goldens` | six core goldens pass in Node; structured calls/returns and exception lines | `app/trace.js`, `src/javascript-trace.js`, `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/javascript.json` | no | trace-core | Picker opens only when U02 marks Trace ready; browser/extension parity follows. |
+| Vanilla JS | `javascript` (alias) | `alias` | inherits JavaScript goldens | `normalizeTraceLanguage('Vanilla JS')` in `src/trace-normalize.js` | no | trace-core | Keep the alias; no separate adapter. |
+| Python 3 | `python` | `goldens` | six core goldens pass in local Python 3; frames and return pairing from `sys.settrace` | `app/trace.js`, `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/python.json` | no | trace-core | Picker opens only when U02 marks Trace ready; browser/extension parity follows. |
+| Ruby | `ruby` | `goldens` | six core goldens pass in bundled ruby.wasm 4.0; method frames and return pairing from `TracePoint` | `app/trace.js`, `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/ruby.json` | no | trace-core | Picker opens only when U02 marks Trace ready; browser/extension parity follows. |
 | TypeScript | `typescript` (planned) | `planned` | n/a | plan only | no | front-end owner | TS → JS plus source maps; prove `loop-mutate-array` and `call-return` on original lines. |
 | Pandas | `pandas` (planned) | `planned` | `dataframe-mutate` designated | plan only | no | Python owner | Bundle pandas/NumPy, then add DataFrame-aware snapshots. |
 | React | `react` (blocked) | `blocked` | n/a | plan only | no | runtime owner | Define the async/UI event model before any fixture. |
@@ -56,19 +57,47 @@ surface model is `app/editor-model.js`; every editor surface mounts the same
 | Python 2.7 | none | `out-of-scope` | n/a | plan only | no | trace-core | No bundled Python 2 runtime; do not add one. |
 | Cangjie | none | `decision` | n/a | plan only | no | product | Only if LeetCode China is a target. |
 
+## Core goldens and shared panel
+
+Six fixtures live in `tests/fixtures/trace/core-cases.json`:
+`loop-mutate-array`, `map-set-delete`, `call-return`,
+`recursion-factorial`, `exception`, and `output-interleave`.
+
+Each fixture runs through the real adapter for JavaScript (Node VM), Python 3
+(local `python`), and Ruby (bundled `ruby+stdlib.wasm` 4.0). Full traces are in
+`tests/fixtures/trace/goldens/<language>.json`. `tests/trace-goldens.test.js`
+compares fresh runtime traces to those goldens and checks semantic facts:
+real frames, paired call/return steps, `nums`/`seen`/`tags` changes, ordered
+output, and an uncaught exception without a false return. A machine without a
+runtime skips that language with a reason; it never replaces a golden with
+invented data. Regenerate with:
+
+```
+node tests/fixtures/trace/generate-goldens.mjs
+```
+
+Structured adapters:
+
+- JavaScript wraps block functions with a call frame, records `return` and
+  implicit returns, and wraps thrown values at the `throw` line.
+- Python emits a stack and a `call` step for each solution frame, pairs each
+  `return`, and suppresses synthetic unwind returns after an exception.
+- Ruby emits method frames and paired `call`/`return` steps from `TracePoint`,
+  and uses `:raise` to suppress synthetic unwind returns on an exception.
+
+Inferred conditions have `inferred: true` and a story suffix `(inferred)`, so
+they never look like observed values. `src/trace-view.js` exports
+`tracePanelState` with the shared states `empty`, `stale`, `unsupported`,
+`error`, `truncated`, `no-change`, and `ready`. A stale source (edited after
+recording) wins over all other states and sets `canStep: false`.
+
 ## v1 release gate still open
 
-JavaScript, Python 3, and Ruby do **not** become supported from this build
-start. Each still needs:
+The six goldens and shared panel model pass, but JavaScript, Python 3, and
+Ruby do not get a picker entry until:
 
-1. The six core fixtures with full goldens: `loop-mutate-array`,
-   `map-set-delete`, `call-return`, `recursion-factorial`, `exception`, and
-   `output-interleave`.
-2. Structured frames and return pairing from the adapter, not inferred from
-   formatted strings.
-3. The shared Trace panel with stale, truncated, error, and no-change states.
-4. The app/extension parity run and the visual gate.
+1. U02 marks Trace `ready` for the language (today it is `limited`).
+2. The app/extension parity run and the visual gate pass in a browser.
 
-The current build proves the envelope, safe formatting, nested diffs, stories,
-view model, and one editor surface model. It does not yet claim the six
-goldens or released language support.
+The coverage and panel checks run in Node; this page does not claim the
+browser visual gate or extension parity has been run.

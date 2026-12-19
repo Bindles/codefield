@@ -5,6 +5,14 @@ import { cOperations } from './c-operations.js';
 import { goOperations } from './go-explorer.js';
 import { elixirOperations } from './elixir-operations.js';
 import { csharpProperties } from './csharp-methods.js';
+import {
+  METHOD_RECORD_CHECKED_AT,
+  argumentsFromSignature,
+  createMethodRecord,
+  errorsFromDescription,
+  inferMutation
+} from './method-record.js';
+import { validationFor } from './method-validation.js';
 
 const rustInfo = {
   abs: { description: 'Returns the absolute value of this number.' },
@@ -681,10 +689,31 @@ export function methodInfo(language, type, name, doc, owner = '') {
     || (language === 'csharp' && (csharpProperties[normalizedType] || []).includes(name))
     || (language === 'java' && normalizedType === 'Array' && name === 'length');
   const signature = js?.signature || rust?.signature || guide?.signature || operation?.code || (property ? `${normalizedType || 'value'}.${name}` : `${normalizedType || 'value'}.${name}()`);
-  const example = js?.example || rust?.example || guide?.example || doc?.example || operation?.code || '';
+  const validation = validationFor(language, normalizedType, name) || validationFor(language, rawType, name);
+  const example = js?.example || rust?.example || guide?.example || doc?.example || operation?.code || validation?.example || '';
   const returns = js?.returns || rust?.returns || (doc?.signature?.includes('→') ? doc.signature.split('→').at(-1).trim() : '');
   const source = operation ? (language === 'c' ? 'C standard library' : language === 'go' ? 'Go package reference' : 'Elixir standard library') : js ? 'JavaScript guide' : rust ? 'Rust reference' : doc?.source || (language === 'ruby' || language === 'python' ? 'Official documentation' : 'Language reference');
-  return { description, signature, example, returns, owner, url: operation?.url || '', source };
+  const url = operation?.url || validation?.primaryUrl || '';
+  const record = createMethodRecord({
+    receiver: normalizedType || rawType || type || owner || '',
+    arguments: argumentsFromSignature(signature),
+    returns,
+    mutation: inferMutation(name, description),
+    errors: Array.isArray(doc?.errors) ? doc.errors : errorsFromDescription(description),
+    example,
+    related: Array.isArray(doc?.related) ? doc.related : [],
+    provenance: {source, url, owner},
+    checkedAt: validation?.checkedAt || METHOD_RECORD_CHECKED_AT
+  });
+  const validationInfo = validation ? {
+    validated: true,
+    primaryUrl: validation.primaryUrl,
+    referenceVersion: validation.referenceVersion,
+    checkedAt: validation.checkedAt,
+    exampleRuntime: validation.exampleRuntime,
+    example: validation.example
+  } : null;
+  return { description, signature, example, returns, owner, url, source, ...record, validation: validationInfo };
 }
 
 export function fallbackMethodInfo(language, type, name) {

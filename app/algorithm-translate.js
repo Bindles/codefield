@@ -13,7 +13,6 @@ import {
 import {generateAlgorithm} from './pseudocode.js';
 
 export const supportedLanguages = translatableLanguages;
-export const languageNames = translatableLanguageNames;
 
 export function languageName(language) {
   return translatableLanguageNames[language] || language || '';

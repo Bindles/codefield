@@ -1,0 +1,294 @@
+{
+  "name": "ruby-method",
+  "language": "ruby",
+  "source": "def score(prices)\n  total = 0\n  prices.each do |price|\n    total += price\n    if total > 15\n      total += 1\n    end\n  end\n  total\nend\nprices = [12, 5]\nputs score(prices)",
+  "bindings": "price",
+  "tracked": [
+    "prices",
+    "total",
+    "price"
+  ],
+  "rawSteps": [
+    {
+      "line": 1,
+      "event": "line",
+      "variables": [
+        {
+          "name": "prices",
+          "value": "nil"
+        }
+      ]
+    },
+    {
+      "line": 11,
+      "event": "line",
+      "variables": [
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        }
+      ]
+    },
+    {
+      "line": 2,
+      "event": "line",
+      "variables": [
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "line": 3,
+      "event": "line",
+      "variables": [
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "line": 4,
+      "event": "line",
+      "variables": [
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        }
+      ]
+    },
+    {
+      "line": 5,
+      "event": "line",
+      "variables": [
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        }
+      ]
+    },
+    {
+      "line": 8,
+      "event": "iteration",
+      "variables": [
+        {
+          "name": "price",
+          "value": "12"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "12"
+        }
+      ],
+      "result": "nil"
+    },
+    {
+      "line": 4,
+      "event": "line",
+      "variables": [
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "17"
+        }
+      ]
+    },
+    {
+      "line": 5,
+      "event": "line",
+      "variables": [
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "17"
+        }
+      ]
+    },
+    {
+      "line": 6,
+      "event": "line",
+      "variables": [
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "18"
+        }
+      ]
+    },
+    {
+      "line": 8,
+      "event": "iteration",
+      "variables": [
+        {
+          "name": "price",
+          "value": "5"
+        },
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "18"
+        }
+      ],
+      "result": "18"
+    },
+    {
+      "line": 9,
+      "event": "line",
+      "variables": [
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "18"
+        }
+      ]
+    },
+    {
+      "line": 10,
+      "event": "return",
+      "variables": [
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        },
+        {
+          "name": "total",
+          "value": "18"
+        }
+      ],
+      "result": "18"
+    },
+    {
+      "line": 12,
+      "event": "line",
+      "variables": [
+        {
+          "name": "prices",
+          "value": "[12, 5]"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "trace": {
+      "status": "complete",
+      "steps": 16,
+      "events": {
+        "start": 1,
+        "assignment": 9,
+        "condition": 2,
+        "iteration": 2,
+        "return": 1,
+        "end": 1
+      }
+    },
+    "atlas": {
+      "points": 16,
+      "visitedLines": 11,
+      "lines": 11,
+      "blockKinds": [
+        "scope",
+        "loop",
+        "branch"
+      ],
+      "loopPasses": 6,
+      "changes": 10
+    },
+    "xray": {
+      "edges": [
+        {
+          "from": "prices",
+          "to": "price",
+          "line": 3,
+          "kind": "loop"
+        },
+        {
+          "from": "price",
+          "to": "total",
+          "line": 4,
+          "kind": "update"
+        }
+      ],
+      "bindingNames": [
+        "price"
+      ]
+    },
+    "scene": {
+      "index": 7,
+      "event": "iteration",
+      "activeLine": 8,
+      "iterationItem": "price",
+      "conditionTruth": null,
+      "valueChangeKind": "loop"
+    },
+    "stepEvents": {
+      "total": 16,
+      "traceIdPrefix": "trace-"
+    },
+    "walkthrough": {
+      "source": "trace",
+      "beats": 11,
+      "variableBeats": 10
+    }
+  }
+}

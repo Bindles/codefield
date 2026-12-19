@@ -9,6 +9,7 @@ import {
   describeStepDetail,
   describeWorkMap,
   formatElapsed,
+  KEYBOARD_SHORTCUTS,
   TIMELINE_ROW_HEIGHT,
   TIMELINE_VIRTUALIZE_ABOVE,
   TIMELINE_WINDOW,
@@ -607,6 +608,20 @@ test('timeline virtualization constants keep a bounded window above 100 rows', (
   assert.equal(TIMELINE_VIRTUALIZE_ABOVE, 100);
   assert.equal(TIMELINE_ROW_HEIGHT, 96);
   assert.ok(TIMELINE_WINDOW >= 8 && TIMELINE_WINDOW <= 32);
+});
+
+test('keyboard shortcut contract matches the documented demo keys', () => {
+  assert.deepEqual({...KEYBOARD_SHORTCUTS}, {
+    playPause: 'Space',
+    back: 'ArrowLeft',
+    forward: 'ArrowRight',
+    first: 'Home',
+    last: 'End',
+    open: 'Enter',
+    close: 'Escape',
+    next: 'ArrowDown',
+    previous: 'ArrowUp'
+  });
 });
 
 test('one short announcement is kept per step, not per message delta', () => {

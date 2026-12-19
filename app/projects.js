@@ -1,4 +1,15 @@
 import { downloadBlob } from './download.js';
+import { copyText } from './clipboard.js';
+import { buildBackup, previewBackup, restoreBackup } from './backup.js';
+import {
+  copySafeDetails,
+  exportRecoveryBackup,
+  formatBytes,
+  quotaRecoveryPlan,
+  retryWithQuotaRecovery
+} from './storage-recovery.js';
+import { renderStatus } from './status-view.js';
+import { emitFileOperation } from './ai-run-file-source.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {addProject,previewProject,readProject,setIncluded,REASONS} from './folder-import.js';
 import {findFiles,indexFiles} from './file-finder.js';
@@ -169,6 +180,306 @@ function setSaveState(text) {
   saveStateEl.textContent = saveFailure(library)?'Not saved':text;
 }
 
+function copyRedactedDetails(error, usage) {
+  return copyText(copySafeDetails({
+    error,
+    usage,
+    context: {surface: 'Files', operation: 'storage recovery'}
+  }));
+}
+
+function showFileFailure(message, {retry = null, operation = 'file action'} = {}) {
+  const error = message instanceof Error ? message : new Error(message);
+  renderStatus(statusEl, {
+    state: 'failed',
+    surface: 'projects.html',
+    surfaceName: 'Files',
+    cause: error.message,
+    nextStep: 'Check the file or action, then try again. Your files stay in the library.',
+    handlers: {
+      retry: retry || (() => {
+        openRecoveryDialog({error});
+        return {ok: true, keptInput: true};
+      })
+    },
+    copy: text => copyText(text),
+    details: {context: {surface: 'Files', operation}}
+  });
+}
+
+function downloadBackup() {
+  const backup = buildBackup(globalThis.localStorage);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+  downloadBlob(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}), `codefield-backup-${stamp}.json`);
+  return backup;
+}
+
+function openRecoveryDialog({error = null, notice = ''} = {}) {
+  if (!dialogEl || typeof dialogEl.showModal !== 'function') return;
+  const storage = globalThis.localStorage;
+  let currentError = error;
+  let plan = quotaRecoveryPlan(storage, currentError);
+  const form = document.createElement('form');
+  form.className = 'files-dialog';
+  form.noValidate = true;
+  const head = document.createElement('div');
+  head.className = 'files-dialog-head';
+  const heading = document.createElement('div');
+  const eyebrow = document.createElement('p');
+  eyebrow.className = 'files-eyebrow';
+  eyebrow.textContent = 'STORAGE RECOVERY';
+  const title = document.createElement('h2');
+  title.id = 'file-dialog-title';
+  title.textContent = plan.title;
+  const description = document.createElement('p');
+  description.className = 'files-dialog-description';
+  description.textContent = plan.cause;
+  heading.append(eyebrow, title, description);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'files-dialog-close';
+  close.textContent = '✕';
+  close.setAttribute('aria-label', 'Close dialog');
+  close.onclick = () => dialogEl.close();
+  head.append(heading, close);
+
+  const fields = document.createElement('div');
+  fields.className = 'files-dialog-fields';
+  const usageLine = document.createElement('p');
+  usageLine.className = 'files-dialog-description';
+  const renderUsage = () => {
+    usageLine.textContent = `Using ${formatBytes(plan.usage.usedBytes)} of ${formatBytes(plan.usage.quotaBytes)} (${plan.usage.percent}%) in ${plan.usage.entries} entries.`;
+  };
+  renderUsage();
+  fields.append(usageLine);
+  if (plan.cleanup.length) {
+    const cleanupTitle = document.createElement('p');
+    cleanupTitle.className = 'files-dialog-description';
+    cleanupTitle.textContent = `Safe cleanup (${formatBytes(plan.cleanupBytes)}). Pending migration data is never removed.`;
+    fields.append(cleanupTitle);
+    for (const item of plan.cleanup) {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = true;
+      box.dataset.cleanupKey = item.key;
+      label.append(box, document.createTextNode(` ${item.reason} · ${formatBytes(item.bytes)}`));
+      fields.append(label);
+    }
+  } else {
+    const none = document.createElement('p');
+    none.className = 'files-dialog-description';
+    none.textContent = plan.actions[0]?.detail || 'No safe automatic cleanup was found.';
+    fields.append(none);
+  }
+  const errorEl = document.createElement('p');
+  errorEl.className = 'files-dialog-error';
+  errorEl.hidden = !notice;
+  if (notice) errorEl.textContent = notice;
+  errorEl.setAttribute('role', 'alert');
+  const actions = document.createElement('div');
+  actions.className = 'files-dialog-actions';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'files-button';
+  cancel.textContent = 'Close';
+  cancel.onclick = () => dialogEl.close();
+  const exportButton = document.createElement('button');
+  exportButton.type = 'button';
+  exportButton.className = 'files-button';
+  exportButton.textContent = 'Export backup';
+  exportButton.onclick = () => {
+    try {
+      syncEditorForSave();
+      updateLibraryUi();
+      const backup = exportRecoveryBackup(backupStorageWithLibrary(storage, library));
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      downloadBlob(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}), `codefield-recovery-${stamp}.json`);
+      errorEl.textContent = `Exported ${backup.counts.entries} entries, including the open file edit.`;
+      errorEl.hidden = false;
+    } catch (exportError) {
+      errorEl.textContent = exportError.message || 'Could not export a backup.';
+      errorEl.hidden = false;
+    }
+  };
+  const copyButton = document.createElement('button');
+  copyButton.type = 'button';
+  copyButton.className = 'files-button';
+  copyButton.textContent = 'Copy details';
+  copyButton.onclick = async () => {
+    await copyRedactedDetails(currentError, plan.usage);
+    errorEl.textContent = 'Copied redacted storage details.';
+    errorEl.hidden = false;
+  };
+  const retryButton = document.createElement('button');
+  retryButton.type = 'button';
+  retryButton.className = 'files-button primary';
+  retryButton.textContent = 'Try saving again';
+  retryButton.onclick = async () => {
+    retryButton.disabled = true;
+    const cleanup = [...form.querySelectorAll('[data-cleanup-key]:checked')].map(input => input.dataset.cleanupKey);
+    let wrote = null;
+    const result = await retryWithQuotaRecovery({
+      storage,
+      cleanup,
+      action: async () => {
+        wrote = syncEditorForSave();
+        updateLibraryUi();
+        const baseSource = libraryRevision(library);
+        if (!saveLibraryWithMerge(library)) throw new Error(saveFailure(library) || 'Browser storage is still full.');
+        dirty = false;
+        if (wrote) emitProjectWrite(wrote.file, wrote.before);
+        repairConcurrentSave(baseSource);
+        return true;
+      }
+    });
+    retryButton.disabled = false;
+    if (result.ok) {
+      dialogEl.close();
+      setSaveState('Saved locally');
+      setStatus(`Saved locally. Using ${formatBytes(result.usage.usedBytes)} of ${formatBytes(result.usage.quotaBytes)} (${result.usage.percent}%).`, 'success');
+      return;
+    }
+    currentError = result.error || currentError;
+    openRecoveryDialog({
+      error: currentError,
+      notice: `Could not save yet. ${currentError?.message || 'Free more space or export a backup.'}`
+    });
+  };
+  actions.append(cancel, copyButton, exportButton, retryButton);
+  form.append(head, fields, errorEl, actions);
+  if (dialogEl.open) dialogEl.close();
+  dialogEl.replaceChildren(form);
+  dialogEl.showModal();
+  queueMicrotask(() => retryButton.focus());
+}
+
+function openRestoreDialog(text, fileName = 'backup') {
+  let preview;
+  try {
+    preview = previewBackup(globalThis.localStorage, text);
+  } catch (error) {
+    showFileFailure(error.message, {
+      retry: () => {
+        document.querySelector('#backup-input')?.click();
+        return {ok: true, keptInput: true};
+      },
+      operation: 'restore backup'
+    });
+    return;
+  }
+  if (!dialogEl || typeof dialogEl.showModal !== 'function') return;
+  const form = document.createElement('form');
+  form.className = 'files-dialog';
+  form.noValidate = true;
+  const head = document.createElement('div');
+  head.className = 'files-dialog-head';
+  const heading = document.createElement('div');
+  const eyebrow = document.createElement('p');
+  eyebrow.className = 'files-eyebrow';
+  eyebrow.textContent = 'RESTORE BACKUP';
+  const title = document.createElement('h2');
+  title.id = 'file-dialog-title';
+  title.textContent = 'Preview restore';
+  const description = document.createElement('p');
+  description.className = 'files-dialog-description';
+  const exported = preview.exportedAt ? ` · exported ${preview.exportedAt.slice(0, 10)}` : '';
+  description.textContent = `${fileName} · format ${preview.version}${preview.legacy ? ' (legacy)' : ''}${exported}. Nothing is written until you confirm.`;
+  heading.append(eyebrow, title, description);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'files-dialog-close';
+  close.textContent = '✕';
+  close.setAttribute('aria-label', 'Close dialog');
+  close.onclick = () => dialogEl.close();
+  head.append(heading, close);
+
+  const fields = document.createElement('div');
+  fields.className = 'files-dialog-fields';
+  const summary = document.createElement('p');
+  summary.className = 'files-dialog-description';
+  summary.textContent = `New: ${preview.summary.new} · Same: ${preview.summary.same} · Conflicts: ${preview.summary.conflict} · Local only: ${preview.summary.localOnly}`;
+  fields.append(summary);
+
+  const modeLabel = document.createElement('label');
+  modeLabel.textContent = 'Restore mode';
+  const mode = document.createElement('select');
+  mode.name = 'restore-mode';
+  mode.add(new Option('Merge: keep local-only entries', 'merge'));
+  mode.add(new Option('Replace: remove local-only entries', 'replace'));
+  modeLabel.append(mode);
+  const modeHelp = document.createElement('small');
+  modeHelp.textContent = 'Merge keeps local work that is not in the backup. Replace removes local-only Codefield entries.';
+  modeLabel.append(modeHelp);
+  fields.append(modeLabel);
+
+  for (const [index, item] of preview.conflicts.entries()) {
+    const label = document.createElement('label');
+    label.textContent = `Conflict: ${item.key} · backup ${formatBytes(item.backupBytes)} · local ${formatBytes(item.localBytes)}`;
+    const choice = document.createElement('select');
+    choice.name = `conflict-${index}`;
+    choice.add(new Option('Choose what to keep…', ''));
+    choice.add(new Option('Use backup value', 'backup'));
+    choice.add(new Option('Keep local value', 'local'));
+    choice.add(new Option('Keep both: backup value plus a conflict copy', 'both'));
+    label.append(choice);
+    fields.append(label);
+  }
+
+  const errorEl = document.createElement('p');
+  errorEl.className = 'files-dialog-error';
+  errorEl.hidden = true;
+  errorEl.setAttribute('role', 'alert');
+  const actions = document.createElement('div');
+  actions.className = 'files-dialog-actions';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'files-button';
+  cancel.textContent = 'Cancel';
+  cancel.onclick = () => dialogEl.close();
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'files-button primary';
+  submit.textContent = 'Restore backup';
+  actions.append(cancel, submit);
+  form.append(head, fields, errorEl, actions);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const restoreMode = mode.value === 'replace' ? 'replace' : 'merge';
+    const choices = {};
+    let missing = false;
+    for (const [index, item] of preview.conflicts.entries()) {
+      const selected = form.querySelector(`[name="conflict-${index}"]`)?.value || '';
+      if (!selected) missing = true;
+      else choices[item.key] = selected;
+    }
+    if (missing) {
+      errorEl.textContent = 'Choose backup, local, or both for each conflict before restoring.';
+      errorEl.hidden = false;
+      return;
+    }
+    try {
+      const result = restoreBackup(globalThis.localStorage, text, {mode: restoreMode, choices});
+      if (!result.ok) {
+        errorEl.textContent = result.message || 'Choose what to do with each conflict before restoring.';
+        errorEl.hidden = false;
+        return;
+      }
+      const message = `Restored ${result.restored} entries${result.removed ? `, removed ${result.removed}` : ''}${result.keptBoth ? `, kept ${result.keptBoth} conflict copies` : ''}.`;
+      try { sessionStorage.setItem('codefield.files.restore-notice', message); } catch {}
+      dialogEl.close();
+      location.reload();
+    } catch (error) {
+      errorEl.textContent = error.message || 'Could not restore this backup. Your previous work was kept.';
+      errorEl.hidden = false;
+    }
+  };
+  if (dialogEl.open) dialogEl.close();
+  dialogEl.replaceChildren(form);
+  dialogEl.showModal();
+  queueMicrotask(() => form.querySelector('select')?.focus());
+}
+
 function validFile(id) {
   const entry = findEntry(library, id);
   return entry?.type === 'file' ? entry : null;
@@ -256,24 +567,87 @@ function repairConcurrentSave(baseSource) {
   } catch {}
 }
 
-function persist() {
-  // A UI change (pin, folder toggle) can precede the editor debounce.
-  const current=validFile(mountedId);
-  if(dirty && editor && current && current.code!==editor.getValue()){
-    current.code=editor.getValue();
-    current.updatedAt=new Date().toISOString();
+function emitProjectWrite(file, before) {
+  if (!file || file.code === before) return;
+  emitFileOperation({
+    path: pathFor(library, file.id),
+    action: 'write',
+    code: file.code,
+    language: file.language,
+    revision: file.updatedAt
+  });
+}
+
+function syncEditorForSave() {
+  const current = validFile(mountedId);
+  let wrote = null;
+  if (dirty && editor && current && current.code !== editor.getValue()) {
+    const before = current.code;
+    current.code = editor.getValue();
+    current.updatedAt = new Date().toISOString();
+    if (current.code !== before) wrote = {file: current, before};
   }
-  if(activeId && activeId!==mountedId)remember(activeId);
+  return wrote;
+}
+
+function updateLibraryUi() {
+  if (activeId && activeId !== mountedId) remember(activeId);
   library.ui = {
     activeFileId: activeId || '',
     openTabIds: tabs.slice(0, 12),
     expandedFolderIds: [...expanded].filter(id => findEntry(library, id)?.type === 'folder').slice(0, 200)
   };
+}
+
+function backupStorageWithLibrary(storage, currentLibrary) {
+  const keys = [];
+  try {
+    for (let index = 0; index < (storage?.length || 0); index += 1) {
+      const key = storage.key(index);
+      if (typeof key === 'string') keys.push(key);
+    }
+  } catch {}
+  if (!keys.includes(LIBRARY_KEY)) keys.push(LIBRARY_KEY);
+  const snapshot = JSON.stringify(currentLibrary);
+  return {
+    length: keys.length,
+    key: index => keys[index] ?? null,
+    getItem: key => key === LIBRARY_KEY ? snapshot : (storage?.getItem?.(key) ?? null)
+  };
+}
+
+function persist() {
+  // A UI change (pin, folder toggle) can precede the editor debounce.
+  const wrote = syncEditorForSave();
+  updateLibraryUi();
   const baseSource = libraryRevision(library);
-  if (saveLibraryWithMerge(library)) {dirty=false;repairConcurrentSave(baseSource);return true;}
+  if (saveLibraryWithMerge(library)) {
+    dirty=false;
+    if (wrote) emitProjectWrite(wrote.file, wrote.before);
+    repairConcurrentSave(baseSource);
+    return true;
+  }
   dirty=true;
-  setStatus('Browser storage is full or unavailable. Export the library before closing.', 'error');
+  const failure = saveFailure(library) || 'Browser storage is full or unavailable. Export the library before closing.';
+  const quota = /quota|full/i.test(failure);
+  const error = Object.assign(new Error(failure), {name: quota ? 'QuotaExceededError' : 'StorageError'});
+  renderStatus(statusEl, {
+    state: quota ? 'quota' : 'failed',
+    surface: 'projects.html',
+    surfaceName: 'Files',
+    cause: failure,
+    nextStep: 'Open Storage recovery to export a backup, free safe space, or try again. Your files stay in the library.',
+    handlers: {
+      retry: () => {
+        openRecoveryDialog({error});
+        return {ok: true, keptInput: true};
+      }
+    },
+    copy: text => copyText(text),
+    details: {context: {surface: 'Files', operation: 'save file'}}
+  });
   setSaveState('Not saved');
+  if (!dialogEl.open) openRecoveryDialog({error});
   return false;
 }
 
@@ -295,6 +669,7 @@ function flushEditor() {
   clearTimeout(saveTimer);
   const file = validFile(mountedId);
   if (!editor || !file) return !dirty || persist();
+  const before = file.code;
   if (file.code !== editor.getValue()) {
     file.code = editor.getValue();
     file.updatedAt = new Date().toISOString();
@@ -303,6 +678,7 @@ function flushEditor() {
   const saved = persist();
   dirty = !saved;
   if (saved) {
+    if (file.code !== before) emitProjectWrite(file, before);
     setSaveState('Saved locally');
     setStatus('Saved locally', 'success');
 
@@ -460,7 +836,43 @@ function renderTree(reuse=false) {
     walk('root',0);
   }
   if(!treeEl.children.length){
-    treeEl.append(el('p',view==='trash'?'Trash is empty.':view==='pinned'?'Select a file or folder and choose ☆ Pin to keep it here.':view==='recent'?'Files you open will appear here.':flat?'No matches. Clear the filter or try a word from the file.':'Create a file or import a folder to begin.','file-tree-empty'));
+    const empty=el('div',null,'file-tree-empty');
+    const backToFiles=()=>{setView('tree',true);return {ok:true,keptInput:true}};
+    if(flat&&view!=='trash'&&view!=='pinned'&&view!=='recent'){
+      renderStatus(empty,{
+        state:'no-results',
+        surface:'projects.html',
+        surfaceName:'Files',
+        cause:'No file name, path, or code matches this search.',
+        nextStep:'Edit the search text or clear the filter. Your search stays in the field.',
+        handlers:{'edit-query':()=>{searchEl.focus();searchEl.select?.();return {ok:true,keptInput:true}}}
+      });
+    }else if(view==='trash'){
+      renderStatus(empty,{
+        state:'empty',surface:'projects.html',surfaceName:'Files',
+        cause:'Trash is empty.',nextStep:'Open all files to keep working.',
+        action:{id:'open',label:'Open all files'},handlers:{open:backToFiles}
+      });
+    }else if(view==='pinned'){
+      renderStatus(empty,{
+        state:'empty',surface:'projects.html',surfaceName:'Files',
+        cause:'No pinned files yet.',nextStep:'Pin a file or folder to keep it here.',
+        action:{id:'open',label:'Open all files'},handlers:{open:backToFiles}
+      });
+    }else if(view==='recent'){
+      renderStatus(empty,{
+        state:'empty',surface:'projects.html',surfaceName:'Files',
+        cause:'Files you open will appear here.',nextStep:'Open a file from all files.',
+        action:{id:'open',label:'Open all files'},handlers:{open:backToFiles}
+      });
+    }else{
+      renderStatus(empty,{
+        state:'empty',surface:'projects.html',surfaceName:'Files',
+        cause:'The library has no files yet.',nextStep:'Create a file or import a folder to begin.',
+        action:{id:'create',label:'Create a file'},handlers:{create:()=>{newFileDialog();return {ok:true,keptInput:true}}}
+      });
+    }
+    treeEl.append(empty);
   }
   updateToolbar();
   renderBreadcrumb();
@@ -1119,6 +1531,13 @@ function openFile(id, {focus = false} = {}) {
   renderTabs();
   renderTree();
   mountActive();
+  emitFileOperation({
+    path: pathFor(library, id),
+    action: 'read',
+    code: file.code,
+    language: file.language,
+    revision: file.updatedAt
+  });
   if (focus) editor?.focus();
   setSaveState('Saved locally');
   setStatus(`Opened ${pathFor(library, id)}`, 'success');
@@ -1602,6 +2021,22 @@ function exportFiles() {
   setStatus('Exported codefield-files.json.', 'success');
 }
 
+function exportBackup() {
+  if (dirty && !flushEditor()) return;
+  try {
+    const backup = downloadBackup();
+    setStatus(`Backed up ${backup.counts.entries} entries (${formatBytes(backup.counts.bytes)}).`, 'success');
+  } catch (error) {
+    showFileFailure(error, {
+      retry: () => {
+        exportBackup();
+        return {ok: true, keptInput: true};
+      },
+      operation: 'export backup'
+    });
+  }
+}
+
 function remember(id){
   if(validFile(id))library.recent=[id,...library.recent.filter(item=>item!==id)].slice(0,50);
 }
@@ -1629,7 +2064,13 @@ renderTabs();
 renderTree();
 mountActive();
 renderAll();
-if (activeId) setStatus(`Opened ${pathFor(library, activeId)}`, 'success');
+let restoreNotice = '';
+try {
+  restoreNotice = sessionStorage.getItem('codefield.files.restore-notice') || '';
+  if (restoreNotice) sessionStorage.removeItem('codefield.files.restore-notice');
+} catch {}
+if (restoreNotice) setStatus(restoreNotice, 'success');
+else if (activeId) setStatus(`Opened ${pathFor(library, activeId)}`, 'success');
 syncUrl();
 
 $('#new-file').onclick = newFileDialog;
@@ -1754,6 +2195,25 @@ $('#folder-input').onchange=async event=>{
 };
 $('#file-import').onclick = () => $('#file-import-input').click();
 $('#file-export').onclick = exportFiles;
+$('#backup-export').onclick = exportBackup;
+$('#backup-restore').onclick = () => $('#backup-input').click();
+$('#storage-recovery').onclick = () => openRecoveryDialog();
+$('#backup-input').onchange = async event => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    openRestoreDialog(await file.text(), file.name);
+  } catch (error) {
+    showFileFailure(error, {
+      retry: () => {
+        $('#backup-input')?.click();
+        return {ok: true, keptInput: true};
+      },
+      operation: 'read backup'
+    });
+  }
+};
 $('#file-import-input').onchange = async event => {
   await handleImport([...event.target.files || []]);
   event.target.value = '';
@@ -1807,4 +2267,10 @@ window.addEventListener('beforeunload', event => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && dirty) flushEditor();
+});
+window.addEventListener('pagehide', () => {
+  if (dirty) flushEditor();
+});
+window.addEventListener('offline', () => {
+  if (dirty) flushEditor();
 });

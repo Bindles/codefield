@@ -237,8 +237,3 @@ export function diffSnapshots(before, after, options = {}) {
   return changes;
 }
 
-export function changesSummary(changes) {
-  if (!changes || !changes.length) return 'no tracked value changed';
-  const shown = changes.slice(0, 3).map(change => change.path).join(', ');
-  return changes.length > 3 ? shown + ', and ' + (changes.length - 3) + ' more' : shown;
-}

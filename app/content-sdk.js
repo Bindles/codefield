@@ -19,7 +19,6 @@ export { defineProblem, defineProblemSet };
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 const languagePattern = /^[a-z][a-z0-9-]*$/;
 const levels = new Set(['beginner', 'intermediate', 'advanced']);
-const tones = new Set(['tip', 'warn', 'note']);
 
 function fail(message) {
   throw new TypeError(message);
@@ -303,7 +302,6 @@ export function defineContentPack(input) {
 }
 
 /** Alias with the friendlier authoring name. */
-export const makeContentPack = defineContentPack;
 
 /** Read a pack object or a JSON string, with one clear error for each failure. */
 export function readContentPack(pack) {

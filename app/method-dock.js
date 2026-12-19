@@ -3,36 +3,121 @@
 // both here means the writing column can stay wide and the old full-width
 // inspector no longer interrupts the page.
 
-export function methodDockStatus({ online = true, error = '', count = null } = {}) {
+import {methodRecordSummary, normalizeMethodRecord} from './method-record.js';
+import {READING_MODES, readingView} from './method-reading.js';
+
+export function methodDockStatus({ online = true, error = '', count = null, record = undefined } = {}) {
   const failure = String(error || '').trim();
+  let state;
   if (failure) {
-    return {
+    state = {
       kind: 'error',
       label: 'Methods unavailable',
       message: failure,
       hint: 'Built-in methods still work. Try again when the connection returns.'
     };
-  }
-  if (!online) {
-    return {
+  } else if (!online) {
+    state = {
       kind: 'offline',
       label: 'Offline',
       message: 'Built-in methods only',
       hint: 'Runtime methods need a connection. The local catalogue still works.'
     };
-  }
-  if (count === 0) {
-    return {
+  } else if (count === 0) {
+    state = {
       kind: 'empty',
       label: 'No methods',
       message: 'No methods for this value',
       hint: 'Move the caret to a variable, string, array, or supported chain.'
     };
+  } else {
+    state = {kind: 'ready', label: '', message: '', hint: ''};
   }
-  return {kind: 'ready', label: '', message: '', hint: ''};
+  if (record === undefined) return state;
+  const normalized = normalizeMethodRecord(record);
+  return {...state, record: normalized, recordSummary: methodRecordSummary(normalized)};
 }
 
-export function mountMethodDock({ host, methods, inspector }) {
+export function renderMethodRecord(record, doc = globalThis.document) {
+  if (!doc || typeof doc.createElement !== 'function') return null;
+  const validation = record && typeof record === 'object' ? record.validation : null;
+  const normalized = normalizeMethodRecord(record);
+  const section = doc.createElement('section');
+  section.className = 'method-record';
+  section.setAttribute('aria-label', 'Method record');
+  const heading = doc.createElement('h3');
+  heading.className = 'method-record-title';
+  heading.textContent = 'Method record';
+  const list = doc.createElement('dl');
+  list.className = 'method-record-fields';
+  for (const item of methodRecordSummary(normalized)) {
+    const term = doc.createElement('dt');
+    term.textContent = item.label;
+    const detail = doc.createElement('dd');
+    detail.dataset.field = item.field;
+    detail.textContent = item.value;
+    list.append(term, detail);
+  }
+  section.append(heading, list);
+  if (validation?.validated && validation.primaryUrl) {
+    const note = doc.createElement('p');
+    note.className = 'method-record-validation';
+    note.dataset.primaryUrl = String(validation.primaryUrl);
+    note.dataset.referenceVersion = String(validation.referenceVersion || '');
+    note.dataset.checkedAt = String(validation.checkedAt || '');
+    note.dataset.exampleRuntime = String(validation.exampleRuntime || '');
+    note.textContent = `Primary reference · ${validation.referenceVersion} · checked ${validation.checkedAt} · example ${validation.exampleRuntime}`;
+    section.append(note);
+  }
+  const topic = record && typeof record === 'object' && record.topic ? record.topic : null;
+  const controls = doc.createElement('div');
+  controls.className = 'method-reading-modes';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Method reading mode');
+  const view = doc.createElement('p');
+  view.className = 'method-reading-view';
+  const sourceLink = doc.createElement('a');
+  sourceLink.className = 'method-reading-source';
+  sourceLink.target = '_blank';
+  sourceLink.rel = 'noopener noreferrer';
+  sourceLink.hidden = true;
+  const buttons = [];
+  function applyReading(mode) {
+    const reading = readingView({method: record, mode, topic});
+    view.textContent = reading.text;
+    view.dataset.mode = reading.mode;
+    view.dataset.retainedTopic = String(reading.retainedTopic);
+    view.dataset.external = String(reading.reference.external);
+    const link = reading.externalLinks[0];
+    if (link) {
+      sourceLink.href = link.url;
+      sourceLink.textContent = `External source ↗ ${link.label}`;
+      sourceLink.dataset.external = 'true';
+      sourceLink.hidden = false;
+    } else {
+      sourceLink.removeAttribute('href');
+      sourceLink.textContent = '';
+      sourceLink.dataset.external = 'false';
+      sourceLink.hidden = true;
+    }
+    for (const [id, button] of buttons) button.setAttribute('aria-pressed', String(id === reading.mode));
+  }
+  for (const id of READING_MODES) {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'method-reading-mode';
+    button.dataset.mode = id;
+    button.textContent = id[0].toUpperCase() + id.slice(1);
+    button.onclick = event => { event?.stopPropagation?.(); applyReading(id); };
+    buttons.push([id, button]);
+    controls.append(button);
+  }
+  applyReading('summary');
+  section.append(controls, view, sourceLink);
+  return section;
+}
+
+export function mountMethodDock({ host, methods, inspector, record = undefined }) {
   if (!host || !methods || !inspector) return null;
 
   const dock = document.createElement('section');
@@ -77,6 +162,13 @@ export function mountMethodDock({ host, methods, inspector }) {
   methodsPane.id = 'method-pane-methods';
   methodsPane.setAttribute('role', 'tabpanel');
   methodsPane.setAttribute('aria-labelledby', 'method-tab-methods');
+  let recordNode = null;
+  function syncRecord(next) {
+    if (recordNode) recordNode.remove();
+    recordNode = next === undefined || next === null ? null : renderMethodRecord(next, document);
+    if (recordNode) methodsPane.append(recordNode);
+  }
+  syncRecord(record);
   methodsPane.append(methods);
 
   const inspectPane = document.createElement('div');
@@ -203,6 +295,9 @@ export function mountMethodDock({ host, methods, inspector }) {
     setMethodCount(count) {
       statusCount = Number.isFinite(count) ? Math.max(0, count) : null;
       syncStatus();
+    },
+    setRecord(next) {
+      syncRecord(next);
     },
     focus() {
       tabButtons[selected].focus({ preventScroll: true });

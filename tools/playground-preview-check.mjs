@@ -114,7 +114,10 @@ await checkWorkspace(async({assert,base,goto,ev,page,until,clean,sleep})=>{
 
   await motion('no-preference');
   await goto(base+'/app/');
-  await until("!!document.querySelector('.code-input')");
+  // The Playground boots lazily on first intent. This check drives the
+  // hydrated preview surface, so trigger the same boot path here.
+  await ev(`(() => { if (document.documentElement.dataset.cfHydrated !== '1') window.__cfHydrate?.(); return true; })()`);
+  await until("document.documentElement.dataset.cfHydrated === '1' && !!document.querySelector('.code-editor .code-completions')");
 
   // A highlighted row keeps both its description and its transform.
   await setCode('word = "hello"\nword.c');

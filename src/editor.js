@@ -467,15 +467,8 @@ export function createEditor(target, options = {}) {
     }
     return ranges;
   };
-  const render = () => {
-    if (destroyed) return;
-    if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
-    const source = input.value;
-    const metrics = measureInput();
-    renderGutter(null, metrics.scrollTop);
-    positionOverlays(metrics, lineNumberAt(source, input.selectionStart));
-    renderedValue = source;
-    renderedCaret = input.selectionStart;
+  let plainTyping = false;
+  const paintHighlight = (source, metrics) => {
     if (!display) return;
     const ranges = decorations().sort((a, b) => a.start - b.start);
     const nextHtml = paintEditorLines(source, tokensFor(source), ranges);
@@ -511,6 +504,18 @@ export function createEditor(target, options = {}) {
       syncedScrollLeft = metrics.scrollLeft;
     }
   };
+  const render = () => {
+    if (destroyed) return;
+    if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
+    const source = input.value;
+    const metrics = measureInput();
+    renderGutter(null, metrics.scrollTop);
+    positionOverlays(metrics, lineNumberAt(source, input.selectionStart));
+    renderedValue = source;
+    renderedCaret = input.selectionStart;
+    if (!display || plainTyping) return;
+    paintHighlight(source, metrics);
+  };
   // insertText uses the browser's editing history when supported, preserving undo.
   const insertText = text => {
     finishLinked();
@@ -539,7 +544,55 @@ export function createEditor(target, options = {}) {
   const scheduleHints = () => {
     scheduleRender();
   };
+  // While a burst of typing is in flight, hide and skip the tokenized overlay
+  // and paint the textarea text directly. Rebuilding a 90-row highlight layer
+  // costs more than a frame; painting it once when typing pauses gives instant
+  // input and restores syntax colours once the caret settles.
+  let typingIdleTimer = 0, restoreScrollFrame = 0;
+  const setPlainTyping = active => {
+    if (!display || active === plainTyping) return;
+    if (active) {
+      plainTyping = true;
+      if (restoreScrollFrame) { cancelAnimationFrame(restoreScrollFrame); restoreScrollFrame = 0; }
+      root.classList.add('code-editor--typing');
+      return;
+    }
+    // Paint once while the overlay is hidden. Always leave typing mode even
+    // if tokenization fails; the stylesheet owns the visible text colours.
+    try {
+      paintHighlight(input.value, measureInput());
+    } finally {
+      plainTyping = false;
+      root.classList.remove('code-editor--typing');
+    }
+    restoreScrollFrame = requestAnimationFrame(() => {
+      restoreScrollFrame = 0;
+      if (destroyed || plainTyping || !display) return;
+      const scrollTop = input.scrollTop, scrollLeft = input.scrollLeft;
+      display.scrollTop = scrollTop;
+      display.scrollLeft = scrollLeft;
+      syncedScrollTop = scrollTop;
+      syncedScrollLeft = scrollLeft;
+    });
+  };
+  const stopPlainTyping = () => {
+    if (typingIdleTimer) {
+      clearTimeout(typingIdleTimer);
+      typingIdleTimer = 0;
+    }
+    setPlainTyping(false);
+  };
+  const noteTyping = () => {
+    if (!display) return;
+    setPlainTyping(true);
+    clearTimeout(typingIdleTimer);
+    typingIdleTimer = setTimeout(() => {
+      typingIdleTimer = 0;
+      if (!destroyed) setPlainTyping(false);
+    }, 120);
+  };
   const onInput = (event) => {
+    noteTyping();
     // Old review marks describe the previous text. Clear them immediately;
     // the strict-review pass will add fresh ones after the learner pauses.
     clearReviewLines();
@@ -1020,7 +1073,7 @@ export function createEditor(target, options = {}) {
     replaceRange(start, end, text) { replaceRange(start, end, text); },
     undo() { input.focus(); if(!restoreCommand(false))document.execCommand('undo'); },
     redo() { input.focus(); if(!restoreCommand(true))document.execCommand('redo'); },
-    setValue(value) { linked=null; closeCompletion(); commandJournal.reset(); input.value = String(value); clearReviewLines(); clearTraceLine(); render(); options.onSetValue?.(input.value); announceValueChange(); },
+    setValue(value) { linked=null; closeCompletion(); commandJournal.reset(); input.value = String(value); clearReviewLines(); clearTraceLine(); render(); stopPlainTyping(); options.onSetValue?.(input.value); announceValueChange(); },
     focus: () => input.focus(),
     find(text, backwards = false) {
       if (!text) return false;
@@ -1037,7 +1090,7 @@ export function createEditor(target, options = {}) {
       const before=input.value;
       input.focus();input.setRangeText(String(text),start,end,'end');
       clearReviewLines();
-      render();options.onChange?.(input.value,{caret:input.selectionStart});
+      render();stopPlainTyping();options.onChange?.(input.value,{caret:input.selectionStart});
       commandJournal.record(before,input.value);typingCheckpoint=null;
       announceValueChange();
     },
@@ -1062,6 +1115,10 @@ export function createEditor(target, options = {}) {
       closeCompletion();
       clearTimeout(selectionTimer);
       clearTimeout(tabEscapeTimer);
+      clearTimeout(typingIdleTimer);
+      typingIdleTimer = 0;
+      cancelAnimationFrame(restoreScrollFrame);
+      restoreScrollFrame = 0;
       cancelAnimationFrame(renderFrame);
       renderFrame = 0;
       cancelAnimationFrame(metricsFrame);

@@ -12,9 +12,11 @@ const PAGE = (location.pathname.split('/').pop() || 'index.html').replace(/\.htm
 document.documentElement.dataset.sigPage = PAGE;
 
 // The Playground's hashed core link already contains this sheet and lyra.css.
+// Pages that opt out of core keep their own route sheets and skip both.
 const preloaded = Boolean(document.querySelector('link[data-core-sources],link[data-sources*="signature.css"]'));
+const coreOff = document.body?.dataset.core === 'off';
 
-if (!preloaded) {
+if (!preloaded && !coreOff) {
   const signature = document.createElement('link');
   signature.rel = 'stylesheet';
   signature.href = STYLESHEET.href;
@@ -264,13 +266,15 @@ function attachMountHooks() {
   }
 }
 
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhanceNow, {once: true});
-else enhanceNow();
+if (!coreOff) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhanceNow, {once: true});
+  else enhanceNow();
 
-// The header nav and editor tools mount after the first pass. Four bounded
-// retries cover those mounts without polling.
-window.addEventListener('load', () => scheduleEnhance(0), {once: true});
-for (const delay of [120, 500, 1400, 2600]) setTimeout(enhanceNow, delay);
+  // The header nav and editor tools mount after the first pass. Four bounded
+  // retries cover those mounts without polling.
+  window.addEventListener('load', () => scheduleEnhance(0), {once: true});
+  for (const delay of [120, 500, 1400, 2600]) setTimeout(enhanceNow, delay);
+}
 
 // Practice and Learn enhancements are page-local. Load them only on those
 // pages so the Playground does not carry their code.

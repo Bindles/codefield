@@ -1,7 +1,7 @@
 // AI workflow run model (AW02).
 //
 // One pure, browser-safe reducer for the event stream described in
-// docs/ai-workflow-visualization.md section 7. No DOM, no network, no imports.
+// Pure run model for the live run view. No DOM, no network, no imports.
 //
 // Events are append-only records. The model validates each event defensively,
 // removes secrets and binary content, keeps a bounded ordered window, and

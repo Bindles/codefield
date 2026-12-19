@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compilerBaseline, compilerSummary, rustCompilerBaseline} from '../src/compiler-baseline.js';
-import {compilerToastModel} from '../app/compiler-toast-model.js';
 import {normalizeRunResult} from '../app/run-pipeline.js';
 import {plainCompilerMessages, setPlainCompilerMessages} from '../app/compiler-preferences.js';
 import {readOfficialFixture} from './official-fixtures.js';
@@ -41,12 +40,6 @@ test('C++ gets one short human message with a location and fix', () => {
   assert.match(baseline.help, /semicolon/);
   assert.match(compilerSummary(baseline), /main\.cpp:4:2/);
   assert.doesNotMatch(compilerSummary(baseline), /Compilation failed/);
-
-  const toast = compilerToastModel(result, 'cpp');
-  assert.ok(toast);
-  assert.match(toast.title, /expected ';'/);
-  assert.match(toast.detail, /line 4/);
-  assert.match(toast.detail, /Fix: add a semicolon/);
 });
 
 test('C# keeps its compiler code and source location', () => {
@@ -72,9 +65,6 @@ test('JavaScript runtime failures and Rust panics are not compiler messages', ()
   assert.equal(compilerBaseline(normalizeRunResult({ok: false, error: 'TypeError: bad call'}, {language: 'javascript'}), 'javascript'), null);
   assert.equal(compilerBaseline(normalizeRunResult({ok: false, error: 'thread main panicked', phase: 'run'}, {language: 'rust'}), 'rust'), null);
   assert.equal(compilerBaseline(normalizeRunResult({ok: true, stderr: 'error: hidden'}, {language: 'cpp'}), 'cpp'), null);
-  assert.equal(compilerToastModel(normalizeRunResult({
-    ok: false, error: 'Compilation failed.', phase: 'compile', tool: 'g++'
-  }, {language: 'cpp'}), 'cpp'), null);
 });
 
 test('the legacy Rust helper stays Rust-only', () => {

@@ -1,6 +1,5 @@
 import {downloadText} from '../download.js';
-import {mountWorkspaceRail} from '../workspace-rail.js';
-mountWorkspaceRail(document.querySelector('body > header'), './');
+import '../unified-nav.js';
 import {createEditor} from '../workspace-editor.js';
 import {compile,execute,emit,languages,switchSource} from '../iron-engine/core.js';
 import {scripts,renderers,fields,object,attach,normalize,scene} from './model.js';

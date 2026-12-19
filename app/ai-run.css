@@ -274,9 +274,12 @@
   border-color: var(--air-mint);
 }
 
-.ai-run-btn:focus-visible {
+.ai-run-btn:focus-visible,
+.ai-run-subtitle:focus,
+.ai-run-drawer-title:focus {
   outline: 2px solid var(--air-focus);
   outline-offset: 2px;
+  border-radius: 0.25rem;
 }
 
 .ai-run-btn:disabled {
@@ -1074,6 +1077,19 @@
     padding: 0.6rem;
   }
 
+  .ai-run-controls {
+    gap: 0.3rem;
+  }
+
+  .ai-run-speed {
+    gap: 0.3rem;
+  }
+
+  .ai-run-drawer-actions,
+  .ai-run-map-group-item {
+    min-width: 0;
+  }
+
   .ai-run-now {
     padding: 0.65rem;
     gap: 0.5rem;
@@ -1090,8 +1106,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ai-run .ai-run-step,
-  .ai-run .ai-run-btn {
+  .ai-run .ai-run-btn,
+  .ai-run-card-toggle {
     transition: none;
+    scroll-behavior: auto;
   }
 }
 
@@ -1106,6 +1124,8 @@
   }
 
   .ai-run-btn:focus-visible,
+  .ai-run-subtitle:focus,
+  .ai-run-drawer-title:focus,
   .ai-run-steps:focus-visible,
   .ai-run-diff:focus-visible {
     outline-color: Highlight;

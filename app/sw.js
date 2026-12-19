@@ -2,7 +2,7 @@
    Static shell only. Navigation is network-first with an offline fallback;
    hashed build assets are cache-first; API and event-stream responses are
    never intercepted or stored. */
-const CACHE = 'codefield-shell-v10';
+const CACHE = 'codefield-shell-v12';
 const MAX_WARM_ASSETS = 64;
 const WARM_CONCURRENCY = 4;
 const MAX_HASHED_ASSETS = 256;
@@ -15,6 +15,8 @@ const SHELL = [
   './offline.html',
   './manifest.webmanifest',
   './pwa.js',
+  './update-recovery.js',
+  './offline-readiness.js',
   './workspace-palette.js',
   './javascript-worker.js',
   './ruby-worker.js',
@@ -38,6 +40,9 @@ const isHashedAsset = pathname =>
   || /\.[A-Z0-9]{8,}(?:\.bundle)?\.(?:js|css)$/i.test(pathname)
   || /^\/app\/route-asset-[A-Z0-9]+\.[A-Za-z0-9]+$/.test(pathname);
 
+const isWorkspacePage = pathname =>
+  pathname === '/app' || pathname === '/app/' || /^\/app\/[\w.-]+\.html$/i.test(pathname);
+
 const isCapture = pathname =>
   /^\/app\/ui-history\/\d{4}-\d{2}-\d{2}\/[^/]+\.(?:png|webp)$/.test(pathname);
 
@@ -57,12 +62,29 @@ async function store(cache, request, response) {
   return response;
 }
 
+async function matchNavigation(cache, request) {
+  const direct = await cache.match(request, {ignoreVary: true});
+  if (direct) return direct;
+  let url;
+  try { url = new URL(request.url); } catch { return null; }
+  const keys = await cache.keys();
+  for (const key of keys) {
+    try {
+      const cachedUrl = new URL(key.url);
+      if (cachedUrl.origin === url.origin && cachedUrl.pathname === url.pathname) {
+        return await cache.match(key, {ignoreVary: true});
+      }
+    } catch {}
+  }
+  return null;
+}
+
 async function navigationResponse(request) {
   const cache = await caches.open(CACHE);
   try {
     return await store(cache, request, await fetch(request));
   } catch {
-    return (await cache.match(request, {ignoreVary: true}))
+    return (await matchNavigation(cache, request))
       || (await cache.match(OFFLINE_URL, {ignoreVary: true}))
       || new Response('Codefield is offline.', {
         status: 503,
@@ -106,7 +128,8 @@ async function cacheRouteAssets(urls) {
     } catch {
       continue;
     }
-    if (url.origin !== self.location.origin || !isHashedAsset(url.pathname) || seen.has(url.href)) continue;
+    const wanted = isHashedAsset(url.pathname) || isWorkspacePage(url.pathname);
+    if (url.origin !== self.location.origin || !wanted || seen.has(url.href)) continue;
     seen.add(url.href);
     requests.push(new Request(url.href));
   }

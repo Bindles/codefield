@@ -56,38 +56,3 @@ export function probePreview(source){
 
 // A deliberately small interpreter for straight-line Go scratch programs.
 // Any unsupported statement hands the entire program to the regular runner.
-export function goScratchOutput(source){
-  let body=source.trim();
-  if(body.startsWith('package ')){
-    const main=body.match(/^package main\s+(?:import "fmt"\s+)?func main\(\)\s*\{([\s\S]*)\}$/);
-    if(!main)return null;
-    body=main[1];
-  }
-  const vars=new Map(),output=[];
-  function atom(token){
-    if(vars.has(token))return vars.get(token);
-    if(/^(?:0|[1-9]\d{0,8})$/.test(token))return Number(token);
-    if(/^"[^"\\]*"$/.test(token))return token.slice(1,-1);
-  }
-  function value(expr){
-    const direct=atom(expr.trim());if(direct!==undefined)return direct;
-    const pair=expr.trim().match(/^(\w+)\s*([+*-])\s*(\w+)$/);
-    if(!pair)return;
-    const a=atom(pair[1]),b=atom(pair[3]);
-    if(typeof a!=='number'||typeof b!=='number')return;
-    const n=pair[2]==='+'?a+b:pair[2]==='-'?a-b:a*b;
-    if(Number.isSafeInteger(n))return n;
-  }
-  for(const raw of body.split('\n')){
-    const line=raw.trim();if(!line||line.startsWith('//'))continue;
-    const bind=line.match(/^([a-zA-Z_]\w*)\s*(:=|=)\s*(.+)$/);
-    if(bind){
-      if((bind[2]==='=')!==vars.has(bind[1]))return null;
-      const v=value(bind[3]);if(v===undefined)return null;vars.set(bind[1],v);continue;
-    }
-    const print=line.match(/^p\s+(.+)$/) || line.match(/^fmt\.Println\((.+)\)$/);
-    if(!print)return null;
-    const v=value(print[1]);if(v===undefined)return null;output.push(String(v));
-  }
-  return output.length?output.join('\n'):null;
-}

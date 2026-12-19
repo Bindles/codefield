@@ -18,12 +18,13 @@
   <script>
     (() => {
       const next = new URL('./learn.html', location.href);
-      const language = new URLSearchParams(location.search).get('language');
+      const incoming = new URLSearchParams(location.search);
+      const language = incoming.get('language');
       const firstLesson = {javascript: 'welcome', ruby: 'ruby-hello', rust: 'rust-first-steps', go: 'go-values'}[language];
-      if (firstLesson) {
+      next.search = incoming.toString();
+      next.hash = location.hash;
+      if (firstLesson && !incoming.has('lesson')) {
         next.searchParams.set('lesson', firstLesson);
-        next.searchParams.set('language', language);
-      } else if (language) {
         next.searchParams.set('language', language);
       }
       location.replace(next);

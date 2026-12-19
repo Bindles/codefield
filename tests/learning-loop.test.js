@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  buildTodayModel,
   computeMasteryMap,
   computeStageReadiness,
   loopCards,
   nextBestAction
 } from '../app/learning-loop-model.js';
+import {recordLearningEvidence} from '../app/learning-evidence.js';
 import {
   normalizeRecallState,
   recordRecallChoice,
@@ -141,4 +143,155 @@ test('loop cards include ledger cards without duplicating quiz content', () => {
   assert.equal(cards.length, 2);
   assert.equal(cards[1].kind, 'checkpoint');
   assert.equal(cards[1].always, true);
+});
+
+function seedEvidence(ledger, entries) {
+  let state = ledger;
+  for (const entry of entries) {
+    const result = recordLearningEvidence(state, entry);
+    assert.equal(result.applied, true, JSON.stringify(result.issues || result.reason));
+    state = result.state;
+  }
+  return state;
+}
+
+test('a failed concept check becomes the weak-concept next action with the real evidence', () => {
+  const state = seedEvidence({}, [{
+    conceptId: 'tracing-state',
+    level: 'predict',
+    result: 'fail',
+    source: 'lesson',
+    sourceId: 'reading-code',
+    detail: 'Predicted 4, actual 5.',
+    at: new Date(now - day).toISOString()
+  }]);
+  const result = nextBestAction({state, cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(result.primary.kind, 'concept');
+  assert.match(result.primary.title, /Trace state line by line/);
+  assert.match(result.primary.title, /predict/);
+  assert.match(result.primary.why, /failed/);
+  assert.match(result.primary.why, /\(lesson\)/);
+  assert.match(result.primary.why, /Predicted 4, actual 5/);
+  assert.match(result.primary.href, /lesson=reading-code/);
+  assert.equal(result.primary.label, 'Practice this concept');
+  assert.equal(result.primary.conceptId, 'tracing-state');
+});
+
+test('a passed low-level check names the next missing level and never invents evidence', () => {
+  const empty = nextBestAction({state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(empty.actions.some(action => action.kind === 'concept'), false);
+  assert.equal(buildTodayModel({state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(), now}).weakConcept, null);
+
+  const state = seedEvidence({}, [{
+    conceptId: 'tracing-state',
+    level: 'predict',
+    result: 'pass',
+    source: 'lesson',
+    sourceId: 'reading-code',
+    at: new Date(now - day).toISOString()
+  }]);
+  const result = nextBestAction({state, cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(result.primary.kind, 'concept');
+  assert.match(result.primary.title, /next trace/);
+  assert.match(result.primary.why, /passed predict/);
+  assert.match(result.primary.why, /no trace evidence yet/);
+});
+
+test('a later pass resolves an earlier failure, and full transfer evidence is not weak', () => {
+  const resolved = seedEvidence({}, [
+    {conceptId: 'tracing-state', level: 'predict', result: 'fail', source: 'lesson', sourceId: 'reading-code', at: new Date(now - 2 * day).toISOString()},
+    {conceptId: 'tracing-state', level: 'trace', result: 'pass', source: 'practice', sourceId: 'trace-1', at: new Date(now - day).toISOString()}
+  ]);
+  const afterPass = buildTodayModel({state: resolved, cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(afterPass.weakConcept.nextLevel, 'debug');
+  assert.match(afterPass.weakConcept.why, /passed trace/);
+
+  const complete = seedEvidence({}, [{
+    conceptId: 'tracing-state', level: 'transfer', result: 'pass', source: 'practice', sourceId: 'transfer-1', at: new Date(now - day).toISOString()
+  }]);
+  const today = buildTodayModel({state: complete, cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(today.weakConcept, null);
+  assert.notEqual(today.continueAction.kind, 'concept');
+});
+
+test('an active project becomes Continue with milestone, next test, and last-edited time', () => {
+  const today = buildTodayModel({
+    state: normalizeRecallState(),
+    cards: [],
+    lessons,
+    completedIds: new Set(),
+    activeProject: {
+      id: 'bookbot',
+      title: 'BookBot',
+      milestone: 'Count words',
+      nextTest: 'handles a missing file',
+      href: './projects.html#bookbot',
+      lastEditedAt: new Date(now - 2 * day).toISOString()
+    },
+    now
+  });
+  assert.equal(today.continueAction.kind, 'project');
+  assert.equal(today.continueAction.title, 'Continue “BookBot”');
+  assert.equal(today.continueAction.href, './projects.html#bookbot');
+  assert.match(today.continueAction.why, /Current milestone: Count words/);
+  assert.match(today.continueAction.why, /Next test: handles a missing file/);
+  assert.match(today.continueAction.why, /Last edited 2 days ago/);
+  assert.equal(today.activeProject.title, 'BookBot');
+});
+
+test('an active project without a next step is ignored and unsafe links fall back to projects', () => {
+  const noStep = nextBestAction({
+    state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(),
+    activeProject: {title: 'Only a title'}, now
+  });
+  assert.equal(noStep.actions.some(action => action.kind === 'project'), false);
+
+  const fallback = nextBestAction({
+    state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(),
+    activeProject: {title: 'Notes API', nextStep: 'Add the POST route', href: 'javascript:alert(1)'}, now
+  });
+  assert.equal(fallback.primary.kind, 'project');
+  assert.equal(fallback.primary.href, './projects.html');
+  assert.match(fallback.primary.why, /Next step: Add the POST route/);
+});
+
+test('Today due counts, drill minutes, plan defaults, and trace insight stay honest', () => {
+  const empty = buildTodayModel({state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(empty.dueCount, 0);
+  assert.equal(empty.dueMinutes, 0);
+  assert.deepEqual(empty.plan, {weeklyIntent: '', minutes: 0});
+  assert.equal(empty.recentTraceInsight, '');
+  assert.ok(empty.alternatives.length <= 4);
+
+  let state = normalizeRecallState();
+  const cards = Array.from({length: 6}, (_, index) => ({
+    id: `due-${index}`, kind: 'quiz', lessonId: 'arrays', position: index,
+    question: `Question ${index}`, options: ['A', 'B'], answer: 0
+  }));
+  for (const card of cards) {
+    recordRecallChoice(state, card.id, 0, true, now - 4 * day);
+    reviewRecallCard(state, card.id, 'good', now - 4 * day);
+  }
+  const due = buildTodayModel({state, cards, lessons, completedIds: new Set(), now});
+  assert.equal(due.dueCount, 6);
+  assert.equal(due.dueMinutes, 4);
+  assert.equal(due.continueAction.kind, 'review');
+  assert.ok(due.alternatives.length <= 4);
+
+  const withPlan = buildTodayModel({
+    state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(),
+    plan: {weeklyIntent: '  Finish Stage 0  ', minutes: '20', extra: 'kept'}, now
+  });
+  assert.equal(withPlan.plan.weeklyIntent, 'Finish Stage 0');
+  assert.equal(withPlan.plan.minutes, 20);
+  assert.equal(withPlan.plan.extra, 'kept');
+  const badPlan = buildTodayModel({state: normalizeRecallState(), cards: [], lessons, completedIds: new Set(), plan: {minutes: -5}, now});
+  assert.equal(badPlan.plan.minutes, 0);
+
+  const traced = seedEvidence({}, [
+    {conceptId: 'tracing-state', level: 'trace', result: 'pass', source: 'practice', sourceId: 'trace-1', detail: 'The loop skipped the last item because i < len ran before the increment.', at: new Date(now - day).toISOString()},
+    {conceptId: 'tracing-state', level: 'trace', result: 'fail', source: 'practice', sourceId: 'trace-2', detail: 'Latest failed trace.', at: new Date(now - 1000).toISOString()}
+  ]);
+  const insight = buildTodayModel({state: traced, cards: [], lessons, completedIds: new Set(), now});
+  assert.equal(insight.recentTraceInsight, 'The loop skipped the last item because i < len ran before the increment.');
 });

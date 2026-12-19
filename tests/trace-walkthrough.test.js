@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 
 import {beatWindow, planWalkthrough} from '../app/trace-walkthrough-model.js';
 import {TRACE_WALKTHROUGHS, walkthroughCode, walkthroughFor} from '../app/trace-walkthrough-data.js';
@@ -32,6 +33,15 @@ test('beats are selected from real trace steps and keep the last step', () => {
   const assignment = plan.beats.find(beat => beat.line === 4);
   assert.equal(assignment.note, 'Read the old total first.');
   assert.equal(assignment.variables[0].name, 'total');
+});
+
+test('canonical trace snapshots feed beat variables', () => {
+  const plan = planWalkthrough(source, [
+    {line: 2, event: 'assignment', snapshot: {vars: [{name: 'total', type: 'Number', display: '0'}]}, changes: []},
+    {line: 4, event: 'assignment', snapshot: {vars: [{name: 'total', type: 'Number', display: '4'}]}, changes: []}
+  ]);
+  assert.deepEqual(plan.beats[0].variables, [{name: 'total', value: '0'}]);
+  assert.equal(plan.beats[1].variables[0].value, '4');
 });
 
 test('code-only beats are readable when no trace is available', () => {
@@ -72,4 +82,23 @@ test('shipped walkthroughs reference real lessons and runnable code', () => {
     assert.ok(config.notes.length >= 2);
   }
   assert.equal(walkthroughFor(curriculum.lessons.find(item => item.id === 'welcome')), null);
+});
+
+test('walkthrough wiring exposes Now, State, and Model disclosure controls', () => {
+  const source = readFileSync(new URL('../app/trace-walkthrough.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../app/trace-walkthrough.css', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/trace-disclosure-model\.js'/);
+  assert.match(source, /TRACE_DISCLOSURE_LEVELS/);
+  assert.match(source, /aria-pressed/);
+  assert.match(source, /aria-live/);
+  assert.match(source, /aria-atomic/);
+  assert.match(source, /role', 'group'/);
+  assert.match(source, /tw-levels/);
+  assert.match(source, /disclosureLevel = 'now'/);
+  assert.match(source, /buildTraceDisclosure\(disclosureScene\(beat\), disclosureLevel\)/);
+  assert.match(source, /disclosureSummary\(disclosure\)/);
+  assert.match(source, /variables\.hidden = !disclosure\.state/);
+  assert.match(source, /modelPanel\.hidden = !disclosure\.model/);
+  assert.match(css, /\.tw \[hidden\] \{ display: none !important; \}/);
+  assert.match(css, /\.tw-level\[aria-pressed="true"\]/);
 });

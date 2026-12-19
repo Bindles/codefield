@@ -30,7 +30,6 @@ const TONES = Object.freeze({
   end: 'slate'
 });
 
-export const ATLAS_TONES = TONES;
 
 export function eventTone(event) {
   return TONES[event] || 'slate';
@@ -49,6 +48,7 @@ function blockKind(text) {
   const line = String(text ?? '').trim();
   if (/^(?:async\s+)?(?:def|function|class|module|struct|impl|fn|func)\b/.test(line)) return 'scope';
   if (/^(?:for|while|until|loop|each|times|map|filter|reduce|do)\b/.test(line)) return 'loop';
+  if (/\.\s*(?:each(?:_with_index|_with_object|_char|_byte|_line|_index|_key|_value|_pair|_entry)?|times|map|flat_map|select|filter|reject|reduce|inject|upto|downto|step|forEach|collect)\b/.test(line)) return 'loop';
   if (/^(?:if|unless|case|switch|when|else|elsif|try|catch|rescue|ensure)\b/.test(line)) return 'branch';
   return null;
 }
@@ -136,13 +136,24 @@ export function buildAtlasModel({ trace = null, steps = [], source = '' } = {}) 
   const layout = ATLAS_LAYOUT;
   const maxLine = Math.max(1, lines.length);
   let lastLine = 1;
+  const loopHeaders = new Set(
+    blocks.filter(block => block.kind === 'loop').map(block => Math.max(0, block.header ?? block.start) + 1)
+  );
   const points = list.map((step, index) => {
-    const line = Math.min(maxLine, stepLine(step, lastLine));
-    lastLine = line;
+    const rawEvent = String(step?.event || '').toLowerCase();
+    const rawLine = Number(step?.line);
+    // Synthetic start/end beats bookend a run; they are not source-line visits.
+    const observedLine = rawEvent !== 'start' && rawEvent !== 'end' && Number.isInteger(rawLine) && rawLine > 0
+      ? Math.min(maxLine, rawLine)
+      : null;
+    const line = observedLine ?? Math.min(maxLine, lastLine);
+    if (observedLine !== null) lastLine = observedLine;
     return {
       ...step,
       atlasIndex: index,
       line,
+      observedLine,
+      loopHeader: observedLine !== null && loopHeaders.has(observedLine),
       x: layout.codeWidth + layout.mapGap + index * layout.stepGap,
       y: layout.top + (line - 1) * layout.row,
       tone: eventTone(step.event),
@@ -152,12 +163,26 @@ export function buildAtlasModel({ trace = null, steps = [], source = '' } = {}) 
 
   for (const block of blocks) {
     block.visits = points.filter(point => {
-      const line = point.line - 1;
+      if (point.observedLine === null) return false;
+      const line = point.observedLine - 1;
       return line >= Math.max(0, block.header ?? block.start) && line <= block.end;
     }).length;
   }
 
-  const visited = new Set(points.filter(point => Number.isInteger(point.line)).map(point => point.line));
+  const visited = new Set(points.filter(point => point.observedLine !== null).map(point => point.observedLine));
+  const lineMap = new Map();
+  points.forEach((point, pointIndex) => {
+    if (point.observedLine === null) return;
+    const line = point.observedLine;
+    let stat = lineMap.get(line);
+    if (!stat) {
+      stat = { line, visits: 0, firstIndex: pointIndex, indexes: [] };
+      lineMap.set(line, stat);
+    }
+    stat.visits += 1;
+    stat.indexes.push(pointIndex);
+  });
+  const lineStats = [...lineMap.values()].sort((a, b) => a.line - b.line);
   const values = new Set();
   let changes = 0;
   let exceptions = 0;
@@ -180,6 +205,7 @@ export function buildAtlasModel({ trace = null, steps = [], source = '' } = {}) 
     trace,
     source: text,
     lines,
+    lineStats,
     blocks,
     points,
     width,
@@ -246,4 +272,110 @@ export function atlasStepLabel(step, index) {
   if (!step) return 'Step';
   const event = String(step.event || 'line').replace(/^\w/, letter => letter.toUpperCase());
   return `Step ${index + 1}: ${event}${step.line ? ' on line ' + step.line : ''}. ${atlasStepSummary(step)}`;
+}
+
+function numericDisplay(variable) {
+  if (!variable || typeof variable.name !== 'string' || !variable.name || variable.name.startsWith('__')) return null;
+  if (/^(?:bool|boolean)$/i.test(String(variable.type || ''))) return null;
+  const raw = variable.display ?? variable.value;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? { value: raw, display: String(raw) } : null;
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value)) return null;
+  return { value, display: text };
+}
+
+/**
+ * Compact numeric histories for tracking a value across the recorded run.
+ * Only observed snapshots contribute; nothing is inferred or interpolated.
+ */
+export function atlasValueHistory(points) {
+  const list = Array.isArray(points) ? points : [];
+  const series = new Map();
+  let order = 0;
+  list.forEach((point, index) => {
+    if (!point || typeof point !== 'object') return;
+    const values = Array.isArray(point.snapshot?.vars)
+      ? point.snapshot.vars
+      : (Array.isArray(point.variables) ? point.variables : []);
+    const seen = new Set();
+    for (const variable of values) {
+      if (!variable || typeof variable !== 'object' || seen.has(variable.name)) continue;
+      seen.add(variable.name);
+      const numeric = numericDisplay(variable);
+      if (!numeric) continue;
+      let item = series.get(variable.name);
+      if (!item) {
+        item = { name: variable.name, points: [], seenAt: order++ };
+        series.set(variable.name, item);
+      }
+      const observed = point.observedLine === undefined ? point.line : point.observedLine;
+      item.points.push({
+        index,
+        line: Number.isInteger(observed) ? observed : null,
+        value: numeric.value,
+        display: numeric.display
+      });
+    }
+  });
+  return [...series.values()]
+    .filter(item => {
+      if (item.points.length < 2) return false;
+      return new Set(item.points.map(point => point.value)).size >= 2;
+    })
+    .map(item => ({
+      name: item.name,
+      points: item.points,
+      min: Math.min(...item.points.map(point => point.value)),
+      max: Math.max(...item.points.map(point => point.value)),
+      distinct: new Set(item.points.map(point => point.value)).size,
+      seenAt: item.seenAt
+    }))
+    .sort((a, b) => b.distinct - a.distinct || b.points.length - a.points.length || a.seenAt - b.seenAt)
+    .slice(0, 4)
+    .map(({ name, points: listPoints, min, max }) => ({ name, points: listPoints, min, max }));
+}
+
+export const ATLAS_EVENT_GROUPS = Object.freeze([
+  Object.freeze({ id: 'changes', label: 'Changes' }),
+  Object.freeze({ id: 'branch', label: 'Branch' }),
+  Object.freeze({ id: 'loop', label: 'Loop' }),
+  Object.freeze({ id: 'calls', label: 'Calls' }),
+  Object.freeze({ id: 'error', label: 'Error' })
+]);
+
+function matchesEventGroup(point, group) {
+  if (!point || typeof point !== 'object') return false;
+  if (group === 'changes') return Boolean(point.changed) || (Array.isArray(point.changes) && point.changes.length > 0);
+  if (group === 'branch') return point.event === 'condition';
+  if (group === 'loop') return point.event === 'iteration' || point.loopHeader === true;
+  if (group === 'calls') return point.event === 'call' || point.event === 'return';
+  if (group === 'error') return point.event === 'exception' || Boolean(point.error);
+  return false;
+}
+
+export function atlasEventCounts(points) {
+  const list = Array.isArray(points) ? points : [];
+  const counts = Object.fromEntries(ATLAS_EVENT_GROUPS.map(group => [group.id, 0]));
+  for (const point of list) {
+    for (const group of ATLAS_EVENT_GROUPS) {
+      if (matchesEventGroup(point, group.id)) counts[group.id] += 1;
+    }
+  }
+  return counts;
+}
+
+export function nextAtlasEventIndex(points, index, group) {
+  const list = Array.isArray(points) ? points : [];
+  if (!ATLAS_EVENT_GROUPS.some(item => item.id === group)) return -1;
+  const matches = [];
+  list.forEach((point, pointIndex) => {
+    if (matchesEventGroup(point, group)) matches.push(pointIndex);
+  });
+  if (!matches.length) return -1;
+  const numeric = Number(index);
+  const current = Number.isFinite(numeric) ? Math.floor(numeric) : -1;
+  return matches.find(pointIndex => pointIndex > current) ?? matches[0];
 }

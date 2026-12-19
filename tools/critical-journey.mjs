@@ -94,6 +94,15 @@ async function evaluate(session, expression) {
   return value;
 }
 
+async function openPlayground(session) {
+  await session.goto(BASE + '/app/');
+  await session.waitFor('typeof window.__cfHydrate === "function"', {attempts: 100});
+  await evaluate(session, 'window.__cfHydrate?.(); true');
+  await session.waitFor('document.documentElement.dataset.cfHydrated === "1"', {attempts: 220});
+  await session.waitFor('!!document.querySelector("#editor textarea.code-input") && !!document.querySelector("#save-status") && !!document.querySelector("#run")', {attempts: 150});
+  await sleep(500);
+}
+
 async function setCode(session, selector, text) {
   const expression = `(()=>{
     const input=document.querySelector(${JSON.stringify(selector)});
@@ -213,8 +222,7 @@ export async function runJourney({url = BASE + '/app/', width = 1280, height = 9
 
   try {
     await tracePhase('playground-load', async () => {
-      await session.goto(BASE + '/app/');
-      await session.waitFor('!!document.querySelector("#editor textarea.code-input")', {attempts: 200});
+      await openPlayground(session);
       await step('playground.open', async () => {
         const status = await evaluate(session, 'document.querySelector("#save-status").textContent');
         const value = await evaluate(session, 'document.querySelector("#editor textarea.code-input").value');
@@ -245,8 +253,7 @@ export async function runJourney({url = BASE + '/app/', width = 1280, height = 9
     });
 
     await tracePhase('playground-reload', async () => {
-      await session.goto(BASE + '/app/');
-      await session.waitFor('!!document.querySelector("#editor textarea.code-input")', {attempts: 200});
+      await openPlayground(session);
       await step('playground.reload', async () => ({
         status: await evaluate(session, 'document.querySelector("#save-status").textContent'),
         language: await evaluate(session, 'document.querySelector("#language").value')
@@ -278,7 +285,7 @@ export async function runJourney({url = BASE + '/app/', width = 1280, height = 9
     });
 
     await tracePhase('practice-load', async () => {
-      await session.goto(BASE + '/app/problems-v2.html?slug=two-sum&mode=problem');
+      await session.goto(BASE + '/app/problems-v2.html?p=two-sum&mode=problem');
       await session.waitFor('!!document.querySelector("#practice-editor textarea.code-input")', {attempts: 250});
       await evaluate(session, `(()=>{const select=document.querySelector('#practice-language');if(!select)return false;select.value='javascript';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
       await evaluate(session, `(()=>{const t=document.querySelector('#trace-toggle');if(t&&t.checked){t.checked=false;t.dispatchEvent(new Event('change',{bubbles:true}))}return true})()`);

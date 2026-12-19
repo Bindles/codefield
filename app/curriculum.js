@@ -245,6 +245,15 @@ const price = 120;
 const count = 3;
 console.log(\`\${item} x \${count} = \${price * count}\`);`
     },
+    prediction: {
+      id: 'values-types::predict-1',
+      conceptId: 'values-and-types',
+      kind: 'choice',
+      prompt: 'Before you run the addition example: what does console.log(\'2\' + 1) print?',
+      options: ['3', '21', '1', 'NaN'],
+      answer: 1,
+      explanation: 'The + operator glues text when either side is a string, so \'2\' + 1 becomes \'21\'. The other arithmetic operators try to convert both sides to numbers.'
+    },
     next: 'functions-scope'
   },
   {
@@ -395,6 +404,14 @@ for (let i = 0; i < prices.length; i++) {
   total = total + prices[i];
 }
 console.log(total);`
+    },
+    prediction: {
+      id: 'arrays-loops::predict-1',
+      conceptId: 'arrays-and-loops',
+      kind: 'output',
+      prompt: 'Before you run the loop example: what number does console.log(total) print for [4, 8, 15, 16]?',
+      answer: '43',
+      explanation: 'The loop visits indexes 0, 1, 2, and 3. 4 + 8 + 15 + 16 = 43.'
     },
     next: 'problem-contract'
   },

@@ -1,1 +1,0 @@
-var t="codefield.learn.v1";function o(e=globalThis.localStorage){try{let r=JSON.parse(e?.getItem(t)||"{}");return r&&typeof r=="object"&&!Array.isArray(r)?r:{}}catch{return{}}}function a(e,r=globalThis.localStorage){try{return r?.setItem(t,JSON.stringify(e)),!0}catch{return!1}}export{t as a,o as b,a as c};

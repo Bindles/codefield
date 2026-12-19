@@ -9,6 +9,7 @@ import { curriculumIndex } from '../app/content/curriculum-index.js';
 import { CODE_LANGUAGES } from '../app/code-languages.js';
 import { languageStarts } from '../app/learn-initial.js';
 import { RESPONSIVE_QUERY } from '../tools/css-split.js';
+import { buildManifestFrom } from '../tools/build-routes.js';
 
 const appDirectory = fileURLToPath(new URL('../app/', import.meta.url));
 const digest = contents => createHash('sha256').update(contents).digest('hex').slice(0, 10).toUpperCase();
@@ -39,7 +40,7 @@ test('generated route HTML points at content-hashed, existing assets', async () 
       assert.match(bundleText, /cf-deferred-shell/, 'index bundle reveals the deferred shell before the app modules run');
       const shellSource = await readFile(resolve(appDirectory, 'index-shell.js'), 'utf8');
       assert.match(shellSource, /export function mountShell/, 'the shell mount logic lives in a source module, not the build script');
-      for (const marker of ['data-static-editor-bar', 'data-static-editor-foot', "node.id === 'reference'", "classList.contains('panel-bar')", "classList.contains('editor-foot')"]) {
+      for (const marker of ['data-static-editor-bar', 'data-static-editor-foot', "node.id === 'reference'", "node.id === 'start-flow-host'", "classList.contains('panel-bar')", "classList.contains('editor-foot')"]) {
         assert.ok(shellSource.includes(marker), `app/index-shell.js keeps the ${marker} mount rule`);
       }
       assert.ok(bundleText.indexOf('cf-deferred-shell') < bundleText.indexOf('#selected-detail'), 'the shell mount runs before app entry code');
@@ -183,10 +184,36 @@ test('generated route HTML points at content-hashed, existing assets', async () 
   assert.equal(routed, 30, 'every routed page including the two Scene Lab views was checked');
 });
 
+test('build manifest is deterministic and records sorted route assets', () => {
+  const first = buildManifestFrom({
+    assets: ['route-learn.X.bundle.js', './route-index.Y.bundle.js', 'route-index.Y.bundle.js'],
+    routeBundles: { learn: 'route-learn.X.bundle.js', index: 'route-index.Y.bundle.js' }
+  });
+  const second = buildManifestFrom({
+    assets: ['route-index.Y.bundle.js', 'route-learn.X.bundle.js'],
+    routeBundles: { index: 'route-index.Y.bundle.js', learn: 'route-learn.X.bundle.js' }
+  });
+  assert.deepEqual(first, second);
+  assert.equal(first.version, 1);
+  assert.match(first.buildId, /^[A-F0-9]{16}$/);
+  assert.deepEqual(first.assets, ['route-index.Y.bundle.js', 'route-learn.X.bundle.js']);
+  assert.deepEqual(Object.keys(first.routeBundles), ['index', 'learn']);
+  assert.notEqual(buildManifestFrom({assets: ['different.js']}).buildId, first.buildId);
+  const shellOne = buildManifestFrom({assets: ['route-a.js'], shell: {'pwa.js': 'HASH-ONE'}});
+  const shellTwo = buildManifestFrom({assets: ['route-a.js'], shell: {'pwa.js': 'HASH-TWO'}});
+  assert.notEqual(shellOne.buildId, shellTwo.buildId, 'shell-only changes alter the build id');
+  assert.deepEqual(shellOne.shell, {'pwa.js': 'HASH-ONE'});
+});
+
 test('stylesheet fallbacks read explicit bundled-link markers', async () => {
   const signature = await readFile(resolve(appDirectory, 'signature.js'), 'utf8');
   assert.match(signature, /link\[data-core-sources\],link\[data-sources\*="signature\.css"\]/, 'signature.js checks bundled link markers');
   assert.doesNotMatch(signature, /\],\[data-sources\*="signature\.css"\]/, 'signature.js does not treat an unrelated data-sources element as a bundled link');
+  assert.match(signature, /document\.body\?\.dataset\.core === 'off'/, 'signature.js skips shared sheets on core opt-out pages');
+  for (const page of ['scene-lab.html', 'scene-project.html']) {
+    const markup = await readFile(resolve(appDirectory, page), 'utf8');
+    assert.match(markup, /<body\b[^>]*\bdata-core="off"/, `${page} opts out of core`);
+  }
   const core = await readFile(resolve(appDirectory, 'core-foundation.js'), 'utf8');
   assert.match(core, /link\[data-core-sources\],link\[data-sources\*="\.\/core-foundation\.css"\]/, 'core-foundation.js checks bundled link markers');
 });

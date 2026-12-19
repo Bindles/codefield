@@ -1,18 +1,19 @@
-# Open Learning Pack v1
+# Open Learning Pack v1 and v2
 
 Open Learning Pack is one portable JSON file for a complete learning set: tutorials, runnable problems, timed problem sets, and ordered paths. It is the interchange format for Codefield's Content SDK and for any other tool that wants to import or export the same material.
 
 The format is deliberately boring: plain JSON, stable string ids, explicit references, and no executable packaging. A pack can be reviewed in a pull request, validated in CI, diffed between versions, and moved between tools without a database migration.
 
 - **Format id:** `open-learning-pack`
-- **Version:** `1`
+- **Version:** `1` or `2`. Version 1 packs stay valid and keep `version: 1`. Version 2 adds concepts, lesson steps, trace fixtures, practice items, hints, projects, media, reviews, and variants. A pack with no `version` defaults to `2`.
 - **File extension:** `.learning-pack.json`
 - **Media type:** `application/json`
 - **Schema:** [`sdk/learning-pack/learning-pack.schema.json`](../sdk/learning-pack/learning-pack.schema.json) — the normalized export shape. Authoring files may omit defaults, omit computed path fields, and use shorthand section strings; normalize with `defineLearningPack` or the CLI before validating against the schema.
 - **SDK:** [`sdk/learning-pack/index.js`](../sdk/learning-pack/index.js)
 - **Codefield adapter:** [`sdk/learning-pack/codefield.js`](../sdk/learning-pack/codefield.js)
 - **CLI:** [`tools/learning-pack.js`](../tools/learning-pack.js)
-- **Complete example:** [`examples/learning-packs/python-arrays.learning-pack.json`](../examples/learning-packs/python-arrays.learning-pack.json)
+- **Version 1 example:** [`examples/learning-packs/python-arrays.learning-pack.json`](../examples/learning-packs/python-arrays.learning-pack.json)
+- **Version 2 reference pack:** [`examples/learning-packs/learning-loop-2.0.learning-pack.json`](../examples/learning-packs/learning-loop-2.0.learning-pack.json)
 
 ## Design rules
 
@@ -120,7 +121,7 @@ The SDK fills in the small conveniences above: missing `level` becomes `beginner
 | Field | Required | Notes |
 | --- | --- | --- |
 | `format` | yes | Exactly `open-learning-pack`. |
-| `version` | yes | Exactly `1`. This is the **format** version, not the content revision. |
+| `version` | yes | `1` or `2`. This is the **format** version, not the content revision. Version 1 packs keep `version: 1`; new packs use `2`. |
 | `id` | yes | Lowercase slug, 1–80 characters. Used for the file name and export. |
 | `title` | yes | Human title, up to 200 characters. |
 | `description` | no | One or two sentences, up to 2,000 characters. |
@@ -385,6 +386,8 @@ const content = toContentPack(universal);                // native Learn pack
 const practice = toProblemPack(universal);               // native Practice pack
 ```
 
+The adapter maps the v1 content model only. Version 2 fields (`steps`, `traceFixtures`, `practice`, `hints`, `variants`, `projects`, `media`, `review`, and `concepts`) stay in the universal JSON and are not copied into native Codefield content/problem packs yet. Use the CLI `validate` command for v2 packs: it runs every trace fixture with `expected.output` in the local runtime and fails if the real output differs.
+
 The adapter maps:
 
 - tutorials and paths one-to-one;
@@ -447,8 +450,70 @@ The CLI accepts JSON representations of `open-learning-pack`, `codefield-content
 - Do not put secrets, tokens, private URLs, or personal data in a pack. A pack is meant to be shared.
 - `references` and `homepage` must use HTTPS. Do not fetch them automatically while rendering a lesson.
 
+## Version 2 fields
+
+Version 2 is backward-compatible. Existing v1 packs remain valid and normalize with `version: 1` and empty v2 arrays. All new fields below are optional; when present, they are validated even on a v1 pack. Native Codefield adapter conversions remain valid v1 packs.
+
+### Top-level arrays
+
+| Field | Shape |
+| --- | --- |
+| `concepts[]` | `{id, title, summary, stage (0–8), prerequisites: [conceptId], languageNeutral, misconceptions: [string], resourceRefs: [https URL]}`. Prerequisite cycles are rejected. Concept ids must not collide with any tutorial, problem, set, path, project, media, or review id. |
+| `projects[]` | `{id, title, goal, language, conceptIds, estimateMinutes?, milestones, tests, rubric, artifact: {type, description}, tools}`. Needs at least one milestone, one rubric item, and a non-empty artifact description. A milestone is `{id, title, doneWhen, tests: [{name, command}], reflectionPrompt}`. |
+| `media[]` | `{id, type: diagram \| narration \| image \| chart, alt, caption, transcript, captions, src, tutorialId}`. `diagram`, `image`, and `chart` need `alt`; `narration` needs `transcript`. |
+| `review[]` | `{id, tutorialId, conceptId, kind: quiz \| predict \| next-step \| spot-bug \| write \| explain, prompt, answer, options, intervalDays?}`. A `quiz` needs 2+ options and a zero-based index or letter answer; other kinds need answer text. |
+
+### Tutorial v2 fields
+
+| Field | Shape and rules |
+| --- | --- |
+| `conceptIds[]` | Concept ids from the same pack. |
+| `steps[]` | `{id, type: read \| predict \| trace \| debug \| explain \| build \| quiz, title, prompt, conceptId, required}`. Prompt is required for every type except `read`. Step ids are unique in the tutorial. A non-empty list needs at least one `predict`, one `trace`, and one of `debug`, `build`, or `quiz`. |
+| `traceFixtures[]` | `{id, conceptId, language, code, expected: {output?, minSteps?, facts: [string]}}`. At least two `facts`; `output` or `minSteps` is required. Hand-written `expected.steps` or `expected.trace` arrays are rejected: trace truth comes from running code. |
+| `practice[]` | `{id, kind: predict \| trace \| write \| debug \| explain \| extend, prompt, conceptId, language, starter, solution, hints, tests: [{args, expected}], answer, options, rubric}`. `write`, `debug`, and `extend` need at least one test; `predict`, `trace`, and `explain` need answer text or two options. |
+| `hints[]` | `{level: 1–4, text, evidence?}`. Tutorials with `steps` or `practice` need at least two hints with distinct levels and at least one hint below level 4. |
+| `variants[]` | `{language, title?, summary?, sections?, checkpoint?}` per-language overrides. A language can appear only once. |
+
+```json
+{
+  "format": "open-learning-pack",
+  "version": 2,
+  "id": "mini-loop",
+  "title": "Predict before you run",
+  "language": "python",
+  "concepts": [
+    { "id": "predict-before-run", "title": "Predict before you run", "summary": "Commit before reveal.", "stage": 0, "prerequisites": [], "languageNeutral": true, "misconceptions": [], "resourceRefs": [] }
+  ],
+  "tutorials": [{
+    "id": "mini-loop-lesson",
+    "title": "Predict the output",
+    "summary": "One loop, one prediction.",
+    "objectives": ["Predict one printed value."],
+    "sections": ["`print(2 + 3)` prints 5."],
+    "conceptIds": ["predict-before-run"],
+    "steps": [
+      { "id": "s-read", "type": "read", "prompt": "Read the loop.", "conceptId": "predict-before-run", "required": true },
+      { "id": "s-predict", "type": "predict", "prompt": "What prints?", "conceptId": "predict-before-run", "required": true },
+      { "id": "s-trace", "type": "trace", "prompt": "What is the value after line 1?", "conceptId": "predict-before-run", "required": true },
+      { "id": "s-quiz", "type": "quiz", "prompt": "Which value prints?", "conceptId": "predict-before-run", "required": true }
+    ],
+    "hints": [
+      { "level": 1, "text": "Read the expression one operator at a time." },
+      { "level": 2, "text": "Add 2 and 3 before printing." }
+    ],
+    "traceFixtures": [
+      { "id": "sum-trace", "language": "python", "code": "print(2 + 3)", "expected": { "output": "5", "facts": ["The expression evaluates to 5", "The program prints 5"] } }
+    ]
+  }],
+  "problems": [],
+  "problemSets": [],
+  "paths": []
+}
+```
+
 ## Versioning policy
 
+- Version 1 packs stay valid and keep `version: 1`. Version 2 adds the optional fields above; new drafts use `version: 2`.
 - Additive fields and new optional section metadata do not change `version`.
 - A change that makes an existing v1 pack invalid or changes the meaning of an existing field requires a new format version.
 - Host-specific behavior belongs in `metadata`, not in a new top-level field.
