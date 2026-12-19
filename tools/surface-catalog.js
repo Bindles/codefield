@@ -133,6 +133,15 @@ export const SURFACES = Object.freeze([
     owner: 'workspace'
   },
   {
+    route: 'how.html',
+    name: 'How it works',
+    state: 'utility',
+    jobId: 'how-it-works',
+    job: 'Read how the Codefield 2.0 learning loop works.',
+    primaryAction: 'Read how it works.',
+    owner: 'meta'
+  },
+  {
     route: 'index.html',
     name: 'Playground',
     state: 'canonical',

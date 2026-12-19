@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#120c1c">
+  <meta name="description" content="How Codefield 2.0 works: a seven-step learning loop built on a concept graph, an evidence ledger, prediction before run, real trace steps, Recall v2 and portable learning packs.">
+  <meta name="robots" content="index,follow">
+  <title>How Codefield works — the 2.0 learning loop</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+  <meta name="application-name" content="Codefield">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Codefield">
+  <link rel="canonical" href="https://codefield.freebuff.site/app/how">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Codefield">
+  <meta property="og:title" content="How Codefield works — the 2.0 learning loop">
+  <meta property="og:description" content="Read, predict, trace, practice, explain, build, and review around one local evidence ledger.">
+  <meta property="og:url" content="https://codefield.freebuff.site/app/how">
+  <meta property="og:image" content="https://codefield.freebuff.site/app/og-codefield.png">
+  <meta property="og:image:width" content="1000">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Codefield: code, live values, and a recorded run in one workspace.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How Codefield works — the 2.0 learning loop">
+  <meta name="twitter:description" content="Read, predict, trace, practice, explain, build, and review around one local evidence ledger.">
+  <meta name="twitter:image" content="https://codefield.freebuff.site/app/og-codefield.png">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "How Codefield works: the 2.0 learning loop",
+      "description": "A seven-step learning loop built on a concept graph, an evidence ledger, prediction before run, real trace steps, Recall v2 and portable learning packs.",
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
+      "mainEntityOfPage": "https://codefield.freebuff.site/app/how",
+      "image": "https://codefield.freebuff.site/app/og-codefield.png",
+      "author": { "@type": "Organization", "name": "Codefield", "url": "https://codefield.freebuff.site/app/" }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0c0e11;
+      --panel: #16191e;
+      --panel-2: #1d2127;
+      --ink: #f2f4f7;
+      --muted: #c0c6d0;
+      --faint: #99a3b2;
+      --mint: #ff995c;
+      --violet: #91c3ff;
+      --gold: #ffd58b;
+      --line: rgba(201, 178, 255, .18);
+      --line-strong: rgba(201, 178, 255, .32);
+      --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); color-scheme: dark; scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(900px 520px at 8% -8%, rgba(142, 240, 195, .12), transparent 62%),
+        radial-gradient(760px 440px at 92% 8%, rgba(201, 178, 255, .14), transparent 60%),
+        var(--bg);
+      font: 17px/1.72 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--mint); text-underline-offset: 3px; }
+    a:hover { color: #ffc7a3; }
+    .skip {
+      position: absolute; left: -9999px; top: 8px; z-index: 10;
+      padding: 9px 13px; border-radius: 8px; background: var(--mint); color: #1b0e05;
+      font: 700 12px/1 var(--sans);
+    }
+    .skip:focus { left: 12px; }
+    .site-head {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      color: var(--ink); font: 800 17px/1 var(--sans); letter-spacing: -.02em; text-decoration: none;
+    }
+    .head-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .head-links a { color: var(--muted); font: 650 12px/1 var(--sans); text-decoration: none; }
+    .head-links a:hover, .head-links a[aria-current="page"] { color: var(--ink); }
+    .hero {
+      width: min(1040px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 70px 0 38px;
+    }
+    .kicker {
+      margin: 0 0 18px;
+      color: var(--mint);
+      font: 750 10px/1.4 var(--mono);
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { font-family: var(--sans); letter-spacing: -.035em; }
+    h1 {
+      max-width: 880px; margin: 0;
+      font-size: clamp(40px, 7vw, 82px); line-height: .99; font-weight: 800;
+    }
+    h1 span { color: var(--mint); }
+    .dek {
+      max-width: 760px; margin: 24px 0 0;
+      color: var(--muted); font-size: clamp(17px, 2vw, 20px); line-height: 1.6;
+    }
+    .byline {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin-top: 24px; color: var(--faint);
+      font: 650 10px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+    }
+    .byline .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--mint); }
+    .flow {
+      width: min(1040px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .flow li {
+      position: relative;
+      min-width: 0;
+      padding: 14px 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(23, 16, 33, .72);
+    }
+    .flow b { display: block; color: var(--ink); font-size: 13px; line-height: 1.25; }
+    .flow span {
+      display: block; margin-top: 5px; color: var(--faint);
+      font: 650 9px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+      overflow-wrap: anywhere;
+    }
+    .flow em {
+      display: inline-grid; place-items: center;
+      width: 21px; height: 21px; margin-bottom: 9px;
+      border: 1px solid var(--line-strong); border-radius: 50%;
+      color: var(--mint); font: 700 10px/1 var(--mono); font-style: normal;
+    }
+    article {
+      width: min(780px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 54px 0 90px;
+    }
+    article p { margin: 0 0 22px; color: var(--muted); }
+    article p.lead { color: var(--ink); font-size: 21px; line-height: 1.65; }
+    article strong { color: var(--ink); }
+    article h2 {
+      margin: 56px 0 16px; color: var(--ink);
+      font-size: clamp(27px, 4vw, 38px); line-height: 1.12; font-weight: 780;
+    }
+    article h3 { margin: 30px 0 10px; color: var(--ink); font-size: 19px; line-height: 1.25; }
+    article ul, article ol { margin: 0 0 24px; padding-left: 21px; color: var(--muted); }
+    article li { margin: 8px 0; padding-left: 4px; }
+    article li::marker { color: var(--mint); }
+    article code {
+      padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px;
+      color: var(--ink); background: rgba(201, 178, 255, .07);
+      font: .86em/1.4 var(--mono);
+    }
+    .note {
+      margin: 30px 0; padding: 20px 22px;
+      border: 1px solid rgba(142, 240, 195, .23); border-left: 3px solid var(--mint);
+      border-radius: 0 13px 13px 0;
+      background: linear-gradient(100deg, rgba(142, 240, 195, .08), rgba(142, 240, 195, .015));
+      color: var(--muted); font-size: 15px; line-height: 1.68;
+    }
+    .note strong { display: block; margin-bottom: 5px; color: var(--mint); font: 750 10px/1.4 var(--mono); letter-spacing: .12em; }
+    .moves {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px; margin: 26px 0 10px; padding: 0; list-style: none;
+    }
+    .moves li {
+      margin: 0; padding: 18px;
+      border: 1px solid var(--line); border-radius: 13px;
+      background: rgba(23, 16, 33, .72);
+    }
+    .move-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+    .move-head b { color: var(--ink); font-size: 15px; }
+    .level {
+      margin-left: auto; padding: 3px 7px; border: 1px solid var(--line-strong); border-radius: 999px;
+      color: var(--violet); font: 700 9px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+    }
+    .moves p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .moves p:last-child { margin-bottom: 0; color: var(--faint); font-size: 12.5px; }
+    .moves p strong { color: var(--ink); }
+    .pillars {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px; margin: 26px 0 10px;
+    }
+    .pillar {
+      padding: 18px; border: 1px solid var(--line); border-radius: 13px;
+      background: rgba(23, 16, 33, .72);
+    }
+    .pillar b { display: block; margin-bottom: 7px; color: var(--ink); font-size: 14px; }
+    .pillar span { display: block; color: var(--faint); font-size: 12.5px; line-height: 1.6; }
+    .status {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px; margin: 24px 0 10px;
+    }
+    .status > div {
+      padding: 18px; border: 1px solid var(--line); border-radius: 13px;
+      background: rgba(23, 16, 33, .72);
+    }
+    .status h3 { margin: 0 0 10px; font-size: 16px; }
+    .status ul { margin: 0; padding-left: 18px; }
+    .status li { margin: 7px 0; font-size: 13.5px; line-height: 1.55; }
+    .cta {
+      margin: 54px 0 0; padding: 28px;
+      border: 1px solid var(--line-strong); border-radius: 17px;
+      background:
+        radial-gradient(400px 180px at 100% 0, rgba(201, 178, 255, .13), transparent 70%),
+        var(--panel);
+    }
+    .cta h2 { margin: 0 0 8px; font-size: 27px; }
+    .cta p { margin: 0 0 19px; font-size: 15px; }
+    .actions { display: flex; gap: 9px; flex-wrap: wrap; }
+    .button {
+      display: inline-flex; align-items: center; min-height: 40px; padding: 0 15px;
+      border: 1px solid var(--line-strong); border-radius: 9px;
+      color: var(--ink); font: 700 12px/1 var(--sans); text-decoration: none;
+    }
+    .button:hover { border-color: var(--mint); color: var(--mint); }
+    .button.primary { border-color: var(--mint); color: #1b0e05; background: var(--mint); }
+    .button.primary:hover { background: #ffc7a3; color: #1b0e05; }
+    .site-foot {
+      width: min(780px, calc(100% - 40px));
+      margin: 0 auto; padding: 22px 0 42px;
+      border-top: 1px solid var(--line); color: var(--faint);
+      font: 600 10px/1.6 var(--mono); letter-spacing: .03em;
+    }
+    .site-foot a { color: var(--muted); }
+    @media (max-width: 900px) {
+      .flow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 740px) {
+      body { font-size: 16px; }
+      .hero { padding-top: 52px; }
+      .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .moves, .pillars, .status { grid-template-columns: 1fr; }
+      article { padding-top: 42px; }
+      .site-head { align-items: flex-start; }
+      .head-links { justify-content: flex-end; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+  <script>window.__cfInstallPrompt=null;addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__cfInstallPrompt=event},{once:true});addEventListener('load',()=>{const start=()=>{const script=document.createElement('script');script.src='./pwa.js';document.head.append(script)};if('requestIdleCallback' in window)requestIdleCallback(start,{timeout:3000});else setTimeout(start,1800)},{once:true})</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-head">
+    <a class="brand" href="./" aria-label="Codefield home"><img width="30" height="30" src="./favicon.svg" alt=""> Codefield</a>
+    <nav class="head-links" aria-label="Site links">
+      <a href="./">Playground</a>
+      <a href="./learn">Learn</a>
+      <a href="./blog">Blog</a>
+      <a href="./how" aria-current="page">How it works</a>
+      <a href="https://github.com/Bindles/codefield">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <header class="hero">
+      <p class="kicker">How Codefield works · Codefield 2.0</p>
+      <h1>One loop, from <span>guess</span> to proof.</h1>
+      <p class="dek">Codefield keeps the program visible while you learn it. Codefield 2.0 connects the whole lesson around one idea: every guess, trace, repair and review is evidence that the next step can use.</p>
+      <p class="byline"><span>December 19, 2026</span><span class="dot" aria-hidden="true"></span><span>6 min read</span><span class="dot" aria-hidden="true"></span><span>Codefield 2.0</span></p>
+    </header>
+
+    <ol class="flow" aria-label="Seven moves in the Codefield 2.0 learning loop">
+      <li><em>1</em><b>Read</b><span>recognize</span></li>
+      <li><em>2</em><b>Predict</b><span>predict</span></li>
+      <li><em>3</em><b>Trace</b><span>trace</span></li>
+      <li><em>4</em><b>Practice</b><span>debug</span></li>
+      <li><em>5</em><b>Build</b><span>build</span></li>
+      <li><em>6</em><b>Explain</b><span>explain</span></li>
+      <li><em>7</em><b>Review</b><span>transfer</span></li>
+    </ol>
+
+    <article>
+      <p class="lead">Most coding tools stop at output. Codefield shows the path: live values beside the source, a recorded trace you can step through, a method explorer at the cursor, and practice in the same editor. The 2.0 loop adds memory to that workspace. It records what you already know, shows the next useful action, and brings a concept back until it sticks.</p>
+
+      <h2>Why the loop needs a shared record</h2>
+      <p>A learner can finish a quiz, pass a practice example and review a card, yet each screen remembers a different story. Codefield 2.0 puts those signals in one place: a <strong>concept graph</strong> gives every idea a stable name and a level, and an <strong>evidence ledger</strong> records what happened against it.</p>
+      <p>The ledger lives in the browser in the existing <code>codefield.learner.v1</code> state. It needs no account. Each event names a concept, an evidence level, a result, a source and a source id. A repeated event does not count twice. A later attempt can add new evidence without erasing the old attempt.</p>
+
+      <div class="note"><strong>The design rule</strong>Evidence comes from something the learner did: a locked prediction, a failed or passed check, a recalled card, a traced step or a repaired bug. Codefield does not raise a level because a page was opened.</div>
+
+      <h2>The loop in seven moves</h2>
+      <ol class="moves">
+        <li>
+          <div class="move-head"><b>1. Read</b><span class="level">recognize</span></div>
+          <p><strong>You do:</strong> Meet one idea in a short lesson with a real code sample and a clear checkpoint.</p>
+          <p><strong>Codefield keeps:</strong> The concept link and the lesson position, so reading leads to a check instead of a dead end.</p>
+        </li>
+        <li>
+          <div class="move-head"><b>2. Predict</b><span class="level">predict</span></div>
+          <p><strong>You do:</strong> Lock an answer before the code runs. Choose an option, type an output, or name a line. Then reveal and compare.</p>
+          <p><strong>Codefield keeps:</strong> A pass or fail tied to that commit. A retry has a new commit time, so it is fresh evidence; a repeated click on the same commit does not double-count.</p>
+        </li>
+        <li>
+          <div class="move-head"><b>3. Trace</b><span class="level">trace</span></div>
+          <p><strong>You do:</strong> Step through recorded execution. Trace Walkthrough separates <strong>Now</strong>, <strong>State</strong> and <strong>Model</strong> so one beat is readable at a time.</p>
+          <p><strong>Codefield keeps:</strong> Trace evidence from a real step model. The live result and the Run Atlas read the same recorded steps, not a separate animation.</p>
+        </li>
+        <li>
+          <div class="move-head"><b>4. Practice</b><span class="level">debug</span></div>
+          <p><strong>You do:</strong> Write, fix or extend code against published examples and local tests. Hints climb in four levels: clarify, point, plan, reveal.</p>
+          <p><strong>Codefield keeps:</strong> Practice outcomes and hint use as evidence. The deterministic hint ladder and its bounded evidence packet are built for the coach; wiring them into the live coach UI is next.</p>
+        </li>
+        <li>
+          <div class="move-head"><b>5. Build</b><span class="level">build</span></div>
+          <p><strong>You do:</strong> Turn ideas into a small project with milestones, tests and a reflection prompt. The BookBot and Fix-It packs are the first stage examples.</p>
+          <p><strong>Codefield keeps:</strong> Project concepts and milestones in portable packs. Carrying an active project into Today and the Project Studio runner are next.</p>
+        </li>
+        <li>
+          <div class="move-head"><b>6. Explain</b><span class="level">explain</span></div>
+          <p><strong>You do:</strong> Say why the result happened, or why the first guess was wrong, in one short answer.</p>
+          <p><strong>Codefield keeps:</strong> The evidence shape is defined for explain-back. The capture UI is on the next slice, so this page does not claim it is live yet.</p>
+        </li>
+        <li>
+          <div class="move-head"><b>7. Review</b><span class="level">transfer</span></div>
+          <p><strong>You do:</strong> Recall the idea later, from a different angle. Recall Deck v2 asks for a prediction, a cause, a next step, a bug or a short explanation.</p>
+          <p><strong>Codefield keeps:</strong> Scheduled review cards with a source lesson link. A later pass at the same or higher level closes an earlier failed evidence card.</p>
+        </li>
+      </ol>
+
+      <h2>What holds it together</h2>
+      <div class="pillars" aria-label="Shared 2.0 foundations">
+        <div class="pillar"><b>Concept graph</b><span>Sixteen Stage 0–2 concepts with prerequisite links, misconceptions and seven evidence levels from recognize to transfer. <code>app/learning-graph.js</code> validates the catalog.</span></div>
+        <div class="pillar"><b>Evidence ledger</b><span>One duplicate-safe record per event in the existing learner state. <code>app/learning-evidence.js</code> reads and writes it without adding a second storage key.</span></div>
+        <div class="pillar"><b>Today</b><span>One next action, with a reason. The Today panel on Learn names a weak concept or due review instead of showing a pile of dashboards.</span></div>
+      </div>
+      <p>Recall Deck v2 uses the same record. Cards carry a kind, concept, source and lesson link. Evidence cards are open until a later pass closes them. The graph and the ledger are deliberately small: they describe learning, not a score for its own sake.</p>
+
+      <h2>Packs make the loop portable</h2>
+      <p>An <strong>Open Learning Pack</strong> is one JSON file. Version 2 adds concepts, lesson steps, trace fixtures, practice items, hints, projects, media, reviews and language variants, while version 1 packs remain valid. A pack can be reviewed, diffed and validated before it reaches a learner.</p>
+      <ul>
+        <li><strong>learning-loop-v2</strong> — the reference lesson and project with a real Python trace fixture.</li>
+        <li><strong>BookBot</strong> — a Stage 1 Python project with guided lessons, trace fixtures, reviews and three milestones.</li>
+        <li><strong>Fix-It Pack</strong> — five short Python repairs with real failing cases and review cards.</li>
+      </ul>
+      <p>The CLI runs trace fixtures that have expected output in the local runtime and fails on a mismatch. These packs are validated examples today; loading them into the default Learn catalog is the next step.</p>
+
+      <h2>What is live now, and what comes next</h2>
+      <div class="status">
+        <div>
+          <h3>In the 18 December slice</h3>
+          <ul>
+            <li>Concept graph and one evidence ledger</li>
+            <li>Prediction lock on <code>values-types</code> and <code>arrays-loops</code></li>
+            <li>Today panel with weak-concept actions</li>
+            <li>Recall Deck v2 with source links and supersede</li>
+            <li>Trace Walkthrough Now / State / Model disclosure</li>
+            <li>Four-level hint ladder library and bounded evidence packet</li>
+            <li>Local JSON learning report</li>
+            <li>Open Learning Pack v2 plus three validated packs</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Next in 2.0</h3>
+          <ul>
+            <li>Load the shipped packs into the default Learn catalog</li>
+            <li>Carry an active project into Today</li>
+            <li>Wire the hint ladder into the coach UI</li>
+            <li>Add explain-back capture</li>
+            <li>Build the Project Studio runner and Docker path</li>
+            <li>Add SQL, Git and HTTP visual models</li>
+            <li>Add Tier B trace transports and Stage 3–8 content</li>
+            <li>Browser and real-device checks for the new controls</li>
+          </ul>
+        </div>
+      </div>
+      <p>The learning report is honest about its limits. Its delayed review rate is the latest reviewed Recall Deck card accuracy, not a strict 7- or 30-day recall measure. It also stays empty unless the caller supplies review state. A number should say what it measured.</p>
+
+      <div class="cta">
+        <h2>Open the loop.</h2>
+        <p>Start a lesson, lock a prediction, or read the build notes and try the packs yourself.</p>
+        <div class="actions">
+          <a class="button primary" href="./learn">Open Learn →</a>
+          <a class="button" href="./">Open the Playground</a>
+          <a class="button" href="./blog">Read the launch story</a>
+          <a class="button" href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/codefield-2.0-implementation.md">2.0 implementation contract</a>
+        </div>
+      </div>
+
+      <p style="margin-top: 30px; color: var(--faint); font-size: 13px;">The deeper build history lives in <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/creation-process.md">the creation process</a>. The product specification is <a href="https://github.com/Bindles/codefield/blob/codex/iron-core/docs/codefield-2.0-spec.md">the Codefield 2.0 learning spec</a>.</p>
+    </article>
+  </main>
+
+  <footer class="site-foot">
+    <span>Codefield · See your code think. · </span><a href="./">Playground</a> · <a href="./learn">Learn</a> · <a href="./blog">Blog</a> · <a href="./how">How it works</a> · <a href="https://github.com/Bindles/codefield">GitHub</a> · <a href="./ui-history">Living UI map</a>
+  </footer>
+</body>
+</html>

@@ -42,12 +42,12 @@ test('destination sections keep every old destination and add Scene project', ()
     'Learning Lab', 'Bug Hunt', 'Rustlings, compared', 'Ruby Trail',
     'Original challenges', 'The Forge Line', 'Files', 'Problem Maker',
     'Content Pack Maker', 'Algorithm Studio', 'Visual Studio', 'Scene project',
-    'Language reference', 'Languages & runtimes', 'UI history', 'Delivery board',
-    'Phase One demo', 'Offline playground'
+    'Language reference', 'How it works', 'Languages & runtimes', 'UI history',
+    'Delivery board', 'Phase One demo', 'Offline playground'
   ]) {
     assert.ok(names.includes(expected), `missing destination: ${expected}`);
   }
-  assert.equal(names.length, 18, 'destination list has no duplicate labels');
+  assert.equal(names.length, 19, 'destination list has no duplicate labels');
   const scene = DESTINATION_SECTIONS.flatMap(section => section.links).find(link => link.name === 'Scene project');
   assert.equal(scene.href, './scene-project.html');
 });

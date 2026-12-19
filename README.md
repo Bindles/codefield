@@ -24,7 +24,7 @@ Codefield is a local-first coding workspace for learning, experimenting, and pra
 
 ![Codefield for LeetCode: editor, live values, trace, and method explorer](docs/images/leetcode-workspace.png)
 
-**[Open the live cockpit](https://codefield.freebuff.site/app/)** · **[Read the launch story](https://codefield.freebuff.site/app/blog)** · **[Delivery Pulse](https://codefield.freebuff.site/app/delivery-board.html)** · **[Wave 1 Kanban](https://codefield.freebuff.site/app/delivery-board.html#wave)** · **[How it was made](docs/creation-process.md)** · **[Launch kit](docs/marketing/launch-kit.md)** · **[GitHub](https://github.com/Bindles/codefield)**
+**[Open the live cockpit](https://codefield.freebuff.site/app/)** · **[Read the launch story](https://codefield.freebuff.site/app/blog)** · **[How the 2.0 learning loop works](https://codefield.freebuff.site/app/how)** · **[Delivery Pulse](https://codefield.freebuff.site/app/delivery-board.html)** · **[Wave 1 Kanban](https://codefield.freebuff.site/app/delivery-board.html#wave)** · **[How it was made](docs/creation-process.md)** · **[Launch kit](docs/marketing/launch-kit.md)** · **[GitHub](https://github.com/Bindles/codefield)**
 
 **[What’s new](docs/release-0.6.2-alpha.md)** · **[Codefield 2.0 implementation status](docs/codefield-2.0-implementation.md)** · **[Account sync guide](docs/account-sync.md)** · **[Install the LeetCode extension](leetcode-extension/README.md)** · **[Living UI map](app/ui-history.html)** · **[Language reference guide](docs/language-reference.md)** · **[Rustlings, rebuilt and preserved](docs/rustlings-rebuilt.md)** · **[Core task board](docs/core-ready-tasks.md)** · **[Next steps](docs/next-pass.md)**
 
@@ -32,7 +32,7 @@ Codefield is a local-first coding workspace for learning, experimenting, and pra
 
 ## Codefield 2.0 learning loop
 
-The 18 December pass added the Phase 0 learning foundation and the first Phase 1 slices. The [implementation contract](docs/codefield-2.0-implementation.md) records the shared shapes, wave status and honest gaps.
+The 18 December pass added the Phase 0 learning foundation and the first Phase 1 slices. Read the public [How Codefield works page](https://codefield.freebuff.site/app/how) (source: [app/how.html](app/how.html)) for the seven-step loop, then see the [implementation contract](docs/codefield-2.0-implementation.md) for shared shapes, wave status and honest gaps.
 
 - **One concept graph and evidence ledger.** `app/learning-graph.js` defines 16 Stage 0–2 concepts. `app/learning-evidence.js` records prediction, recall, trace and practice results in the one `codefield.learner.v1` ledger, with duplicate-safe IDs and no second storage key.
 - **Predict before you run.** Learn mounts a prediction lock for authored lessons (`values-types`, `arrays-loops`). A later retry records fresh evidence; repeated clicks dedupe.

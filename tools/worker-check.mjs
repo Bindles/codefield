@@ -129,7 +129,7 @@ else {
   checks += 1;
   const sitemap = fs.readFileSync(sitemapPath, 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  const expected = [origin + '/app/', origin + '/app/blog'].concat(
+  const expected = [origin + '/app/', origin + '/app/blog', origin + '/app/how'].concat(
     Object.keys(routes).filter((route) => route !== 'index').map((route) => origin + '/app/' + route)
   );
   expect('sitemap entries', locs.length, expected.length);

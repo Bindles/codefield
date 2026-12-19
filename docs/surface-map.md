@@ -22,10 +22,10 @@ Every HTML route in `app/` has one record: its job, main action, owner, and stat
 | canonical | 19 | One route for a core learner job. |
 | alias | 4 | Old URL that redirects to the canonical route for the same job. |
 | lab | 7 | Exploratory or experimental tool. Not a core learner job. |
-| utility | 6 | Support page opened from another surface. |
+| utility | 7 | Support page opened from another surface. |
 | internal | 5 | Delivery, history, demo, or launch page. Not learner work. |
 
-**Total:** 41 routes. 19 canonical, 4 alias, 7 lab, 6 utility, 5 internal.
+**Total:** 42 routes. 19 canonical, 4 alias, 7 lab, 7 utility, 5 internal.
 
 ## Canonical (19)
 
@@ -72,13 +72,14 @@ Every HTML route in `app/` has one record: its job, main action, owner, and stat
 | `visualization.html` | Visual Studio | Connect blocks and watch generated code. | Build a block program or open an example. | visual | More · Build · Visual Studio | Overlaps Algorithm Studio and the visual labs (C03). |
 | `web-lab.html` | Web Lab | Build and preview a Rails or Sinatra app in the browser. | Edit an app file and run Preview. | visual | More · Web Lab | Overlaps the visual labs (C03). |
 
-## Utility (6)
+## Utility (7)
 
 | Route | Name | Job | Main action | Owner | Navigation | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | `blog.html` | Launch story | Read the public launch story. | Read the story. | meta | — | — |
 | `doc-window.html` | Method documentation | Read method documentation in a separate window. | Read the page or open the original. | reference | — | Opened from the editor and method explorer. |
 | `floating.html` | Second display | Mirror code and result on a second display. | Pair a second display. | workspace | — | — |
+| `how.html` | How it works | Read how the Codefield 2.0 learning loop works. | Read how it works. | meta | More · Reference · How it works | — |
 | `offline.html` | Offline playground | Edit and run JavaScript without a network. | Open the offline editor. | workspace | More · Reference · Offline playground | Fallback surface; linked from Playground and Reference. |
 | `snapshot.html` | Codefield snapshot | View a read-only shared snapshot or embed. | Open the copy in Playground. | workspace | — | — |
 | `voice-guide.html` | Voice integration | Read how external voice clients use the core command interface. | Read the integration guide. | assistant | — | Opened from the Voice workspace. |
@@ -102,6 +103,7 @@ These non-canonical routes have links in the shared navigation today. This map d
 | `algorithm.html` | lab | More · Build · Algorithm Studio |
 | `delivery-board.html` | internal | More · Reference · Delivery board |
 | `demo.html` | internal | More · Reference · Phase One demo |
+| `how.html` | utility | More · Reference · How it works |
 | `offline.html` | utility | More · Reference · Offline playground |
 | `program-board.html` | lab | More · Program Board |
 | `scene-project.html` | lab | More · Build · Scene project |
@@ -111,4 +113,4 @@ These non-canonical routes have links in the shared navigation today. This map d
 
 ## Route build
 
-`tools/route-catalog.js` lists 28 routes for the main route build. These map routes are not in that catalog: `beginner.html`, `blog.html`, `doc-window.html`, `first-problem.html`, `iron-engine/index.html`, `learn-v2.html`, `offline.html`, `practice.html`, `roadmap/index.html`, `scene-lab.html`, `scene-project.html`, `snapshot.html`, `voice-guide.html`.
+`tools/route-catalog.js` lists 28 routes for the main route build. These map routes are not in that catalog: `beginner.html`, `blog.html`, `doc-window.html`, `first-problem.html`, `how.html`, `iron-engine/index.html`, `learn-v2.html`, `offline.html`, `practice.html`, `roadmap/index.html`, `scene-lab.html`, `scene-project.html`, `snapshot.html`, `voice-guide.html`.

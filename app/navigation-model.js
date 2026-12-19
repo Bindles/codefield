@@ -51,6 +51,7 @@ export const DESTINATION_SECTIONS = [
     title: 'Reference',
     links: [
       { name: 'Language reference', href: './language-reference.html' },
+      { name: 'How it works', href: './how.html' },
       { name: 'Languages & runtimes', href: '#runtimes' },
       { name: 'UI history', href: './ui-history.html' },
       { name: 'Delivery board', href: './delivery-board.html' },

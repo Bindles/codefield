@@ -59,13 +59,13 @@ if (!/^https:\/\/[^/]+$/.test(origin)) fail('site.json productionUrl is not an h
 // The sitemap follows the route catalog, so a new route cannot be forgotten.
 function buildSitemap() {
   const today = new Date().toISOString().slice(0, 10);
-  const urls = [origin + '/app/', origin + '/app/blog'];
+  const urls = [origin + '/app/', origin + '/app/blog', origin + '/app/how'];
   for (const route of Object.keys(routes)) {
     if (route === 'index') continue;
     urls.push(origin + '/app/' + route);
   }
   const entries = urls.map((url, index) => {
-    const priority = index === 0 ? '1.0' : index === 1 ? '0.8' : '0.6';
+    const priority = index === 0 ? '1.0' : index <= 2 ? '0.8' : '0.6';
     return '  <url><loc>' + url + '</loc><lastmod>' + today + '</lastmod><priority>' + priority + '</priority></url>';
   });
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
