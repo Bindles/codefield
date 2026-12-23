@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {BUG_HUNTS, findBugHunt} from '../app/bug-hunts.js';
+import { readFile } from 'node:fs/promises';
+import { BUG_HUNTS, findBugHunt } from '../app/bug-hunts.js';
+import { readLearnerState } from '../app/learner-state.js';
+import { LEGACY_KEYS, migrateLearnerState, recordBugHuntSolve, saveBugHuntDraft } from '../app/learner-state-migrate.js';
 import {
   buildBugHarness,
   diagnosisMatch,
@@ -119,4 +122,84 @@ test('non-finite numbers stay readable instead of collapsing to null', () => {
 test('missing sentinel output returns null instead of a false pass', () => {
   assert.equal(parseBugResults('just a normal log'), null);
   assert.equal(parseBugResults('__CF_BUG__not-json'), null);
+});
+
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] ?? null
+  };
+}
+
+test('Bug Hunt migrates old drafts and solved hunts into the learner ledger once', () => {
+  assert.equal(LEGACY_KEYS.bugHunts, 'codefield.bughunts.v1');
+  const legacy = {
+    drafts: { 'js-off-by-one-sum': 'function sum(values) {\n  // old draft\n}' },
+    solved: { 'js-off-by-one-sum': { at: '2026-12-01T10:00:00.000Z', diagnosisMatched: true } },
+    diagnosis: { 'js-off-by-one-sum': 'The loop bound is off by one.' }
+  };
+  const storage = memoryStorage({ [LEGACY_KEYS.bugHunts]: JSON.stringify(legacy) });
+  const first = migrateLearnerState(storage, { write: true, now: '2026-12-20T00:00:00.000Z' });
+  assert.equal(first.changed, true);
+  const state = readLearnerState(storage);
+  assert.equal(state.drafts['bug-hunt:js-off-by-one-sum'].code, legacy.drafts['js-off-by-one-sum']);
+  assert.equal(state.drafts['bug-hunt:js-off-by-one-sum'].sourceKey, 'codefield.bughunts.v1');
+  assert.equal(state.progress.labs['bug-hunt:js-off-by-one-sum'].passed, true);
+  assert.equal(state.progress.labs['bug-hunt:js-off-by-one-sum'].diagnosisMatched, true);
+  assert.equal(state.progress.labs['bug-hunt:js-off-by-one-sum'].at, '2026-12-01T10:00:00.000Z');
+  assert.equal(state.activity['legacy:bug-hunt:solve:js-off-by-one-sum'].kind, 'lab.complete');
+  assert.ok(storage.getItem(LEGACY_KEYS.bugHunts), 'the old key stays for rollback');
+
+  const second = migrateLearnerState(storage, { write: true, now: '2026-12-21T00:00:00.000Z' });
+  assert.equal(second.changed, false);
+  assert.equal(second.saved, false);
+});
+
+test('Bug Hunt drafts and solves write the ledger and repeated solves earn one credit', () => {
+  const storage = memoryStorage();
+  assert.equal(saveBugHuntDraft(storage, {
+    packId: 'js-off-by-one-sum', title: 'Off by one sum', language: 'javascript',
+    code: 'function sum() { return 0; }', diagnosis: 'The loop bound is off by one.',
+    now: '2026-12-20T10:00:00.000Z'
+  }), true);
+  let state = readLearnerState(storage);
+  assert.equal(state.drafts['bug-hunt:js-off-by-one-sum'].code, 'function sum() { return 0; }');
+  assert.equal(state.drafts['bug-hunt:js-off-by-one-sum'].meta.diagnosis, 'The loop bound is off by one.');
+  assert.equal(storage.getItem(LEGACY_KEYS.bugHunts), null);
+
+  const first = recordBugHuntSolve(storage, {
+    packId: 'js-off-by-one-sum', title: 'Off by one sum', language: 'javascript',
+    diagnosisMatched: true, now: '2026-12-20T10:05:00.000Z'
+  });
+  assert.equal(first.applied, true);
+  assert.equal(first.saved, true);
+  state = readLearnerState(storage);
+  assert.equal(Object.keys(state.activity).length, 1);
+  assert.equal(state.progress.labs['bug-hunt:js-off-by-one-sum'].passed, true);
+
+  const repeat = recordBugHuntSolve(storage, {
+    packId: 'js-off-by-one-sum', title: 'Off by one sum', language: 'javascript',
+    diagnosisMatched: true, now: '2026-12-20T10:06:00.000Z'
+  });
+  assert.equal(repeat.applied, false);
+  assert.equal(repeat.reason, 'duplicate');
+  state = readLearnerState(storage);
+  assert.equal(Object.keys(state.activity).length, 1);
+  assert.equal(Object.keys(state.progress.labs).filter(key => key === 'bug-hunt:js-off-by-one-sum').length, 1);
+});
+
+test('Bug Hunt page reads and writes the shared ledger, not the old key', async () => {
+  const source = await readFile(new URL('../app/bug-hunt.js', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/learner-state\.js'/);
+  assert.match(source, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(source, /migrateLearnerState\(/);
+  assert.match(source, /saveBugHuntDraft\(/);
+  assert.match(source, /recordBugHuntSolve\(/);
+  assert.match(source, /getDraft\(/);
+  assert.doesNotMatch(source, /codefield\.bughunts\.v1/);
+  assert.doesNotMatch(source, /localStorage\.(getItem|setItem)\(/);
 });

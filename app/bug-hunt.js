@@ -10,27 +10,21 @@ import {tokenizers, runProgram} from './languages.js';
 import {BUG_HUNTS, findBugHunt} from './bug-hunts.js';
 import {buildBugHarness, parseBugResults, evaluateBugPack, diagnosisMatch, displayBugValue} from './bug-hunt-model.js';
 import {RECALL_UPDATED_EVENT, buildLedgerCards, captureBugOutcome, loadRecallState} from './recall-model.js';
+import {readLearnerState, getDraft} from './learner-state.js';
+import {migrateLearnerState, saveBugHuntDraft, recordBugHuntSolve} from './learner-state-migrate.js';
 
 const $ = selector => document.querySelector(selector);
-const storageKey = 'codefield.bughunts.v1';
 const recallStorage = (() => {
   try { return window.localStorage; } catch { return null; }
 })();
 
-let progress = {drafts: {}, solved: {}};
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
-  progress = {
-    ...progress,
-    ...saved,
-    drafts: saved.drafts || {},
-    solved: saved.solved || {}
-  };
-} catch {}
-
-function saveProgress() {
-  try { localStorage.setItem(storageKey, JSON.stringify(progress)); } catch {}
-}
+migrateLearnerState(recallStorage, { write: true });
+let ledger = readLearnerState(recallStorage);
+const draftKey = id => `bug-hunt:${id}`;
+function refreshLedger() { ledger = readLearnerState(recallStorage); }
+function draftFor(id) { return getDraft(ledger, draftKey(id)); }
+function savedDiagnosis(id) { return draftFor(id)?.meta?.diagnosis || ''; }
+function isSolved(id) { return Boolean(ledger.progress.labs[draftKey(id)]?.passed); }
 
 const query = new URLSearchParams(location.search);
 let pack = findBugHunt(query.get('pack')) || BUG_HUNTS[0];
@@ -71,7 +65,7 @@ function renderList() {
   const list = $('#pack-list');
   list.replaceChildren();
   for (const item of BUG_HUNTS) {
-    const done = progress.solved[item.id];
+    const done = isSolved(item.id);
     const choice = node('button', 'bh-pack-choice');
     choice.type = 'button';
     choice.setAttribute('aria-current', String(item.id === pack.id));
@@ -106,8 +100,21 @@ function openPack(id) {
 
 function saveDraft() {
   if (!editor || !pack) return;
-  progress.drafts[pack.id] = editor.getValue();
-  saveProgress();
+  saveBugHuntDraft(recallStorage, {
+    packId: pack.id, title: pack.title, language: pack.language,
+    code: editor.getValue(), diagnosis: savedDiagnosis(pack.id), now: new Date().toISOString()
+  });
+  refreshLedger();
+}
+
+function saveDiagnosis(answer) {
+  if (!pack) return;
+  saveBugHuntDraft(recallStorage, {
+    packId: pack.id, title: pack.title, language: pack.language,
+    code: editor?.getValue?.() ?? draftFor(pack.id)?.code ?? '',
+    diagnosis: answer, now: new Date().toISOString()
+  });
+  refreshLedger();
 }
 
 function render() {
@@ -127,7 +134,7 @@ function render() {
     chip(pack.language, 'lang'),
     chip(pack.level),
     chip(`${pack.minutes} min`),
-    ...(progress.solved[pack.id] ? [chip('solved', 'solved')] : [])
+    ...(isSolved(pack.id) ? [chip('solved', 'solved')] : [])
   );
   titleWrap.append(chips);
   head.append(titleWrap);
@@ -185,7 +192,7 @@ function render() {
   textarea.rows = 3;
   textarea.maxLength = 400;
   textarea.placeholder = 'The loop ... so ...';
-  textarea.value = progress.diagnosis?.[pack.id] || '';
+  textarea.value = savedDiagnosis(pack.id);
   textarea.setAttribute('aria-label', 'Your diagnosis for this bug pack');
   label.append(textarea);
   diagnosis.append(label);
@@ -236,11 +243,7 @@ function render() {
   mountEditor(editorHost, textarea, diagnosisStatus, diagnosisResult, showFix);
   renderTestTable();
   if (lastEvaluation) paintEvaluation(lastEvaluation);
-  textarea.addEventListener('input', () => {
-    progress.diagnosis ||= {};
-    progress.diagnosis[pack.id] = textarea.value;
-    saveProgress();
-  });
+  textarea.addEventListener('input', () => saveDiagnosis(textarea.value));
   textarea.addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -252,7 +255,7 @@ function render() {
     editor = createEditor(host, {
       language: pack.language,
       surface: 'bug-hunt',
-      value: progress.drafts[pack.id] ?? pack.starter,
+      value: draftFor(pack.id)?.code ?? pack.starter,
       label: `${pack.title} bug hunt editor`,
       tokenize: tokenizers[pack.language],
       autoIndent: true,
@@ -378,9 +381,7 @@ function render() {
       return;
     }
     lastDiagnosis = diagnosisMatch(pack, answer);
-    progress.diagnosis ||= {};
-    progress.diagnosis[pack.id] = answer;
-    saveProgress();
+    saveDiagnosis(answer);
     diagnosisResult.hidden = false;
     diagnosisResult.replaceChildren();
     const verdict = lastDiagnosis.matched
@@ -414,12 +415,11 @@ function render() {
   }
 
   function markSolved() {
-    const previous = progress.solved[pack.id] || {};
-    progress.solved[pack.id] = {
-      at: new Date().toISOString(),
-      diagnosisMatched: Boolean(previous.diagnosisMatched || lastDiagnosis?.matched)
-    };
-    saveProgress();
+    recordBugHuntSolve(recallStorage, {
+      packId: pack.id, title: pack.title, language: pack.language,
+      diagnosisMatched: Boolean(lastDiagnosis?.matched), now: new Date().toISOString()
+    });
+    refreshLedger();
     renderList();
     if (!main.querySelector('.bh-solved-note')) {
       const note = node('p', 'bh-solved-note', '✓ Solved. The card is in your memory ledger; it will ask you for the cause, not the output.');

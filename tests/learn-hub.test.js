@@ -19,7 +19,7 @@ import {
 } from '../app/learn-hub.js';
 import { resolveContext, readSavedContext } from '../app/session-context.js';
 import { emptyLearnerState, readLearnerState, recordLessonCompletion, solvedProblemKeys } from '../app/learner-state.js';
-import { migrateLearnerState } from '../app/learner-state-migrate.js';
+import { LEGACY_KEYS, migrateLearnerState, recordBugHuntSolve, saveBugHuntDraft } from '../app/learner-state-migrate.js';
 import { curriculum as coreCurriculum } from '../app/curriculum.js';
 import { curriculumIndex } from '../app/content/curriculum-index.js';
 import { checkLearnHub } from '../tools/learn-hub-check.mjs';
@@ -278,6 +278,31 @@ test('Original track reads solved challenges from the shared learner ledger', as
   });
   migrateLearnerState(storage, { write: true });
   assert.deepEqual(solvedProblemKeys(readLearnerState(storage)), ['cf-lantern-charge']);
+});
+
+test('Bug Hunt reads and writes the shared learner ledger', async () => {
+  const source = await readFile(join(app, 'bug-hunt.js'), 'utf8');
+  assert.match(source, /from '\.\/learner-state\.js'/);
+  assert.match(source, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(source, /migrateLearnerState\(\w+,\s*\{[^}]*write:\s*true/);
+  assert.match(source, /saveBugHuntDraft\(/);
+  assert.match(source, /recordBugHuntSolve\(/);
+  assert.doesNotMatch(source, /codefield\.bughunts\.v1/);
+
+  const storage = memoryStorage({
+    [LEGACY_KEYS.bugHunts]: JSON.stringify({
+      drafts: { 'js-off-by-one-sum': 'old draft' },
+      solved: { 'js-off-by-one-sum': { at: '2026-12-01T10:00:00.000Z', diagnosisMatched: true } }
+    })
+  });
+  const migrated = migrateLearnerState(storage, { write: true, now: '2026-12-20T00:00:00.000Z' });
+  assert.equal(migrated.changed, true);
+  assert.equal(readLearnerState(storage).progress.labs['bug-hunt:js-off-by-one-sum'].passed, true);
+  assert.equal(saveBugHuntDraft(storage, { packId: 'py-stale-window', code: 'new draft', now: '2026-12-20T10:00:00.000Z' }), true);
+  assert.equal(readLearnerState(storage).drafts['bug-hunt:py-stale-window'].code, 'new draft');
+  const solved = recordBugHuntSolve(storage, { packId: 'py-stale-window', now: '2026-12-20T10:05:00.000Z' });
+  assert.equal(solved.applied, true);
+  assert.equal(readLearnerState(storage).progress.labs['bug-hunt:py-stale-window'].passed, true);
 });
 
 test('Learn and Learning Lab source use the hub helpers and the real check passes', async () => {

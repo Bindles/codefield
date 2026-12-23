@@ -47,7 +47,7 @@ Hours: 0 of 10 done
 
 ## Group B
 
-Group B hours: 4 of 10 done
+Group B hours: 6 of 10 done
 
 - [x] B1 Content index and language coverage truth pass (2h)
   Fix the stale content counts, regenerate the content indexes and the language coverage table, and align the tests and docs with the shipped tree.
@@ -59,9 +59,9 @@ Group B hours: 4 of 10 done
   files: app/learn.js, app/learn-path-picker.js, tests/untrusted-content.test.js, tests/state-rule.test.js, docs/state-rule.md
   done when: `node --test tests/untrusted-content.test.js tests/state-rule.test.js` passes, `node tools/status-rule-check.mjs` reports 0 errors, and `npm test` has 0 failures.
 
-- [ ] B3 Bug Hunt shared learner state (2h)
+- [x] B3 Bug Hunt shared learner state (2h)
   Move Bug Hunt drafts and solved hunts onto the U03 learner ledger with a one-time migration from `codefield.bughunts.v1`, and update the C01 docs and tests.
-  files: app/bug-hunt.js, tests/bug-hunt.test.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  files: app/bug-hunt.js, app/learner-state-migrate.js, tests/bug-hunt.test.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/bug-hunt.test.js tests/learn-hub.test.js` passes with migration, ledger reads/writes and no double credit for a repeated solve.
 
 - [ ] B4 Playground shared run result (2h)

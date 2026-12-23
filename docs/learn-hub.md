@@ -77,7 +77,8 @@ language when a lesson opens.
 - `node --test tests/learn-hub.test.js` covers the route map, real alias
   redirects (query and hash kept, first-lesson rule), unique catalog IDs,
   first-lesson IDs, next-lesson transitions, Practice handoff context, shared
-  completion dedupe, Original track ledger reads, and the Learn source wiring.
+  completion dedupe, Original track ledger reads, Bug Hunt migration and ledger
+  reads/writes, and the Learn source wiring.
 - `node tools/learn-hub-check.mjs` checks the route map against the real
   surface catalog, page files, back-link evidence, and curriculum. It writes
   `.cache/qa/learn-hub.json`.
@@ -93,9 +94,10 @@ language when a lesson opens.
   `rubyTrailState` / `saveRubyTrailState` (migrating `codefield.ruby-trail.v1`
   once), and `original-track.js` now migrates once with `migrateLearnerState`
   and reads solved challenges from `solvedProblemKeys(readLearnerState(...))`
-  instead of `codefield.practice.v1`. `bug-hunt.js` (`codefield.bughunts.v1`)
-  still keeps its old local progress record and does not write solved hunts to
-  U03 yet.
+  instead of `codefield.practice.v1`. `bug-hunt.js` now migrates
+  `codefield.bughunts.v1` drafts and solved hunts into the U03 ledger once and
+  reads/writes drafts, diagnoses, and solved hunts through `bug-hunt:` entries
+  instead of the old local record. The old key is left for rollback.
 - Only Learn uses the next-lesson helper; the separate track pages keep their
   own previous/next controls.
 - The site build (`npm run build`) ran after this card and rebuilt the route

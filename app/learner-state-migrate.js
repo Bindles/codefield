@@ -11,6 +11,8 @@ import {
   normalizeLearnerState,
   readLearnerState,
   recordEventInPlace,
+  saveDraft,
+  getDraft,
   writeLearnerState
 } from './learner-state.js';
 import { readDraft } from './practice-drafts.js';
@@ -34,7 +36,8 @@ export const LEGACY_KEYS = Object.freeze({
   trailsView: 'codefield.trails.view',
   workspace: 'codefield.workspace.v2',
   workspaceDraft: 'codefield.workspace.v2.draft',
-  notebook: 'codefield.notebook.v1'
+  notebook: 'codefield.notebook.v1',
+  bugHunts: 'codefield.bughunts.v1'
 });
 
 const TRAIL_CHECK_PREFIX = 'codefield.trails.check.';
@@ -337,6 +340,49 @@ function mergeBooks(target, source) {
   }
 }
 
+const BUG_HUNT_PREFIX = 'bug-hunt:';
+
+function bugHuntKey(packId) {
+  const id = typeof packId === 'string' ? packId.trim() : '';
+  return id ? BUG_HUNT_PREFIX + id : '';
+}
+
+function migrateBugHunts(state, raw, now) {
+  const source = plain(raw);
+  if (!source) return;
+  const diagnosis = plain(source.diagnosis) || {};
+  for (const [packId, code] of Object.entries(plain(source.drafts) || {})) {
+    const id = bugHuntKey(packId);
+    if (!id || typeof code !== 'string' || state.drafts[id]) continue;
+    const meta = typeof diagnosis[packId] === 'string' && diagnosis[packId].trim()
+      ? { diagnosis: diagnosis[packId].trim() }
+      : undefined;
+    state.drafts[id] = {
+      key: id, surface: 'app', targetId: String(packId).trim(), language: '',
+      code, cursor: null, lastRun: null, updatedAt: '',
+      sourceKey: LEGACY_KEYS.bugHunts, ...(meta ? { meta } : {})
+    };
+  }
+  for (const [packId, solve] of Object.entries(plain(source.solved) || {})) {
+    const id = bugHuntKey(packId);
+    if (!id) continue;
+    const data = plain(solve) || {};
+    const at = iso(data.at, now);
+    const matched = data.diagnosisMatched === true;
+    const result = recordEventInPlace(state, {
+      id: `legacy:bug-hunt:solve:${String(packId).trim()}`,
+      kind: 'lab.complete', surface: 'app', targetId: String(packId).trim(),
+      passed: true, at, meta: { diagnosisMatched: matched }
+    }, { now });
+    if (state.progress.labs[id]?.passed === true) continue;
+    state.progress.labs[id] = {
+      passed: true,
+      at,
+      diagnosisMatched: Boolean(matched || result.applied && data.diagnosisMatched === true)
+    };
+  }
+}
+
 function migrateRemaining(state, entries, now) {
   let progress = state.progress;
   const get = key => entries[key];
@@ -448,6 +494,7 @@ export function migrateLegacyEntries(entries = {}, { state = emptyLearnerState()
   const migratedKeys = [];
   if (plain(source[LEGACY_KEYS.learn])) { migrateLearn(next, source[LEGACY_KEYS.learn], now); migratedKeys.push(LEGACY_KEYS.learn); }
   if (plain(source[LEGACY_KEYS.practice])) { migratePractice(next, source[LEGACY_KEYS.practice], now, { replaceResume: replacePracticeResume }); migratedKeys.push(LEGACY_KEYS.practice); }
+  if (plain(source[LEGACY_KEYS.bugHunts])) { migrateBugHunts(next, source[LEGACY_KEYS.bugHunts], now); migratedKeys.push(LEGACY_KEYS.bugHunts); }
   if (plain(source[LEGACY_KEYS.practiceLast])) {
     const last = plain(source[LEGACY_KEYS.practiceLast]);
     if (last?.slug) {
@@ -487,6 +534,51 @@ export function migrateLearnerState(storage, { state, now = new Date().toISOStri
   let saved = false;
   if (write && result.changed) saved = writeLearnerState(storage, result.state, { now });
   return { ...result, saved, errors };
+}
+
+/** Save one Bug Hunt draft (and optional diagnosis text) in the U03 ledger. */
+export function saveBugHuntDraft(storage, { packId = '', code = '', diagnosis, title = '', language = '', now = new Date().toISOString() } = {}) {
+  const key = bugHuntKey(packId);
+  if (!key || typeof code !== 'string') return false;
+  migrateLearnerState(storage, { write: true, now });
+  const state = readLearnerState(storage);
+  const existing = getDraft(state, key);
+  const meta = {
+    ...(existing?.meta || {}),
+    ...(title ? { title } : {}),
+    ...(language ? { language } : {}),
+    ...(typeof diagnosis === 'string' ? { diagnosis } : {})
+  };
+  const next = saveDraft(state, {
+    key, surface: 'app', targetId: String(packId).trim(), language,
+    code, updatedAt: now, ...(Object.keys(meta).length ? { meta } : {})
+  }, { now });
+  return writeLearnerState(storage, next, { now });
+}
+
+/** Record one Bug Hunt solve. A repeated solve keeps the first credit. */
+export function recordBugHuntSolve(storage, { packId = '', title = '', language = '', diagnosisMatched = false, now = new Date().toISOString() } = {}) {
+  const key = bugHuntKey(packId);
+  if (!key) return { applied: false, reason: 'missing-id', saved: false };
+  migrateLearnerState(storage, { write: true, now });
+  const state = readLearnerState(storage);
+  const existing = plain(state.progress.labs[key]);
+  if (existing?.passed === true) {
+    if (diagnosisMatched && existing.diagnosisMatched !== true) {
+      state.progress.labs[key] = { ...existing, diagnosisMatched: true };
+      const saved = writeLearnerState(storage, state, { now });
+      return { applied: false, reason: 'duplicate', saved, solved: true };
+    }
+    return { applied: false, reason: 'duplicate', saved: false, solved: true };
+  }
+  const result = recordEventInPlace(state, {
+    id: `${key}:solve`, kind: 'lab.complete', surface: 'app', targetId: String(packId).trim(),
+    passed: true, language, at: now, meta: { title, diagnosisMatched }
+  }, { now });
+  if (!result.applied) return { applied: false, reason: result.reason, saved: false, solved: Boolean(existing?.passed) };
+  state.progress.labs[key] = { passed: true, at: now, diagnosisMatched: Boolean(diagnosisMatched) };
+  const saved = writeLearnerState(storage, state, { now });
+  return { applied: true, saved, solved: true };
 }
 
 export function needsMigration(storage) {

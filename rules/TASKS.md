@@ -1,10 +1,17 @@
-Now: B3 Bug Hunt shared learner state
+Now: B4 Playground shared run result
 
-- [ ] Read rules/RULES.md, app/bug-hunt.js, app/learner-state.js, tests/bug-hunt.test.js, tests/learn-hub.test.js and docs/learn-hub.md.
-- [ ] Add a failing test for the Bug Hunt migration from `codefield.bughunts.v1` into the U03 learner ledger, ledger reads/writes, and no double credit for a repeated solve.
-- [ ] Move Bug Hunt drafts and solved hunts onto U03 with a one-time migration from `codefield.bughunts.v1`; update C01 docs and tests.
-- [ ] Run `node --test tests/bug-hunt.test.js tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, and `npm run build`; then run `npm test` and say if the failure count changed.
-- [ ] Update docs/learn-hub.md, docs/unified-app-tasklist.md, and docs/acceptance-matrix.md; tick B3 in rules/ROADMAP.md and move card B4 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, app/app.js, app/run-result.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [ ] Add a failing test for Playground success, error, timeout and stale run outcomes through the shared U05 run-result contract.
+- [ ] Pass Playground run outcomes through the shared contract so status and diagnostics use one shape.
+- [ ] Run `node --test tests/run-output.test.js`, `node tools/surface-map-check.mjs`, and `npm run build`; then run `npm test` and say if the failure count changed.
+- [ ] Update docs/run-contract.md, docs/unified-app-tasklist.md, and docs/acceptance-matrix.md; tick B4 in rules/ROADMAP.md and move card B5 steps into rules/TASKS.md, keeping the needs Nick line.
+
+## Done: B3 Bug Hunt shared learner state
+
+- [x] Read rules/RULES.md, app/bug-hunt.js, app/learner-state.js, tests/bug-hunt.test.js, tests/learn-hub.test.js and docs/learn-hub.md.
+- [x] Added failing tests for the one-time migration from `codefield.bughunts.v1`, ledger draft/solve writes, and one credit for a repeated solve; then added the migration and `saveBugHuntDraft` / `recordBugHuntSolve` helpers in `app/learner-state-migrate.js` and wired `app/bug-hunt.js` to the U03 ledger.
+- [x] Ran `node --test tests/bug-hunt.test.js tests/learn-hub.test.js` (24 passed, 0 failed), `node tools/surface-map-check.mjs` (0 errors), `npm run build` (exit 0), and `npm test` (2128 tests, 2124 passed, 0 failed; failure count stayed at 0).
+- [x] Updated docs/learn-hub.md, docs/unified-app-tasklist.md, and docs/acceptance-matrix.md; ticked B3 in rules/ROADMAP.md (Group B hours 6 of 10 done) and moved card B4 steps into rules/TASKS.md.
 
 ## Done: B2 Learn sidebar and status regression
 
