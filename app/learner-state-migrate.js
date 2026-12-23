@@ -326,16 +326,18 @@ function mergeBooks(target, source) {
     const book = plain(raw);
     if (!book) continue;
     const existing = plain(target[bookId]) || {};
-    const chapters = new Set([...(Array.isArray(existing.completedChapters) ? existing.completedChapters : []), ...(Array.isArray(book.completedChapters) ? book.completedChapters : [])]);
-    const checkpoints = new Set([...(Array.isArray(existing.completedCheckpoints) ? existing.completedCheckpoints : []), ...(Array.isArray(book.completedCheckpoints) ? book.completedCheckpoints : [])]);
-    const updatedAt = String(existing.updatedAt || '') > String(book.updatedAt || '') ? existing.updatedAt || '' : book.updatedAt || '';
+    // A ledger book record wins as a whole; unioning legacy arrays would
+    // resurrect chapters or checkpoints the learner later unchecked.
+    if (Object.keys(existing).length) {
+      target[bookId] = existing;
+      continue;
+    }
     target[bookId] = {
       ...clone(book),
-      ...existing,
-      completedChapters: [...chapters],
-      completedCheckpoints: [...checkpoints],
-      lastChapterId: existing.lastChapterId || book.lastChapterId || '',
-      updatedAt
+      completedChapters: [...new Set(Array.isArray(book.completedChapters) ? book.completedChapters : [])],
+      completedCheckpoints: [...new Set(Array.isArray(book.completedCheckpoints) ? book.completedCheckpoints : [])],
+      lastChapterId: book.lastChapterId || '',
+      updatedAt: book.updatedAt || ''
     };
   }
 }
@@ -389,6 +391,7 @@ function migrateRemaining(state, entries, now) {
 
   const visited = plain(get(LEGACY_KEYS.practiceVisited));
   if (visited) {
+    fillMap(progress.practiceVisited, visited);
     for (const [slug, stamp] of Object.entries(visited)) {
       if (!slug) continue;
       addRecent(state, {
@@ -418,19 +421,26 @@ function migrateRemaining(state, entries, now) {
     }
   }
 
-  if (Array.isArray(get(LEGACY_KEYS.bookmarks))) {
-    const bookmarks = new Set(progress.bookmarks.map(item => matter(item)));
-    for (const item of get(LEGACY_KEYS.bookmarks)) {
-      const key = matter(item);
-      if (!bookmarks.has(key)) { bookmarks.add(key); progress.bookmarks.push(clone(item)); }
+  const hasTrailLegacy = Array.isArray(get(LEGACY_KEYS.bookmarks))
+    || Boolean(plain(get(LEGACY_KEYS.trailLabs)))
+    || Boolean(plain(get(LEGACY_KEYS.trailsView)))
+    || Object.keys(entries).some(key => key.startsWith(TRAIL_CHECK_PREFIX));
+  if (!progress.problemTrailsMigrated && hasTrailLegacy) {
+    if (Array.isArray(get(LEGACY_KEYS.bookmarks))) {
+      const bookmarks = new Set(progress.bookmarks.map(item => matter(item)));
+      for (const item of get(LEGACY_KEYS.bookmarks)) {
+        const key = matter(item);
+        if (!bookmarks.has(key)) { bookmarks.add(key); progress.bookmarks.push(clone(item)); }
+      }
     }
-  }
-  fillMap(progress.trailLabs, get(LEGACY_KEYS.trailLabs));
-  fillMap(progress.trailsView, get(LEGACY_KEYS.trailsView));
-  for (const [key, value] of Object.entries(entries)) {
-    if (!key.startsWith(TRAIL_CHECK_PREFIX)) continue;
-    const id = key.slice(TRAIL_CHECK_PREFIX.length);
-    if (id && !Object.hasOwn(progress.trailChecks, id)) progress.trailChecks[id] = clone(value);
+    fillMap(progress.trailLabs, get(LEGACY_KEYS.trailLabs));
+    fillMap(progress.trailsView, get(LEGACY_KEYS.trailsView));
+    for (const [key, value] of Object.entries(entries)) {
+      if (!key.startsWith(TRAIL_CHECK_PREFIX)) continue;
+      const id = key.slice(TRAIL_CHECK_PREFIX.length);
+      if (id && !Object.hasOwn(progress.trailChecks, id)) progress.trailChecks[id] = clone(value);
+    }
+    progress.problemTrailsMigrated = true;
   }
 
   const recall = plain(entries[LEGACY_KEYS.recall]);
@@ -606,6 +616,67 @@ export function learningPathsSnapshot(storage, { now = new Date().toISOString() 
     learnProgress: { completed },
     recall: state.progress.recall || null
   };
+}
+
+/** Read the Problem Trails view from the migrated U03 learner ledger. */
+export function problemTrailsSnapshot(storage, { now = new Date().toISOString() } = {}) {
+  let state = readLearnerState(storage);
+  if (!state.progress.problemTrailsMigrated) {
+    const migrated = migrateLearnerState(storage, { write: true, now });
+    state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  }
+  const progress = state.progress || {};
+  const attempts = {};
+  for (const [key, attempt] of Object.entries(progress.problems || {})) {
+    if (!attempt) continue;
+    attempts[key] = {
+      passed: attempt.passed === true,
+      runs: attempt.runs || 0,
+      at: attempt.at || '',
+      language: attempt.language || ''
+    };
+  }
+  const drafts = {};
+  for (const key of Object.keys(state.drafts || {})) {
+    if (key.startsWith('practice:')) drafts[key.slice('practice:'.length)] = true;
+  }
+  const resume = state.resume?.bySurface?.practice || null;
+  const last = resume?.targetId ? {
+    slug: resume.targetId,
+    title: resume.title || '',
+    language: resume.language || '',
+    stage: resume.view === 'problem' ? 'code' : ''
+  } : {};
+  return clone({
+    attempts,
+    drafts,
+    visited: progress.practiceVisited || {},
+    achievements: progress.achievements || {},
+    bookmarks: progress.bookmarks || [],
+    trailLabs: progress.trailLabs || {},
+    trailsView: progress.trailsView || {},
+    trailChecks: progress.trailChecks || {},
+    last
+  });
+}
+
+/** Save Problem Trails state into the U03 ledger; old trail keys are never written. */
+export function updateProblemTrailsState(storage, patch = {}, { now = new Date().toISOString() } = {}) {
+  if (!storage?.setItem) return false;
+  let state = readLearnerState(storage);
+  if (!state.progress.problemTrailsMigrated) {
+    const migrated = migrateLearnerState(storage, { write: true, now });
+    state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  }
+  const progress = state.progress;
+  if (patch && typeof patch === 'object') {
+    if (Object.hasOwn(patch, 'bookmarks')) progress.bookmarks = Array.isArray(patch.bookmarks) ? clone(patch.bookmarks) : [];
+    if (plain(patch.trailLabs)) progress.trailLabs = clone(patch.trailLabs);
+    if (plain(patch.trailsView)) progress.trailsView = clone(patch.trailsView);
+    if (plain(patch.trailChecks)) progress.trailChecks = { ...progress.trailChecks, ...clone(patch.trailChecks) };
+  }
+  progress.problemTrailsMigrated = true;
+  return writeLearnerState(storage, state, { now });
 }
 
 export function needsMigration(storage) {

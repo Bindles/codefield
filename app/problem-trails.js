@@ -1,6 +1,6 @@
 import {problemBench} from './lesson-bench.js';
 import {programs,newRound,checkpoints} from './problem-programs.js';
-import {readLearnerState, solvedProblemKeys} from './learner-state.js';
+import {problemTrailsSnapshot, updateProblemTrailsState} from './learner-state-migrate.js';
 import {creditTrailRound} from './practice-loop.js';
 
 const $=id=>document.getElementById(id);
@@ -11,21 +11,21 @@ function button(text,click,cls){const el=node('button',text,cls);el.type='button
 function link(text,href,cls){const el=node('a',text,cls);el.href=href;return el}
 function details(label,body){const el=node('details');el.append(node('summary',label),node('p',body));return el}
 const params=new URLSearchParams(location.search);
-const data=read('codefield.practice.v1',{});
-const ledgerSolved=new Set(solvedProblemKeys(readLearnerState(localStorage)));
+const snapshot=problemTrailsSnapshot(localStorage);
+const data={attempts:snapshot.attempts,drafts:snapshot.drafts};
 let leetcode=read('codefield.leetcode.public.v1',{recent:{}});
-const visited=read('codefield.practice.visited.v1',{});
-const achievements=read('codefield.practice.achievements.v1',{});
+const visited=snapshot.visited;
+const achievements=snapshot.achievements;
 let legacyPaths=[];
 let catalogReady=false;
 let catalogPromise=null;
 let filtersTouched=false;
-const passed=slug=>Boolean(data.attempts?.[slug]?.passed)||ledgerSolved.has(slug);
+const passed=slug=>Boolean(data.attempts?.[slug]?.passed);
 const drafts=new Set(Object.keys(data.drafts||{}).map(key=>key.split(':')[0]));
-const saved=new Set(read('codefield.trails.bookmarks',[]));
-const wins=read('codefield.trails.labs',{});
-const last=read('codefield.practice.last.v1',{});
-const preferences=read('codefield.trails.view',{});
+const saved=new Set(snapshot.bookmarks||[]);
+const wins=snapshot.trailLabs||{};
+const last=snapshot.last||{};
+const preferences=snapshot.trailsView||{};
 let program=programs.find(p=>p.id===(params.get('trail')||preferences.trail))||programs[0];
 const firstOpen=p=>{const i=p.stops.findIndex(s=>!passed(s[0]));return i<0?0:i};
 let step=firstOpen(program), round, questions=[],matches=[],limit=40;
@@ -35,7 +35,7 @@ function renderProgram(source=''){
   $('tracks').replaceChildren();
   for(const p of programs){
     const count=p.stops.filter(s=>passed(s[0])).length;
-    const b=button('',()=>{program=p;step=firstOpen(p);save('codefield.trails.view',{trail:p.id});history.replaceState(null,'','?trail='+p.id+'#programs');round=null;renderProgram('track')},'track');
+    const b=button('',()=>{program=p;step=firstOpen(p);updateProblemTrailsState(localStorage,{trailsView:{trail:p.id}});history.replaceState(null,'','?trail='+p.id+'#programs');round=null;renderProgram('track')},'track');
     b.style.setProperty('--accent',p.color);b.setAttribute('aria-pressed',String(p===program));
     const bar=node('progress');bar.max=p.stops.length;bar.value=count;bar.setAttribute('aria-label',p.title+' example passes');
     b.append(node('small',p.level),node('strong',p.title),bar,node('span',count+' / '+p.stops.length+' examples passed','meta'));$('tracks').append(b)
@@ -48,7 +48,6 @@ function renderProgram(source=''){
   lesson.append(node('small',program.goal),stops,node('h3',title),node('p',worked),details('Trace it by hand',hint),details('Take it further',challenge),link('Code '+(questions.find(q=>q.slug===slug)?.title||slug.replaceAll('-',' '))+' →',url(slug,program.id),'action'));
   const [prompt,answers,correct,explanation]=checkpoints[slug];
   const quiz=node('section',null,'quiz'), options=node('div',null,'choices'), verdict=node('p',null,'feedback');
-  const quizKey='codefield.trails.check.'+slug;
   verdict.setAttribute('role','status');
   const showAnswer=()=>{
     verdict.textContent='✓ '+answers[correct]+'. '+explanation;
@@ -59,11 +58,11 @@ function renderProgram(source=''){
     }
   };
   answers.forEach((value,i)=>options.append(button(value,event=>{
-    if(i===correct){save(quizKey,true);showAnswer()}
+    if(i===correct){updateProblemTrailsState(localStorage,{trailChecks:{[slug]:true}});showAnswer()}
     else{event.currentTarget.disabled=true;verdict.textContent='Try another answer. '+hint}
   })));
   quiz.append(node('small','Checkpoint'),node('p',prompt),options,verdict);
-  if(read(quizKey,false))showAnswer();
+  if(snapshot.trailChecks?.[slug])showAnswer();
   lesson.insertBefore(quiz,lesson.lastChild);
   function renderLab(){
     round??=newRound(program.id);
@@ -71,7 +70,7 @@ function renderProgram(source=''){
     const choices=node('div',null,'choices'),feedback=node('p',null,'feedback');feedback.setAttribute('role','status');
     round.choices.forEach(choice=>{const b=button(String(choice),()=>{
       if(choice!==round.answer){feedback.textContent='Try again. '+(round.hint||(program.id==='search'?'Count values strictly below the target.':program.id==='index'?'Read left to right and stop at the first familiar card.':'Add only the highlighted cards.'));b.disabled=true;return}
-      round.done=true;wins[program.id]=(wins[program.id]||0)+1;save('codefield.trails.labs',wins);try{creditTrailRound(localStorage,{trailKey:program.id,title:program.title})}catch{}renderLab()
+      round.done=true;wins[program.id]=(wins[program.id]||0)+1;updateProblemTrailsState(localStorage,{trailLabs:wins});try{creditTrailRound(localStorage,{trailKey:program.id,title:program.title})}catch{}renderLab()
     });choices.append(b)});
     lab.replaceChildren(node('small','Prediction lab · '+(wins[program.id]||0)+' rounds won'),node('h3',program.lab),node('p',round.question),cells);
     if(round.done){feedback.textContent='✓ '+round.answer+' is correct. '+round.why;lab.append(feedback,button('Deal another round ↻',()=>{round=newRound(program.id);renderLab()}))}
@@ -112,7 +111,7 @@ function updateCatalog(){
         $('programs').scrollIntoView();$('trail').querySelector('.stop[aria-pressed=true]').focus({preventScroll:true})
       },'study-link'))
     }
-    const bookmark=button(saved.has(q.slug)?'★':'☆',()=>{if(saved.has(q.slug))saved.delete(q.slug);else saved.add(q.slug);save('codefield.trails.bookmarks',[...saved]);updateCatalog();$('results').querySelector('[data-id="'+q.number+'"]')?.focus()});
+    const bookmark=button(saved.has(q.slug)?'★':'☆',()=>{if(saved.has(q.slug))saved.delete(q.slug);else saved.add(q.slug);updateProblemTrailsState(localStorage,{bookmarks:[...saved]});updateCatalog();$('results').querySelector('[data-id="'+q.number+'"]')?.focus()});
     bookmark.dataset.id=q.number;bookmark.setAttribute('aria-label','Bookmark '+q.title);bookmark.setAttribute('aria-pressed',String(saved.has(q.slug)));
     el.append(name,node('span',q.difficulty+' · '+q.acceptance+'%'+(q.paidOnly?' · Premium':'')+(passed(q.slug)?' · ✓ Examples passed':drafts.has(q.slug)?' · Draft':'')+(leetcode.recent?.[q.slug]?' · LeetCode accepted':''),'meta'),bookmark);return el
   });
@@ -181,8 +180,8 @@ if(catalogSection&&'IntersectionObserver' in window){
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 
 window.addEventListener('storage',event=>{
-  if(event.key!=='codefield.practice.v1')return;
-  const updated=read('codefield.practice.v1',{});
+  if(event.key!=='codefield.learner.v1')return;
+  const updated=problemTrailsSnapshot(localStorage);
   const prior=Object.keys(data.attempts||{}).filter(passed).length;
   data.attempts=updated.attempts||{};
   if(prior===Object.keys(data.attempts).filter(passed).length)return;

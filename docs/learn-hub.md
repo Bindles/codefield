@@ -97,6 +97,11 @@ language when a lesson opens.
 - `learning-lab-state.js` now reads and writes the Learning Lab myth,
   interleave, and planner state in the U03 ledger; `codefield.learninglab.v1`
   migrates once and is never written.
+- `problem-trails.js` now reads and writes its attempts, drafts, visited
+  problems, achievements, bookmarks, trail labs, trail view, checkpoints and
+  last-problem state through the U03 ledger adapters, migrating the old
+  Practice and trail keys once and keeping them read-only. A removed bookmark
+  is not resurrected by the old key.
 - `book-progress.js` now reads and writes Book Studio chapter and checkpoint
   progress in the U03 ledger, migrating `codefield.books.progress.v1` once and
   keeping the old key read-only. A refreshed chapter/checkpoint is not added

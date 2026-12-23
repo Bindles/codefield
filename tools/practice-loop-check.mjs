@@ -61,7 +61,7 @@ export async function runCheck() {
   facts.feedbackExport = /export function describeMismatch/.test(feedback) && /export function successExplanation/.test(feedback);
   facts.successSplitUsed = /successExplanation\(\{/.test(practice) && /externalAcceptance/.test(practice) && /dataset\.examplePass/.test(practice);
   facts.draftRoundTrip = /export function readDraft/.test(drafts) && /export function writeDraft/.test(drafts) && /flushPracticeDraft/.test(practice);
-  facts.trailLedger = /from '\.\/learner-state\.js'/.test(trails);
+  facts.trailLedger = /from '\.\/learner-state(?:-migrate)?\.js'/.test(trails);
   facts.trailCredit = /creditTrailRound\(/.test(trails);
   facts.finderControls = /filterPracticeProblems\(/.test(practice)
     && /\$\(['"]#problem-language['"]\)/.test(practice)

@@ -19,7 +19,7 @@ import {
 } from '../app/learn-hub.js';
 import { resolveContext, readSavedContext } from '../app/session-context.js';
 import { emptyLearnerState, readLearnerState, recordLessonCompletion, solvedProblemKeys } from '../app/learner-state.js';
-import { LEGACY_KEYS, learningPathsSnapshot, migrateLearnerState, recordBugHuntSolve, saveBugHuntDraft } from '../app/learner-state-migrate.js';
+import { LEGACY_KEYS, learningPathsSnapshot, migrateLearnerState, problemTrailsSnapshot, recordBugHuntSolve, saveBugHuntDraft, updateProblemTrailsState } from '../app/learner-state-migrate.js';
 import { curriculum as coreCurriculum } from '../app/curriculum.js';
 import { curriculumIndex } from '../app/content/curriculum-index.js';
 import { checkLearnHub } from '../tools/learn-hub-check.mjs';
@@ -30,6 +30,8 @@ const app = join(root, 'app');
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
   return {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] ?? null,
     getItem: key => values.has(key) ? values.get(key) : null,
     setItem: (key, value) => values.set(key, String(value)),
     removeItem: key => values.delete(key)
@@ -343,6 +345,56 @@ test('Learning Paths source reads the shared ledger instead of old keys', async 
   assert.doesNotMatch(source, /localStorage\.getItem\('codefield\.practice\.v1'\)/);
   assert.doesNotMatch(source, /localStorage\.getItem\('codefield\.learn\.v1'\)/);
   assert.doesNotMatch(source, /loadRecallState\(/);
+});
+
+test('Problem Trails migrates old keys once and reads/writes the shared learner ledger', async () => {
+  const old = {
+    [LEGACY_KEYS.practice]: JSON.stringify({
+      attempts: { 'two-sum': { passed: true, runs: 2, at: '2026-12-01T10:00:00.000Z' } },
+      drafts: { 'contains-duplicate:python': 'def f(): pass' }
+    }),
+    [LEGACY_KEYS.practiceVisited]: JSON.stringify({ 'two-sum': '2026-12-01T10:00:00.000Z' }),
+    [LEGACY_KEYS.practiceAchievements]: JSON.stringify({ first: '2026-12-01T10:00:00.000Z' }),
+    [LEGACY_KEYS.bookmarks]: JSON.stringify(['two-sum']),
+    [LEGACY_KEYS.trailLabs]: JSON.stringify({ search: 2 }),
+    [LEGACY_KEYS.trailsView]: JSON.stringify({ trail: 'index' }),
+    'codefield.trails.check.two-sum': JSON.stringify(true),
+    [LEGACY_KEYS.practiceLast]: JSON.stringify({ slug: 'two-sum', title: 'Two Sum', language: 'javascript' })
+  };
+  const storage = memoryStorage(old);
+  const snapshot = problemTrailsSnapshot(storage, { now: '2026-12-23T10:00:00.000Z' });
+  assert.equal(snapshot.attempts['two-sum'].passed, true);
+  assert.equal(snapshot.drafts['contains-duplicate:python'], true);
+  assert.equal(snapshot.visited['two-sum'], '2026-12-01T10:00:00.000Z');
+  assert.ok(snapshot.achievements.first);
+  assert.deepEqual(snapshot.bookmarks, ['two-sum']);
+  assert.equal(snapshot.trailLabs.search, 2);
+  assert.equal(snapshot.trailsView.trail, 'index');
+  assert.equal(snapshot.trailChecks['two-sum'], true);
+  assert.equal(snapshot.last.slug, 'two-sum');
+  for (const [key, value] of Object.entries(old)) {
+    assert.equal(storage.getItem(key), value, `old key untouched: ${key}`);
+  }
+
+  assert.equal(updateProblemTrailsState(storage, { bookmarks: [], trailChecks: { 'two-sum': true, 'valid-parens': true }, trailLabs: { search: 3 }, trailsView: { trail: 'search' } }, { now: '2026-12-23T11:00:00.000Z' }), true);
+  const after = problemTrailsSnapshot(storage, { now: '2026-12-23T12:00:00.000Z' });
+  assert.deepEqual(after.bookmarks, [], 'a removed bookmark is not resurrected by the old key');
+  assert.deepEqual(after.trailChecks, { 'two-sum': true, 'valid-parens': true });
+  assert.equal(after.trailLabs.search, 3);
+  assert.equal(after.trailsView.trail, 'search');
+  assert.equal(storage.getItem(LEGACY_KEYS.bookmarks), JSON.stringify(['two-sum']), 'old trail keys stay read-only');
+  assert.equal(readLearnerState(storage).progress.problemTrailsMigrated, true);
+  assert.equal(migrateLearnerState(storage, { write: true }).changed, false, 'further migration does not undo trail writes');
+
+  const source = await readFile(join(app, 'problem-trails.js'), 'utf8');
+  assert.match(source, /problemTrailsSnapshot/);
+  assert.match(source, /updateProblemTrailsState/);
+  assert.match(source, /codefield\.learner\.v1/);
+  assert.doesNotMatch(source, /codefield\.practice\.v1/);
+  assert.doesNotMatch(source, /codefield\.trails\.(?:bookmarks|labs|view|check\.)/);
+  assert.doesNotMatch(source, /codefield\.practice\.visited\.v1/);
+  assert.doesNotMatch(source, /codefield\.practice\.achievements\.v1/);
+  assert.doesNotMatch(source, /codefield\.practice\.last\.v1/);
 });
 
 test('Learn and Learning Lab source use the hub helpers and the real check passes', async () => {

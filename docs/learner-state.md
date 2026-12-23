@@ -9,7 +9,10 @@ and notes through the ledger adapters (`rubyTrailState`,
 `saveRubyTrailState`), migrating the old `codefield.ruby-trail.v1` key once at
 page load. Book Studio reads and writes its chapter/checkpoint progress in
 the ledger through `app/book-progress.js`, migrating
-`codefield.books.progress.v1` once and keeping it read-only. Other bundled
+`codefield.books.progress.v1` once and keeping it read-only. Problem Trails
+reads and writes its attempts, bookmarks, visited problems, achievements,
+trail labs, trail view, checkpoints and last-problem state in the ledger
+through `problemTrailsSnapshot` / `updateProblemTrailsState`. Other bundled
 pages still write old keys.
 
 ## One key, one shape
@@ -247,8 +250,17 @@ These are model timings, not a browser profile. Values vary by machine.
   migrates once through `migrateLearnerState`, stays read-only, and is never
   written again. Once book records exist in the ledger they are trusted, so an
   unchecked chapter or checkpoint is not resurrected by the old key.
+- Problem Trails now uses `problemTrailsSnapshot(storage)` and
+  `updateProblemTrailsState(storage, patch)` from `app/learner-state-migrate.js`.
+  It migrates its old Practice/trails keys once, sets
+  `progress.problemTrailsMigrated`, keeps trail checks and maps in the ledger,
+  and never writes the old keys. Once migrated, the ledger wins so a removed
+  bookmark is not resurrected.
+- `migrateRemaining` now copies legacy `practice.visited` values into
+  `progress.practiceVisited`, and book records already in the ledger win as a
+  whole instead of unioning legacy arrays.
 - Other bundled pages still write their old keys and do not call this ledger
-  yet: Rustlings (and Problem Trails).
+  yet: Rustlings.
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by
