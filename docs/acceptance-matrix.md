@@ -72,7 +72,7 @@ Evidence files:
 
 ## Tested
 
-- Full test suite (`npm test`): 2162 tests, 2158 pass, 0 fail, 4 skipped,
+- Full test suite (`npm test`): 2168 tests, 2164 pass, 0 fail, 4 skipped,
   plus 1/1 browser check pass; the 2 pre-existing failures were cleared by B1/B2.
 - 2.0 Learn lesson-loop media (`D4`, 23 December 2026): `app/lesson-loop.js`
   normalizes pack `media[]` for the active lesson with bounds and rejects bad
@@ -100,6 +100,19 @@ Evidence files:
   exceptions, noisy output, strict values); `tests/lesson-loop.test.js` covers
   JavaScript write/debug/extend editor cards, `.js` filenames and recorded
   evidence. Rendered JavaScript cards in a browser were not part of this pass.
+- 2.0 durable Recall question fingerprints (`E4`, 23 December 2026):
+  `app/recall-model.js` adds `questionFingerprint` and stores a bounded
+  8-character prompt fingerprint on content cards and saved card state through
+  `captureQuizAnswer`, `recordRecallChoice` and `reviewRecallCard`;
+  `reconcileRecallCards` migrates a legacy `lessonId::q<sectionIndex>` card to
+  the card whose prompt fingerprint matches, stamps legacy cards in place and
+  detaches mismatched records; `app/recall-deck.js` and `app/learn.js` pass
+  fingerprints and reconcile on load. `tests/recall.test.js` covers fingerprint
+  stability and bounds, save round trips, migration, in-place stamping,
+  mismatch rejection and source wiring; `app/content/recall-index.js` and
+  `app/offline-recall-index.js` were regenerated with `tools/build-content-index.js`
+  so all 562 indexed cards carry the fingerprint. Rendered reorder behaviour in
+  a browser was not part of this pass.
 - App build (`npm run build`): passed after B4 and rebuilt the route bundles
   (30 route entries, 430 JS files, 12860 KiB; 33 CSS files, 5436 KiB);
   `node --test tests/route-build.test.js`: 6/6 pass.

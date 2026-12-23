@@ -1,10 +1,18 @@
-## Active: E4 2.0: Durable Recall question fingerprints
+## Active: E5 2.0: Code-reading mistakes feed weak-concept evidence
 
-- [ ] Read rules/RULES.md, docs/market-research-next-version.md fingerprint gap, app/recall-model.js, app/recall-deck.js, app/learn.js, tests/recall.test.js and docs/acceptance-matrix.md.
-- [ ] Added failing tests in tests/recall.test.js for saving a short prompt fingerprint with Recall cards, migrating a legacy `lessonId::q<sectionIndex>` card when the fingerprint matches, rejecting a mismatched fingerprint, and source wiring; first run failed on the missing fingerprint support.
-- [ ] Added the bounded prompt fingerprint to app/recall-model.js and app/recall-deck.js save/read paths so reordered quiz sections keep saved progress; no new storage key.
-- [ ] Ran `node --test tests/recall.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/market-research-next-version.md and docs/acceptance-matrix.md; ticked E4 in rules/ROADMAP.md (Group E hours 6 of 10 done) and moved card E5 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/market-research-next-version.md code-reading gap, app/recall-model.js, app/recall-deck.js, app/learning-evidence.js, tests/recall.test.js and tests/learning-evidence.test.js.
+- [ ] Added failing tests for a wrong Recall spot-bug or code-reading answer recording `learning.evidence` with the card concept and source, a correct answer recording pass evidence, duplicate-safe ids and source wiring; first run failed on the missing helper.
+- [ ] Added the ledger evidence helper in app/recall-model.js and wired app/recall-deck.js answers and ratings to record code-reading evidence without duplicate credits; no new storage key.
+- [ ] Ran `node --test tests/recall.test.js tests/learning-evidence.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/market-research-next-version.md and docs/acceptance-matrix.md; ticked E5 in rules/ROADMAP.md (Group E hours 7 of 10 done) and moved card E6 steps into rules/TASKS.md.
+
+## Done: E4 2.0: Durable Recall question fingerprints
+
+- [x] Read rules/RULES.md, docs/market-research-next-version.md fingerprint gap, app/recall-model.js, app/recall-deck.js, app/learn.js, tests/recall.test.js and docs/acceptance-matrix.md.
+- [x] Added failing tests in tests/recall.test.js for saving a short prompt fingerprint with Recall cards, migrating a legacy `lessonId::q<sectionIndex>` card when the fingerprint matches, rejecting a mismatched fingerprint, and source wiring; first run failed on the missing fingerprint support.
+- [x] Added the bounded prompt fingerprint to app/recall-model.js (`questionFingerprint`, saved on content cards and card state, `reconcileRecallCards` for migration, in-place stamping and mismatch rejection) and wired app/recall-deck.js and app/learn.js to pass fingerprints and reconcile on load; no new storage key.
+- [x] Ran `node --test tests/recall.test.js` (21 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2168 tests, 2164 passed, 4 skipped, 0 failed; browser check 1 passed). Regenerated app/content/recall-index.js and app/offline-recall-index.js with `node tools/build-content-index.js` (562 recall cards) so the generated index carries the new fingerprint field.
+- [x] Updated docs/market-research-next-version.md and docs/acceptance-matrix.md; ticked E4 in rules/ROADMAP.md (Group E hours 6 of 10 done) and moved card E5 steps into rules/TASKS.md.
 
 ## Done: E3 2.0: JavaScript practice auto-check in the lesson loop
 

@@ -120,7 +120,8 @@ function normalizeCard(value) {
     href: cleanText(source.href, 300),
     language: cleanText(source.language, 30),
     sourceId: cleanText(source.sourceId, 240),
-    conceptId: cleanText(source.conceptId, 80)
+    conceptId: cleanText(source.conceptId, 80),
+    fingerprint: cleanText(source.fingerprint, 32)
   };
 }
 
@@ -207,6 +208,18 @@ export function saveRecallState(storage, state) {
   }
 }
 
+/** Short stable fingerprint of a quiz prompt; ignores spacing and case. */
+export function questionFingerprint(value) {
+  const text = cleanText(value, 600).toLowerCase();
+  if (!text) return '';
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 /** Stable identity for a quiz inside a lesson or tutorial. */
 export function recallCardId(lessonId, sectionIndex) {
   const id = cleanText(lessonId, 160);
@@ -239,6 +252,7 @@ export function buildRecallCards(lessons = [], tracks = []) {
       if (!Number.isInteger(section.answer) || section.answer < 0 || section.answer >= section.options.length) return;
       const id = recallCardId(lesson.id, index);
       if (!id) return;
+      const question = cleanText(section.question, 500);
       cards.push({
         id,
         kind: 'quiz',
@@ -250,7 +264,8 @@ export function buildRecallCards(lessons = [], tracks = []) {
         lessonMinutes: integer(lesson.minutes, 0, 0, 10000),
         sectionIndex: index,
         position,
-        question: cleanText(section.question, 500),
+        question,
+        fingerprint: questionFingerprint(question),
         options: section.options.map(option => cleanText(option, 300)),
         answer: section.answer,
         explain: cleanText(section.explain, 600)
@@ -259,6 +274,60 @@ export function buildRecallCards(lessons = [], tracks = []) {
     });
   }
   return cards;
+}
+
+/**
+ * Keep saved quiz progress attached to the same prompt when lesson sections
+ * move. Saved state keeps a prompt fingerprint; a legacy `lessonId::q<N>` card
+ * whose fingerprint matches a card elsewhere in the same lesson moves to that
+ * card's id, a legacy card without a fingerprint is stamped in place, and a
+ * mismatched fingerprint at the same id is detached instead of shown against a
+ * different question.
+ */
+export function reconcileRecallCards(state, cards) {
+  const report = {migrated: [], rejected: []};
+  if (!state || typeof state !== 'object' || !state.cards || typeof state.cards !== 'object') return report;
+  const list = (Array.isArray(cards) ? cards : [])
+    .filter(card => card && typeof card.id === 'string' && card.id)
+    .map(card => ({
+      id: card.id,
+      lessonId: cleanText(card.lessonId, 160) || card.id.split('::')[0],
+      fingerprint: questionFingerprint(card.question || card.prompt || '')
+    }))
+    .filter(card => card.fingerprint);
+  const byId = new Map(list.map(card => [card.id, card]));
+  const byLesson = new Map();
+  for (const card of list) {
+    if (!byLesson.has(card.lessonId)) byLesson.set(card.lessonId, []);
+    byLesson.get(card.lessonId).push(card);
+  }
+  for (const [id, saved] of Object.entries(state.cards)) {
+    if (!saved || typeof saved !== 'object') continue;
+    const own = byId.get(id);
+    if (!saved.fingerprint) {
+      if (own) saved.fingerprint = own.fingerprint;
+      continue;
+    }
+    if (own && own.fingerprint === saved.fingerprint) continue;
+    const lessonId = own?.lessonId || cleanText(id.split('::')[0], 160);
+    const match = (byLesson.get(lessonId) || []).find(card => card.fingerprint === saved.fingerprint);
+    if (match && match.id !== id) {
+      if (!state.cards[match.id]) {
+        state.cards[match.id] = normalizeCard(saved);
+        report.migrated.push({from: id, to: match.id});
+      } else {
+        report.migrated.push({from: id, to: match.id, merged: true});
+      }
+      delete state.cards[id];
+      continue;
+    }
+    if (match && match.id === id) continue;
+    if (own) {
+      report.rejected.push({id, fingerprint: saved.fingerprint});
+      delete state.cards[id];
+    }
+  }
+  return report;
 }
 
 /**
@@ -447,9 +516,11 @@ function ensureCard(state, cardId) {
 }
 
 /** Record a quiz answer without changing the review schedule. */
-export function recordRecallChoice(state, cardId, choice, correct, now = Date.now()) {
+export function recordRecallChoice(state, cardId, choice, correct, now = Date.now(), {fingerprint = ''} = {}) {
   const card = ensureCard(state, cardId);
   if (!card) return null;
+  const clean = cleanText(fingerprint, 32);
+  if (clean) card.fingerprint = clean;
   const at = timestamp(now) || Date.now();
   card.seen = true;
   card.attempts += 1;
@@ -462,9 +533,9 @@ export function recordRecallChoice(state, cardId, choice, correct, now = Date.no
 }
 
 /** Capture an answer from the lesson renderer and persist it immediately. */
-export function captureQuizAnswer(storage, cardId, choice, correct, now = Date.now()) {
+export function captureQuizAnswer(storage, cardId, choice, correct, now = Date.now(), options = {}) {
   const state = loadRecallState(storage);
-  const card = recordRecallChoice(state, cardId, choice, correct, now);
+  const card = recordRecallChoice(state, cardId, choice, correct, now, options);
   if (!card) return null;
   const saved = saveRecallState(storage, state);
   return {state, card, saved};
@@ -661,10 +732,12 @@ export function captureBugOutcome(storage, {
  * again: 10 minutes, hard: 1 day, good: 2 days, easy: 4 days.
  * Later reviews grow with the ease factor; a hard card grows gently.
  */
-export function reviewRecallCard(state, cardId, ratingId, now = Date.now()) {
+export function reviewRecallCard(state, cardId, ratingId, now = Date.now(), {fingerprint = ''} = {}) {
   const rating = ratingById.get(ratingId);
   const card = ensureCard(state, cardId);
   if (!rating || !card) return null;
+  const clean = cleanText(fingerprint, 32);
+  if (clean) card.fingerprint = clean;
   const at = timestamp(now) || Date.now();
   const quality = rating.quality;
   card.ease = clamp(card.ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)), 1.3, 3);

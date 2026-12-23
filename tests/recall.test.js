@@ -21,7 +21,9 @@ import {
   newRecallCards,
   normalizeRecallState,
   previewReviewInterval,
+  questionFingerprint,
   recallCardId,
+  reconcileRecallCards,
   recallCardKindLabel,
   recallQueue,
   recallSummary,
@@ -418,6 +420,98 @@ test('recall deck wires learner ledger evidence and 2.0 card labels', async () =
   assert.match(source, /recallCardKindLabel\(card\.kind\)/);
   assert.match(source, /isOpenRecallCard\(card\)/);
   assert.doesNotMatch(source, /card\.kind !== 'quiz'/);
+});
+
+test('questionFingerprint is short, stable and ignores spacing and case', () => {
+  const first = questionFingerprint('Which index is last?');
+  assert.match(first, /^[0-9a-f]{8}$/);
+  assert.equal(questionFingerprint('  which   index\nIS last? '), first);
+  assert.notEqual(questionFingerprint('What does strip do?'), first);
+  assert.equal(questionFingerprint(''), '');
+  assert.equal(questionFingerprint(null), '');
+  assert.equal(questionFingerprint('x'.repeat(2000)), questionFingerprint('x'.repeat(700)), 'the fingerprint is bounded');
+});
+
+test('buildRecallCards stores a prompt fingerprint on every quiz card', () => {
+  const cards = buildRecallCards(lessons, tracks);
+  for (const card of cards) {
+    assert.equal(card.fingerprint, questionFingerprint(card.question), card.id);
+    assert.equal(card.fingerprint.length, 8);
+  }
+});
+
+test('quiz answers and reviews save the prompt fingerprint with the card state', () => {
+  const storage = storageHarness();
+  const fp = questionFingerprint('Which index is last?');
+  const first = captureQuizAnswer(storage, 'arrays::q1', 0, false, now, {fingerprint: fp});
+  assert.equal(first.card.fingerprint, fp);
+  let loaded = loadRecallState(storage);
+  assert.equal(loaded.cards['arrays::q1'].fingerprint, fp);
+  reviewRecallCard(loaded, 'arrays::q1', 'good', now, {fingerprint: fp});
+  saveRecallState(storage, loaded);
+  loaded = loadRecallState(storage);
+  assert.equal(loaded.cards['arrays::q1'].fingerprint, fp);
+  assert.equal(loaded.cards['arrays::q1'].repetitions, 1);
+  const bounded = normalizeRecallState({cards: {'arrays::q1': {fingerprint: 'a'.repeat(80)}}});
+  assert.equal(bounded.cards['arrays::q1'].fingerprint.length, 32);
+});
+
+test('reconcileRecallCards migrates a legacy index card when the prompt fingerprint matches', () => {
+  const cards = buildRecallCards(lessons, tracks);
+  const movedFingerprint = questionFingerprint('What does strip do?');
+  assert.equal(cards.find(card => card.id === 'strings::q1').fingerprint, movedFingerprint);
+  const state = normalizeRecallState({cards: {}});
+  recordRecallChoice(state, 'strings::q0', 1, true, now, {fingerprint: movedFingerprint});
+  reviewRecallCard(state, 'strings::q0', 'good', now, {fingerprint: movedFingerprint});
+  const report = reconcileRecallCards(state, cards);
+  assert.deepEqual(report.migrated, [{from: 'strings::q0', to: 'strings::q1'}]);
+  assert.equal(report.rejected.length, 0);
+  assert.equal(state.cards['strings::q0'], undefined);
+  assert.equal(state.cards['strings::q1'].attempts, 1);
+  assert.equal(state.cards['strings::q1'].fingerprint, movedFingerprint);
+  assert.equal(state.cards['strings::q1'].repetitions, 1);
+  assert.deepEqual(reconcileRecallCards(state, cards), {migrated: [], rejected: []}, 'reconcile is idempotent');
+
+  const targetBusy = normalizeRecallState({cards: {'strings::q1': {attempts: 4, correct: 4, fingerprint: movedFingerprint}}});
+  targetBusy.cards['strings::q0'] = {...state.cards['strings::q1'], attempts: 1};
+  const second = reconcileRecallCards(targetBusy, cards);
+  assert.equal(second.migrated.length, 1);
+  assert.equal(targetBusy.cards['strings::q1'].attempts, 4, 'existing progress at the new index wins');
+  assert.equal(targetBusy.cards['strings::q0'], undefined);
+});
+
+test('reconcileRecallCards stamps a legacy card in place and rejects a mismatched fingerprint', () => {
+  const cards = buildRecallCards(lessons, tracks);
+  const legacy = normalizeRecallState({cards: {'arrays::q1': {attempts: 2, correct: 1}}});
+  assert.equal(legacy.cards['arrays::q1'].fingerprint, '');
+  const report = reconcileRecallCards(legacy, cards);
+  assert.equal(report.migrated.length, 0);
+  assert.equal(legacy.cards['arrays::q1'].fingerprint, cards.find(card => card.id === 'arrays::q1').fingerprint);
+  assert.equal(legacy.cards['arrays::q1'].attempts, 2);
+
+  const stale = normalizeRecallState();
+  recordRecallChoice(stale, 'arrays::q1', 0, false, now, {fingerprint: questionFingerprint('A question that was removed')});
+  const mismatch = reconcileRecallCards(stale, cards);
+  assert.equal(mismatch.migrated.length, 0);
+  assert.deepEqual(mismatch.rejected, [{id: 'arrays::q1', fingerprint: questionFingerprint('A question that was removed')}]);
+  assert.equal(stale.cards['arrays::q1'], undefined, 'old progress is not attached to the changed prompt');
+  assert.equal(reconcileRecallCards(stale, cards).rejected.length, 0, 'reconcile is idempotent');
+});
+
+test('Recall deck and Learn pass prompt fingerprints and reconcile cards on load', async () => {
+  const {readFileSync} = await import('node:fs');
+  const deck = readFileSync(new URL('../app/recall-deck.js', import.meta.url), 'utf8');
+  const learn = readFileSync(new URL('../app/learn.js', import.meta.url), 'utf8');
+  const model = readFileSync(new URL('../app/recall-model.js', import.meta.url), 'utf8');
+  assert.match(model, /export function questionFingerprint\(/);
+  assert.match(model, /export function reconcileRecallCards\(/);
+  assert.match(deck, /reconcileRecallCards\(state, cards\)/);
+  assert.match(deck, /questionFingerprint\(card\.question\)/);
+  assert.match(deck, /recordRecallChoice\(state, card\.id, index, session\.correct, undefined, \{fingerprint: questionFingerprint\(card\.question\)\}\)/);
+  assert.match(deck, /reviewRecallCard\(state, card\.id, chosen\.id, undefined, \{fingerprint: questionFingerprint\(card\.question\)\}\)/);
+  assert.match(learn, /questionFingerprint\(section\.question\)/);
+  assert.match(learn, /captureQuizAnswer\(storage, cardId, index, index === section\.answer, undefined, \{fingerprint: questionFingerprint\(section\.question\)\}\)/);
+  assert.match(learn, /reconcileRecallCards\(recallState, recallCards\)/);
 });
 
 test('evidence cards derive a source lesson link and close after a later passing check', () => {

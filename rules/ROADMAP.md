@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 5 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 6 of 10 done
 
 ## Cards
 
@@ -139,7 +139,7 @@ Group D hours: 10 of 10 done
 
 ## Group E
 
-Group E hours: 5 of 10 done
+Group E hours: 6 of 10 done
 
 - [x] E1 U03/C01: Rustlings lab shared learner state (2h)
   Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
@@ -156,7 +156,7 @@ Group E hours: 5 of 10 done
   files: app/practice-harness.js, app/lesson-loop.js, tests/practice-harness.test.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
   done when: `node --test tests/practice-harness.test.js tests/lesson-loop.test.js` passes with JavaScript harness support, real JavaScript test runs, bounded results and lesson-loop wiring; closes the JavaScript part of the `docs/codefield-2.0-implementation.md` honest limit "Other languages need their own practice test harness"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] E4 2.0: Durable Recall question fingerprints (1h)
+- [x] E4 2.0: Durable Recall question fingerprints (1h)
   Store a short prompt fingerprint with Recall cards and migrate a legacy `lessonId::q<sectionIndex>` card when the fingerprint matches, so reordering quiz sections no longer orphans saved progress.
   files: app/recall-model.js, app/recall-deck.js, app/learn.js, tests/recall.test.js, docs/market-research-next-version.md, docs/acceptance-matrix.md
   done when: `node --test tests/recall.test.js` passes with fingerprint save, matching legacy migration, mismatch rejection and source wiring; closes the durable question fingerprint gap in `docs/market-research-next-version.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

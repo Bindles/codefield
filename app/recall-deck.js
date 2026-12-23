@@ -14,11 +14,13 @@ import {
   formatNextDue,
   formatRecallInterval,
   isOpenRecallCard,
+  questionFingerprint,
   previewReviewInterval,
   loadRecallState,
   recallCardKindLabel,
   recallQueue,
   recallSummary,
+  reconcileRecallCards,
   recordRecallChoice,
   reviewRecallCard,
   saveRecallState,
@@ -186,6 +188,8 @@ export function mountRecallDeck(host, options = {}) {
     state = loadRecallState(storage);
     const learnerState = readLearnerState(storage);
     cards = includeLedger ? [...contentCards, ...buildLedgerCards(state, {learnerState})] : contentCards;
+    const reconciled = reconcileRecallCards(state, cards);
+    if (reconciled.migrated.length || reconciled.rejected.length) saveRecallState(storage, state);
     const summary = recallSummary(state, cards, {completedIds, scope});
     const total = summary.due + summary.new;
     paintCounts(counts, summary);
@@ -397,7 +401,7 @@ export function mountRecallDeck(host, options = {}) {
     session.answered = true;
     session.choice = index;
     session.correct = index === card.answer;
-    recordRecallChoice(state, card.id, index, session.correct);
+    recordRecallChoice(state, card.id, index, session.correct, undefined, {fingerprint: questionFingerprint(card.question)});
     saveRecallState(storage, state);
     renderSession(true);
   }
@@ -406,7 +410,7 @@ export function mountRecallDeck(host, options = {}) {
     if (!session?.answered) return;
     const chosen = session.correct ? rating : RECALL_RATINGS[0];
     clearTimeout(noteTimer);
-    reviewRecallCard(state, card.id, chosen.id);
+    reviewRecallCard(state, card.id, chosen.id, undefined, {fingerprint: questionFingerprint(card.question)});
     saveRecallState(storage, state);
     session.reviewed.push({
       id: card.id,

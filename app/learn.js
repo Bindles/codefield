@@ -37,7 +37,7 @@ import { createMethodCard } from './method-card.js';
 import {initLibraryLazy} from './library-loader.js';
 import {createLearnPathPicker} from './learn-path-picker.js';
 import {rankFor} from './learn-catalog.js';
-import {RECALL_UPDATED_EVENT, buildLedgerCards, captureCheckpointOutcome, captureQuizAnswer, completedLessonIds, loadRecallState, recallCardId} from './recall-model.js';
+import {RECALL_UPDATED_EVENT, buildLedgerCards, captureCheckpointOutcome, captureQuizAnswer, completedLessonIds, loadRecallState, questionFingerprint, recallCardId, reconcileRecallCards, saveRecallState} from './recall-model.js';
 import {walkthroughFor} from './trace-walkthrough-data.js';
 import {mountConceptConstellation} from './learn-constellation.js';
 import {lessonSolutions} from './lesson-solutions.js';
@@ -1468,7 +1468,7 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
           let storage = null;
           try { storage = window.localStorage; } catch {}
           const cardId = recallCardId(lesson.id, sectionIndex);
-          const captured = captureQuizAnswer(storage, cardId, index, index === section.answer);
+          const captured = captureQuizAnswer(storage, cardId, index, index === section.answer, undefined, {fingerprint: questionFingerprint(section.question)});
           if (index === section.answer) {
             progress.combo = Math.max(0, Number(progress.combo) || 0) + 1;
             progress.bestCombo = Math.max(Number(progress.bestCombo) || 0, progress.combo);
@@ -1611,6 +1611,10 @@ function masteryStages() {
 function learnLoopOptions(lesson) {
   const storage = browserStorage();
   const recallState = loadRecallState(storage);
+  if (recallCards.length) {
+    const reconciled = reconcileRecallCards(recallState, recallCards);
+    if (reconciled.migrated.length || reconciled.rejected.length) saveRecallState(storage, recallState);
+  }
   // 2.0 evidence lives in the shared learner ledger; merge its activity and
   // progress into the loop options so Today can name real weak concepts.
   const ledger = readLearnerState(storage);

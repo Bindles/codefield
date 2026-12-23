@@ -77,10 +77,10 @@ For Codefield, the highest-leverage move is not another lesson format. It is to 
 
 ### Known limits
 
-- Card identity is `lessonId::q<sectionIndex>`. Reordering a lesson’s quiz sections can orphan its saved state. The next schema should store a short question fingerprint and migrate the card when the fingerprint matches.
+- Card identity is `lessonId::q<sectionIndex>`. Saved quiz state now stores a short prompt fingerprint: `reconcileRecallCards` moves a legacy index card to the card whose fingerprint matches when sections move, stamps legacy cards without a fingerprint in place, and detaches a mismatched record instead of showing it against a different prompt (23 December 2026). Cards keep the index id, so a prompt edited in place starts fresh.
 - State is per browser profile. Export/import and optional cross-device sync are not implemented.
 - The scheduler is deliberately simpler than Anki/FSRS and has not been calibrated against real Codefield retention data.
-- Checkpoint results, bug-hunt outcomes and failed practice cases now feed the same v2 ledger. Code-reading mistakes and a durable question fingerprint are still open.
+- Checkpoint results, bug-hunt outcomes and failed practice cases now feed the same v2 ledger. Code-reading mistakes are still open.
 - The path deck is seeded from the path’s concept lesson and already-touched lessons; it is not a separate path-only curriculum.
 
 ## Shipped in this pass: the learning loop and official-docs reference
