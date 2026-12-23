@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 0 of 10 done
 
 ## Cards
 
@@ -136,3 +136,42 @@ Group D hours: 10 of 10 done
   Normalize pack `review[]` cards into the lesson-loop model and render a dedicated Learn review section with prompt, revealable answer/options, interval and evidence recording to the shared ledger, without adding a new storage key or a browser-only render check.
   files: app/lesson-loop.js, app/learn.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
   done when: `node --test tests/lesson-loop.test.js` passes with review normalization, bounds, rendered review evidence and source checks; closes the `docs/codefield-2.0-implementation.md` line "Media and reviews are kept in the data but still have no dedicated Learn UI" for reviews; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+## Group E
+
+Group E hours: 0 of 10 done
+
+- [ ] E1 U03/C01: Rustlings lab shared learner state (2h)
+  Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
+  files: app/learner-state-migrate.js, app/learn.js, app/learn-progress.js, app/rustlings-lab-state.js, tests/rustlings-lab-state.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/rustlings-lab-state.test.js tests/learn-hub.test.js` passes with migration, ledger reads/writes, old-key preservation and source wiring; closes the `docs/learner-state.md` gap "Other bundled pages still write their old keys... Rustlings"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] E2 U03/C01: Retire the Learn legacy progress mirror (1h)
+  Stop writing `codefield.learn.v1` from Learn after its completions, labs, retrieval answers, awards and Rustlings momentum live in the U03 ledger; keep the old key read-only for rollback.
+  files: app/learn.js, app/learn-progress.js, app/learner-state-migrate.js, tests/learn-hub.test.js, tests/learn-path-picker.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/learn-hub.test.js tests/learn-path-picker.test.js` passes and proves Learn no longer writes `codefield.learn.v1`, legacy profiles still migrate once, and ledger reads continue; closes the `docs/learn-hub.md` honest gap on the old Learn mirror; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] E3 2.0: JavaScript practice auto-check in the lesson loop (2h)
+  Extend the lesson-loop practice harness from Python to JavaScript write, debug and extend items with tests, so JavaScript pack practice gets real pass and fail checks instead of a self-check.
+  files: app/practice-harness.js, app/lesson-loop.js, tests/practice-harness.test.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
+  done when: `node --test tests/practice-harness.test.js tests/lesson-loop.test.js` passes with JavaScript harness support, real JavaScript test runs, bounded results and lesson-loop wiring; closes the JavaScript part of the `docs/codefield-2.0-implementation.md` honest limit "Other languages need their own practice test harness"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] E4 2.0: Durable Recall question fingerprints (1h)
+  Store a short prompt fingerprint with Recall cards and migrate a legacy `lessonId::q<sectionIndex>` card when the fingerprint matches, so reordering quiz sections no longer orphans saved progress.
+  files: app/recall-model.js, app/recall-deck.js, app/learn.js, tests/recall.test.js, docs/market-research-next-version.md, docs/acceptance-matrix.md
+  done when: `node --test tests/recall.test.js` passes with fingerprint save, matching legacy migration, mismatch rejection and source wiring; closes the durable question fingerprint gap in `docs/market-research-next-version.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] E5 2.0: Code-reading mistakes feed weak-concept evidence (1h)
+  Record a wrong Recall spot-bug or code-reading answer as `learning.evidence` with the card concept and source, so Today and the review deck can show the weak concept, with duplicate-safe IDs.
+  files: app/recall-model.js, app/recall-deck.js, app/learning-evidence.js, tests/recall.test.js, tests/learning-evidence.test.js, docs/market-research-next-version.md, docs/acceptance-matrix.md
+  done when: `node --test tests/recall.test.js tests/learning-evidence.test.js` passes with wrong and right code-reading evidence, dedupe and source wiring; closes the code-reading mistakes gap in `docs/market-research-next-version.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] E6 2.0: 7 and 30 day delayed review measure (2h)
+  Add a bounded review log to Recall state and compute real 7-day and 30-day delayed recall rates in the local learning report, keeping the old proxy fallback when no log exists.
+  files: app/recall-model.js, app/recall-deck.js, app/learning-measure.js, tests/recall.test.js, tests/learning-measure.test.js, docs/learning-measure.md, docs/acceptance-matrix.md
+  done when: `node --test tests/recall.test.js tests/learning-measure.test.js` passes with the log bound, 7 and 30 day rates, the proxy fallback, report validation and docs update; closes the `delayedReviewRate` honest gap in `docs/codefield-2.0-implementation.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] E7 C01: Track pages share the next-lesson helper (1h)
+  Use the shared `nextLessonStep` helper for the previous and next lesson controls on the Ruby Trail and Original Track pages, so the separate track pages follow the same order and next-action rule as Learn.
+  files: app/ruby-trail.js, app/original-track.js, app/learn-hub.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/learn-hub.test.js` passes and proves both track pages call `nextLessonStep` for their next control while keeping current navigation; closes the `docs/learn-hub.md` gap "the separate track pages keep their own previous/next controls"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

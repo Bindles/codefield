@@ -1,3 +1,11 @@
+## Active: E1 U03/C01: Rustlings lab shared learner state
+
+- [ ] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, app/learn-progress.js, app/learner-state-migrate.js, app/learn.js, app/rustlings-lab-state.js and tests/rustlings-lab-state.test.js.
+- [ ] Added failing tests in tests/rustlings-lab-state.test.js for one-time migration of Rustlings momentum, lab checkpoints, retrieval answers, awards and XP from `codefield.learn.v1` into the U03 ledger, ledger reads/writes, old-key preservation and source wiring; first run failed on the missing helpers and old-key writes.
+- [ ] Added `rustlingsLabSnapshot` and `updateRustlingsLabState` in app/learner-state-migrate.js and wired app/learn.js to read and write Rustlings momentum, lab state, retrieval answers and awards through the ledger; no new storage key.
+- [ ] Ran `node --test tests/rustlings-lab-state.test.js tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E1 in rules/ROADMAP.md (Group E hours 2 of 10 done) and moved card E2 steps into rules/TASKS.md.
+
 No active Group D card. All five safe Group D cards (D1-D5, 10 of 10 hours) are done. No other safe Group D card remains; cards needing Nick, live network, a browser-only render check or a push stay marked needs Nick.
 
 ## Done: D5 2.0: Learn lesson-loop review UI
