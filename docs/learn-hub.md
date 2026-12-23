@@ -77,7 +77,7 @@ language when a lesson opens.
 - `node --test tests/learn-hub.test.js` covers the route map, real alias
   redirects (query and hash kept, first-lesson rule), unique catalog IDs,
   first-lesson IDs, next-lesson transitions, Practice handoff context, shared
-  completion dedupe, and the Learn source wiring.
+  completion dedupe, Original track ledger reads, and the Learn source wiring.
 - `node tools/learn-hub-check.mjs` checks the route map against the real
   surface catalog, page files, back-link evidence, and curriculum. It writes
   `.cache/qa/learn-hub.json`.
@@ -89,11 +89,13 @@ language when a lesson opens.
   U03 ledger. The old key is no longer the only source for the Lab meter, but
   it is not gone yet; removing the legacy mirror waits for the remaining
   Rustlings fields to move into U03.
-- `ruby-trail.js` (its own `codefield.ruby-trail.v1`), `original-track.js`
-  (Practice attempts plus its own reading), `bug-hunt.js`
-  (`codefield.bughunts.v1`), and `first-problem.js` / `learn-v2.js` (the two
-  redirect targets are aliases now) still keep their old local progress
-  records. Their pages are not yet writing to U03.
+- `ruby-trail.js` now reads and writes the U03 ledger through
+  `rubyTrailState` / `saveRubyTrailState` (migrating `codefield.ruby-trail.v1`
+  once), and `original-track.js` now migrates once with `migrateLearnerState`
+  and reads solved challenges from `solvedProblemKeys(readLearnerState(...))`
+  instead of `codefield.practice.v1`. `bug-hunt.js` (`codefield.bughunts.v1`)
+  still keeps its old local progress record and does not write solved hunts to
+  U03 yet.
 - Only Learn uses the next-lesson helper; the separate track pages keep their
   own previous/next controls.
 - The site build (`npm run build`) ran after this card and rebuilt the route

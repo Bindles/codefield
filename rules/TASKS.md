@@ -1,12 +1,20 @@
-Now: A6 C01: Learn old tracks on learner state
+Now: A7 R04: non-JS execution and fallback evidence
 
-- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row C01 and section, docs/learn-hub.md and docs/AGENT-WORKFLOW.md.
-- [ ] Find old track pages that still use their own progress keys instead of the U03 learner ledger and Learn hub keys. Pick the smallest safe page to move first.
-- [ ] Move that track page's checkpoint/progress writes into `app/learner-state.js` / Learn hub keys (one shared meter, no duplicate track progress path) and keep a link back to the Learn hub.
-- [ ] Add or update tests in tests/learn-hub.test.js for the moved checkpoints (must fail first).
-- [ ] Run `node --test tests/learn-hub.test.js`, `node tools/learn-hub-check.mjs` (if present), `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
-- [ ] Update docs/learn-hub.md and the C01 row in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
-- [ ] Tick this card A6 in rules/ROADMAP.md and move card A7 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row R04 and section, docs/language-parity.md and docs/AGENT-WORKFLOW.md.
+- [ ] Check whether the missing-toolchain fallback can run end to end against the remote services (compile error and timeout) here, or whether it needs network access, a browser, or a started app that this run must not use. Do not fake remote evidence.
+- [ ] Run `node tools/language-content-check.mjs` and `node --test tests/language-content.test.js`; record exact commands and results in docs/language-parity.md with a dated evidence line only for what really ran.
+- [ ] Update docs/language-parity.md and the R04 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md, and tick R04 only if the done-when evidence is true; otherwise leave it waiting on Nick with the reason.
+- [ ] Tick this card A7 in rules/ROADMAP.md (if done) and move card A8 steps into rules/TASKS.md.
+
+## Done: A6 C01: Learn old tracks on learner state
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row C01 and section, docs/learn-hub.md and docs/AGENT-WORKFLOW.md.
+- [x] Found that Original track (`app/original-track.js`) still read `codefield.practice.v1` attempts directly, while Ruby Trail already moved to U03 in A1. Picked Original track (smallest safe old track).
+- [x] Wired `app/original-track.js` to call `migrateLearnerState(storage, {write: true})` at load, read `solvedProblemKeys(readLearnerState(storage))`, and watch `codefield.learner.v1` storage events. Removed the direct `codefield.practice.v1` read.
+- [x] Added a test in tests/learn-hub.test.js for Original track source wiring and migration of legacy Practice attempts into solved ledger keys. First run failed; now 12 passed, 0 failed.
+- [x] Ran `node --test tests/learn-hub.test.js`: 12 passed; `node tools/learn-hub-check.mjs`: 10 routes, 0 errors; `node tools/surface-map-check.mjs`: 0 errors; `node --test tests/journey-gate.test.js`: 10 passed; `npm run build`: exit 0; `npm test`: 2123 tests, 2111 passed, 8 failed — same 8 pre-existing failures, no new failure.
+- [x] Updated docs/learn-hub.md and the C01 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [x] Ticked this card A6 in rules/ROADMAP.md and moved card A7 steps into rules/TASKS.md.
 
 ## Done: A5 T01: trace panel parity evidence
 

@@ -18,7 +18,8 @@ import {
   resolveLearnRoute
 } from '../app/learn-hub.js';
 import { resolveContext, readSavedContext } from '../app/session-context.js';
-import { emptyLearnerState, recordLessonCompletion } from '../app/learner-state.js';
+import { emptyLearnerState, readLearnerState, recordLessonCompletion, solvedProblemKeys } from '../app/learner-state.js';
+import { migrateLearnerState } from '../app/learner-state-migrate.js';
 import { curriculum as coreCurriculum } from '../app/curriculum.js';
 import { curriculumIndex } from '../app/content/curriculum-index.js';
 import { checkLearnHub } from '../tools/learn-hub-check.mjs';
@@ -257,6 +258,26 @@ test('the shared completion adapter migrates old Learn progress once and dedupes
   const quotaWrite = recordHubLessonCompletion(quotaStorage, { lessonId: 'next', language: 'javascript' });
   assert.equal(quotaWrite.saved, false, 'a quota failure reports no save');
   assert.equal(quotaStorage.getItem('codefield.learner.v1').includes('lesson:next'), false, 'failed write leaves stored data unchanged');
+});
+
+test('Original track reads solved challenges from the shared learner ledger', async () => {
+  const source = await readFile(join(app, 'original-track.js'), 'utf8');
+  assert.match(source, /from '\.\/learner-state\.js'/);
+  assert.match(source, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(source, /migrateLearnerState\(storage,\s*\{[^}]*write:\s*true/);
+  assert.match(source, /solvedProblemKeys\(readLearnerState\(storage\)\)/);
+  assert.doesNotMatch(source, /codefield\.practice\.v1/);
+
+  const storage = memoryStorage({
+    'codefield.practice.v1': JSON.stringify({
+      attempts: {
+        'cf-lantern-charge': { passed: true, runs: 1 },
+        'cf-first-return': { passed: false, runs: 1 }
+      }
+    })
+  });
+  migrateLearnerState(storage, { write: true });
+  assert.deepEqual(solvedProblemKeys(readLearnerState(storage)), ['cf-lantern-charge']);
 });
 
 test('Learn and Learning Lab source use the hub helpers and the real check passes', async () => {

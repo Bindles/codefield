@@ -30,7 +30,7 @@ Hours: 0 of 10 done
   files: src/trace-view.js, tests/trace-goldens.test.js, docs/acceptance-matrix.md
   done when: `node --test tests/trace-goldens.test.js` passes and acceptance-matrix.md names the panel result.
 
-- [ ] A6 C01: Learn old tracks on learner state
+- [x] A6 C01: Learn old tracks on learner state
   Make the old track pages use the Learn hub keys and progress ledger.
   files: app/learn-hub.js, tests/learn-hub.test.js, docs/learn-hub.md
   done when: tests prove track checkpoints move into the shared ledger; `node --test tests/learn-hub.test.js` passes.
