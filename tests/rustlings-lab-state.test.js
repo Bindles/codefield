@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { freshMomentum } from '../app/rustlings-momentum.js';
+import { LEARNER_STATE_KEY, readLearnerState } from '../app/learner-state.js';
+import { migrateLearnerState, rustlingsLabSnapshot, updateRustlingsLabState } from '../app/learner-state-migrate.js';
 import {
   bossEntry,
   bossExit,
@@ -174,4 +179,80 @@ test('scout aria-pressed is true only for the correct option after a prediction'
   assert.equal(scoutAriaPressed(1, 1, true), 'true');
   assert.equal(scoutAriaPressed(2, 1, true), 'false');
   assert.equal(scoutAriaPressed(1, 1, false), 'false');
+});
+
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] ?? null,
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+    dump: () => Object.fromEntries(values)
+  };
+}
+
+const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'app');
+
+test('Rustlings lab state migrates once from the old Learn key into the shared ledger', () => {
+  const oldLearn = JSON.stringify({
+    completed: { 'rl-intro': '2026-12-20T10:00:00.000Z' },
+    drafts: { 'rl-intro': 'fn main() {}' },
+    momentum: { ...freshMomentum(day), streak: 4, dailyReps: 2 },
+    labs: { 'rl-intro': { passed: true, attempts: 1 } },
+    retrievals: { 'rl-intro::q0': '42', 'rl-intro::q0:grade': 'good' },
+    awards: { 'checkpoint:rl-intro': '2026-12-20T10:00:00.000Z' },
+    xp: 120,
+    combo: 3,
+    bestCombo: 5,
+    lastId: 'rl-intro'
+  });
+  const storage = memoryStorage({ 'codefield.learn.v1': oldLearn });
+
+  const snapshot = rustlingsLabSnapshot(storage, { now: '2026-12-23T10:00:00.000Z' });
+  assert.equal(snapshot.momentum.streak, 4);
+  assert.equal(snapshot.momentum.dailyReps, 2);
+  assert.deepEqual(snapshot.labs, { 'rl-intro': { passed: true, attempts: 1 } });
+  assert.deepEqual(snapshot.retrievals, { 'rl-intro::q0': '42', 'rl-intro::q0:grade': 'good' });
+  assert.deepEqual(snapshot.awards, { 'checkpoint:rl-intro': '2026-12-20T10:00:00.000Z' });
+  assert.equal(snapshot.xp, 120);
+  assert.equal(snapshot.combo, 3);
+  assert.equal(snapshot.bestCombo, 5);
+  assert.ok(storage.getItem(LEARNER_STATE_KEY), 'Rustlings state moves into the shared ledger');
+  assert.equal(storage.getItem('codefield.learn.v1'), oldLearn, 'old Learn key stays read-only');
+  assert.equal(readLearnerState(storage).progress.momentum.streak, 4);
+
+  const saved = updateRustlingsLabState(storage, {
+    momentum: { ...freshMomentum(day), streak: 5, dailyReps: 3 },
+    labs: { 'rl-intro': { passed: true, attempts: 2 }, 'rl-match': { passed: true } },
+    retrievals: { 'rl-intro::q0': '43' },
+    awards: { 'checkpoint:rl-intro': '2026-12-20T10:00:00.000Z', 'checkpoint:rl-match': '2026-12-23T10:00:00.000Z' },
+    xp: 170,
+    combo: 0,
+    bestCombo: 5
+  }, { now: '2026-12-23T11:00:00.000Z' });
+  assert.equal(saved, true);
+  assert.equal(storage.getItem('codefield.learn.v1'), oldLearn, 'ledger writes do not touch the old Learn key');
+  const after = rustlingsLabSnapshot(storage, { now: '2026-12-23T12:00:00.000Z' });
+  assert.equal(after.momentum.streak, 5);
+  assert.equal(after.momentum.dailyReps, 3);
+  assert.equal(after.labs['rl-intro'].attempts, 2);
+  assert.equal(after.labs['rl-match'].passed, true);
+  assert.equal(after.retrievals['rl-intro::q0'], '43');
+  assert.equal(after.awards['checkpoint:rl-match'], '2026-12-23T10:00:00.000Z');
+  assert.equal(after.xp, 170);
+  assert.equal(after.combo, 0);
+  assert.equal(migrateLearnerState(storage, { write: true }).changed, false, 'further migration does not undo ledger writes');
+});
+
+test('Learn reads and writes Rustlings lab state through the ledger helpers', async () => {
+  const learn = await readFile(join(app, 'learn.js'), 'utf8');
+  assert.match(learn, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(learn, /import \{[^}]*rustlingsLabSnapshot[^}]*updateRustlingsLabState[^}]*\} from '\.\/learner-state-migrate\.js'/);
+  assert.match(learn, /rustlingsLabSnapshot\(/);
+  assert.match(learn, /updateRustlingsLabState\(/);
+  assert.match(learn, /writeLearnProgress\(legacy\)/, 'the old Learn key keeps only the fields not moved to the ledger');
+  const progress = await readFile(join(app, 'learn-progress.js'), 'utf8');
+  assert.match(progress, /codefield\.learn\.v1/);
 });

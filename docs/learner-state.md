@@ -265,8 +265,12 @@ These are model timings, not a browser profile. Values vary by machine.
   completed-lesson state through `learnCatalogSnapshot(storage)` after
   migration instead of reading `codefield.learn.v1` directly. A legacy `lastId`
   is kept as the Learn resume record, not a fake lesson completion.
-- Other bundled pages still write their old keys and do not call this ledger
-  yet: Rustlings.
+- Rustlings lab state now uses `rustlingsLabSnapshot(storage)` and
+  `updateRustlingsLabState(storage, patch)` from `app/learner-state-migrate.js`.
+  Momentum, lab checkpoints, retrieval answers, awards, XP and combos migrate
+  once from `codefield.learn.v1`, set `progress.rustlingsLabMigrated`, and the
+  ledger wins after that. The old Learn key is no longer written for these
+  fields and stays read-only for rollback.
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by

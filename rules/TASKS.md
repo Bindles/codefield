@@ -1,10 +1,18 @@
-## Active: E1 U03/C01: Rustlings lab shared learner state
+## Active: E2 U03/C01: Retire the Learn legacy progress mirror
 
-- [ ] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, app/learn-progress.js, app/learner-state-migrate.js, app/learn.js, app/rustlings-lab-state.js and tests/rustlings-lab-state.test.js.
-- [ ] Added failing tests in tests/rustlings-lab-state.test.js for one-time migration of Rustlings momentum, lab checkpoints, retrieval answers, awards and XP from `codefield.learn.v1` into the U03 ledger, ledger reads/writes, old-key preservation and source wiring; first run failed on the missing helpers and old-key writes.
-- [ ] Added `rustlingsLabSnapshot` and `updateRustlingsLabState` in app/learner-state-migrate.js and wired app/learn.js to read and write Rustlings momentum, lab state, retrieval answers and awards through the ledger; no new storage key.
-- [ ] Ran `node --test tests/rustlings-lab-state.test.js tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E1 in rules/ROADMAP.md (Group E hours 2 of 10 done) and moved card E2 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/learn-hub.md, docs/learner-state.md, app/learn.js, app/learn-progress.js, app/learner-state-migrate.js, tests/learn-hub.test.js and tests/learn-path-picker.test.js.
+- [ ] Added failing tests in tests/learn-hub.test.js and tests/learn-path-picker.test.js for no `codefield.learn.v1` write from Learn after E1, one-time legacy migration and ledger reads; first run failed on the remaining old-key write.
+- [ ] Removed the legacy Learn progress mirror: app/learn.js reads remaining progress from the ledger through a Learn progress snapshot and never calls `writeLearnProgress`; the old key stays read-only for rollback.
+- [ ] Ran `node --test tests/learn-hub.test.js tests/learn-path-picker.test.js tests/learner-state.test.js tests/rustlings-lab-state.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E2 in rules/ROADMAP.md (Group E hours 3 of 10 done) and moved card E3 steps into rules/TASKS.md.
+
+## Done: E1 U03/C01: Rustlings lab shared learner state
+
+- [x] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, app/learn-progress.js, app/learner-state-migrate.js, app/learn.js, app/rustlings-lab-state.js and tests/rustlings-lab-state.test.js.
+- [x] Added failing tests in tests/rustlings-lab-state.test.js for one-time migration of Rustlings momentum, lab checkpoints, retrieval answers, awards and XP from `codefield.learn.v1` into the U03 ledger, ledger reads/writes, old-key preservation and source wiring; first run failed on the missing helpers and old-key writes.
+- [x] Added `rustlingsLabSnapshot` and `updateRustlingsLabState` in app/learner-state-migrate.js, added `momentum` and `rustlingsLabMigrated` to the ledger, and wired app/learn.js to read and write Rustlings momentum, lab state, retrieval answers, awards and XP through the ledger; no new storage key.
+- [x] Ran `node --test tests/rustlings-lab-state.test.js tests/learn-hub.test.js tests/learner-state.test.js tests/learn-path-picker.test.js tests/next-step.test.js` (67 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2156 tests, 2152 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E1 in rules/ROADMAP.md (Group E hours 2 of 10 done) and moved card E2 steps into rules/TASKS.md.
 
 No active Group D card. All five safe Group D cards (D1-D5, 10 of 10 hours) are done. No other safe Group D card remains; cards needing Nick, live network, a browser-only render check or a push stay marked needs Nick.
 

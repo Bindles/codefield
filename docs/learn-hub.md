@@ -85,11 +85,11 @@ language when a lesson opens.
 
 ## Honest gaps
 
-- `learn.js` still writes its old `codefield.learn.v1` record for the existing
-  mastery UI and Rustlings momentum fields, and mirrors completion into the
-  U03 ledger. The old key is no longer the only source for the Lab meter, but
-  it is not gone yet; removing the legacy mirror waits for the remaining
-  Rustlings fields to move into U03.
+- Rustlings lab state (momentum, lab checkpoints, retrieval answers, awards,
+  XP and combos) now reads and writes the U03 ledger through
+  `rustlingsLabSnapshot` and `updateRustlingsLabState`, and `learn.js` no
+  longer writes those fields to `codefield.learn.v1`. The old key still keeps
+  the remaining Learn progress mirror until card E2 retires it.
 - The Learn catalog and shared path picker now read active-lesson and
   completed-lesson state from the U03 ledger through `learnCatalogSnapshot`
   after migration, instead of reading `codefield.learn.v1` directly. The old

@@ -228,12 +228,16 @@ function migrateLearn(state, raw, now) {
       code, cursor: null, lastRun: null, updatedAt: '', sourceKey: LEGACY_KEYS.learn
     });
   }
-  fillMap(state.progress.labs, source.labs);
-  fillMap(state.progress.answers, source.retrievals);
-  fillMap(state.progress.awards, source.awards);
-  if (Number.isFinite(Number(source.xp))) state.progress.xp = Math.max(state.progress.xp, Math.max(0, Number(source.xp)));
-  if (Number.isFinite(Number(source.combo))) state.progress.combo = Math.max(state.progress.combo, Math.max(0, Math.floor(Number(source.combo))));
-  if (Number.isFinite(Number(source.bestCombo))) state.progress.bestCombo = Math.max(state.progress.bestCombo, Math.max(0, Math.floor(Number(source.bestCombo))));
+  if (!state.progress.rustlingsLabMigrated) {
+    fillMap(state.progress.labs, source.labs);
+    fillMap(state.progress.answers, source.retrievals);
+    fillMap(state.progress.awards, source.awards);
+    if (!plain(state.progress.momentum) && plain(source.momentum)) state.progress.momentum = clone(source.momentum);
+    if (Number.isFinite(Number(source.xp))) state.progress.xp = Math.max(state.progress.xp, Math.max(0, Number(source.xp)));
+    if (Number.isFinite(Number(source.combo))) state.progress.combo = Math.max(state.progress.combo, Math.max(0, Math.floor(Number(source.combo))));
+    if (Number.isFinite(Number(source.bestCombo))) state.progress.bestCombo = Math.max(state.progress.bestCombo, Math.max(0, Math.floor(Number(source.bestCombo))));
+    state.progress.rustlingsLabMigrated = true;
+  }
   if (typeof source.lastId === 'string' && source.lastId) {
     const parsed = parseLessonKey(source.lastId);
     setResume(state, {
@@ -676,6 +680,39 @@ export function updateProblemTrailsState(storage, patch = {}, { now = new Date()
     if (plain(patch.trailChecks)) progress.trailChecks = { ...progress.trailChecks, ...clone(patch.trailChecks) };
   }
   progress.problemTrailsMigrated = true;
+  return writeLearnerState(storage, state, { now });
+}
+
+/** Read Rustlings lab state from the migrated U03 ledger. */
+export function rustlingsLabSnapshot(storage, { now = new Date().toISOString() } = {}) {
+  const current = readLearnerState(storage);
+  const migrated = migrateLearnerState(storage, { state: current, write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const progress = state.progress || {};
+  return clone({
+    momentum: plain(progress.momentum),
+    labs: progress.labs || {},
+    retrievals: progress.answers || {},
+    awards: progress.awards || {},
+    xp: progress.xp || 0,
+    combo: progress.combo || 0,
+    bestCombo: progress.bestCombo || 0
+  });
+}
+
+/** Write Rustlings lab state into the U03 ledger; the old Learn key stays read-only. */
+export function updateRustlingsLabState(storage, patch = {}, { now = new Date().toISOString() } = {}) {
+  const current = readLearnerState(storage);
+  const migrated = migrateLearnerState(storage, { state: current, write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const progress = state.progress;
+  if (plain(patch.momentum)) progress.momentum = clone(patch.momentum);
+  if (plain(patch.labs)) progress.labs = clone(patch.labs);
+  if (plain(patch.retrievals)) progress.answers = clone(patch.retrievals);
+  if (plain(patch.awards)) progress.awards = clone(patch.awards);
+  if (Number.isFinite(Number(patch.xp))) progress.xp = Math.max(0, Number(patch.xp));
+  if (Number.isFinite(Number(patch.combo))) progress.combo = Math.max(0, Math.floor(Number(patch.combo)));
+  if (Number.isFinite(Number(patch.bestCombo))) progress.bestCombo = Math.max(0, Math.floor(Number(patch.bestCombo)));
   return writeLearnerState(storage, state, { now });
 }
 

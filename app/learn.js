@@ -18,6 +18,7 @@ import { initialLessonId } from './learn-initial.js';
 import { learnPracticeHref, nextLessonStep, resolveLearnContext, rememberLearnContext, recordHubLessonCompletion } from './learn-hub.js';
 import { nextAction } from './next-step.js';
 import { readLearnerState } from './learner-state.js';
+import { rustlingsLabSnapshot, updateRustlingsLabState } from './learner-state-migrate.js';
 import { mountPredictionLock, predictionForLesson } from './prediction-lock.js';
 import { mountLearnToday } from './learn-today.js';
 import { mountLessonLoop } from './lesson-loop.js';
@@ -174,7 +175,8 @@ const ordered = curriculum.tracks.flatMap(track => track.lessonIds.map(id => byI
 
 let progress = { completed: {}, drafts: {}, retrievals: {}, labs: {}, awards: {}, xp: 0, combo: 0, bestCombo: 0, lastId: '' };
 const savedProgress = readLearnProgress();
-progress = { ...progress, ...savedProgress, completed: savedProgress.completed || {}, drafts: savedProgress.drafts || {}, retrievals: savedProgress.retrievals || {}, labs: savedProgress.labs || {}, awards: savedProgress.awards || {}, xp: Number(savedProgress.xp) || 0, combo: Number(savedProgress.combo) || 0, bestCombo: Number(savedProgress.bestCombo) || 0 };
+const savedLabs = rustlingsLabSnapshot(browserStorage());
+progress = { ...progress, ...savedProgress, completed: savedProgress.completed || {}, drafts: savedProgress.drafts || {}, retrievals: savedLabs.retrievals || {}, labs: savedLabs.labs || {}, awards: savedLabs.awards || {}, momentum: savedLabs.momentum || undefined, xp: Number(savedLabs.xp) || 0, combo: Number(savedLabs.combo) || 0, bestCombo: Number(savedLabs.bestCombo) || 0 };
 
 let activeId = '';
 let activeLesson = null;
@@ -225,7 +227,17 @@ let focusSnippet = null;
 let notebook = null;
 
 const save = () => {
-  writeLearnProgress(progress);
+  updateRustlingsLabState(browserStorage(), {
+    momentum: progress.momentum,
+    labs: progress.labs,
+    retrievals: progress.retrievals,
+    awards: progress.awards,
+    xp: progress.xp,
+    combo: progress.combo,
+    bestCombo: progress.bestCombo
+  });
+  const { momentum, labs, retrievals, awards, xp, combo, bestCombo, ...legacy } = progress;
+  writeLearnProgress(legacy);
 };
 
 function markComplete(id, silent = false) {
