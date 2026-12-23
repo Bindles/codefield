@@ -25,7 +25,7 @@ Hours: 0 of 10 done
   files: app/status-message.js, app/status-view.js, tools/status-rule-check.mjs, tools/journey-browser.mjs
   done when: `node --test tests/state-rule.test.js` passes and the journey browser check covers the Playground note.
 
-- [ ] A5 T01: trace panel parity evidence
+- [x] A5 T01: trace panel parity evidence
   Compare the trace panel model with the recorded goldens and record what is still open.
   files: src/trace-view.js, tests/trace-goldens.test.js, docs/acceptance-matrix.md
   done when: `node --test tests/trace-goldens.test.js` passes and acceptance-matrix.md names the panel result.

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { validateTrace } from '../src/trace-contract.js';
 import { buildTrace } from '../src/trace-normalize.js';
 import { createTraceView, tracePanelState, TRACE_PANEL_STATES } from '../src/trace-view.js';
@@ -266,6 +267,62 @@ test('shared panel states cover empty, stale, unsupported, error, truncated, no-
   const noChange = tracePanelState(golden['call-return'], { source: (await loadCoreCases()).find(item => item.id === 'call-return').source.javascript });
   assert.equal(noChange.state, 'no-change');
   assert.equal(noChange.canStep, true);
+});
+
+test('the panel model matches all 18 recorded goldens and records its result', async () => {
+  const cases = await loadCoreCases();
+  const expected = {
+    'loop-mutate-array': 'ready',
+    'map-set-delete': 'ready',
+    'call-return': 'no-change',
+    'recursion-factorial': 'no-change',
+    exception: 'error',
+    'output-interleave': 'ready'
+  };
+  const inferred = { ruby: { 'loop-mutate-array': 1 } };
+  let checked = 0;
+  for (const language of ['javascript', 'python', 'ruby']) {
+    const golden = await loadGolden(language);
+    for (const item of cases) {
+      const source = item.source[language];
+      const trace = golden[item.id];
+      const panel = tracePanelState(trace, { source });
+      const where = `${language} ${item.id}`;
+      assert.equal(panel.state, expected[item.id], where + ' panel state');
+      assert.equal(panel.stale, false, where + ' is not stale with current source');
+      assert.equal(panel.inferredSteps, inferred[language]?.[item.id] || 0, where + ' inferred count');
+      assert.equal(panel.truncated, false, where + ' is not truncated');
+      assert.equal(panel.canStep, true, where + ' can step');
+      assert.equal(tracePanelState(trace, { source: source + '\n// edited' }).state, 'stale', where + ' stale wins');
+      const view = createTraceView(trace);
+      assert.equal(view.panelState({ source }).state, panel.state);
+      assert.equal(view.stale(source + '\n// edited'), true, where + ' view marks edited source stale');
+      checked += 1;
+    }
+  }
+  assert.equal(checked, 18);
+
+  const goldenJs = await loadGolden('javascript');
+  const changesView = createTraceView(goldenJs['loop-mutate-array']);
+  changesView.setFilter('changes');
+  const changeSteps = changesView.visibleSteps().filter(step => !step.pinned);
+  assert.ok(changeSteps.length > 0, 'changes filter keeps changed steps');
+  assert.ok(changeSteps.every(step => step.changes.length > 0), 'changes filter matches changes');
+
+  const callsView = createTraceView(goldenJs['call-return']);
+  callsView.setFilter('calls');
+  const callSteps = callsView.visibleSteps().filter(step => !step.pinned);
+  assert.ok(callSteps.length > 0, 'calls filter keeps call/return steps');
+  assert.ok(callSteps.every(step => step.event === 'call' || step.event === 'return'), 'calls filter matches calls');
+
+  // Open gap: the recorded goldens keep output as one trace.output string and
+  // have no step-level outputDelta, so the output filter has no golden match.
+  const outputGolden = goldenJs['output-interleave'];
+  assert.ok(outputGolden.output.length > 0, 'output-interleave golden has output text');
+  assert.equal(outputGolden.steps.filter(step => step.event === 'output' || Boolean(step.outputDelta)).length, 0, 'output golden has no step-level output yet');
+
+  const matrix = await readFile(join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'acceptance-matrix.md'), 'utf8');
+  assert.match(matrix, /18 recorded goldens/);
 });
 
 test('structured JavaScript wire records preserve stack, event, result and error fields', () => {

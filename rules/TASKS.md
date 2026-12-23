@@ -1,12 +1,21 @@
-Now: A5 T01: trace panel parity evidence
+Now: A6 C01: Learn old tracks on learner state
 
-- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row T01, docs/acceptance-matrix.md T01 rows and docs/AGENT-WORKFLOW.md.
-- [ ] Compare the trace panel model in `src/trace-view.js` with the recorded goldens in `tests/fixtures/trace/goldens/` and find what is still open for panel/extension parity.
-- [ ] Update the trace panel model or its evidence tests to cover the recorded comparison, and record the panel result honestly in `docs/acceptance-matrix.md`.
-- [ ] Add or update tests in `tests/trace-goldens.test.js` for the comparison (must fail first).
-- [ ] Run `node --test tests/trace-goldens.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
-- [ ] Update `docs/acceptance-matrix.md` (and `docs/unified-app-tasklist.md` if its T01 row status changes) and tick the T01 status row when the evidence matches.
-- [ ] Tick this card A5 in rules/ROADMAP.md and move card A6 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row C01 and section, docs/learn-hub.md and docs/AGENT-WORKFLOW.md.
+- [ ] Find old track pages that still use their own progress keys instead of the U03 learner ledger and Learn hub keys. Pick the smallest safe page to move first.
+- [ ] Move that track page's checkpoint/progress writes into `app/learner-state.js` / Learn hub keys (one shared meter, no duplicate track progress path) and keep a link back to the Learn hub.
+- [ ] Add or update tests in tests/learn-hub.test.js for the moved checkpoints (must fail first).
+- [ ] Run `node --test tests/learn-hub.test.js`, `node tools/learn-hub-check.mjs` (if present), `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
+- [ ] Update docs/learn-hub.md and the C01 row in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [ ] Tick this card A6 in rules/ROADMAP.md and move card A7 steps into rules/TASKS.md.
+
+## Done: A5 T01: trace panel parity evidence
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row T01, docs/acceptance-matrix.md T01 rows and docs/AGENT-WORKFLOW.md.
+- [x] Compared `src/trace-view.js` with all 18 recorded goldens (6 core cases x JS/Python/Ruby). States matched; found that goldens keep output as one `trace.output` string and have no step-level `outputDelta`, so the output filter has no golden match (recorded as open).
+- [x] Added panel evidence to `tests/trace-goldens.test.js` (no model change needed): all 18 goldens panel states, stale-wins, Ruby inferred count, changes/calls filters, and the output gap. Test first failed on the documentation assertion and an output-filter assumption; now passes.
+- [x] Ran `node --test tests/trace-goldens.test.js`: 10 passed, 0 failed; `node tools/surface-map-check.mjs`: 0 errors; `node --test tests/journey-gate.test.js`: 10 passed; `npm run build`: exit 0; `npm test`: 2122 tests, 2110 passed, 8 failed — same 8 pre-existing failures, no new failure.
+- [x] Updated `docs/acceptance-matrix.md` T01 row and the T01 section in `docs/unified-app-tasklist.md` with the panel result and the step-level output gap.
+- [x] Ticked this card A5 in rules/ROADMAP.md and moved card A6 steps into rules/TASKS.md.
 
 ## Waiting: A4 R02: Playground status note and browser check
 

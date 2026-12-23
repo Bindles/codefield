@@ -138,7 +138,7 @@ records each remaining gap.
 - **Gap:** Trace 2.0 has an envelope, formatter, diff, and story. No environment passes the v1 gate yet. JS, Python, and Ruby lack the six goldens, structured frames, and full return pairing. The Trace panel lacks stale, truncated, error, and no-change states.
 - **Work:** Add the six core fixtures and goldens: `loop-mutate-array`, `map-set-delete`, `call-return`, `recursion-factorial`, `exception`, and `output-interleave`. Emit frames and return pairs from each adapter. Build one Trace panel with all states. Run the app and extension parity check.
 - **Done:** JS, Python, and Ruby pass all six goldens and the shared panel check. The picker offers Trace only where U02 says it is ready. Inferred steps are labelled. An edited source never shows an old trace.
-- **Status:** Goldens and panel model pass for JS, Python, and Ruby. Browser panel parity, VIS06, and the open Trace picker remain open. See `docs/acceptance-matrix.md`.
+- **Status:** Goldens pass for JS, Python, and Ruby, and the panel model matches all 18 recorded goldens (states, stale-wins, inferred count, changes and calls filters). Open gap: goldens keep output as one `trace.output` string with no step-level `outputDelta`, so the output filter has no golden match. Browser panel/extension parity, VIS06, and the open Trace picker remain open. See `docs/acceptance-matrix.md`.
 - **Needs:** U02, U05.
 
 ### C01 · One Learn hub — L
