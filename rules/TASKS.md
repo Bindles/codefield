@@ -1,9 +1,25 @@
+## Current: C2 U03/C01: Learning Paths shared learner state (2h)
+
+- [ ] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, app/learning-paths.js, app/recall-model.js and tests/learn-hub.test.js.
+- [ ] Add failing tests for migration of Practice attempts, Learn completions and recall into the ledger, ledger-backed reads, and Learning Paths source wiring in tests/learn-hub.test.js.
+- [ ] Replace the direct old-key reads in app/learning-paths.js with a migrated ledger snapshot and normalize recall from the ledger.
+- [ ] Run `node --test tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (0 failures).
+- [ ] Update docs/learn-hub.md, docs/learner-state.md, docs/unified-app-tasklist.md (U03 and C01) and docs/acceptance-matrix.md; tick C2 in rules/ROADMAP.md and move C3 steps into rules/TASKS.md.
+
 Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 
 - [ ] needs Nick: live network access to Compiler Explorer / Rust Playground and review of the remote fallback results.
 - [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
 
 No other safe Group B card remains.
+
+## Done: C1 U03/C01: Learning Lab shared learner state
+
+- [x] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, app/learning-lab-state.js and tests/learning-lab.test.js.
+- [x] Added failing tests for one-time migration from `codefield.learninglab.v1`, ledger reads/writes, old-key preservation and source wiring in tests/learning-lab.test.js; first run failed on the missing exports.
+- [x] Wired app/learning-lab-state.js to `migrateLearnerState` / `readLearnerState` / `writeLearnerState`; myth, interleave and planner state now live in `codefield.learner.v1` and the old key is never written.
+- [x] Ran `node --test tests/learning-lab.test.js` (16 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2133 tests, 2129 passed, 0 failed; browser check 1 passed).
+- [x] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md (U03 and C01) and docs/acceptance-matrix.md; ticked C1 in rules/ROADMAP.md (Group C hours 2 of 10 done) and moved C2 steps into rules/TASKS.md.
 
 ## Done: B6 A8: build and claims gate
 

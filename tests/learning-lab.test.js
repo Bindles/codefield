@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { LESSONS, SOURCES, STAGES, COURSE_META, LAB_FACTS, courseStart, courseMetaLabel } from '../app/learning-lab-data.js';
+import { readLearningLabState, writeLearningLabState } from '../app/learning-lab-state.js';
 import { learningToLearnPack } from '../app/content/learning-to-learn-path.js';
 import { sanitizeHtml } from '../app/sanitize.js';
 import {
@@ -179,4 +181,58 @@ test('clock formatting stays readable at and beyond zero', () => {
   assert.equal(formatClock(1500), '25:00');
   assert.equal(formatClock(0), '00:00');
   assert.equal(formatClock(-5), '00:00');
+});
+
+class MemoryStorage {
+  constructor(entries = {}) { this.data = new Map(Object.entries(entries)); }
+  get length() { return this.data.size; }
+  key(index) { return [...this.data.keys()][index] ?? null; }
+  getItem(key) { return this.data.has(key) ? this.data.get(key) : null; }
+  setItem(key, value) { this.data.set(key, String(value)); }
+}
+
+test('Learning Lab state migrates old values once and writes only the shared ledger', () => {
+  const legacy = JSON.stringify({
+    myth: { 0: 1 },
+    interleave: { 1: 2 },
+    planner: { topic: 'hash maps', date: '2026-12-23', sessions: 2, minutes: 25 }
+  });
+  const storage = new MemoryStorage({ 'codefield.learninglab.v1': legacy });
+
+  const loaded = readLearningLabState(storage);
+  assert.deepEqual(loaded, JSON.parse(legacy));
+  assert.deepEqual(JSON.parse(storage.getItem('codefield.learner.v1')).progress.learningLab, JSON.parse(legacy));
+  assert.equal(storage.getItem('codefield.learninglab.v1'), legacy, 'old key stays untouched');
+
+  assert.equal(writeLearningLabState({ ...loaded, myth: { 0: 0, 2: 1 } }, storage), true);
+  assert.deepEqual(readLearningLabState(storage).myth, { 0: 0, 2: 1 });
+  assert.equal(storage.getItem('codefield.learninglab.v1'), legacy, 'writing never touches the old key');
+  const saved = JSON.parse(storage.getItem('codefield.learner.v1'));
+  assert.deepEqual(saved.progress.learningLab.myth, { 0: 0, 2: 1 });
+  assert.equal(saved.progress.learningLab.planner.topic, 'hash maps');
+});
+
+test('Learning Lab reads the ledger value when both old and new stores exist', () => {
+  const old = JSON.stringify({ myth: { 0: 0 }, interleave: {}, planner: { topic: 'old' } });
+  const ledger = JSON.stringify({ version: 1, progress: { learningLab: { myth: { 0: 1 }, interleave: { 2: 1 }, planner: { topic: 'new' } } } });
+  const storage = new MemoryStorage({
+    'codefield.learninglab.v1': old,
+    'codefield.learner.v1': ledger
+  });
+
+  const loaded = readLearningLabState(storage);
+  assert.equal(loaded.planner.topic, 'new');
+  assert.deepEqual(loaded.myth, { 0: 1 });
+  assert.equal(storage.getItem('codefield.learninglab.v1'), old);
+});
+
+test('Learning Lab state source uses the shared learner ledger', async () => {
+  const source = await readFile(new URL('../app/learning-lab-state.js', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/learner-state\.js'/);
+  assert.match(source, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(source, /migrateLearnerState\(/);
+  assert.match(source, /readLearnerState\(/);
+  assert.match(source, /writeLearnerState\(/);
+  assert.doesNotMatch(source, /codefield\.learninglab\.v1/);
+  assert.doesNotMatch(source, /setItem\(/);
 });

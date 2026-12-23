@@ -78,3 +78,32 @@ Group B hours: 9 of 10 done
   Run the full checks after B1-B5, update the acceptance matrix and tasklist status rows to match the green tree, and record the remaining not-tested browser items.
   files: docs/acceptance-matrix.md, docs/unified-app-tasklist.md, tests/journey-gate.test.js
   done when: `npm test`, `npm run build`, `node tools/claims-check.mjs` and `node tools/journey-gate.mjs` pass and acceptance-matrix.md matches the tree.
+
+## Group C
+
+Group C hours: 2 of 10 done
+
+- [x] C1 U03/C01: Learning Lab shared learner state (2h)
+  Move the Learning Lab myth, interleave and planner state onto the U03 learner ledger with a one-time migration from `codefield.learninglab.v1`, and stop writing the old key.
+  files: app/learning-lab-state.js, tests/learning-lab.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/learning-lab.test.js` passes with migration, ledger reads/writes, old-key preservation and source wiring; closes the Learning Lab gap in U03 and C01; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] C2 U03/C01: Learning Paths shared learner state (2h)
+  Read Learning Paths attempts, lesson completions and recall state from the U03 learner ledger after one-time migration, instead of reading `codefield.practice.v1`, `codefield.learn.v1` and recall keys directly.
+  files: app/learning-paths.js, app/recall-model.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/learner-state.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/learn-hub.test.js` passes with migration, ledger-backed attempts/completions/recall and source wiring; closes the Learning Paths read gap in U03 and C01; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] C3 U05: Practice shared run contract (2h)
+  Pass every Practice manual and live run outcome through the U05 shared run-result contract so success, error, timeout, stopped and stale results share one shape and diagnostics.
+  files: app/practice.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/run-output.test.js` passes with Practice contract cases and source wiring; closes the Practice gap in U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] C4 U05: Learn shared run contract (2h)
+  Pass Learn checkpoint, lesson lab and lesson snippet run outcomes through the U05 shared run-result contract.
+  files: app/learn.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/run-output.test.js` passes with Learn contract cases and source wiring; closes the Learn gap in U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] C5 U05: Voice and Book Studio shared run contract (2h)
+  Pass Voice preview/manual outcomes and Book Studio code lab run outcomes through the U05 shared run-result contract, so every run surface named in U05 uses the same result object.
+  files: app/voice.js, app/book-code-lab.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/run-output.test.js` passes with Voice and Book Studio contract cases and source wiring; closes U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

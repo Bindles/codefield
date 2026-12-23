@@ -200,6 +200,9 @@ Migration is additive and idempotent:
 - Ruby Trail migration once from the old key, the page read from the shared
   ledger, the page write into the ledger (no old-key write, no duplicate
   event, full/blocked storage safe), and the page source import check.
+- Learning Lab state migration from `codefield.learninglab.v1`, ledger-only
+  writes, old-key preservation, newer-ledger priority, and source wiring in
+  `tests/learning-lab.test.js`.
 
 ## Performance
 
@@ -228,8 +231,11 @@ These are model timings, not a browser profile. Values vary by machine.
 
 ## Honest gaps
 
+- Learning Lab myth, interleave, and planner state now uses the ledger through
+  `readLearningLabState` / `writeLearningLabState`; `codefield.learninglab.v1`
+  migrates once through `migrateLearnerState` and stays read-only.
 - Other bundled pages still write their old keys and do not call this ledger
-  yet: Original Track, Bug Hunt, Book Studio, and Rustlings.
+  yet: Learning Paths, Book Studio, and Rustlings.
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by

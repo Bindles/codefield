@@ -90,6 +90,9 @@ language when a lesson opens.
   U03 ledger. The old key is no longer the only source for the Lab meter, but
   it is not gone yet; removing the legacy mirror waits for the remaining
   Rustlings fields to move into U03.
+- `learning-lab-state.js` now reads and writes the Learning Lab myth,
+  interleave, and planner state in the U03 ledger; `codefield.learninglab.v1`
+  migrates once and is never written.
 - `ruby-trail.js` now reads and writes the U03 ledger through
   `rubyTrailState` / `saveRubyTrailState` (migrating `codefield.ruby-trail.v1`
   once), and `original-track.js` now migrates once with `migrateLearnerState`
