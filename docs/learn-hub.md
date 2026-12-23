@@ -87,9 +87,11 @@ language when a lesson opens.
 
 - Rustlings lab state (momentum, lab checkpoints, retrieval answers, awards,
   XP and combos) now reads and writes the U03 ledger through
-  `rustlingsLabSnapshot` and `updateRustlingsLabState`, and `learn.js` no
-  longer writes those fields to `codefield.learn.v1`. The old key still keeps
-  the remaining Learn progress mirror until card E2 retires it.
+  `rustlingsLabSnapshot` and `updateRustlingsLabState`.
+- `learn.js` now reads completed lessons, drafts and the resume lesson from the
+  U03 ledger through `learnProgressSnapshot` and writes drafts and resume
+  through `saveLearnDraft` and `saveLearnResume`. It no longer writes
+  `codefield.learn.v1`; the old key stays read-only for rollback.
 - The Learn catalog and shared path picker now read active-lesson and
   completed-lesson state from the U03 ledger through `learnCatalogSnapshot`
   after migration, instead of reading `codefield.learn.v1` directly. The old

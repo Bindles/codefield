@@ -1,10 +1,18 @@
-## Active: E2 U03/C01: Retire the Learn legacy progress mirror
+## Active: E3 2.0: JavaScript practice auto-check in the lesson loop
 
-- [ ] Read rules/RULES.md, docs/learn-hub.md, docs/learner-state.md, app/learn.js, app/learn-progress.js, app/learner-state-migrate.js, tests/learn-hub.test.js and tests/learn-path-picker.test.js.
-- [ ] Added failing tests in tests/learn-hub.test.js and tests/learn-path-picker.test.js for no `codefield.learn.v1` write from Learn after E1, one-time legacy migration and ledger reads; first run failed on the remaining old-key write.
-- [ ] Removed the legacy Learn progress mirror: app/learn.js reads remaining progress from the ledger through a Learn progress snapshot and never calls `writeLearnProgress`; the old key stays read-only for rollback.
-- [ ] Ran `node --test tests/learn-hub.test.js tests/learn-path-picker.test.js tests/learner-state.test.js tests/rustlings-lab-state.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E2 in rules/ROADMAP.md (Group E hours 3 of 10 done) and moved card E3 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/codefield-2.0-implementation.md practice auto-check section, app/practice-harness.js, app/lesson-loop.js, tests/practice-harness.test.js and tests/lesson-loop.test.js.
+- [ ] Added failing tests in tests/practice-harness.test.js and tests/lesson-loop.test.js for JavaScript write, debug and extend practice items with tests; first run failed on the Python-only support and harness output.
+- [ ] Extended app/practice-harness.js to build and parse JavaScript test runs and wired app/lesson-loop.js to use the harness for JavaScript items alongside Python; no new storage key.
+- [ ] Ran `node --test tests/practice-harness.test.js tests/lesson-loop.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md; ticked E3 in rules/ROADMAP.md (Group E hours 5 of 10 done) and moved card E4 steps into rules/TASKS.md.
+
+## Done: E2 U03/C01: Retire the Learn legacy progress mirror
+
+- [x] Read rules/RULES.md, docs/learn-hub.md, docs/learner-state.md, app/learn.js, app/learn-progress.js, app/learner-state-migrate.js, tests/learn-hub.test.js and tests/learn-path-picker.test.js.
+- [x] Added failing tests in tests/learn-hub.test.js and tests/rustlings-lab-state.test.js for no `codefield.learn.v1` write from Learn after E1, one-time legacy migration and ledger reads; first run failed on the remaining old-key write. Updated tests/rustlings-lab-browser.test.js to reset the ledger in its seed and assert lab writes in the ledger instead of the old Learn key.
+- [x] Added `learnProgressSnapshot`, `saveLearnDraft` and `saveLearnResume` in app/learner-state-migrate.js and wired app/learn.js to read completed lessons, drafts and resume state from the ledger and write drafts and resume there; removed `readLearnProgress` / `writeLearnProgress` from Learn so the old key stays read-only.
+- [x] Ran `node --test tests/learn-hub.test.js tests/learn-path-picker.test.js tests/learner-state.test.js tests/rustlings-lab-state.test.js` (54 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2157 tests, 2153 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E2 in rules/ROADMAP.md (Group E hours 3 of 10 done) and moved card E3 steps into rules/TASKS.md.
 
 ## Done: E1 U03/C01: Rustlings lab shared learner state
 

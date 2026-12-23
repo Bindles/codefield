@@ -18,14 +18,13 @@ import { initialLessonId } from './learn-initial.js';
 import { learnPracticeHref, nextLessonStep, resolveLearnContext, rememberLearnContext, recordHubLessonCompletion } from './learn-hub.js';
 import { nextAction } from './next-step.js';
 import { readLearnerState } from './learner-state.js';
-import { rustlingsLabSnapshot, updateRustlingsLabState } from './learner-state-migrate.js';
+import { learnProgressSnapshot, rustlingsLabSnapshot, saveLearnDraft, saveLearnResume, updateRustlingsLabState } from './learner-state-migrate.js';
 import { mountPredictionLock, predictionForLesson } from './prediction-lock.js';
 import { mountLearnToday } from './learn-today.js';
 import { mountLessonLoop } from './lesson-loop.js';
 import { resolveActiveProject } from './active-project.js';
 import { coachEvidencePacket, coachLadderContext } from './coach-ladder.js';
 import { renderStatus } from './status-view.js';
-import { readLearnProgress, writeLearnProgress } from './learn-progress.js';
 import { rememberWorkspaceLocation } from './navigation-model.js';
 import { sanitizeHtml } from './sanitize.js';
 import { lazyCoach } from './lazy-coach.js';
@@ -174,9 +173,9 @@ const recallCards = [];
 const ordered = curriculum.tracks.flatMap(track => track.lessonIds.map(id => byId.get(id)).filter(Boolean));
 
 let progress = { completed: {}, drafts: {}, retrievals: {}, labs: {}, awards: {}, xp: 0, combo: 0, bestCombo: 0, lastId: '' };
-const savedProgress = readLearnProgress();
 const savedLabs = rustlingsLabSnapshot(browserStorage());
-progress = { ...progress, ...savedProgress, completed: savedProgress.completed || {}, drafts: savedProgress.drafts || {}, retrievals: savedLabs.retrievals || {}, labs: savedLabs.labs || {}, awards: savedLabs.awards || {}, momentum: savedLabs.momentum || undefined, xp: Number(savedLabs.xp) || 0, combo: Number(savedLabs.combo) || 0, bestCombo: Number(savedLabs.bestCombo) || 0 };
+const savedLearn = learnProgressSnapshot(browserStorage());
+progress = { ...progress, completed: savedLearn.completed || {}, drafts: savedLearn.drafts || {}, touchedAt: savedLearn.touchedAt || {}, lastId: savedLearn.lastId || '', retrievals: savedLabs.retrievals || {}, labs: savedLabs.labs || {}, awards: savedLabs.awards || {}, momentum: savedLabs.momentum || undefined, xp: Number(savedLabs.xp) || 0, combo: Number(savedLabs.combo) || 0, bestCombo: Number(savedLabs.bestCombo) || 0 };
 
 let activeId = '';
 let activeLesson = null;
@@ -236,8 +235,6 @@ const save = () => {
     combo: progress.combo,
     bestCombo: progress.bestCombo
   });
-  const { momentum, labs, retrievals, awards, xp, combo, bestCombo, ...legacy } = progress;
-  writeLearnProgress(legacy);
 };
 
 function markComplete(id, silent = false) {
@@ -2687,7 +2684,12 @@ function saveDraft() {
   progress.touchedAt ||= {};
   progress.touchedAt[activeLesson.id] = new Date().toISOString();
   clearTimeout(saveDraft.timer);
-  saveDraft.timer = setTimeout(save, 250);
+  const lessonId = activeLesson.id;
+  saveDraft.timer = setTimeout(() => {
+    saveLearnDraft(browserStorage(), draftId(lessonId), progress.drafts[draftId(lessonId)]);
+    saveLearnResume(browserStorage(), lessonId, {language: lessonLanguage});
+    save();
+  }, 250);
 }
 
 function flushLearnDraft() {
@@ -2695,6 +2697,8 @@ function flushLearnDraft() {
   if (!activeLesson || !checkpointEditor) return;
   progress.drafts[draftId(activeLesson.id)] = checkpointEditor.getValue();
   progress.lastId = activeLesson.id;
+  saveLearnDraft(browserStorage(), draftId(activeLesson.id), progress.drafts[draftId(activeLesson.id)]);
+  saveLearnResume(browserStorage(), activeLesson.id, {language: lessonLanguage});
   save();
   rememberWorkspaceLocation(browserStorage(), location);
 }
@@ -2911,6 +2915,7 @@ async function openLesson(id) {
   progress.touchedAt ||= {};
   progress.touchedAt[id] = new Date().toISOString();
   lastCheck = '';
+  saveLearnResume(browserStorage(), id, {language: lessonLanguage});
   save();
   const lessonURL=new URL(location.href);
   lessonURL.searchParams.set('lesson',id);

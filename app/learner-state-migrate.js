@@ -716,6 +716,53 @@ export function updateRustlingsLabState(storage, patch = {}, { now = new Date().
   return writeLearnerState(storage, state, { now });
 }
 
+/** Read the Learn progress snapshot (completed, drafts, resume) from the U03 ledger. */
+export function learnProgressSnapshot(storage, { now = new Date().toISOString() } = {}) {
+  const current = readLearnerState(storage);
+  const migrated = migrateLearnerState(storage, { state: current, write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const catalog = learnCatalogSnapshot(storage, { now });
+  const drafts = {};
+  for (const [key, draft] of Object.entries(state.drafts || {})) {
+    if (!key.startsWith('learn:') || !draft || typeof draft.code !== 'string') continue;
+    drafts[key.slice(6)] = draft.code;
+  }
+  const touchedAt = {};
+  for (const [id, lesson] of Object.entries(state.progress?.lessons || {})) {
+    if (lesson?.completedAt) touchedAt[id] = lesson.completedAt;
+  }
+  return { ...catalog, drafts, touchedAt };
+}
+
+/** Save one Learn draft in the U03 ledger; the old Learn key stays read-only. */
+export function saveLearnDraft(storage, key, code, { now = new Date().toISOString() } = {}) {
+  if (!key || typeof code !== 'string') return false;
+  const current = readLearnerState(storage);
+  const migrated = migrateLearnerState(storage, { state: current, write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const next = saveDraft(state, {
+    key: `learn:${key}`, surface: 'learn', targetId: String(key), code, updatedAt: now
+  }, { now });
+  return writeLearnerState(storage, next, { now });
+}
+
+/** Save the active Learn lesson resume record in the U03 ledger. */
+export function saveLearnResume(storage, lessonId, { language = '', now = new Date().toISOString() } = {}) {
+  if (!lessonId) return false;
+  const current = readLearnerState(storage);
+  const migrated = migrateLearnerState(storage, { state: current, write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const record = {
+    surface: 'learn', kind: 'lesson', targetId: String(lessonId), title: '', language: String(language || ''),
+    view: 'lesson', href: `./learn.html?lesson=${encodeURIComponent(lessonId)}${language ? `&language=${encodeURIComponent(language)}` : ''}`, at: now
+  };
+  state.resume ||= { last: null, bySurface: {} };
+  state.resume.bySurface ||= {};
+  state.resume.bySurface.learn = record;
+  state.resume.last = record;
+  return writeLearnerState(storage, state, { now });
+}
+
 /** Read Learn catalog state from the migrated U03 ledger. */
 export function learnCatalogSnapshot(storage, { now = new Date().toISOString() } = {}) {
   const current = readLearnerState(storage);

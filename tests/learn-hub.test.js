@@ -19,7 +19,7 @@ import {
 } from '../app/learn-hub.js';
 import { resolveContext, readSavedContext } from '../app/session-context.js';
 import { emptyLearnerState, readLearnerState, recordLessonCompletion, solvedProblemKeys } from '../app/learner-state.js';
-import { LEGACY_KEYS, learningPathsSnapshot, migrateLearnerState, problemTrailsSnapshot, recordBugHuntSolve, saveBugHuntDraft, updateProblemTrailsState } from '../app/learner-state-migrate.js';
+import { LEGACY_KEYS, learnProgressSnapshot, learningPathsSnapshot, migrateLearnerState, problemTrailsSnapshot, recordBugHuntSolve, saveBugHuntDraft, saveLearnDraft, saveLearnResume, updateProblemTrailsState } from '../app/learner-state-migrate.js';
 import { curriculum as coreCurriculum } from '../app/curriculum.js';
 import { curriculumIndex } from '../app/content/curriculum-index.js';
 import { checkLearnHub } from '../tools/learn-hub-check.mjs';
@@ -410,4 +410,42 @@ test('Learn and Learning Lab source use the hub helpers and the real check passe
   assert.doesNotMatch(lab, /readLearnProgress/);
   const check = await checkLearnHub();
   assert.deepEqual(check.errors, []);
+});
+
+test('Learn progress reads and writes the shared ledger and never writes the old Learn key', async () => {
+  const oldLearn = JSON.stringify({
+    completed: { 'rl-intro': '2026-12-20T10:00:00.000Z' },
+    drafts: { 'rl-intro': 'fn main() {}' },
+    touchedAt: { 'rl-intro': '2026-12-20T10:00:00.000Z' },
+    lastId: 'rl-intro'
+  });
+  const storage = memoryStorage({ 'codefield.learn.v1': oldLearn });
+  const snapshot = learnProgressSnapshot(storage, { now: '2026-12-23T10:00:00.000Z' });
+  assert.equal(snapshot.completed['rl-intro'], '2026-12-20T10:00:00.000Z');
+  assert.equal(snapshot.drafts['rl-intro'], 'fn main() {}');
+  assert.equal(snapshot.lastId, 'rl-intro');
+  assert.ok(storage.getItem('codefield.learner.v1'), 'Learn progress moves into the shared ledger');
+  assert.equal(storage.getItem('codefield.learn.v1'), oldLearn, 'old Learn key stays read-only');
+
+  const draftSaved = saveLearnDraft(storage, 'rl-intro', 'fn main() { println!("hi"); }', { now: '2026-12-23T11:00:00.000Z' });
+  assert.equal(draftSaved, true);
+  assert.equal(readLearnerState(storage).drafts['learn:rl-intro'].code, 'fn main() { println!("hi"); }');
+  assert.equal(storage.getItem('codefield.learn.v1'), oldLearn, 'draft writes do not touch the old Learn key');
+
+  const resumeSaved = saveLearnResume(storage, 'rl-match', { language: 'rust', now: '2026-12-23T11:05:00.000Z' });
+  assert.equal(resumeSaved, true);
+  assert.equal(readLearnerState(storage).resume.bySurface.learn.targetId, 'rl-match');
+  const after = learnProgressSnapshot(storage, { now: '2026-12-23T12:00:00.000Z' });
+  assert.equal(after.drafts['rl-intro'], 'fn main() { println!("hi"); }');
+  assert.equal(after.lastId, 'rl-match');
+  assert.equal(storage.getItem('codefield.learn.v1'), oldLearn, 'resume writes do not touch the old Learn key');
+
+  const learn = await readFile(join(app, 'learn.js'), 'utf8');
+  assert.match(learn, /learnProgressSnapshot\(/);
+  assert.match(learn, /saveLearnDraft\(/);
+  assert.match(learn, /saveLearnResume\(/);
+  assert.doesNotMatch(learn, /readLearnProgress/);
+  assert.doesNotMatch(learn, /writeLearnProgress/);
+  assert.doesNotMatch(learn, /codefield\.learn\.v1/);
+  assert.doesNotMatch(learn, /from '\.\/learn-progress\.js'/);
 });

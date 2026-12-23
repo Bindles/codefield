@@ -198,7 +198,7 @@ async function reload(cdp, readySelector = '.momentum-panel') {
 }
 
 async function seed(cdp, progress, readySelector = '.momentum-panel') {
-  await evaluate(cdp, `localStorage.removeItem('codefield.motion.v1'); localStorage.setItem('codefield.learn.v1', ${JSON.stringify(JSON.stringify(progress))}); true`);
+  await evaluate(cdp, `localStorage.removeItem('codefield.motion.v1'); localStorage.removeItem('codefield.learner.v1'); localStorage.setItem('codefield.learn.v1', ${JSON.stringify(JSON.stringify(progress))}); true`);
   await reload(cdp, readySelector);
 }
 
@@ -343,11 +343,12 @@ browserTest('boss enter and exit restore editor code, attempts, and persisted st
   await clickBoss(cdp, key9);
   assert.equal(await evaluate(cdp, `document.querySelector(${JSON.stringify(cardSelector(key9))})?.querySelector('textarea')?.value`), solution9, 'leaving boss restores the prior editor code');
   assert.equal(await evaluate(cdp, `document.querySelector(${JSON.stringify(cardSelector(key9))})?.querySelector('.book-lab-attempts')?.textContent`), beforeAttempts);
-  const saved = await evaluate(cdp, `JSON.parse(localStorage.getItem('codefield.learn.v1') || '{}').labs?.[${JSON.stringify(key9)}]`);
+  const saved = await evaluate(cdp, `JSON.parse(localStorage.getItem('codefield.learner.v1') || '{}').progress?.labs?.[${JSON.stringify(key9)}]`);
   assert.equal(saved.attempts, 2);
   assert.equal(saved.code, solution9);
   assert.equal(saved.bossCleared, false);
   assert.equal('bossBackup' in saved, false);
+  assert.ok(await evaluate(cdp, `!!localStorage.getItem('codefield.learn.v1')`), 'the old Learn key stays read-only');
 });
 
 browserTest('scout buttons render the correct aria-pressed state', async () => {
@@ -377,7 +378,7 @@ browserTest('triage persists after reload and stays once-only', async () => {
   const typeOption = options.findIndex(text => /type|trait/i.test(text));
   assert.ok(typeOption >= 0);
   await evaluate(cdp, `document.querySelector(${JSON.stringify(cardSelector(key10))}).querySelectorAll('.book-lab-triage-option')[${typeOption}].click(); true`);
-  const record = await evaluate(cdp, `JSON.parse(localStorage.getItem('codefield.learn.v1') || '{}').labs?.[${JSON.stringify(key10)}]`);
+  const record = await evaluate(cdp, `JSON.parse(localStorage.getItem('codefield.learner.v1') || '{}').progress?.labs?.[${JSON.stringify(key10)}]`);
   assert.equal(record.triage, true);
   assert.ok(record.triageAt);
 
@@ -385,7 +386,7 @@ browserTest('triage persists after reload and stays once-only', async () => {
   await openLab(cdp, key10);
   await clickCheck(cdp, key10);
   await waitForTriage(cdp, key10);
-  assert.equal(await evaluate(cdp, `JSON.parse(localStorage.getItem('codefield.learn.v1') || '{}').labs?.[${JSON.stringify(key10)}]?.triageAt`), record.triageAt);
+  assert.equal(await evaluate(cdp, `JSON.parse(localStorage.getItem('codefield.learner.v1') || '{}').progress?.labs?.[${JSON.stringify(key10)}]?.triageAt`), record.triageAt);
   assert.match(await evaluate(cdp, `document.querySelector(${JSON.stringify(cardSelector(key10))}).querySelector('.book-lab-triage-feedback')?.textContent`), /already triaged/i);
 });
 

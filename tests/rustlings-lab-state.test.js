@@ -252,7 +252,7 @@ test('Learn reads and writes Rustlings lab state through the ledger helpers', as
   assert.match(learn, /import \{[^}]*rustlingsLabSnapshot[^}]*updateRustlingsLabState[^}]*\} from '\.\/learner-state-migrate\.js'/);
   assert.match(learn, /rustlingsLabSnapshot\(/);
   assert.match(learn, /updateRustlingsLabState\(/);
-  assert.match(learn, /writeLearnProgress\(legacy\)/, 'the old Learn key keeps only the fields not moved to the ledger');
+  assert.doesNotMatch(learn, /writeLearnProgress/, 'Learn no longer writes the old Learn key');
   const progress = await readFile(join(app, 'learn-progress.js'), 'utf8');
   assert.match(progress, /codefield\.learn\.v1/);
 });

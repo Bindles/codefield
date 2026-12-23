@@ -271,6 +271,10 @@ These are model timings, not a browser profile. Values vary by machine.
   once from `codefield.learn.v1`, set `progress.rustlingsLabMigrated`, and the
   ledger wins after that. The old Learn key is no longer written for these
   fields and stays read-only for rollback.
+- Learn progress now reads and writes the U03 ledger through
+  `learnProgressSnapshot`, `saveLearnDraft` and `saveLearnResume` in
+  `app/learner-state-migrate.js`; `learn.js` no longer writes
+  `codefield.learn.v1`, and the old key stays read-only for rollback.
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by

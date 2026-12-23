@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 2 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 3 of 10 done
 
 ## Cards
 
@@ -139,14 +139,14 @@ Group D hours: 10 of 10 done
 
 ## Group E
 
-Group E hours: 2 of 10 done
+Group E hours: 3 of 10 done
 
 - [x] E1 U03/C01: Rustlings lab shared learner state (2h)
   Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
   files: app/learner-state-migrate.js, app/learn.js, app/learn-progress.js, app/rustlings-lab-state.js, tests/rustlings-lab-state.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/rustlings-lab-state.test.js tests/learn-hub.test.js` passes with migration, ledger reads/writes, old-key preservation and source wiring; closes the `docs/learner-state.md` gap "Other bundled pages still write their old keys... Rustlings"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] E2 U03/C01: Retire the Learn legacy progress mirror (1h)
+- [x] E2 U03/C01: Retire the Learn legacy progress mirror (1h)
   Stop writing `codefield.learn.v1` from Learn after its completions, labs, retrieval answers, awards and Rustlings momentum live in the U03 ledger; keep the old key read-only for rollback.
   files: app/learn.js, app/learn-progress.js, app/learner-state-migrate.js, tests/learn-hub.test.js, tests/learn-path-picker.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/learn-hub.test.js tests/learn-path-picker.test.js` passes and proves Learn no longer writes `codefield.learn.v1`, legacy profiles still migrate once, and ledger reads continue; closes the `docs/learn-hub.md` honest gap on the old Learn mirror; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
