@@ -1,13 +1,16 @@
-Now: B5 A7 R04: remote fallback evidence — SKIPPED, needs Nick
+Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 
 - [ ] needs Nick: live network access to Compiler Explorer / Rust Playground and review of the remote fallback results.
 - [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
 
-Next safe: B6 A8: build and claims gate
+No other safe Group B card remains.
 
-- [ ] Read rules/RULES.md, docs/acceptance-matrix.md, docs/unified-app-tasklist.md, tests/journey-gate.test.js, tools/claims-check.mjs and tools/journey-gate.mjs.
-- [ ] Run the full checks after B1-B4 (`npm test`, `npm run build`, `node tools/claims-check.mjs`, `node tools/journey-gate.mjs`) and record the remaining not-tested browser items.
-- [ ] Update the acceptance matrix and tasklist status rows to match the green tree; tick B6/A8 when its done-when line is true.
+## Done: B6 A8: build and claims gate
+
+- [x] Read rules/RULES.md, docs/acceptance-matrix.md, docs/unified-app-tasklist.md, tests/journey-gate.test.js, tools/claims-check.mjs and tools/journey-gate.mjs.
+- [x] Ran `npm test` (2130 tests, 2126 passed, 0 failed; browser check 1 passed), `npm run build` (exit 0), `node tools/claims-check.mjs` (passed), `node tools/journey-gate.mjs` (passed, 5 contract steps, 6 not-tested items), and `node --test tests/journey-gate.test.js` (10 passed, 0 failed).
+- [x] Updated the U03 and R02 status/evidence rows in docs/acceptance-matrix.md and docs/unified-app-tasklist.md, refreshed the current test/build/status counts, and updated the drifted U03 status assertion in tests/journey-gate.test.js. The built-app browser gate was not rerun in this pass; the remaining not-tested browser items stay listed.
+- [x] Ticked B6 and A8 in rules/ROADMAP.md (Group B hours 9 of 10 done; only B5 remains, needs Nick).
 
 ## Done: B4 Playground shared run result
 

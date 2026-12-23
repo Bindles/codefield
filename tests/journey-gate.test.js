@@ -63,7 +63,7 @@ test('contract docs carry honest status notes and the accepted matrix covers all
   assert.ok(checkAcceptanceMatrix(matrix.replace('## Not tested', '## Notes')).some(error => /Not tested/.test(error)));
   const tasklist = await readFile(join(root, 'docs/unified-app-tasklist.md'), 'utf8');
   assert.deepEqual(checkStatusTables(tasklist, matrix), []);
-  const drifted = matrix.replace('Partial adoption (Learn, Practice, Playground resume, Ruby Trail; other pages use old keys)', 'Foundation only');
+  const drifted = matrix.replace('Partial adoption (Learn, Practice, Playground resume, Ruby Trail, Original track, and Bug Hunt use the ledger; other pages use old keys)', 'Foundation only');
   assert.ok(checkStatusTables(tasklist, drifted).some(error => /U03 status differs/.test(error)));
 });
 

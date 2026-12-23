@@ -1,10 +1,14 @@
 # Acceptance matrix (Q01)
 
-Status: contract/source gate and built-app browser journey gate passed on
-18 December 2026. The five seeded journey contract steps (46 checks) and the
-live-offer audit pass. The built-app browser journey passed all six steps
-(35 checks) against `http://127.0.0.1:8765` with 0 console errors and 0 failed
-local requests after `npm run build` rebuilt the route bundles. Console error
+Status: contract/source gate passes after the Group B cards (23 December
+2026): `npm test` passes 2130 tests with 0 failures and the browser check
+passes, `npm run build` passes, `node tools/claims-check.mjs` passes, and
+`node tools/journey-gate.mjs` passes. The five seeded journey contract steps
+(46 checks) and the live-offer audit pass. The last built-app browser journey
+run (18 December 2026) passed all six steps (35 checks) against
+`http://127.0.0.1:8765` with 0 console errors and 0 failed local requests after
+`npm run build` rebuilt the route bundles; it was not rerun in this pass because
+the app server was not started. Console error
 capture covers page errors, `console.error`/`assert`, uncaught exceptions, and
 browser log errors. The seeded
 journey is start → Learn checkpoint → Practice problem → Playground trace and
@@ -37,14 +41,14 @@ Evidence files:
 | --- | --- | --- | --- | --- |
 | U01 | Foundation only | `tools/surface-catalog.js`, `tools/surface-map-check.mjs` | 41 routes, alias HTML redirects, navigation exposure | Surface adoption stays in later cards |
 | U02 | Foundation only | `app/capability-registry.js`, `tools/capability-check.mjs` | 88 cells match source and picker | Surface gating adoption stays in later cards |
-| U03 | Partial adoption (Learn, Practice, Playground resume, Ruby Trail; other pages use old keys) | `app/learner-state.js`, `app/learner-state-migrate.js`, `tests/learner-state.test.js` | Dedupe, shared credit, migration, backup round trip; Learn, Practice, Playground resume and Ruby Trail read it | Other track/lab pages still keep their own progress keys |
+| U03 | Partial adoption (Learn, Practice, Playground resume, Ruby Trail, Original track, and Bug Hunt use the ledger; other pages use old keys) | `app/learner-state.js`, `app/learner-state-migrate.js`, `tests/learner-state.test.js`, `tests/bug-hunt.test.js`, `tests/learn-hub.test.js` | Dedupe, shared credit, migration, backup round trip; Learn, Practice, Playground resume, Ruby Trail, Original track and Bug Hunt read it; Bug Hunt migrates `codefield.bughunts.v1` once and repeated solves earn one credit | Other track/lab pages still keep their own progress keys |
 | U04 | Partial (wired flow uses narrow flow-context; Learn hub uses full contract) | `app/flow-context.js`, `app/session-context.js`, `app/context-route.js`, `app/resume.js`, `docs/session-context.md`, `tests/session-context.test.js` | Wired flow core keeps file, language, lesson, problem and page modes; shared version-1 session key preserves extra fields; URL/session/default order; URL/route normalization shared in `app/context-route.js`; full compatibility contract still covers seven fields, recovery, and link handoff for Learn hub | Playground flow no longer loads full `session-context.js`, but U02 capability lookup still loads `runtime-registry.js` and the Learn hub still uses the full contract; unused compatibility helper exports removed; total U04 source is larger than before the split, so this is an internal trim; other pages still read URL fields directly |
 | U05 | Partial (narrow run-result feeds status/output; Ruby Trail and Playground use the contract; Practice and Learn use legacy results) | `app/run-result.js`, `app/run-text.js`, `docs/run-contract.md`, `tests/run-output.test.js` | Narrow result and diagnostic core feeds active status/output; Ruby Trail page call uses `runPageCall` and `runStatusText`; Playground manual success, error, timeout and stale outcomes carry `contract` via `withRunContract` with canonical diagnostics; journey gate checks result fields, failed diagnostics, and stale status mapping | Practice and Learn still use legacy run objects; the frozen state machine and compatibility barrel were removed |
 | T01 | Goldens + panel model (browser panel/parity open) | `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/`, `src/trace-view.js` | Six core cases for JS, Python, and Ruby (18 recorded goldens), frames/returns; panel model checked against all 18 recorded goldens: ready for loop/map/output cases, no-change for call-return and recursion, error for exception, stale wins on edited source, Ruby inferred count 1, changes and calls filters match steps; open gap: goldens keep output as one `trace.output` string with no step-level `outputDelta`, so the output filter has no golden match | Browser panel/extension parity, step-level output interleave, and VIS06 visual gate not run; planned extension-tab draft round trip open; picker stays gated |
 | C01 | Partial (Learn, Ruby Trail, Original track, and Bug Hunt use the ledger; other tracks keep old keys) | `app/learn-hub.js`, `tools/learn-hub-check.mjs`, `tests/learn-hub.test.js` | Alias redirects, catalog, next lesson, Practice handoff, Learn ledger use; Original track migrates old Practice attempts once and reads solved challenges from `solvedProblemKeys`; Ruby Trail reads/writes the ledger; Bug Hunt migrates old drafts and solved hunts once and reads/writes the ledger | Some lab pages still use old progress keys; old track controls kept |
 | C02 | Partial (LC06 finder wired; LC10 open) | `app/practice-loop.js`, `tools/practice-loop-check.mjs`, `tests/practice-loop.test.js` | Loop stages, finder filters (Language and Track controls wired through `filterPracticeProblems`), mismatch/retry, credit, draft round trip | LC10 ten-problem browser signoff not done; new finder controls not browser-clicked |
 | R01 | Partial (Files backup/restore browser pass; quota dialog wired) | `app/backup.js`, `app/storage-recovery.js`, `app/projects.js`, `tools/storage-recovery-check.mjs`, `tools/journey-browser.mjs` | Preview restore, conflict choices, quota plan; Files backup, restore, and recovery dialogs wired; browser backup export/download, restore preview, Keep both conflict choice, conflict copy, and reload pass | Quota recovery dialog browser click-through remains open; the unused workspace-store migration prototype was removed |
-| R02 | Partial (Playground note wired; browser check extended, not run) | `app/status-message.js`, `app/status-view.js`, `tools/status-rule-check.mjs`, `tests/state-rule.test.js`, `tools/journey-browser.mjs` | 7 states on 4 wired pages (15 seeded scenarios), page `renderStatus()` states checked against the seed map, retry input, U05 mapping, redaction; Learn, Practice, Files, and Playground degraded runtime note render messages through the adapter; active status module no longer imports capability registry or full run contract; journey browser check now asserts the Playground note in source | Journey browser check not run (app server not started); seeded check still flags dirty `app/learn.js` Learn states; quota/migration states and full R02 state browser checks remain open; unsupported state/capability lookup removed from active table; 19-route × 8-state matrix intentionally not expanded |
+| R02 | Partial (Playground note wired; browser check extended, not run) | `app/status-message.js`, `app/status-view.js`, `tools/status-rule-check.mjs`, `tests/state-rule.test.js`, `tools/journey-browser.mjs` | 7 states on 4 wired pages (15 seeded scenarios), page `renderStatus()` states checked against the seed map, retry input, U05 mapping, redaction; Learn, Practice, Files, and Playground degraded runtime note render messages through the adapter; Learn's path picker no-results state renders the shared status with Edit search; active status module no longer imports capability registry or full run contract; journey browser check asserts the Playground note in source | Journey browser check not run in this pass (app server not started); quota/migration states and full R02 state browser checks remain open; unsupported state/capability lookup removed from active table; 19-route × 8-state matrix intentionally not expanded |
 | R04 | Check + docs done (non-JS execution not proven) | `tools/language-content-check.mjs`, `docs/language-parity.md`, `tests/language-content.test.js` | Real JS checkpoints/examples, starter coverage, C entry points, U02 agreement | Non-JS solutions not executed; Language path picker now guarded by U02 |
 | S01 | Partial (wired flow only: Playground start/Continue and Learn/Practice nextAction; browser pass) | `app/next-step.js`, `app/resume.js`, `app/learn.js`, `app/practice.js`, `app/index-deferred.tpl`, `app/playground-workspace.css`, `tests/next-step.test.js`, `tools/journey-browser.mjs` | Three goals, language picker with language-matched first lessons, Continue, next action, back link for Playground/Learn/Practice only; unwired trail/Files/board/scene routes fall back to Playground; Learn footer and Practice next-problem call nextAction; visible start choices, saved language context, next-lesson click, one visible Continue after reload, and legacy practice-key fallback pass in browser | Other pages keep local next-action controls; trail/board/scene/Files/end-state rules removed; Astra layout review remains open |
 | Q01 | Contract/source and built-app browser journey gates pass | `tools/journey-gate.mjs`, `tools/journey-browser.mjs`, `tools/claims-check.mjs`, `docs/acceptance-matrix.md` | Seeded contract journey (5/5, 46 checks), built-app browser journey (6/6, 35 checks, 0 console errors, 0 failed local requests), claims check, source offer audit, not-tested record (7 items) | Practice Elixir offer fixed; Language path guarded by U02; LC10, full RUN07 browser evidence, VIS06, optional assistant/voice UI, quota/R02 states, non-JS runtimes, other viewports, cross-browser/OS/assistive checks, live AI/voice, and Astra layout checks remain open |
@@ -68,11 +72,13 @@ Evidence files:
 
 ## Tested
 
-- Full unit suite (`npm run test:unit`): 1816 tests, 1812 pass, 4 skipped,
-  0 fail.
-- App build (`npm run build`): passed and rebuilt the route bundles (28 route
-  entries, 387 JS files, 10853 KiB; 33 CSS files, 5259 KiB);
+- Full test suite (`npm test`): 2130 tests, 2126 pass, 0 fail, plus 1/1
+  browser check pass; the 2 pre-existing failures were cleared by B1/B2.
+- App build (`npm run build`): passed after B4 and rebuilt the route bundles
+  (30 route entries, 430 JS files, 12860 KiB; 33 CSS files, 5436 KiB);
   `node --test tests/route-build.test.js`: 6/6 pass.
+- `node tools/surface-map-check.mjs`: 43 routes (19 canonical, 4 alias, 7 lab,
+  7 utility, 6 internal), 0 errors.
 - Built-app browser journey gate (`node tools/journey-gate.mjs --browser` and
   `node tools/journey-browser.mjs`): 6/6 steps, 35 checks, 0 console errors,
   0 failed local requests on local Edge headless at 1280×900 against
@@ -104,9 +110,9 @@ Evidence files:
   follows the hydration wait added to `tools/critical-journey.mjs` and the
   current `?p=` Practice query; evidence `.cache/qa/journey/latest.json`.
 - R01/R02/S01 page wiring and browser checks: `node tools/status-rule-check.mjs`
-  passes 12 seeded messages across the 3 wired pages and the 7 states they
-  render with 0 errors, and records 3 pages using the status adapter
-  (`learn.html`, `problems-v2.html`, `projects.html`);
+  passes 15 seeded messages across the 4 wired pages and the 7 states they
+  render with 0 errors, and records 4 pages using the status adapter
+  (`index.html`, `learn.html`, `problems-v2.html`, `projects.html`);
   `node tools/storage-recovery-check.mjs` passes 28/28 checks including the
   Files backup/restore/recovery UI source checks and recovery export of the
   open editor edit; `node tools/claims-check.mjs`,

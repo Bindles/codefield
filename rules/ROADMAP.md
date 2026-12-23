@@ -40,14 +40,14 @@ Hours: 0 of 10 done
   files: tests/execution-local.test.js, docs/language-parity.md, tools/language-content-check.mjs
   done when: a dated evidence line with exact commands is in language-parity.md and `node --test tests/language-content.test.js` passes.
 
-- [ ] A8 Build and claims gate
+- [x] A8 Build and claims gate
   Run the full checks after the adoption cards and update the acceptance matrix.
   files: docs/acceptance-matrix.md, tests/
   done when: `npm test` and `npm run build` pass and acceptance-matrix.md matches the tree.
 
 ## Group B
 
-Group B hours: 8 of 10 done
+Group B hours: 9 of 10 done
 
 - [x] B1 Content index and language coverage truth pass (2h)
   Fix the stale content counts, regenerate the content indexes and the language coverage table, and align the tests and docs with the shipped tree.
@@ -74,7 +74,7 @@ Group B hours: 8 of 10 done
   files: tests/execution-local.test.js, docs/language-parity.md, tools/language-content-check.mjs
   done when: a dated evidence line with exact commands is in language-parity.md and `node --test tests/language-content.test.js` passes; needs Nick: live network access to Compiler Explorer / Rust Playground and review of the remote fallback results.
 
-- [ ] B6 A8: build and claims gate (1h)
+- [x] B6 A8: build and claims gate (1h)
   Run the full checks after B1-B5, update the acceptance matrix and tasklist status rows to match the green tree, and record the remaining not-tested browser items.
   files: docs/acceptance-matrix.md, docs/unified-app-tasklist.md, tests/journey-gate.test.js
   done when: `npm test`, `npm run build`, `node tools/claims-check.mjs` and `node tools/journey-gate.mjs` pass and acceptance-matrix.md matches the tree.
