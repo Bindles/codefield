@@ -21,7 +21,7 @@ an L card before starting if it needs more than five focused days.
 | U05 | One run result and diagnostics contract | L | U02, U04 | Partial (narrow run-result feeds status/output; Ruby Trail page uses the contract; other pages use legacy results) | `app/run-result.js`, `app/run-text.js`, `docs/run-contract.md`, `tests/run-output.test.js` |
 | T01 | Trace v1 release gate | L | U02, U05 | Goldens + panel model (browser panel/parity open) | `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/`, `src/trace-view.js` |
 | C01 | One Learn hub | L | U01, U03, U04 | Partial (Learn wired; old tracks keep old keys) | `app/learn-hub.js`, `docs/learn-hub.md`, `tests/learn-hub.test.js`, `tools/learn-hub-check.mjs` |
-| C02 | One Practice and problem loop | L | U02, U03, U04, U05 | Partial (model + credit wired; LC06 UI and LC10 open) | `app/practice-loop.js`, `docs/practice-loop.md`, `tests/practice-loop.test.js`, `tools/practice-loop-check.mjs` |
+| C02 | One Practice and problem loop | L | U02, U03, U04, U05 | Partial (LC06 finder wired; LC10 open) | `app/practice-loop.js`, `docs/practice-loop.md`, `tests/practice-loop.test.js`, `tools/practice-loop-check.mjs` |
 | R01 | One storage, backup, and recovery path | L | U03 | Partial (Files backup/restore browser pass; quota dialog wired) | `app/backup.js`, `app/storage-recovery.js`, `app/projects.js`, `docs/storage-recovery.md`, `tools/storage-recovery-check.mjs`, `tools/journey-browser.mjs` |
 | R02 | One empty, error, and degraded-state rule | M | U02, U05 | Partial (Learn/Practice/Files messages wired; Playground note and full browser check open) | `app/status-message.js`, `app/status-view.js`, `docs/state-rule.md`, `tests/state-rule.test.js`, `tools/status-rule-check.mjs`, `tools/journey-browser.mjs` |
 | R04 | Language and content truth audit | L | U02 | Check + docs done (non-JS execution not proven) | `tools/language-content-check.mjs`, `docs/language-parity.md`, `tests/language-content.test.js` |
@@ -156,7 +156,7 @@ records each remaining gap.
 - **Gap:** Practice, Problems v2, and Problem Trails split the loop. LC06 (find next challenge), LC07 (retry loop), LC08 (extension round trip), LC09 (trail credit), and LC10 (signoff) are open.
 - **Work:** Use one Practice route and one flow: find → read → code → run → judge → fix → next. Add one finder with language, track, status, and difficulty filters; return to the same place. Show “public examples pass” and “accepted” as different results. Use U03 for credit and U04 for extension handoff.
 - **Done:** A learner moves to the next problem without reopening the workspace. A failed case shows the first mismatch and a keyboard retry path. An extension tab round trip keeps the draft. One solve gives one credit. Ten sampled problems pass LC10.
-- **Status:** Partial. Practice uses the loop model, credits U03 once, and keeps keyboard retry/next; LC06 finder controls, LC08 browser round trip, and LC10 signoff are open. See `docs/practice-loop.md`.
+- **Status:** Partial. Practice uses the loop model, credits U03 once, keeps keyboard retry/next, and wires Language and Track finder controls through `filterPracticeProblems` (source-verified); LC08 browser round trip and LC10 ten-problem browser signoff are open. See `docs/practice-loop.md`.
 - **Needs:** U02, U03, U04, U05.
 
 ## 3. Close the holes

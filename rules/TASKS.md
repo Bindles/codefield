@@ -1,12 +1,22 @@
-Now: A3 C02: Practice loop UI (LC06) and LC10
+Now: A4 R02: Playground status note and browser check
 
-- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row C02, docs/practice-loop.md and docs/AGENT-WORKFLOW.md.
-- [ ] Find where the Practice loop model is not yet shown in the problem UI (LC06) and where LC10 evidence is missing.
-- [ ] Wire the Practice loop model into the problem UI (app/practice-loop.js and the page) and record the LC10 evidence.
-- [ ] Add tests in tests/practice-loop.test.js for the wired flow (must fail first).
-- [ ] Run `node --test tests/practice-loop.test.js`, `node tools/practice-loop-check.mjs`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
-- [ ] Update docs/practice-loop.md and the C02 row in docs/unified-app-tasklist.md.
-- [ ] Tick this card A3 in rules/ROADMAP.md and move card A4 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row R02, docs/state-rule.md and docs/AGENT-WORKFLOW.md.
+- [ ] Find where Playground still shows its runtime note without the shared status message, and where tools/journey-browser.mjs stops before covering that note.
+- [ ] Wire the shared status message into Playground and extend the browser journey check to cover the Playground note. If the browser check cannot run without starting the app or a browser, record the remaining evidence honestly and say what is still open.
+- [ ] Add or update tests in tests/state-rule.test.js for the wired note (must fail first).
+- [ ] Run `node --test tests/state-rule.test.js`, `node tools/status-rule-check.mjs`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
+- [ ] Update docs/state-rule.md and the R02 row in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [ ] Tick this card A4 in rules/ROADMAP.md and move card A5 steps into rules/TASKS.md.
+
+## Done: A3 C02: Practice loop UI (LC06) and LC10
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row C02, docs/practice-loop.md and docs/AGENT-WORKFLOW.md.
+- [x] Found the gap: the Practice finder had no Language or Track controls, so `filterPracticeProblems` was only tested by the model tests. LC10 has no browser evidence; the check records it as `not-run` and does not fake a browser pass.
+- [x] Wired the Practice finder to `filterPracticeProblems`: added Language and Track selects in `app/problems-v2.html`, populated Track from `structuredPaths`, passed `store.attempts` and track stops, and reset the new filters in `clearProblemFilters`. `tools/practice-loop-check.mjs` now adds the `finderControls` fact, reports LC06 as `source-verified`, and keeps the LC10 `not-run` warning. LC10 browser signoff still needs a browser run; it is not run here.
+- [x] Added 2 tests in tests/practice-loop.test.js: finder source wiring (fails first on missing import/controls) and the check result (`finderControls`, LC06 `source-verified`, LC10 `not-run`, warning). First run failed; now 14 passed, 0 failed.
+- [x] Ran `node --test tests/practice-loop.test.js`: 14 passed; `node tools/practice-loop-check.mjs`: 10/10 facts, 0 errors, 1 LC10 note; `node tools/surface-map-check.mjs`: 0 errors; `npm run build`: exit 0; `node --test tests/journey-gate.test.js`: 10 passed; `npm test`: 2120 tests, 2108 passed, 8 failed — same 8 pre-existing failures, no new failure.
+- [x] Updated docs/practice-loop.md and the C02 row in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [x] Ticked this card A3 in rules/ROADMAP.md and moved card A4 steps into rules/TASKS.md.
 
 ## Done: A2 U05: run result contract on the remaining pages
 

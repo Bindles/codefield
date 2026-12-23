@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runCheck } from '../tools/practice-loop-check.mjs';
 import {
   PRACTICE_SHORTCUTS,
   PRACTICE_STAGES,
@@ -287,4 +289,26 @@ test('one completed trail round credits once and does not throw on blocked stora
   assert.doesNotThrow(() => creditTrailRound(blocked, {trailKey: 'foundations'}));
   assert.equal(creditPracticeSolve(storage, {slug: ''}).applied, false);
   assert.equal(creditTrailRound(storage, {trailKey: ''}).applied, false);
+});
+
+test('the Practice finder wires language and track controls through the loop model', async () => {
+  const practice = await readFile(new URL('../app/practice.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../app/problems-v2.html', import.meta.url), 'utf8');
+  assert.match(practice, /import \{[^}]*filterPracticeProblems[^}]*\} from '\.\/practice-loop\.js'/s);
+  assert.match(practice, /filterPracticeProblems\(\{/);
+  assert.match(html, /id="problem-language"/);
+  assert.match(html, /id="problem-track"/);
+  assert.match(practice, /\$\(['"]#problem-language['"]\)/);
+  assert.match(practice, /\$\(['"]#problem-track['"]\)/);
+  assert.match(html, /<select id="problem-language">/);
+  assert.match(html, /<select id="problem-track">/);
+});
+
+test('the practice loop check reports the wired finder flow and honest LC10 status', async () => {
+  const result = await runCheck();
+  assert.equal(result.ok, true, result.errors.join('\n'));
+  assert.equal(result.facts.finderControls, true);
+  assert.match(result.lc.LC06, /source-verified/);
+  assert.equal(result.lc.LC10, 'not-run');
+  assert.ok(result.warnings.some(warning => /LC10/.test(warning)));
 });

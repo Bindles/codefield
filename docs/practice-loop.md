@@ -48,6 +48,9 @@ Practice, Trails, and future surfaces agree.
   - The document key handler now uses `keyboardCommand`, adding Ctrl/Cmd+Enter
     from the result area while keeping `N` for the next unsolved problem.
   - The list fallback for the next unsolved problem uses `nextUnsolvedSlug`.
+  - The Practice finder has Language and Track controls. Both feed
+    `filterPracticeProblems` in `app/practice.js`, together with the existing
+    query, difficulty, topic, status, and sort controls.
 - `app/problem-trails.js` reads solved slugs from the U03 ledger in addition to
   the legacy attempt store, and credits a completed lab round with
   `creditTrailRound`.
@@ -64,13 +67,14 @@ a browser pass.
 
 ## Honest limits
 
-- LC06 finder UI: the model supports language and track filters, but the
-  Practice page layout and filter controls were not changed in this card. The
-  page already has query, difficulty, topic, status, and order controls.
+- LC06 finder UI: the Practice finder has Language and Track controls wired to
+  `filterPracticeProblems`. `tools/practice-loop-check.mjs` records LC06 as
+  `source-verified`; no browser click-through was run for the new controls.
 - LC08: draft round trip is covered by the pure model and existing draft tests.
   A real extension-tab/browser run was not done.
 - LC10: the ten-problem browser signoff is still open. `tools/practice-loop-check.mjs`
-  records LC10 as `not-run`; it does not fake browser evidence.
+  records LC10 as `not-run` and keeps a warning; it does not fake browser
+  evidence.
 - The site build (`npm run build`) ran after this card and rebuilt the route
   bundles. This card did not change CSS or layout and did not run a browser
   test.

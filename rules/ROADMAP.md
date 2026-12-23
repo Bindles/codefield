@@ -15,7 +15,7 @@ Hours: 0 of 10 done
   files: app/run-result.js, app/run-text.js, tests/run-output.test.js
   done when: tests cover success, error and timeout results from a page call; `node --test tests/run-output.test.js` passes.
 
-- [ ] A3 C02: Practice loop UI (LC06) and LC10
+- [x] A3 C02: Practice loop UI (LC06) and LC10
   Wire the Practice loop model into the problem UI and record the LC10 evidence.
   files: app/practice-loop.js, tests/practice-loop.test.js, tools/practice-loop-check.mjs
   done when: `node --test tests/practice-loop.test.js` passes and the practice check reports the wired flow.

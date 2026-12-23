@@ -11,9 +11,11 @@ import {solutionFilename} from './language-filenames.js';
 import {checkpointProgress,exampleProgress} from './checkpoint-progress.js';
 import {scorePracticeRun,practiceVerdictState} from './practice-score.js';
 import {graduatedHints,hintState} from './practice-hints.js';
+import {coachEvidencePacket, coachHintStep, coachLadderContext} from './coach-ladder.js';
 import {describeMismatch,successExplanation} from './practice-feedback.js';
 import {draftKey as draftKeyFor,readDraft,writeDraft} from './practice-drafts.js';
-import {creditPracticeSolve, keyboardCommand, nextUnsolvedSlug} from './practice-loop.js';
+import {rememberWorkspaceLocation} from './navigation-model.js';
+import {creditPracticeSolve, filterPracticeProblems, keyboardCommand, nextUnsolvedSlug} from './practice-loop.js';
 import {nextAction} from './next-step.js';
 import {readLearnerState} from './learner-state.js';
 import {renderStatus} from './status-view.js';
@@ -138,6 +140,8 @@ const state = {
   query: '',
   difficulty: '',
   tag: '',
+  language: '',
+  track: '',
   progress: '',
   sort: 'match',
   free: false,
@@ -325,6 +329,16 @@ function rememberProblem(stage) {
   try {
     const previous = JSON.parse(localStorage.getItem(lastKey) || 'null');
     localStorage.setItem(lastKey, JSON.stringify({slug:state.problem.slug,title:state.problem.title,language:languageSelect.value,stage:stage || (previous?.slug === state.problem.slug ? previous.stage : 'learn')}));
+  } catch {}
+}
+function syncPracticeWorkspaceLocation() {
+  if (!state.problem?.slug) return;
+  try {
+    const url = new URL(location.href);
+    url.searchParams.set('p', state.problem.slug);
+    url.searchParams.set('language', languageSelect.value);
+    history.replaceState(null, '', '?' + url.searchParams.toString());
+    rememberWorkspaceLocation(localStorage, location);
   } catch {}
 }
 const languageSelect = $('#practice-language');
@@ -607,7 +621,7 @@ function openPathProblem(slug) {
 $('#path-open').onclick = openPathDialog;
 $('#path-open-quick').onclick = openPathDialog;
 $('#empty-start-path').onclick = () => openPathProblem(nextPathStep('foundations', store.attempts)?.slug || 'two-sum');
-$('#path-close').onclick = () => pathDialog?.close();
+$('#guided-path-close').onclick = () => pathDialog?.close();
 pathDialog?.addEventListener('click', event => {
   if (event.target === pathDialog) { pathDialog.close(); return; }
   const open = event.target.closest('[data-open-slug]');
@@ -828,6 +842,7 @@ function failedCaseLines(results = []) {
 }
 
 function captureAttemptEvidence(results, passed, problem = state.problem, language = languageSelect.value) {
+  if (problem) state.attempts = (state.attempts || 0) + 1;
   if (!problem || !Array.isArray(results) || !results.length) return;
   const failed = failedCaseLines(results);
   let storage = null;
@@ -1188,11 +1203,15 @@ function sortedItems(items, sort) {
   }
   return sorted;
 }
+function trackStopsFor(trackId) {
+  const track = structuredPath(trackId);
+  return track ? {[trackId]: track.steps.map(step => step.slug)} : {};
+}
 function filteredItems() {
   const wantsProgress = state.progress;
   const drafts = wantsProgress === 'draft' ? draftSlugs() : null;
   const bookmarks = wantsProgress === 'bookmarked' ? bookmarkSlugs() : null;
-  return sortedItems(state.items, state.sort).filter(item => {
+  const base = sortedItems(state.items, state.sort).filter(item => {
     if (state.scope === 'mine' && item.source !== 'authored') return false;
     if (state.scope === 'catalog' && item.source === 'authored') return false;
     if (state.free && item.paidOnly) return false;
@@ -1204,14 +1223,22 @@ function filteredItems() {
     if (wantsProgress === 'bookmarked') return bookmarks.has(item.slug);
     return true;
   });
+  if (!state.language && !state.track) return base;
+  return filterPracticeProblems({
+    items: base,
+    language: state.language,
+    track: state.track,
+    trackStops: trackStopsFor(state.track),
+    attempts: store.attempts
+  }).items;
 }
 function visibleItems() {
   const items = filteredItems();
   return state.catalogMode ? items.slice(0, state.limit || 60) : items;
 }
-const clientFiltersActive = () => Boolean(state.progress || state.free || state.sort !== 'match');
+const clientFiltersActive = () => Boolean(state.language || state.track || state.progress || state.free || state.sort !== 'match');
 function activeFilterCount() {
-  return [state.query, state.difficulty, state.tag, state.progress, state.scope !== 'all', state.free, state.sort !== 'match'].filter(Boolean).length;
+  return [state.query, state.difficulty, state.tag, state.language, state.track, state.progress, state.scope !== 'all', state.free, state.sort !== 'match'].filter(Boolean).length;
 }
 function updateSearchChrome() {
   const input = $('#problem-search');
@@ -1235,9 +1262,11 @@ function updateProblemCount() {
   return visible;
 }
 function clearProblemFilters() {
-  state.query = ''; state.difficulty = ''; state.tag = ''; state.progress = ''; state.sort = 'match'; state.scope = 'all'; state.free = false;
+  state.query = ''; state.difficulty = ''; state.tag = ''; state.language = ''; state.track = ''; state.progress = ''; state.sort = 'match'; state.scope = 'all'; state.free = false;
   $('#problem-search').value = '';
   $('#problem-tag').value = '';
+  $('#problem-language').value = '';
+  $('#problem-track').value = '';
   $('#problem-progress').value = '';
   $('#problem-sort').value = 'match';
   $('#problem-source').value = 'all';
@@ -1618,6 +1647,7 @@ async function openProblem(slug, preloaded = null) {
   state.lastReport = '';
   state.lastVerifiedCode = ''; state.lastRunRevision = '';
   state.hintIndex = 0;
+  state.attempts = 0;
   state.tab = 'description';
   const params = new URLSearchParams(location.search);
   params.set('p', slug);
@@ -1660,6 +1690,7 @@ async function openProblem(slug, preloaded = null) {
       state.problem = preloaded;
       selectProblemLanguage(preloaded);
       rememberProblem();
+      syncPracticeWorkspaceLocation();
       state.plan = testsFromProblem(preloaded);
       renderProblem();
       syncPracticeStatus('idle');
@@ -1677,6 +1708,7 @@ async function openProblem(slug, preloaded = null) {
     state.problem = data;
     selectProblemLanguage(data);
     rememberProblem();
+    syncPracticeWorkspaceLocation();
     state.plan = testsFromProblem(data);
     renderProblem();
     syncPracticeStatus('idle');
@@ -2769,10 +2801,36 @@ async function runTests() {
   if (!report.ok && solutionFor(problem).trim()) $('#test-reveal').hidden = false;
 }
 
+function practiceLadder() {
+  const problem = state.problem;
+  if (!problem) return null;
+  const solution = solutionFor(problem);
+  return coachHintStep({
+    prompt: problem.title || problem.statement || '',
+    hints: graduatedHints(problem).map(hint => ({title: hint.title, text: hint.text})),
+    evidence: {input: problem.examples?.[0]?.input || '', test: state.lastReport ? 'latest run' : '', output: state.lastReport ? state.lastReport.slice(0, 200) : ''},
+    solution,
+    solutionAvailable: Boolean(solution.trim()),
+    given: state.hintIndex,
+    attempts: state.attempts || 0,
+    revealed: true
+  });
+}
+
 function revealSolution() {
   const box = $('#reveal-box');
   if (!box.hidden) {
     box.hidden = true;
+    return;
+  }
+  const {step} = practiceLadder() || {};
+  if (step?.ok === false) {
+    box.hidden = false;
+    box.replaceChildren();
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = step.reason;
+    box.append(note);
     return;
   }
   box.hidden = false;
@@ -2890,9 +2948,9 @@ function displayExampleProgress(results,error,pane) {
 }
 const celebration=createCelebration(document.querySelector('.trace-panel'));
 const practiceDisplay=document.createElement('div');
-practiceDisplay.className='practice-display';
+practiceDisplay.className='practice-display ws-pane-grid';
 const resultRail=document.createElement('section');
-resultRail.className='practice-result-rail';
+resultRail.className='practice-result-rail ws-pane';
 resultRail.setAttribute('aria-label','Example results and output');
 const resultHeader=document.createElement('h2');
 resultHeader.textContent='Run results';
@@ -2903,7 +2961,7 @@ if(!document.querySelector('link[data-result-tabs]')){const tabsStyle=document.c
 const statusSlot=document.createElement('div');
 statusSlot.className='practice-result-status';
 const atlasPane=document.createElement('section');
-atlasPane.className='practice-result-pane practice-atlas-pane';
+atlasPane.className='practice-result-pane practice-atlas-pane ws-pane ws-pane--inset';
 atlasPane.setAttribute('aria-label','Live execution atlas');
 atlasPane.hidden=false;
 const outputPanel=document.createElement('section');
@@ -3094,10 +3152,10 @@ for(const [id,label] of [['atlas','Atlas'],['output','Output'],['values','Values
   resultLinks.append(link);
 }
 const valuesPane=document.createElement('section');
-valuesPane.className='practice-result-pane practice-values-pane';
+valuesPane.className='practice-result-pane practice-values-pane ws-pane ws-pane--inset';
 valuesPane.append(observedPanel,liveValues);
 const resultPanes={atlas:atlasPane,output:programOutput,values:valuesPane,trace:tracePanel,tests:outputPanel,full:fullOutput};
-for(const pane of Object.values(resultPanes))if(pane!==atlasPane){pane.classList.add('practice-result-pane');pane.hidden=true}
+for(const pane of Object.values(resultPanes))if(pane!==atlasPane){pane.classList.add('practice-result-pane','ws-pane','ws-pane--inset');pane.hidden=true}
 const practiceDock=document.createElement('details');
 practiceDock.className='practice-dock';
 practiceDock.open=false;
@@ -3269,7 +3327,7 @@ function showResultPane(name='atlas'){
 
 followOutput(programText,programTitle);
 const padColumn = document.createElement('div');
-padColumn.className = 'practice-pad-column';
+padColumn.className = 'practice-pad-column ws-pane ws-pane--inset';
 const solutionBar = document.querySelector('.workbench > .panel-bar');
 const solutionName = document.createElement('strong');
 const outputJump = document.createElement('button');
@@ -3577,6 +3635,7 @@ languageSelect.onchange = async () => {
     else {$('#trace-toggle').checked=false;$('#trace-output').hidden=true;}
   }
   rememberProblem();
+  syncPracticeWorkspaceLocation();
   state.runToken++;
   manualAbort?.abort(); manualAbort = null;
   runner.cancel('Language changed.');
@@ -3749,6 +3808,20 @@ $('#problem-search-clear').addEventListener('click', () => {
   $('#problem-search').focus();
   syncRecentSearches();
 });
+const trackFilter = $('#problem-track');
+if (trackFilter) {
+  for (const path of structuredPaths) trackFilter.append(new Option(path.title, path.id));
+  trackFilter.addEventListener('change', event => {
+    state.track = event.target.value;
+    updateSearchChrome();
+    loadProblems();
+  });
+}
+$('#problem-language').addEventListener('change', event => {
+  state.language = event.target.value;
+  updateSearchChrome();
+  loadProblems();
+});
 $('#problem-tag').addEventListener('change', event => {
   state.tag = event.target.value;
   updateSearchChrome();
@@ -3890,23 +3963,40 @@ document.addEventListener('keydown', event => {
 });
 
 lazyCoach({
-  context: () => ({
-    mode: 'practice',
-    language: languageSelect.value,
-    title: state.problem ? state.problem.title : '',
-    code: editor ? editor.getValue() : '',
-    selection: editor?.getSelection?.() || '',
-    output: state.lastReport,
-    details: state.problem
-      ? [
-          `Difficulty: ${state.problem.difficulty}`,
-          `Topics: ${(state.problem.tags || []).map(tag => tag.name).join(', ')}`,
-          `Statement: ${textOf(state.problem.content || '').slice(0, 1800)}`,
-          `Function signature: ${state.plan?.functionName || ''}(${(state.plan?.params || []).map(param => `${param.name}: ${param.type}`).join(', ')})`,
-          `Published examples: ${(state.problem.examples || []).map(example => `${example.input} => ${example.output}`).join(' | ')}`
-        ].join('\n')
-      : ''
-  }),
+  context: () => {
+    const problem = state.problem;
+    const code = editor ? editor.getValue() : '';
+    const packet = coachEvidencePacket({
+      slug: problem?.slug || '',
+      code,
+      output: state.lastReport || '',
+      failedTest: state.lastReport ? 'latest run' : '',
+      hintsUsed: state.hintIndex
+    });
+    return {
+      mode: 'practice',
+      language: languageSelect.value,
+      title: problem ? problem.title : '',
+      code,
+      selection: editor?.getSelection?.() || '',
+      output: state.lastReport,
+      ladder: problem ? {given: state.hintIndex, attempts: state.attempts || 0, revealed: true, prompt: problem.title || ''} : null,
+      evidencePacket: packet,
+      details: problem
+        ? [
+            `Difficulty: ${problem.difficulty}`,
+            `Topics: ${(problem.tags || []).map(tag => tag.name).join(', ')}`,
+            `Statement: ${textOf(problem.content || '').slice(0, 1800)}`,
+            `Function signature: ${state.plan?.functionName || ''}(${(state.plan?.params || []).map(param => `${param.name}: ${param.type}`).join(', ')})`,
+            `Published examples: ${(problem.examples || []).map(example => `${example.input} => ${example.output}`).join(' | ')}`,
+            coachLadderContext({
+              ladder: {given: state.hintIndex, attempts: state.attempts || 0, revealed: true, prompt: problem.title || ''},
+              evidencePacket: packet
+            })
+          ].join('\n')
+        : ''
+    };
+  },
   insert: text => {
     if (editor) editor.insert(text);
   }
@@ -3928,6 +4018,35 @@ if (!window.__initialSlug) {
 }
 updateSearchChrome();
 initLibraryLazy({ getEditor: () => editor });
+addEventListener('cf:flush-drafts', flushPracticeDraft);
+window.codefieldWorkspaceActions = {
+  ...(window.codefieldWorkspaceActions || {}),
+  run: () => {
+    if (!state.problem) return false;
+    showStage('code');
+    const button = $('#test-run');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  },
+  results: () => {
+    if (!state.problem) return false;
+    showStage('code');
+    const paneName = hasPracticeResults() ? 'tests' : 'output';
+    showResultPane(paneName);
+    const pane = resultPanes[paneName] || resultRail;
+    const reveal = () => {
+      if (!pane) return;
+      pane.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      if (!pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
+      pane.focus?.({preventScroll: true});
+    };
+    reveal();
+    requestAnimationFrame(reveal);
+    setTimeout(reveal, 60);
+    return true;
+  }
+};
 loadProblems();
 
 

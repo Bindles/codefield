@@ -46,11 +46,12 @@ export async function runCheck() {
     catch { errors.push('missing source file: ' + relative); }
   }
 
-  const [practice, trails, feedback, drafts] = await Promise.all([
+  const [practice, trails, feedback, drafts, practiceHtml] = await Promise.all([
     readSource('app/practice.js'),
     readSource('app/problem-trails.js'),
     readSource('app/practice-feedback.js'),
-    readSource('app/practice-drafts.js')
+    readSource('app/practice-drafts.js'),
+    readSource('app/problems-v2.html')
   ]);
 
   facts.loopImport = /from '\.\/practice-loop\.js'/.test(practice);
@@ -62,6 +63,11 @@ export async function runCheck() {
   facts.draftRoundTrip = /export function readDraft/.test(drafts) && /export function writeDraft/.test(drafts) && /flushPracticeDraft/.test(practice);
   facts.trailLedger = /from '\.\/learner-state\.js'/.test(trails);
   facts.trailCredit = /creditTrailRound\(/.test(trails);
+  facts.finderControls = /filterPracticeProblems\(/.test(practice)
+    && /\$\(['"]#problem-language['"]\)/.test(practice)
+    && /\$\(['"]#problem-track['"]\)/.test(practice)
+    && /<select id="problem-language">/.test(practiceHtml)
+    && /<select id="problem-track">/.test(practiceHtml);
 
   if (!facts.loopImport) errors.push('app/practice.js does not import app/practice-loop.js');
   if (facts.solveCredits < 3) errors.push('app/practice.js credits solves in ' + facts.solveCredits + ' pass paths; expected 3 (live, compiled, JavaScript)');
@@ -72,6 +78,7 @@ export async function runCheck() {
   if (!facts.draftRoundTrip) errors.push('practice draft save/restore wiring is missing');
   if (!facts.trailLedger) errors.push('problem-trails.js does not read the shared learner ledger');
   if (!facts.trailCredit) errors.push('problem-trails.js does not credit a completed trail round');
+  if (!facts.finderControls) errors.push('Practice finder does not wire the language and track controls through filterPracticeProblems');
 
   // Self-checks for the pure loop decisions.
   if (nextStage('code', 'fail') !== 'fix' || nextStage('fix', 'retry') !== 'run' || nextStage('run', 'pass') !== 'next') {
@@ -117,7 +124,7 @@ export async function runCheck() {
     errors.push('one solve or trail round did not credit exactly once in the shared ledger');
   }
 
-  warnings.push('LC10 needs a browser run on sampled problems; this check proves model and source wiring only.');
+  warnings.push('LC10 ten-problem browser signoff not run here; this check records model and source wiring only.');
   const result = {
     ok: errors.length === 0,
     errors,
@@ -127,7 +134,7 @@ export async function runCheck() {
       LC02: facts.feedbackExport ? 'source-verified' : 'missing',
       LC03: facts.successSplitUsed ? 'source-verified' : 'missing',
       LC04: facts.draftRoundTrip ? 'source-verified' : 'missing',
-      LC06: 'model-verified; page UI filters unchanged',
+      LC06: facts.finderControls ? 'source-verified' : 'missing',
       LC07: facts.keyboardRetry ? 'source-verified' : 'missing',
       LC08: roundTrip.draft ? 'model-verified; browser extension tab not run' : 'missing',
       LC09: facts.trailLedger && facts.trailCredit ? 'source-verified' : 'missing',
