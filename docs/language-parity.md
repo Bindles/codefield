@@ -13,14 +13,14 @@ harness modules actually provide. The generated table below is checked by
 - The JavaScript core path is executed by the check: all 17 checkpoint
   solutions match their expected output, and all 33 JavaScript worked examples
   run without error.
-- The 10-problem JavaScript bank passes all 50 example cases. All 254 bundled
+- The 10-problem JavaScript bank passes all 50 example cases. All 324 bundled
   problems and all 10 JavaScript bank problems generate a starter in their own
   language. All 11 offered languages generate a starter for the four common
   plan shapes: integer, string, integer array, and boolean.
 - C lesson solutions all include `int main(void)` (17 of 17). The C practice
   starter keeps the function signature used by the C harness.
-- Bundled tutorials exist for Ruby, Rust, Go, and JavaScript. Of 601 tutorial
-  code sections, 404 are runnable and 197 are marked read-only. Learn shows
+- Bundled tutorials exist for Ruby, Rust, Go, and JavaScript. Of 707 tutorial
+  code sections, 504 are runnable and 203 are marked read-only. Learn shows
   the "Read only" label for those sections. Other languages have no bundled
   tutorial path.
 - Elixir stays export-only for Run and Practice and unavailable for Lesson
@@ -49,12 +49,12 @@ Generated from `app/capability-registry.js`, `app/curriculum.js`, the lesson sol
 | Language | Run (U02) | Practice (U02) | Lesson solutions (U02) | Core checkpoint solutions | Starter plans | Tutorial code runnable/read-only | Tutorial checkpoints | Problems (bundled + JS bank) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Ruby | ready | limited | limited | 17/17 | 4/4 | 82/41 | 60 | 56 |
-| Python | ready | limited | limited | 17/17 | 4/4 | 0/0 | 0 | 0 |
+| Python | ready | limited | limited | 17/17 | 4/4 | 59/1 | 72 | 70 |
 | JavaScript | ready | limited | ready | 17/17 | 4/4 | 0/0 | 15 | 15 |
 | Rust | ready | limited | limited | 17/17 | 4/4 | 218/108 | 113 | 109 |
 | C | ready | limited | limited | 17/17 | 4/4 | 0/0 | 0 | 0 |
 | C++ | ready | limited | limited | 17/17 | 4/4 | 0/0 | 0 | 0 |
-| Go | ready | limited | limited | 17/17 | 4/4 | 104/41 | 48 | 84 |
+| Go | ready | limited | limited | 17/17 | 4/4 | 120/41 | 48 | 84 |
 | C# | ready | limited | limited | 17/17 | 4/4 | 0/0 | 0 | 0 |
 | Java | ready | limited | limited | 17/17 | 4/4 | 0/0 | 0 | 0 |
 | Crystal | ready | limited | unavailable | 0/17 | 4/4 | 0/0 | 0 | 0 |
@@ -66,12 +66,12 @@ Generated from `app/capability-registry.js`, `app/curriculum.js`, the lesson sol
 - JavaScript problem bank: 10 solutions pass 50/50 example cases through the shared comparison rule.
 - Translated lesson solutions: 8 languages have all 17 topics; Crystal and Elixir have no translated lesson examples, matching U02.
 - C lesson solutions: 17/17 include the `int main(void)` entry point.
-- Tutorials: 236 tutorials, 601 code sections (404 runnable, 197 read-only) and 236 checkpoints. Learn labels read-only sections "Read only".
-- Problem starters: all 254 bundled problems and 10 JavaScript bank problems generate a starter in their own language. All offered languages cover the four common starter plans.
+- Tutorials: 313 tutorials, 707 code sections (504 runnable, 203 read-only) and 308 checkpoints. Learn labels read-only sections "Read only".
+- Problem starters: all 324 bundled problems and 10 JavaScript bank problems generate a starter in their own language. All offered languages cover the four common starter plans.
 
 ### What this check does not prove
 
 - It does not compile or run Ruby, Python, C, C++, C#, Go, Java, Crystal, or Elixir lesson examples and solutions. Existing language-specific tests cover some of those paths; this check proves presence, starter generation, C entry points, and U02 agreement for them.
-- It does not execute the 254 bundled tutorial problems outside the JavaScript bank.
+- It does not execute the 324 bundled tutorial problems outside the JavaScript bank.
 - It does not prove that every page hides an unavailable language option. Source-offer warnings recorded in this run: 0.
 <!-- language-content:end -->

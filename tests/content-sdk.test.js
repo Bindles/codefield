@@ -134,12 +134,12 @@ test('a tutorial can only belong to one path in a pack', () => {
 });
 
 test('shipped packs contain the language paths and the Learning to Learn path', () => {
-  assert.equal(contentPacks.length, 11);
-  assert.equal(bundledContent.paths.length, 12);
-  assert.equal(bundledContent.tutorials.length, 236);
-  assert.equal(bundledContent.problems.length, 254);
-  assert.deepEqual(bundledContent.paths.map(item => item.id), ['ruby', 'ruby-mastery', 'rails', 'rust', 'rust-mastery', 'rust-deep', 'go', 'go-deep', 'learning-to-learn', 'forge-line', 'rustlings-rebuilt', 'rustlings-original']);
-  assert.deepEqual(bundledCurriculum.tracks.map(item => [item.id, item.lessonIds.length]), [['ruby', 19], ['ruby-mastery', 30], ['rails', 11], ['rust', 12], ['rust-mastery', 30], ['rust-deep', 30], ['go', 12], ['go-deep', 36], ['learning-to-learn', 10], ['forge-line', 5], ['rustlings-rebuilt', 16], ['rustlings-original', 25]]);
+  assert.equal(contentPacks.length, 22);
+  assert.equal(bundledContent.paths.length, 23);
+  assert.equal(bundledContent.tutorials.length, 313);
+  assert.equal(bundledContent.problems.length, 324);
+  assert.deepEqual(bundledContent.paths.map(item => item.id), ['ruby', 'ruby-mastery', 'rails', 'rust', 'rust-mastery', 'rust-deep', 'go', 'go-deep', 'learning-to-learn', 'forge-line', 'rustlings-rebuilt', 'rustlings-original', 'learning-loop-path', 'bookbot-path', 'fix-it-debug-path', 'backend-service-labs', 'bd-python', 'bd-linux', 'bd-git', 'bd-models', 'bd-debug', 'bd-go', 'bd-sql']);
+  assert.deepEqual(bundledCurriculum.tracks.map(item => [item.id, item.lessonIds.length]), [['ruby', 19], ['ruby-mastery', 30], ['rails', 11], ['rust', 12], ['rust-mastery', 30], ['rust-deep', 30], ['go', 12], ['go-deep', 36], ['learning-to-learn', 10], ['forge-line', 5], ['rustlings-rebuilt', 16], ['rustlings-original', 25], ['learning-loop-path', 1], ['bookbot-path', 1], ['fix-it-debug-path', 5], ['backend-service-labs', 10], ['bd-python', 16], ['bd-linux', 7], ['bd-git', 7], ['bd-models', 8], ['bd-debug', 7], ['bd-go', 8], ['bd-sql', 7]]);
   assert.equal(bundledContent.paths[0].tutorialIds[0], 'ruby-hello');
   assert.equal(bundledContent.paths[1].tutorialIds[0], 'rm-01-repl');
   assert.equal(bundledContent.paths[2].tutorialIds[0], 'rails-request-lifecycle');
@@ -152,6 +152,40 @@ test('shipped packs contain the language paths and the Learning to Learn path', 
   assert.equal(bundledContent.paths[9].tutorialIds[0], 'forge-line-keeper-lamp');
   assert.equal(bundledContent.paths[10].tutorialIds[0], 'rlm-01-first-contact');
   assert.equal(bundledContent.paths[11].tutorialIds[0], 'rlo-00-intro');
+  assert.equal(bundledContent.paths[12].tutorialIds[0], 'py-predict-before-run');
+  assert.equal(bundledContent.paths[13].tutorialIds[0], 'bookbot-guide');
+  assert.equal(bundledContent.paths[14].tutorialIds[0], 'fix-off-by-one');
+});
+
+test('the v2 packs load as Learn tracks and keep their steps and trace fixtures', () => {
+  const expected = [
+    ['learning-loop-path', 'py-predict-before-run', ['read', 'predict', 'trace', 'explain', 'quiz'], 1],
+    ['bookbot-path', 'bookbot-guide', ['read', 'predict', 'trace', 'debug', 'build', 'explain', 'quiz'], 2],
+    ['fix-it-debug-path', 'fix-off-by-one', ['read', 'predict', 'trace', 'debug', 'explain', 'quiz'], 1]
+  ];
+  for (const [trackId, lessonId, stepTypes, fixtureCount] of expected) {
+    const path = bundledContent.paths.find(item => item.id === trackId);
+    assert.ok(path, trackId + ' is a shipped path');
+    assert.equal(path.language, 'python');
+    const tutorial = bundledContent.tutorials.find(item => item.id === lessonId);
+    assert.deepEqual(tutorial.steps.map(step => step.type), stepTypes);
+    assert.equal(tutorial.traceFixtures.length, fixtureCount);
+    const lesson = bundledCurriculum.lessons.find(item => item.id === lessonId);
+    assert.ok(lesson.sections.length > 0, lessonId + ' opens as a lesson with sections');
+    assert.deepEqual(lesson.steps, tutorial.steps);
+    assert.deepEqual(lesson.traceFixtures, tutorial.traceFixtures);
+    assert.ok(curriculumIndex.lessons.some(item => item.id === lessonId), lessonId + ' is in the Learn sidebar index');
+    assert.ok(recallCards.some(card => card.lessonId === lessonId), lessonId + ' has recall cards');
+  }
+  const fixIt = bundledContent.paths.find(item => item.id === 'fix-it-debug-path');
+  assert.equal(fixIt.tutorialIds.length, 5);
+  assert.ok(bundledContent.concepts.some(concept => concept.id === 'predict-before-run'), 'v2 concepts survive the merge');
+  assert.ok(bundledContent.projects.some(project => project.id === 'bookbot'), 'v2 projects survive the merge');
+  assert.ok(bundledContent.media.length > 0 && bundledContent.review.length > 0, 'v2 media and reviews survive the merge');
+  for (const key of ['concepts', 'projects', 'media', 'review']) {
+    const ids = bundledContent[key].map(item => item.id);
+    assert.equal(new Set(ids).size, ids.length, key + ' ids stay unique after the merge');
+  }
 });
 
 test('the lightweight problem index matches every shipped content problem', () => {
@@ -374,12 +408,23 @@ test('every language path is a full staged curriculum with matching problems', (
   }
 });
 
-test('every shipped tutorial has a quiz, a checkpoint, and a matching problem', () => {
+test('every shipped tutorial has a quiz and a runnable check', () => {
   for (const item of bundledContent.tutorials) {
     assert.ok(item.objectives.length > 0, item.id + ' needs objectives');
     assert.ok(item.sections.some(section => section.type === 'quiz'), item.id + ' needs a quiz');
-    assert.ok(item.checkpoint?.starter, item.id + ' needs a checkpoint starter');
-    assert.ok(item.checkpoint?.expect, item.id + ' needs a checkpoint expectation');
+    // A v2 debug pack (Fix-It) checks work with practice items and tests instead
+    // of a checkpoint. Other tutorials still need the runnable checkpoint.
+    const practice = Array.isArray(item.practice) ? item.practice : [];
+    if (practice.length) {
+      assert.ok(Array.isArray(item.steps) && item.steps.length > 0, item.id + ' needs steps for its practice items');
+      for (const entry of practice) {
+        assert.ok(entry.tests?.length > 0 || entry.answer || entry.options?.length > 0, item.id + ' practice item needs a check');
+      }
+    }
+    if (!practice.length || item.checkpoint) {
+      assert.ok(item.checkpoint?.starter, item.id + ' needs a checkpoint starter');
+      assert.ok(item.checkpoint?.expect, item.id + ' needs a checkpoint expectation');
+    }
     if (item.problem) {
       assert.ok(bundledContent.problems.some(candidate => candidate.id === item.problem), item.id + ' points at a missing problem');
     }

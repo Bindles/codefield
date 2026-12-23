@@ -539,7 +539,7 @@ export function renderCoverage(facts) {
   lines.push('');
   lines.push('### What this check does not prove', '');
   lines.push('- It does not compile or run Ruby, Python, C, C++, C#, Go, Java, Crystal, or Elixir lesson examples and solutions. Existing language-specific tests cover some of those paths; this check proves presence, starter generation, C entry points, and U02 agreement for them.');
-  lines.push('- It does not execute the 254 bundled tutorial problems outside the JavaScript bank.');
+  lines.push(`- It does not execute the ${facts.problems?.bundledTotal || 0} bundled tutorial problems outside the JavaScript bank.`);
   lines.push(`- It does not prove that every page hides an unavailable language option. Source-offer warnings recorded in this run: ${facts.warnings?.length || 0}.`);
   if (facts.warnings?.length) {
     lines.push('', '### Open gaps', '');

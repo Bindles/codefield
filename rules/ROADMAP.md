@@ -44,3 +44,37 @@ Hours: 0 of 10 done
   Run the full checks after the adoption cards and update the acceptance matrix.
   files: docs/acceptance-matrix.md, tests/
   done when: `npm test` and `npm run build` pass and acceptance-matrix.md matches the tree.
+
+## Group B
+
+Group B hours: 2 of 10 done
+
+- [x] B1 Content index and language coverage truth pass (2h)
+  Fix the stale content counts, regenerate the content indexes and the language coverage table, and align the tests and docs with the shipped tree.
+  files: app/content/curriculum-index.js, app/content/recall-index.js, app/content/problem-index.js, app/content/path-index.js, docs/language-parity.md, tools/language-content-check.mjs, tests/content-sdk.test.js, tests/language-content.test.js
+  done when: `node --test tests/content-sdk.test.js tests/language-content.test.js` passes and the 6 content/language failures leave `npm test` (8 failures down to 2).
+
+- [ ] B2 Learn sidebar and status regression (2h)
+  Restore the Learn sidebar track-title text rendering and the Learn no-results status path so the remaining 2 `npm test` failures pass without bringing back unsafe HTML.
+  files: app/learn.js, tests/untrusted-content.test.js, tests/state-rule.test.js, tools/status-rule-check.mjs, docs/state-rule.md
+  done when: `node --test tests/untrusted-content.test.js tests/state-rule.test.js` passes, `node tools/status-rule-check.mjs` reports 0 errors, and `npm test` has 0 failures.
+
+- [ ] B3 Bug Hunt shared learner state (2h)
+  Move Bug Hunt drafts and solved hunts onto the U03 learner ledger with a one-time migration from `codefield.bughunts.v1`, and update the C01 docs and tests.
+  files: app/bug-hunt.js, tests/bug-hunt.test.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/bug-hunt.test.js tests/learn-hub.test.js` passes with migration, ledger reads/writes and no double credit for a repeated solve.
+
+- [ ] B4 Playground shared run result (2h)
+  Pass Playground run outcomes through the U05 shared run-result contract so success, error, timeout and stale results share one shape and diagnostics.
+  files: app/app.js, app/run-result.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/run-output.test.js` passes with Playground success, error, timeout and stale cases and `npm run build` passes.
+
+- [ ] B5 A7 R04: remote fallback evidence (1h)
+  Run the missing-toolchain fallback end to end against the remote services with a compile error and a timeout, and record dated evidence in language-parity.md.
+  files: tests/execution-local.test.js, docs/language-parity.md, tools/language-content-check.mjs
+  done when: a dated evidence line with exact commands is in language-parity.md and `node --test tests/language-content.test.js` passes; needs Nick: live network access to Compiler Explorer / Rust Playground and review of the remote fallback results.
+
+- [ ] B6 A8: build and claims gate (1h)
+  Run the full checks after B1-B5, update the acceptance matrix and tasklist status rows to match the green tree, and record the remaining not-tested browser items.
+  files: docs/acceptance-matrix.md, docs/unified-app-tasklist.md, tests/journey-gate.test.js
+  done when: `npm test`, `npm run build`, `node tools/claims-check.mjs` and `node tools/journey-gate.mjs` pass and acceptance-matrix.md matches the tree.

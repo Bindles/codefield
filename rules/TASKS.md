@@ -1,8 +1,22 @@
-Now: waiting on Nick for the remaining roadmap cards
+Now: B2 Learn sidebar and status regression
 
-waiting on Nick: A7 R04 has 4 pre-existing failures in `node --test tests/language-content.test.js` from the dirty content/tutorial tree, and end-to-end remote fallback evidence needs network access to Compiler Explorer / Rust Playground, which this run must not fake or start.
+- [ ] Read rules/RULES.md, app/learn.js, tests/untrusted-content.test.js, tests/state-rule.test.js and tools/status-rule-check.mjs.
+- [ ] Find why the Learn sidebar track-title render and the Learn no-results status path are missing from app/learn.js; restore safe text-only sidebar titles (no innerHTML) and the shared no-results status render.
+- [ ] Run `node --test tests/untrusted-content.test.js tests/state-rule.test.js` (focused failing tests first where behaviour is restored) and `node tools/status-rule-check.mjs` (0 errors).
+- [ ] Run `node tools/surface-map-check.mjs`, `npm run build`, and `npm test` (0 failures expected).
+- [ ] Update docs/state-rule.md if the Learn state list changed; tick B2 in rules/ROADMAP.md and move card B3 steps into rules/TASKS.md.
 
-waiting on Nick: A8 Build and claims gate needs `npm test` to pass, but the same 8 pre-existing failures from the dirty working tree remain (including the language content audit and Learn sidebar tests), so `acceptance-matrix.md` cannot match a green tree yet.
+## Done: B1 Content index and language coverage truth pass
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md rows R04 and C01, docs/language-parity.md and the failing tests.
+- [x] Regenerated the content indexes with `node tools/build-content-index.js` (324 problems, 313 lessons, 562 recall cards) and the coverage table with `node tools/language-content-check.mjs --write`.
+- [x] Updated `tests/content-sdk.test.js` and `tests/language-content.test.js` to the shipped tree (313 tutorials, 324 problems, current Boot.dev track lesson counts), fixed the tool's hard-coded 254 problem count, and updated the prose counts in `docs/language-parity.md`.
+- [x] Ran `node --test tests/content-sdk.test.js tests/language-content.test.js` (26 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0), and `npm test` (2123 tests, 2117 passed, 2 failed - down from 8; the 2 left are B2).
+- [x] Ticked B1 in rules/ROADMAP.md (Group B hours 2 of 10 done) and moved card B2 steps into rules/TASKS.md.
+
+## Waiting: A7 R04: non-JS execution and fallback evidence
+
+waiting on Nick: covered by card B5; end-to-end remote fallback evidence needs network access to Compiler Explorer / Rust Playground, which this run must not fake or start.
 
 ## Waiting: A7 R04: non-JS execution and fallback evidence
 

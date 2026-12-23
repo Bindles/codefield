@@ -27,7 +27,7 @@ test('the language content audit passes on the real modules', () => {
   assert.equal(facts.problems.javascriptBank.total, 10);
   assert.equal(facts.problems.javascriptBank.cases, 50);
   assert.equal(facts.problems.javascriptBank.passedCases, 50);
-  assert.equal(facts.problems.bundledTotal, 254);
+  assert.equal(facts.problems.bundledTotal, 324);
   assert.deepEqual(facts.problems.missing, []);
   assert.deepEqual(facts.problems.pathLanguageConflicts, []);
 });
@@ -65,11 +65,11 @@ test('problem starters cover every language, bundled problem, and JavaScript fal
 });
 
 test('tutorial coverage counts read-only sections and Learn labels them', () => {
-  assert.equal(facts.tutorials.total, 236);
-  assert.equal(facts.tutorials.codeSections, 601);
-  assert.equal(facts.tutorials.runnable, 404);
-  assert.equal(facts.tutorials.readOnly, 197);
-  assert.equal(facts.tutorials.checkpointTotal, 236);
+  assert.equal(facts.tutorials.total, 313);
+  assert.equal(facts.tutorials.codeSections, 707);
+  assert.equal(facts.tutorials.runnable, 504);
+  assert.equal(facts.tutorials.readOnly, 203);
+  assert.equal(facts.tutorials.checkpointTotal, 308);
   assert.deepEqual(facts.tutorials.checkpointGaps, []);
   assert.equal(facts.tutorials.emptyCodeSections, 0);
   assert.equal(facts.tutorials.readOnlyLabel, true);
@@ -77,6 +77,7 @@ test('tutorial coverage counts read-only sections and Learn labels them', () => 
   assert.equal(facts.tutorials.checkpointsByLanguage.rust, 113);
   assert.equal(facts.tutorials.checkpointsByLanguage.go, 48);
   assert.equal(facts.tutorials.checkpointsByLanguage.javascript, 15);
+  assert.equal(facts.tutorials.checkpointsByLanguage.python, 72);
   assert.equal(facts.warnings.some(warning => warning.code === 'language-path-options'), false, 'Language path now filters its picker with U02');
 });
 
@@ -109,8 +110,8 @@ test('the check command writes evidence and returns no errors', async () => {
   assert.equal(result.report.summary.errors, 0);
   assert.equal(result.report.summary.languages, 11);
   assert.equal(result.report.summary.coreTopics, 17);
-  assert.equal(result.report.summary.tutorials, 236);
-  assert.equal(result.report.summary.bundledProblems, 254);
+  assert.equal(result.report.summary.tutorials, 313);
+  assert.equal(result.report.summary.bundledProblems, 324);
   assert.equal(result.section.trim(), renderCoverage(facts).trim());
 });
 
