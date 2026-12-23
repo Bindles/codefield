@@ -35,7 +35,7 @@ Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 10 of 10 done
   files: app/learn-hub.js, tests/learn-hub.test.js, docs/learn-hub.md
   done when: tests prove track checkpoints move into the shared ledger; `node --test tests/learn-hub.test.js` passes.
 
-- [ ] A7 R04: non-JS execution and fallback evidence
+- [x] A7 R04: non-JS execution and fallback evidence
   Check the missing-toolchain fallback end to end against the remote services, with a compile error and a timeout.
   files: tests/execution-local.test.js, docs/language-parity.md, tools/language-content-check.mjs
   done when: a dated evidence line with exact commands is in language-parity.md and `node --test tests/language-content.test.js` passes.

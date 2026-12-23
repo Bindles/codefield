@@ -1,4 +1,12 @@
-No active card. Group E is complete (E1-E7, 10 of 10 hours) and A4 is now done with its browser check. The only cards left open in the roadmap are A7 and B5, which need live network access to Compiler Explorer / Rust Playground and Nick's review of the remote fallback results.
+No active card. Group E is complete (E1-E7, 10 of 10 hours), A4 is done with its browser check, and A7 is done with dated remote fallback evidence. The only card left open in the roadmap is B5, which needs Nick's review of the remote fallback results listed below.
+
+## Done: A7 R04: non-JS execution and fallback evidence
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row R04 and section, docs/language-parity.md, app/languages.js, tests/execution-fallback.test.js and tests/language-content.test.js.
+- [x] Ran the missing-local-toolchain fallback in `app/languages.js` (`runProgram`) against live Rust Playground and Compiler Explorer on 23 December 2026 with good code, a compile error and a timeout for Rust, C++ and C#; recorded the date, exact commands, code and results in the new "Remote fallback evidence (23 December 2026)" section of docs/language-parity.md.
+- [x] Results: Rust good and compile error pass and keep provider/phase; C++ and C# good and compile error pass and keep provider/phase/exit code; C++ and C# timeouts fail with the Compiler Explorer killed message (exit 143) after 20 s; Rust timeout fails after about 10 s with `Execution service returned HTTP 500` because Rust Playground returns HTTP 500 with `{"error":"The operation timed out: deadline has elapsed"}`; C# needs `using System;` on Compiler Explorer.
+- [x] Ran `node --test tests/language-content.test.js tests/languages.test.js tests/execution-fallback.test.js tests/execution-local.test.js` (21 passed, 0 failed, 0 skipped), `node --test tests/language-content.test.js tests/languages.test.js` (10 passed), `node tools/journey-gate.mjs` (passed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2176 tests, 2172 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/language-parity.md, the R04 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md, and ticked A7 in rules/ROADMAP.md. B5 stays open for Nick's review (items listed below).
 
 ## Done: A4 R02: Playground status note and browser check
 
@@ -112,10 +120,13 @@ No active Group D card. All five safe Group D cards (D1-D5, 10 of 10 hours) are 
 
 No other safe Group C card remains. Group C is done (10 of 10 hours).
 
-Waiting: B5 A7 R04: remote fallback evidence — needs Nick
+Waiting: B5 A7 R04: remote fallback evidence — needs Nick's review
 
-- [ ] needs Nick: live network access to Compiler Explorer / Rust Playground and review of the remote fallback results.
-- [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
+- [x] Live remote fallback run done by the agent on 23 December 2026 for Rust, C++, C# with good code, a compile error and a timeout; dated evidence with exact commands is in docs/language-parity.md, and the language tests pass (21 passed).
+- [ ] needs Nick: review these specific results in the "Remote fallback evidence (23 December 2026)" section of docs/language-parity.md and decide what to change:
+  1. Rust timeout: Rust Playground returns HTTP 500 with body `{"error":"The operation timed out: deadline has elapsed"}`, but `app/languages.js` shows only `Execution service returned HTTP 500` and drops the provider. Decide whether to read the error body and map timeout text to `Execution timed out.`.
+  2. C#: Compiler Explorer dotnet compile needs `using System;` (top-level `Console.WriteLine` fails with CS0103). Confirm this is acceptable user-facing behaviour.
+  3. C++ and C# timeouts: the app shows Compiler Explorer's `Killed - execution timed out after 20s` text with exit code 143, not a generic timeout message. Confirm whether to keep that or map it.
 
 No other safe Group B card remains.
 
@@ -194,16 +205,6 @@ No other safe Group B card remains.
 - [x] Updated `tests/content-sdk.test.js` and `tests/language-content.test.js` to the shipped tree (313 tutorials, 324 problems, current Boot.dev track lesson counts), fixed the tool's hard-coded 254 problem count, and updated the prose counts in `docs/language-parity.md`.
 - [x] Ran `node --test tests/content-sdk.test.js tests/language-content.test.js` (26 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0), and `npm test` (2123 tests, 2117 passed, 2 failed - down from 8; the 2 left are B2).
 - [x] Ticked B1 in rules/ROADMAP.md (Group B hours 2 of 10 done) and moved card B2 steps into rules/TASKS.md.
-
-## Waiting: A7 R04: non-JS execution and fallback evidence
-
-waiting on Nick: covered by card B5; end-to-end remote fallback evidence needs network access to Compiler Explorer / Rust Playground, which this run must not fake or start.
-
-## Waiting: A7 R04: non-JS execution and fallback evidence
-
-- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row R04 and section, docs/language-parity.md and docs/AGENT-WORKFLOW.md.
-- [x] Ran `node --test tests/language-content.test.js`: 8 tests, 4 passed, 4 failed — all pre-existing dirty-tree failures (content audit, tutorial coverage, generated coverage table, check command evidence). Did not fake remote fallback evidence or start the app.
-- [ ] Run missing-toolchain fallback end to end against remote services with a compile error and a timeout, record dated evidence, and tick R04.
 
 ## Waiting: A8 Build and claims gate
 
