@@ -72,8 +72,8 @@ Evidence files:
 
 ## Tested
 
-- Full test suite (`npm test`): 2154 tests, 2150 pass, 0 fail, plus 1/1
-  browser check pass; the 2 pre-existing failures were cleared by B1/B2.
+- Full test suite (`npm test`): 2162 tests, 2158 pass, 0 fail, 4 skipped,
+  plus 1/1 browser check pass; the 2 pre-existing failures were cleared by B1/B2.
 - 2.0 Learn lesson-loop media (`D4`, 23 December 2026): `app/lesson-loop.js`
   normalizes pack `media[]` for the active lesson with bounds and rejects bad
   entries; `app/content-sdk.js` exposes pack media and reviews from
@@ -89,6 +89,17 @@ Evidence files:
   reviews; `tests/lesson-loop.test.js` covers model, evidence helper, fake-DOM
   reveal/record flow and source wiring. Rendered reviews in a browser were not
   part of this pass.
+- 2.0 JavaScript practice auto-check (`E3`, 23 December 2026):
+  `app/practice-harness.js` supports JavaScript write, debug and extend items
+  with tests alongside Python, picks the target function from authored or
+  learner code, compares JSON test values strictly with key-order-free object
+  equality and reports bounded results through the shared parser; the
+  lesson-loop runner passes the harness language to the existing browser
+  worker, with no new storage key. `tests/practice-harness.test.js` covers
+  support, build, missing-function errors and real Node runs (pass, fail,
+  exceptions, noisy output, strict values); `tests/lesson-loop.test.js` covers
+  JavaScript write/debug/extend editor cards, `.js` filenames and recorded
+  evidence. Rendered JavaScript cards in a browser were not part of this pass.
 - App build (`npm run build`): passed after B4 and rebuilt the route bundles
   (30 route entries, 430 JS files, 12860 KiB; 33 CSS files, 5436 KiB);
   `node --test tests/route-build.test.js`: 6/6 pass.

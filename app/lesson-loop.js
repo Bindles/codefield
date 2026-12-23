@@ -1204,7 +1204,8 @@ function renderProject(project, lesson, context) {
  * Mount the 2.0 lesson loop section. Returns null when the lesson has no v2
  * fields. Options: {lesson, projects, storage, now, onEvidence, runPractice}.
  * `runPractice` is injectable for tests; the default runner uses the browser
- * Python worker through practice-harness.js and languages.js.
+ * worker for the item language (Python or JavaScript) through
+ * practice-harness.js and languages.js.
  */
 export function mountLessonLoop(host, options = {}) {
   if (!host || typeof document === 'undefined') return null;

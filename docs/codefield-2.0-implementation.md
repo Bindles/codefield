@@ -1,6 +1,6 @@
 # Codefield 2.0 implementation contracts
 
-Status: Phase 0 foundation and early Phase 1 slices shipped (18 December 2026); the v2 packs now load into the default Learn catalog and the native adapter keeps their v2 data (LD08, 19 December 2026); Learn has a dedicated lesson-loop UI for steps, practice, trace fixtures and projects, Python write/debug/extend practice items with tests run through the browser worker, the 7 Boot.dev Path tracks appear in Learning Paths with the 2.0 lesson contract on all 60 shipped lessons (21 December 2026), and native Bash/Git/SQL/Go code and trace runners close the runnable-code, code-gate, and trace gates (21 December 2026); the Learn lesson loop now renders pack media with alt text, captions, transcript and captions text and pack review cards with revealable answers and Recall-ledger evidence (23 December 2026).
+Status: Phase 0 foundation and early Phase 1 slices shipped (18 December 2026); the v2 packs now load into the default Learn catalog and the native adapter keeps their v2 data (LD08, 19 December 2026); Learn has a dedicated lesson-loop UI for steps, practice, trace fixtures and projects, Python and JavaScript write/debug/extend practice items with tests run through the browser worker, the 7 Boot.dev Path tracks appear in Learning Paths with the 2.0 lesson contract on all 60 shipped lessons (21 December 2026), and native Bash/Git/SQL/Go code and trace runners close the runnable-code, code-gate, and trace gates (21 December 2026); the Learn lesson loop now renders pack media with alt text, captions, transcript and captions text and pack review cards with revealable answers and Recall-ledger evidence (23 December 2026).
 This file pins the shared shapes used by the 2.0 work and records what shipped,
 what was checked, and what remains open. [codefield-2.0-spec.md](codefield-2.0-spec.md)
 stays the product source of truth.
@@ -482,9 +482,10 @@ Learn now renders the v2 lesson loop below the lesson notes and walkthrough:
 Honest limit after the follow-up pass: multiple-choice, trace, and Python
 write/debug/extend practice items with tests are checked by the app through
 the browser worker. Explain items and project milestones still use an
-explicit learner self-check, labeled in the UI and evidence detail. Other
-languages need their own practice test harness before they can be auto-checked,
-and browser code execution is not a security sandbox.
+explicit learner self-check, labeled in the UI and evidence detail. JavaScript
+write/debug/extend items with tests also run auto-checked now (23 December
+2026); other languages still need their own practice test harness before they
+can be auto-checked, and browser code execution is not a security sandbox.
 
 Tests and checks on 20 December 2026 (after review fixes):
 `tests/lesson-loop.test.js` (15 tests, including fake-DOM mount tests for
@@ -539,8 +540,10 @@ The open practice cards now run real tests where the v2 pack provides them:
   never closed`. Exceptions thrown inside the tested function are captured as
   that test's failure and count toward `fail`/`partial` evidence.
 - Unsupported kinds/languages (for example `explain`, or a future non-Python
-  item) and project milestones keep the existing self-check flow. Multiple-choice
-  and tested code cards read `auto-checked`; self-check cards read `self-check`.
+  and non-JavaScript item) and project milestones keep the existing self-check
+  flow. Multiple-choice and tested code cards read `auto-checked`; self-check
+  cards read `self-check`. JavaScript write/debug/extend items with tests also
+  run auto-checked (see the 23 December 2026 note below).
 
 Checks on 20 December 2026 after review fixes:
 `tests/practice-harness.test.js` (10 tests, including real Python runs for a
@@ -567,6 +570,34 @@ at 390/360 px, and 0 console errors. The full unit suite was not run in this
 pass; media and reviews still had no dedicated Learn UI at that point (media
 and reviews now render in the lesson loop), and the listed
 Phase 2+ gaps remain open.
+
+### JavaScript practice auto-check shipped (23 December 2026)
+
+- `app/practice-harness.js` now lists `javascript` in
+  `PRACTICE_HARNESS_LANGUAGES` alongside Python, so JavaScript `write`,
+  `debug` and `extend` items with `tests: [{args, expected}]` get the same
+  auto-check contract. `buildPracticeHarness` picks the target function from
+  an authored `function name(...)`, `const/let/var name = (...) => ...` or
+  `const name = function ...` declaration in the starter or solution first,
+  then a top-level learner declaration, and returns a bounded error when no
+  function exists. It appends one JavaScript test runner that calls the
+  function with each JSON test case, compares values with strict
+  boolean-aware, key-order-free deep equality, captures thrown errors as
+  that test's failure and prints one marker line with per-test pass, actual
+  value and error text. `parsePracticeHarnessOutput` is shared with Python
+  and stays unchanged. No server, shell or new storage key is used.
+- `app/lesson-loop.js` needed no new code path: supported JavaScript items
+  now render the same editor (`solution.js` / `debug.js` / `extend.js`),
+  `Run tests` button, per-test rows and gated `Show solution` flow, and the
+  default `runPractice` runner passes `harness.language` to `runProgram`, so
+  JavaScript runs in the existing browser worker. Evidence keeps the same
+  mode-aware labels (`Write auto-checked: pass`, and so on).
+- `tests/practice-harness.test.js` adds JavaScript support, build and real
+  Node runs (passing solution, buggy starter, thrown exception, noisy
+  output, strict booleans and object key order); `tests/lesson-loop.test.js`
+  adds a fake-DOM mount test for JavaScript write, debug and extend cards
+  with the rendered `.js` filenames, `JavaScript` label and recorded
+  evidence. Focused run: 41 tests, 41 passed.
 
 ### Boot.dev Path placement and 2.0 lesson contract shipped (20 December 2026)
 

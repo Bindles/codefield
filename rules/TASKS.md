@@ -1,10 +1,18 @@
-## Active: E3 2.0: JavaScript practice auto-check in the lesson loop
+## Active: E4 2.0: Durable Recall question fingerprints
 
-- [ ] Read rules/RULES.md, docs/codefield-2.0-implementation.md practice auto-check section, app/practice-harness.js, app/lesson-loop.js, tests/practice-harness.test.js and tests/lesson-loop.test.js.
-- [ ] Added failing tests in tests/practice-harness.test.js and tests/lesson-loop.test.js for JavaScript write, debug and extend practice items with tests; first run failed on the Python-only support and harness output.
-- [ ] Extended app/practice-harness.js to build and parse JavaScript test runs and wired app/lesson-loop.js to use the harness for JavaScript items alongside Python; no new storage key.
-- [ ] Ran `node --test tests/practice-harness.test.js tests/lesson-loop.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md; ticked E3 in rules/ROADMAP.md (Group E hours 5 of 10 done) and moved card E4 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/market-research-next-version.md fingerprint gap, app/recall-model.js, app/recall-deck.js, app/learn.js, tests/recall.test.js and docs/acceptance-matrix.md.
+- [ ] Added failing tests in tests/recall.test.js for saving a short prompt fingerprint with Recall cards, migrating a legacy `lessonId::q<sectionIndex>` card when the fingerprint matches, rejecting a mismatched fingerprint, and source wiring; first run failed on the missing fingerprint support.
+- [ ] Added the bounded prompt fingerprint to app/recall-model.js and app/recall-deck.js save/read paths so reordered quiz sections keep saved progress; no new storage key.
+- [ ] Ran `node --test tests/recall.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/market-research-next-version.md and docs/acceptance-matrix.md; ticked E4 in rules/ROADMAP.md (Group E hours 6 of 10 done) and moved card E5 steps into rules/TASKS.md.
+
+## Done: E3 2.0: JavaScript practice auto-check in the lesson loop
+
+- [x] Read rules/RULES.md, docs/codefield-2.0-implementation.md practice auto-check section, app/practice-harness.js, app/lesson-loop.js, tests/practice-harness.test.js and tests/lesson-loop.test.js.
+- [x] Added failing tests in tests/practice-harness.test.js and tests/lesson-loop.test.js for JavaScript write, debug and extend practice items with tests; first run failed on the Python-only support and harness output.
+- [x] Extended app/practice-harness.js to build and parse JavaScript test runs (target function discovery, strict deep equality, marker output) and updated the app/lesson-loop.js runner comment; the runner already passes the harness language to the existing browser worker, so JavaScript items use the same editor, Run tests flow and evidence as Python; no new storage key.
+- [x] Ran `node --test tests/practice-harness.test.js tests/lesson-loop.test.js` (41 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2162 tests, 2158 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md; ticked E3 in rules/ROADMAP.md (Group E hours 5 of 10 done) and moved card E4 steps into rules/TASKS.md.
 
 ## Done: E2 U03/C01: Retire the Learn legacy progress mirror
 

@@ -890,6 +890,84 @@ test('mountLessonLoop renders review cards, reveals answers and records pass or 
   mounted.destroy();
 }));
 
+test('mountLessonLoop auto-checks JavaScript write, debug and extend practice items and records evidence', () => withFakeDocument(async () => {
+  const storage = fakeStorage();
+  const calls = [];
+  const runPractice = async ({ item, code, signal }) => {
+    calls.push({ item, code, signal });
+    return {
+      ok: true,
+      passed: 2,
+      total: 2,
+      results: [
+        { index: 0, pass: true, actual: '6', error: '' },
+        { index: 1, pass: true, actual: '0', error: '' }
+      ]
+    };
+  };
+  const tests = [{ args: [[1, 2, 3]], expected: 6 }, { args: [[]], expected: 0 }];
+  const jsLesson = {
+    id: 'js-loop-demo',
+    language: 'javascript',
+    conceptIds: ['predict-before-run'],
+    steps: [{ type: 'predict', title: 'Predict', prompt: 'What prints?' }],
+    practice: [
+      {
+        id: 'js-write', kind: 'write', prompt: 'Write sumAll.', conceptId: 'predict-before-run',
+        starter: 'function sumAll(values) {\n  \n}\n',
+        solution: 'function sumAll(values) {\n  return values.reduce((total, value) => total + value, 0);\n}\n',
+        tests
+      },
+      {
+        id: 'js-debug', kind: 'debug', prompt: 'Fix sumAll.', conceptId: 'predict-before-run',
+        starter: 'function sumAll(values) {\n  return 0;\n}\n',
+        solution: 'function sumAll(values) {\n  return values.reduce((total, value) => total + value, 0);\n}\n',
+        tests
+      },
+      {
+        id: 'js-extend', kind: 'extend', prompt: 'Extend sumAll for an offset.', conceptId: 'predict-before-run',
+        starter: 'function sumAll(values) {\n  return 0;\n}\n',
+        tests
+      }
+    ]
+  };
+  const host = new FakeNode('div');
+  const mounted = mountLessonLoop(host, {
+    lesson: jsLesson,
+    projects: [],
+    storage,
+    now: () => '2026-12-20T00:00:00.000Z',
+    runPractice
+  });
+  const cards = all(host, 'lesson-loop-practice');
+  assert.equal(cards.length, 3);
+  const expectedFiles = { 'js-write': 'solution.js', 'js-debug': 'debug.js', 'js-extend': 'extend.js' };
+  for (const card of cards) {
+    const id = card.dataset.practiceId;
+    assert.match(all(card, 'lesson-loop-meta')[0].textContent, /auto-checked/, id);
+    assert.equal(all(card, 'lesson-loop-editor-tab')[0].textContent, expectedFiles[id]);
+    assert.equal(all(card, 'lesson-loop-editor-lang')[0].textContent, 'JavaScript');
+    const editor = byTag(card, 'textarea')[0];
+    assert.ok(editor, `${id} has a code editor`);
+    assert.equal(findByText(card, 'lesson-loop-action', 'I tried this'), undefined);
+    editor.value = 'function sumAll(values) {\n  return values.reduce((total, value) => total + value, 0);\n}\n';
+    await findByText(card, 'lesson-loop-action', 'Run tests').click();
+    const status = all(card, 'lesson-loop-status')[0];
+    assert.match(status.textContent, /^2 of 2 tests passed\./);
+    assert.equal(all(card, 'lesson-loop-test-result').length, 2);
+  }
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map(call => call.item.language), ['javascript', 'javascript', 'javascript']);
+  assert.deepEqual(calls.map(call => call.item.kind), ['write', 'debug', 'extend']);
+  const evidence = listLearningEvidence(readLearnerState(storage));
+  assert.deepEqual(evidence.map(entry => entry.detail), [
+    'Write auto-checked: pass',
+    'Debug auto-checked: pass',
+    'Extend auto-checked: pass'
+  ]);
+  mounted.destroy();
+}));
+
 test('Learn passes pack review cards from the loaded track to the lesson loop', async () => {
   const fs = await import('node:fs/promises');
   const root = new URL('../', import.meta.url);

@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 3 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 5 of 10 done
 
 ## Cards
 
@@ -139,7 +139,7 @@ Group D hours: 10 of 10 done
 
 ## Group E
 
-Group E hours: 3 of 10 done
+Group E hours: 5 of 10 done
 
 - [x] E1 U03/C01: Rustlings lab shared learner state (2h)
   Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
@@ -151,7 +151,7 @@ Group E hours: 3 of 10 done
   files: app/learn.js, app/learn-progress.js, app/learner-state-migrate.js, tests/learn-hub.test.js, tests/learn-path-picker.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/learn-hub.test.js tests/learn-path-picker.test.js` passes and proves Learn no longer writes `codefield.learn.v1`, legacy profiles still migrate once, and ledger reads continue; closes the `docs/learn-hub.md` honest gap on the old Learn mirror; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] E3 2.0: JavaScript practice auto-check in the lesson loop (2h)
+- [x] E3 2.0: JavaScript practice auto-check in the lesson loop (2h)
   Extend the lesson-loop practice harness from Python to JavaScript write, debug and extend items with tests, so JavaScript pack practice gets real pass and fail checks instead of a self-check.
   files: app/practice-harness.js, app/lesson-loop.js, tests/practice-harness.test.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
   done when: `node --test tests/practice-harness.test.js tests/lesson-loop.test.js` passes with JavaScript harness support, real JavaScript test runs, bounded results and lesson-loop wiring; closes the JavaScript part of the `docs/codefield-2.0-implementation.md` honest limit "Other languages need their own practice test harness"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
