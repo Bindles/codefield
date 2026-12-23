@@ -110,10 +110,16 @@ Wired pages:
   start, stop, reset, and idle notes stay short plain text.
 
 Remaining gaps: other routes keep their local dialogs or plain text until
-their surface cards adopt the adapter. The journey browser check now has a
-Playground note assertion, but it was not run because this pass must not
-start the app server. No rendered browser state was visually checked in this
-pass.
+their surface cards adopt the adapter. The journey browser check now asserts
+the Playground stale note, and it ran and passed on 23 December 2026 against
+a local server at `http://127.0.0.1:8765` started with `CODEFIELD_PORT=8765
+node server.js` after `npm run build`. The Playground step passed 7 browser
+checks, including `Playground note uses the shared status message`
+(`stale | Run again | ./problems-v2.html?mode=problem`), and the whole
+browser journey passed 6/6 steps with 0 console errors and 0 failed local
+requests. The failed and offline Playground notes were not clicked in the
+browser, and other R02 states, quota and migration states, and visual review
+remain open.
 
 ## Verification and honest status
 

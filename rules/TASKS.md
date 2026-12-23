@@ -1,4 +1,16 @@
-No active Group E card. All seven safe Group E cards (E1-E7, 10 of 10 hours) are done, so Group E is complete. The only cards left open in the roadmap are A4/A7/B5, which need Nick, a live browser check, live network access or a push.
+No active card. Group E is complete (E1-E7, 10 of 10 hours) and A4 is now done with its browser check. The only cards left open in the roadmap are A7 and B5, which need live network access to Compiler Explorer / Rust Playground and Nick's review of the remote fallback results.
+
+## Done: A4 R02: Playground status note and browser check
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row R02, docs/state-rule.md and docs/AGENT-WORKFLOW.md.
+- [x] Found that Playground `#execution-note` used legacy plain text for stale, failed, and offline runtime notes, and `tools/journey-browser.mjs` did not assert the Playground note.
+- [x] Wired `renderPlaygroundStatus` in `app/app.js` through `renderStatus` for stale, failed, and offline notes. Added a stale-note assertion to the Playground step in `tools/journey-browser.mjs`.
+- [x] Added the test 'Playground renders the shared status message in its runtime note' and updated the seeded-check expectations in tests/state-rule.test.js to four wired pages.
+- [x] Ran `node --test tests/state-rule.test.js` (13 passed, 0 failed; the earlier Learn dirty-tree failure is gone after B2) and `node tools/status-rule-check.mjs` (15 seeded messages, 4 wired pages, 7 states, 0 errors).
+- [x] Started a local server on 23 December 2026 with `CODEFIELD_PORT=8765 node server.js` after `npm run build`, ran `node tools/journey-gate.mjs --browser`: passed, 6/6 browser steps, Playground step 7 browser checks including `Playground note uses the shared status message` (`stale | Run again | ./problems-v2.html?mode=problem`), 0 console errors, 0 failed local requests; evidence in `.cache/qa/journey-browser/latest.json` and `.cache/qa/journey-gate.json`; stopped the server after the check.
+- [x] Ran `node --test tests/state-rule.test.js tests/journey-gate.test.js` (23 passed, 0 failed), `node tools/status-rule-check.mjs` (0 errors), `node tools/journey-gate.mjs` (passed), `node tools/claims-check.mjs` (passed) and `npm test` (2176 tests, 2172 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/state-rule.md and the R02 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked A4 in rules/ROADMAP.md.
+
 
 ## Done: E7 C01: Track pages share the next-lesson helper
 
@@ -215,18 +227,6 @@ waiting on Nick: covered by card B5; end-to-end remote fallback evidence needs n
 - [x] Ran `node --test tests/trace-goldens.test.js`: 10 passed, 0 failed; `node tools/surface-map-check.mjs`: 0 errors; `node --test tests/journey-gate.test.js`: 10 passed; `npm run build`: exit 0; `npm test`: 2122 tests, 2110 passed, 8 failed — same 8 pre-existing failures, no new failure.
 - [x] Updated `docs/acceptance-matrix.md` T01 row and the T01 section in `docs/unified-app-tasklist.md` with the panel result and the step-level output gap.
 - [x] Ticked this card A5 in rules/ROADMAP.md and moved card A6 steps into rules/TASKS.md.
-
-## Waiting: A4 R02: Playground status note and browser check
-
-waiting on Nick: `tests/state-rule.test.js` has one pre-existing failure from the dirty `app/learn.js` tree (Learn no longer renders `no-results` outside this card), and the extended journey browser check needs the local app server started, which this run must not do.
-
-- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row R02, docs/state-rule.md and docs/AGENT-WORKFLOW.md.
-- [x] Found that Playground `#execution-note` used legacy plain text for stale, failed, and offline runtime notes, and `tools/journey-browser.mjs` did not assert the Playground note.
-- [x] Wired `renderPlaygroundStatus` in `app/app.js` through `renderStatus` for stale, failed, and offline notes. Added a stale-note assertion to the Playground step in `tools/journey-browser.mjs`. The browser check was not run.
-- [x] Added the test 'Playground renders the shared status message in its runtime note' and updated the seeded-check expectations in tests/state-rule.test.js to four wired pages. First run failed; now 12 tests, 11 pass, 1 pre-existing fail (`learn.html` dirty tree mismatch), and the new test passes.
-- [x] Ran `node --test tests/state-rule.test.js`: 11 passed, 1 pre-existing failed; `node tools/status-rule-check.mjs`: 15 seeded messages across 4 wired pages, 7 states, 1 pre-existing error (Learn dirty tree); `node tools/surface-map-check.mjs`: 0 errors; `npm run build`: exit 0; `node --test tests/journey-gate.test.js`: 10 passed; `npm test`: 2121 tests, 2108 passed, 8 failed — same 8 pre-existing failures, no new failure.
-- [x] Updated docs/state-rule.md and the R02 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
-- [ ] Tick this card A4 in rules/ROADMAP.md and move card A5 steps into rules/TASKS.md. Blocked: the card done-when is not true yet.
 
 ## Done: A3 C02: Practice loop UI (LC06) and LC10
 

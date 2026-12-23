@@ -20,7 +20,7 @@ Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 10 of 10 done
   files: app/practice-loop.js, tests/practice-loop.test.js, tools/practice-loop-check.mjs
   done when: `node --test tests/practice-loop.test.js` passes and the practice check reports the wired flow.
 
-- [ ] A4 R02: Playground status note and browser check
+- [x] A4 R02: Playground status note and browser check
   Use the shared status messages in Playground and extend the browser journey check.
   files: app/status-message.js, app/status-view.js, tools/status-rule-check.mjs, tools/journey-browser.mjs
   done when: `node --test tests/state-rule.test.js` passes and the journey browser check covers the Playground note.
