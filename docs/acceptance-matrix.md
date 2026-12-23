@@ -72,7 +72,7 @@ Evidence files:
 
 ## Tested
 
-- Full test suite (`npm test`): 2168 tests, 2164 pass, 0 fail, 4 skipped,
+- Full test suite (`npm test`): 2172 tests, 2168 pass, 0 fail, 4 skipped,
   plus 1/1 browser check pass; the 2 pre-existing failures were cleared by B1/B2.
 - 2.0 Learn lesson-loop media (`D4`, 23 December 2026): `app/lesson-loop.js`
   normalizes pack `media[]` for the active lesson with bounds and rejects bad
@@ -113,6 +113,17 @@ Evidence files:
   `app/offline-recall-index.js` were regenerated with `tools/build-content-index.js`
   so all 562 indexed cards carry the fingerprint. Rendered reorder behaviour in
   a browser was not part of this pass.
+- 2.0 code-reading mistakes feed weak-concept evidence (`E5`, 23 December 2026):
+  `app/recall-model.js` adds `recallEvidenceInput` and `recordRecallEvidence`,
+  which turn a Recall answer on a concept card (wrong or right) into a
+  `learning.evidence` event with `source: recall`, the card concept and level,
+  and a duplicate-safe source id (`recall:<cardId>:<result>@<attempt>`);
+  `app/recall-deck.js` records evidence for choice answers and for open-card
+  ratings (Again = fail, other ratings = pass) in the shared ledger;
+  `tests/recall.test.js` covers mapping, wrong and right evidence, dedupe and
+  source wiring; `tests/learning-evidence.test.js` covers validation, dedupe
+  and the corrected answer. A rendered deck flow in a browser was not part of
+  this pass.
 - App build (`npm run build`): passed after B4 and rebuilt the route bundles
   (30 route entries, 430 JS files, 12860 KiB; 33 CSS files, 5436 KiB);
   `node --test tests/route-build.test.js`: 6/6 pass.

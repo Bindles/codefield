@@ -23,7 +23,9 @@ import {
   previewReviewInterval,
   questionFingerprint,
   recallCardId,
+  recallEvidenceInput,
   reconcileRecallCards,
+  recordRecallEvidence,
   recallCardKindLabel,
   recallQueue,
   recallSummary,
@@ -31,6 +33,8 @@ import {
   reviewRecallCard,
   saveRecallState
 } from '../app/recall-model.js';
+import {listLearningEvidence} from '../app/learning-evidence.js';
+import {readLearnerState} from '../app/learner-state.js';
 
 const now = new Date(2026, 11, 2, 12, 0, 0).getTime();
 const day = 24 * 60 * 60 * 1000;
@@ -512,6 +516,74 @@ test('Recall deck and Learn pass prompt fingerprints and reconcile cards on load
   assert.match(learn, /questionFingerprint\(section\.question\)/);
   assert.match(learn, /captureQuizAnswer\(storage, cardId, index, index === section\.answer, undefined, \{fingerprint: questionFingerprint\(section\.question\)\}\)/);
   assert.match(learn, /reconcileRecallCards\(recallState, recallCards\)/);
+});
+
+test('recallEvidenceInput turns a code-reading Recall card into source recall evidence', () => {
+  const card = {
+    id: 'evidence::debugging-with-tests::spot-bug::only-run',
+    kind: 'spot-bug',
+    conceptId: 'debugging-with-tests',
+    evidenceLevel: 'debug',
+    question: 'A debug check is still open.'
+  };
+  const wrong = recallEvidenceInput(card, {result: 'fail', at: '2026-12-23T10:00:00.000Z', attempt: 'a1'});
+  assert.deepEqual({
+    conceptId: wrong.conceptId,
+    level: wrong.level,
+    result: wrong.result,
+    source: wrong.source,
+    sourceId: wrong.sourceId
+  }, {
+    conceptId: 'debugging-with-tests',
+    level: 'debug',
+    result: 'fail',
+    source: 'recall',
+    sourceId: 'recall:evidence::debugging-with-tests::spot-bug::only-run:fail@a1'
+  });
+  assert.match(wrong.detail, /Recall spot-bug fail/);
+  const right = recallEvidenceInput(card, {result: 'pass', at: '2026-12-23T10:05:00.000Z', attempt: 'a2'});
+  assert.equal(right.result, 'pass');
+  assert.notEqual(right.sourceId, wrong.sourceId);
+  const traceLevel = recallEvidenceInput({id: 'c', kind: 'spot-bug', conceptId: 'tracing-state', evidenceLevel: 'trace'}, {result: 'fail'});
+  assert.equal(traceLevel.level, 'trace');
+  assert.equal(recallEvidenceInput(card, {result: 'correct'}).result, 'pass');
+  assert.equal(recallEvidenceInput({id: 'plain-quiz', kind: 'quiz'}, {result: 'fail'}), null, 'a card without a concept saves no evidence');
+  assert.equal(recallEvidenceInput(null, {result: 'fail'}), null);
+});
+
+test('recordRecallEvidence writes wrong and right code-reading evidence once and dedupes repeats', () => {
+  const storage = storageHarness();
+  const card = {
+    id: 'evidence::debugging-with-tests::spot-bug::only-run',
+    kind: 'spot-bug',
+    conceptId: 'debugging-with-tests',
+    evidenceLevel: 'debug',
+    question: 'A debug check is still open.'
+  };
+  const first = recordRecallEvidence(storage, card, {result: 'fail', attempt: 'a1', now});
+  assert.equal(first.applied, true);
+  const repeat = recordRecallEvidence(storage, card, {result: 'fail', attempt: 'a1', now});
+  assert.equal(repeat.applied, false);
+  assert.equal(repeat.reason, 'duplicate');
+  const right = recordRecallEvidence(storage, card, {result: 'pass', attempt: 'a2', now: now + 5000});
+  assert.equal(right.applied, true);
+  const list = listLearningEvidence(readLearnerState(storage));
+  assert.deepEqual(list.map(item => item.result), ['fail', 'pass']);
+  assert.deepEqual(list.map(item => item.source), ['recall', 'recall']);
+  assert.deepEqual(list.map(item => item.conceptId), ['debugging-with-tests', 'debugging-with-tests']);
+  assert.equal(list[0].level, 'debug');
+  assert.ok(storage.getItem('codefield.learner.v1'), 'evidence goes to the shared ledger');
+  assert.equal(storage.getItem('codefield.recall.v2'), null, 'evidence does not write the recall key');
+  assert.equal(recordRecallEvidence(storage, {id: 'no-concept', kind: 'quiz'}, {result: 'fail'}).applied, false);
+});
+
+test('Recall deck records code-reading evidence for wrong and right answers', async () => {
+  const {readFileSync} = await import('node:fs');
+  const deck = readFileSync(new URL('../app/recall-deck.js', import.meta.url), 'utf8');
+  assert.match(deck, /recordRecallEvidence\(storage, card/);
+  assert.match(deck, /result: session\.correct \? 'pass' : 'fail'/);
+  assert.match(deck, /isOpenRecallCard\(card\)/);
+  assert.match(deck, /result: chosen\.id === 'again' \? 'fail' : 'pass'/);
 });
 
 test('evidence cards derive a source lesson link and close after a later passing check', () => {

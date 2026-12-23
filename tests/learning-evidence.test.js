@@ -16,6 +16,7 @@ import {
   writeLearnerState
 } from '../app/learner-state.js';
 import { LEGACY_KEYS, migrateLearnerState } from '../app/learner-state-migrate.js';
+import { recallEvidenceInput } from '../app/recall-model.js';
 
 function memoryStorage(initial = {}) {
   const data = new Map(Object.entries(initial));
@@ -168,6 +169,32 @@ test('the same concept, level, source and sourceId records once even with a new 
   }, {now: NOW});
   assert.equal(sameLevelNewSource.applied, true);
   assert.equal(Object.keys(sameLevelNewSource.state.activity).length, 3);
+});
+
+test('code-reading recall evidence validates, records wrong and right once, and dedupes', () => {
+  const card = {
+    id: 'evidence::tracing-state::spot-bug::reading-code',
+    kind: 'spot-bug',
+    conceptId: 'tracing-state',
+    evidenceLevel: 'trace'
+  };
+  const wrong = recallEvidenceInput(card, {result: 'fail', at: NOW, attempt: 'a1'});
+  assert.equal(normalizeLearningEvidence(wrong).ok, true);
+  const first = recordLearningEvidence({}, wrong, {now: NOW});
+  assert.equal(first.applied, true);
+  assert.equal(first.evidence.source, 'recall');
+  assert.equal(first.evidence.conceptId, 'tracing-state');
+  assert.equal(first.evidence.level, 'trace');
+  assert.equal(first.evidence.result, 'fail');
+  const duplicate = recordLearningEvidence(first.state, wrong, {now: NOW});
+  assert.equal(duplicate.applied, false);
+  assert.equal(duplicate.reason, 'duplicate');
+  const right = recallEvidenceInput(card, {result: 'pass', at: '2026-12-18T12:05:00.000Z', attempt: 'a2'});
+  const corrected = recordLearningEvidence(first.state, right, {now: NOW});
+  assert.equal(corrected.applied, true);
+  const list = listLearningEvidence(corrected.state);
+  assert.deepEqual(list.map(item => item.result), ['fail', 'pass']);
+  assert.equal(list[0].sourceId, 'recall:evidence::tracing-state::spot-bug::reading-code:fail@a1');
 });
 
 test('evidence persists through the one ledger key and lists in chronological order', () => {

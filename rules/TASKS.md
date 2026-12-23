@@ -1,10 +1,18 @@
-## Active: E5 2.0: Code-reading mistakes feed weak-concept evidence
+## Active: E6 2.0: 7 and 30 day delayed review measure
 
-- [ ] Read rules/RULES.md, docs/market-research-next-version.md code-reading gap, app/recall-model.js, app/recall-deck.js, app/learning-evidence.js, tests/recall.test.js and tests/learning-evidence.test.js.
-- [ ] Added failing tests for a wrong Recall spot-bug or code-reading answer recording `learning.evidence` with the card concept and source, a correct answer recording pass evidence, duplicate-safe ids and source wiring; first run failed on the missing helper.
-- [ ] Added the ledger evidence helper in app/recall-model.js and wired app/recall-deck.js answers and ratings to record code-reading evidence without duplicate credits; no new storage key.
-- [ ] Ran `node --test tests/recall.test.js tests/learning-evidence.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/market-research-next-version.md and docs/acceptance-matrix.md; ticked E5 in rules/ROADMAP.md (Group E hours 7 of 10 done) and moved card E6 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/learning-measure.md, docs/codefield-2.0-implementation.md delayedReviewRate note, app/recall-model.js, app/recall-deck.js, app/learning-measure.js, tests/recall.test.js and tests/learning-measure.test.js.
+- [ ] Added failing tests for a bounded review log in Recall state, real 7 and 30 day delayed recall rates in the local learning report, the proxy fallback when no log exists and report validation; first run failed on the missing log and rates.
+- [ ] Added the bounded review log to app/recall-model.js and computed real 7 and 30 day delayed recall rates in app/learning-measure.js with the old proxy fallback; no new storage key.
+- [ ] Ran `node --test tests/recall.test.js tests/learning-measure.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/learning-measure.md and docs/codefield-2.0-implementation.md; ticked E6 in rules/ROADMAP.md (Group E hours 9 of 10 done) and moved card E7 steps into rules/TASKS.md.
+
+## Done: E5 2.0: Code-reading mistakes feed weak-concept evidence
+
+- [x] Read rules/RULES.md, docs/market-research-next-version.md code-reading gap, app/recall-model.js, app/recall-deck.js, app/learning-evidence.js, tests/recall.test.js and tests/learning-evidence.test.js.
+- [x] Added failing tests for a wrong Recall spot-bug or code-reading answer recording `learning.evidence` with the card concept and source, a correct answer recording pass evidence, duplicate-safe ids and source wiring; first run failed on the missing helper.
+- [x] Added `recallEvidenceInput` / `recordRecallEvidence` in app/recall-model.js and wired app/recall-deck.js choice answers and open-card ratings to record code-reading evidence in the shared ledger; no new storage key.
+- [x] Ran `node --test tests/recall.test.js tests/learning-evidence.test.js` (31 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2172 tests, 2168 passed, 4 skipped, 0 failed; browser check 1 passed; first full run hit 3 transient Python spawn timeouts that passed on rerun).
+- [x] Updated docs/market-research-next-version.md and docs/acceptance-matrix.md; ticked E5 in rules/ROADMAP.md (Group E hours 7 of 10 done) and moved card E6 steps into rules/TASKS.md.
 
 ## Done: E4 2.0: Durable Recall question fingerprints
 

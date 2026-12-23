@@ -22,6 +22,7 @@ import {
   recallSummary,
   reconcileRecallCards,
   recordRecallChoice,
+  recordRecallEvidence,
   reviewRecallCard,
   saveRecallState,
   setRecallNote
@@ -401,7 +402,9 @@ export function mountRecallDeck(host, options = {}) {
     session.answered = true;
     session.choice = index;
     session.correct = index === card.answer;
+    const answeredAt = Date.now();
     recordRecallChoice(state, card.id, index, session.correct, undefined, {fingerprint: questionFingerprint(card.question)});
+    recordRecallEvidence(storage, card, {result: session.correct ? 'pass' : 'fail', attempt: String(answeredAt), now: answeredAt});
     saveRecallState(storage, state);
     renderSession(true);
   }
@@ -410,7 +413,11 @@ export function mountRecallDeck(host, options = {}) {
     if (!session?.answered) return;
     const chosen = session.correct ? rating : RECALL_RATINGS[0];
     clearTimeout(noteTimer);
+    const ratedAt = Date.now();
     reviewRecallCard(state, card.id, chosen.id, undefined, {fingerprint: questionFingerprint(card.question)});
+    if (isOpenRecallCard(card)) {
+      recordRecallEvidence(storage, card, {result: chosen.id === 'again' ? 'fail' : 'pass', attempt: String(ratedAt), now: ratedAt});
+    }
     saveRecallState(storage, state);
     session.reviewed.push({
       id: card.id,

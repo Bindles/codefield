@@ -13,6 +13,8 @@
 // No DOM and no browser storage live here. The UI and persistence wrap this.
 
 import {evidenceRank, getConcept} from './learning-graph.js';
+import {recordLearningEvidence} from './learning-evidence.js';
+import {readLearnerState, writeLearnerState} from './learner-state.js';
 
 export const RECALL_VERSION = 2;
 export const RECALL_STORAGE_KEY = 'codefield.recall.v2';
@@ -539,6 +541,55 @@ export function captureQuizAnswer(storage, cardId, choice, correct, now = Date.n
   if (!card) return null;
   const saved = saveRecallState(storage, state);
   return {state, card, saved};
+}
+
+const RECALL_EVIDENCE_LEVELS = Object.freeze({
+  quiz: 'recognize',
+  predict: 'predict',
+  'next-step': 'predict',
+  trace: 'trace',
+  'spot-bug': 'debug',
+  debug: 'debug',
+  explain: 'explain',
+  write: 'build',
+  checkpoint: 'build',
+  bug: 'debug',
+  problem: 'build'
+});
+
+/** Convert a Recall answer on a concept card into a shared learning.evidence input. */
+export function recallEvidenceInput(card, {result = 'fail', at = new Date().toISOString(), attempt = ''} = {}) {
+  if (!card || typeof card !== 'object') return null;
+  const conceptId = cleanText(card.conceptId, 80);
+  if (!conceptId || !getConcept(conceptId)) return null;
+  const kind = cleanText(card.kind, 30).toLowerCase() || 'quiz';
+  const level = cleanText(card.evidenceLevel, 30).toLowerCase() || RECALL_EVIDENCE_LEVELS[kind] || '';
+  if (!level) return null;
+  const outcome = result === 'pass' || result === 'correct' ? 'pass' : result === 'partial' ? 'partial' : 'fail';
+  const cardId = cleanText(card.id, 160) || cleanText(card.sourceId, 160);
+  if (!cardId) return null;
+  const suffix = cleanText(attempt, 60);
+  const sourceId = cleanText(`recall:${cardId}:${outcome}${suffix ? `@${suffix}` : ''}`, 240);
+  return {
+    conceptId,
+    level,
+    result: outcome,
+    source: 'recall',
+    sourceId,
+    detail: cleanText(`Recall ${kind} ${outcome}${card.question ? `: ${card.question}` : ''}`, 700),
+    at
+  };
+}
+
+/** Record one Recall code-reading answer as learning.evidence in the shared ledger. */
+export function recordRecallEvidence(storage, card, {result = 'fail', attempt = '', now = Date.now()} = {}) {
+  const at = new Date(timestamp(now) || now).toISOString();
+  const input = recallEvidenceInput(card, {result, attempt, at});
+  if (!input) return {state: null, applied: false, reason: 'invalid', record: null, evidence: null};
+  const state = readLearnerState(storage);
+  const recorded = recordLearningEvidence(state, {...input, surface: 'learn'}, {now: at});
+  if (recorded.applied) writeLearnerState(storage, recorded.state, {now: at});
+  return recorded;
 }
 
 export function setRecallNote(state, cardId, note) {

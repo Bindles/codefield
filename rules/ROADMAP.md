@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 6 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 7 of 10 done
 
 ## Cards
 
@@ -139,7 +139,7 @@ Group D hours: 10 of 10 done
 
 ## Group E
 
-Group E hours: 6 of 10 done
+Group E hours: 7 of 10 done
 
 - [x] E1 U03/C01: Rustlings lab shared learner state (2h)
   Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
@@ -161,7 +161,7 @@ Group E hours: 6 of 10 done
   files: app/recall-model.js, app/recall-deck.js, app/learn.js, tests/recall.test.js, docs/market-research-next-version.md, docs/acceptance-matrix.md
   done when: `node --test tests/recall.test.js` passes with fingerprint save, matching legacy migration, mismatch rejection and source wiring; closes the durable question fingerprint gap in `docs/market-research-next-version.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] E5 2.0: Code-reading mistakes feed weak-concept evidence (1h)
+- [x] E5 2.0: Code-reading mistakes feed weak-concept evidence (1h)
   Record a wrong Recall spot-bug or code-reading answer as `learning.evidence` with the card concept and source, so Today and the review deck can show the weak concept, with duplicate-safe IDs.
   files: app/recall-model.js, app/recall-deck.js, app/learning-evidence.js, tests/recall.test.js, tests/learning-evidence.test.js, docs/market-research-next-version.md, docs/acceptance-matrix.md
   done when: `node --test tests/recall.test.js tests/learning-evidence.test.js` passes with wrong and right code-reading evidence, dedupe and source wiring; closes the code-reading mistakes gap in `docs/market-research-next-version.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
