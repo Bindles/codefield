@@ -6,6 +6,7 @@ import {paths as originalPaths} from './learning-paths-data.js';
 import {languages,languageOptions} from './languages.js';
 import {contentPaths} from './content/path-index.js';
 import {catalogPathProblems} from './catalog-path-problems.js';
+import {learningPathsSnapshot} from './learner-state-migrate.js';
 
 const paths=[...originalPaths,...extraPaths,...contentPaths];
 const $=selector=>document.querySelector(selector);
@@ -97,8 +98,10 @@ let recallDeck=null;
 let recallAutoStarted=false;
 let supportObserver=null;
 let renderVersion=0;
-let store={attempts:{},solutions:[]};
-try {store={...store,...JSON.parse(localStorage.getItem('codefield.practice.v1') || '{}')};}catch{}
+const browserStorage=()=>{try{return window.localStorage}catch{return null}};
+const ledgerSnapshot=learningPathsSnapshot(browserStorage());
+let store={attempts:ledgerSnapshot.attempts||{},solutions:ledgerSnapshot.solutions||[]};
+const learnProgress=ledgerSnapshot.learnProgress||{completed:{}};
 languageOptions(language,Object.hasOwn(languages,params.get('language'))?params.get('language'):'javascript');
 const node=(tag,text,className)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;if(className)element.className=className;return element;};
 const link=(text,href,className)=>{const a=node('a',text,className);a.href=href;return a;};
@@ -304,13 +307,11 @@ function mountSupport(options){
     if(version!==renderVersion||!support.isConnected)return;
     const {mountStudyBoard}=board;
     const {mountRecallDeck}=deck;
-    const {buildLedgerCards,completedLessonIds,loadRecallState}=recallModel;
+    const {buildLedgerCards,completedLessonIds,normalizeRecallState}=recallModel;
     const {mountLearningLoop}=loop;
     const {curriculumIndex}=curriculumIndexModule;
     const {recallCards}=recallIndexModule;
     const {curriculum:coreCurriculum}=curriculumModule;
-    let learnProgress={completed:{}};
-    try {learnProgress=JSON.parse(localStorage.getItem('codefield.learn.v1') || '{}') || {completed:{}};}catch{}
     const recallCompleted=completedLessonIds(learnProgress);
     const priorityLessonId=selected.lessons?.[activeIndex>=0?activeIndex:selected.stages.length-1] || selected.lesson;
     if(priorityLessonId)recallCompleted.add(priorityLessonId);
@@ -345,7 +346,7 @@ function mountSupport(options){
     }:null;
     learningLoop=mountLearningLoop(loopHost,{
       next:()=>{
-        const state=loadRecallState((()=>{try{return window.localStorage}catch{return null}})());
+        const state=normalizeRecallState(ledgerSnapshot.recall || {});
         return {
         state,
         cards:[...stageCards,...buildLedgerCards(state)],
@@ -358,7 +359,7 @@ function mountSupport(options){
         hrefs:{recall:'./learning-paths.html?'+new URLSearchParams({path:selected.id,language:language.value,recall:'1'}),learn:'./learn.html',practice:'./problems-v2.html',bug:'./bug-hunt.html'}
         };
       },
-      map:()=>({stages:masteryStages,state:loadRecallState((()=>{try{return window.localStorage}catch{return null}})())})
+      map:()=>({stages:masteryStages,state:normalizeRecallState(ledgerSnapshot.recall || {})})
     });
     if(new URLSearchParams(location.search).get('recall')==='1'&&!recallAutoStarted){
       recallAutoStarted=true;

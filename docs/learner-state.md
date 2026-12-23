@@ -203,6 +203,8 @@ Migration is additive and idempotent:
 - Learning Lab state migration from `codefield.learninglab.v1`, ledger-only
   writes, old-key preservation, newer-ledger priority, and source wiring in
   `tests/learning-lab.test.js`.
+- Learning Paths migration and ledger-backed attempts, completions, and recall
+  snapshot in `tests/learn-hub.test.js`.
 
 ## Performance
 
@@ -234,8 +236,11 @@ These are model timings, not a browser profile. Values vary by machine.
 - Learning Lab myth, interleave, and planner state now uses the ledger through
   `readLearningLabState` / `writeLearningLabState`; `codefield.learninglab.v1`
   migrates once through `migrateLearnerState` and stays read-only.
+- `app/learning-paths.js` now reads attempts, lesson completions, and the recall
+  snapshot from `learningPathsSnapshot(storage)` after migration instead of
+  reading `codefield.practice.v1` and `codefield.learn.v1` directly.
 - Other bundled pages still write their old keys and do not call this ledger
-  yet: Learning Paths, Book Studio, and Rustlings.
+  yet: Book Studio and Rustlings.
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by

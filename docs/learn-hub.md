@@ -90,6 +90,10 @@ language when a lesson opens.
   U03 ledger. The old key is no longer the only source for the Lab meter, but
   it is not gone yet; removing the legacy mirror waits for the remaining
   Rustlings fields to move into U03.
+- `learning-paths.js` now reads its Practice attempts, Learn completions, and
+  recall snapshot from `learningPathsSnapshot(storage)` in the U03 ledger after
+  one-time migration, instead of reading `codefield.practice.v1` or
+  `codefield.learn.v1` directly.
 - `learning-lab-state.js` now reads and writes the Learning Lab myth,
   interleave, and planner state in the U03 ledger; `codefield.learninglab.v1`
   migrates once and is never written.

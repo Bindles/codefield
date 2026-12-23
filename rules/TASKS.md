@@ -1,10 +1,10 @@
-## Current: C2 U03/C01: Learning Paths shared learner state (2h)
+## Current: C3 U05: Practice shared run contract (2h)
 
-- [ ] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, app/learning-paths.js, app/recall-model.js and tests/learn-hub.test.js.
-- [ ] Add failing tests for migration of Practice attempts, Learn completions and recall into the ledger, ledger-backed reads, and Learning Paths source wiring in tests/learn-hub.test.js.
-- [ ] Replace the direct old-key reads in app/learning-paths.js with a migrated ledger snapshot and normalize recall from the ledger.
-- [ ] Run `node --test tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (0 failures).
-- [ ] Update docs/learn-hub.md, docs/learner-state.md, docs/unified-app-tasklist.md (U03 and C01) and docs/acceptance-matrix.md; tick C2 in rules/ROADMAP.md and move C3 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/run-contract.md, docs/unified-app-tasklist.md U05, app/practice.js, app/run-result.js and tests/run-output.test.js.
+- [ ] Add failing tests for Practice success, wrong-answer, error, timeout, stopped and stale contract outcomes and Practice source wiring in tests/run-output.test.js.
+- [ ] Wrap every Practice manual and live run outcome with `withRunContract` and pass the contract through `manualLifecycle` / `autoLifecycle` settles and draft-run records.
+- [ ] Run `node --test tests/run-output.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (0 failures).
+- [ ] Update docs/run-contract.md, docs/unified-app-tasklist.md (U05) and docs/acceptance-matrix.md; tick C3 in rules/ROADMAP.md and move C4 steps into rules/TASKS.md.
 
 Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 
@@ -12,6 +12,14 @@ Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 - [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
 
 No other safe Group B card remains.
+
+## Done: C2 U03/C01: Learning Paths shared learner state
+
+- [x] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, app/learning-paths.js, app/recall-model.js and tests/learn-hub.test.js.
+- [x] Added failing tests for migration of Practice attempts, Learn completions and recall into the ledger, ledger-backed reads, and Learning Paths source wiring in tests/learn-hub.test.js; first run failed on the missing helper and old-key reads.
+- [x] Added `learningPathsSnapshot(storage)` in app/learner-state-migrate.js and replaced the direct old-key reads in app/learning-paths.js with the migrated ledger snapshot and normalized recall from the ledger.
+- [x] Ran `node --test tests/learn-hub.test.js` (15 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (0 failures after updating the U03 claims fixture).
+- [x] Updated docs/learn-hub.md, docs/learner-state.md, docs/unified-app-tasklist.md (U03 and C01) and docs/acceptance-matrix.md; ticked C2 in rules/ROADMAP.md (Group C hours 4 of 10 done) and moved C3 steps into rules/TASKS.md.
 
 ## Done: C1 U03/C01: Learning Lab shared learner state
 

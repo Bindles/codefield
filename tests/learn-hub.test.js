@@ -19,7 +19,7 @@ import {
 } from '../app/learn-hub.js';
 import { resolveContext, readSavedContext } from '../app/session-context.js';
 import { emptyLearnerState, readLearnerState, recordLessonCompletion, solvedProblemKeys } from '../app/learner-state.js';
-import { LEGACY_KEYS, migrateLearnerState, recordBugHuntSolve, saveBugHuntDraft } from '../app/learner-state-migrate.js';
+import { LEGACY_KEYS, learningPathsSnapshot, migrateLearnerState, recordBugHuntSolve, saveBugHuntDraft } from '../app/learner-state-migrate.js';
 import { curriculum as coreCurriculum } from '../app/curriculum.js';
 import { curriculumIndex } from '../app/content/curriculum-index.js';
 import { checkLearnHub } from '../tools/learn-hub-check.mjs';
@@ -303,6 +303,46 @@ test('Bug Hunt reads and writes the shared learner ledger', async () => {
   const solved = recordBugHuntSolve(storage, { packId: 'py-stale-window', now: '2026-12-20T10:05:00.000Z' });
   assert.equal(solved.applied, true);
   assert.equal(readLearnerState(storage).progress.labs['bug-hunt:py-stale-window'].passed, true);
+});
+
+test('Learning Paths reads attempts, completions and recall from the migrated ledger', async () => {
+  const practice = JSON.stringify({ attempts: { 'two-sum': { passed: true, runs: 2, at: '2026-12-23T10:00:00.000Z', language: 'javascript' } }, solutions: [{ slug: 'valid-parens', passed: true }] });
+  const learn = JSON.stringify({ completed: { welcome: '2026-12-23T09:00:00.000Z', 'arrays:rust': '2026-12-23T09:30:00.000Z' } });
+  const recall = JSON.stringify({ cards: { 'welcome::q0': { seen: true, attempts: 1 } }, history: { '2026-12-23': 2 } });
+  const storage = memoryStorage({
+    [LEGACY_KEYS.practice]: practice,
+    [LEGACY_KEYS.learn]: learn,
+    [LEGACY_KEYS.recall]: recall
+  });
+
+  const snapshot = learningPathsSnapshot(storage);
+  assert.equal(snapshot.attempts['two-sum'].passed, true);
+  assert.equal(snapshot.attempts['two-sum'].runs, 2);
+  assert.equal(snapshot.solutions[0].slug, 'valid-parens');
+  assert.equal(snapshot.learnProgress.completed.welcome, '2026-12-23T09:00:00.000Z');
+  assert.equal(snapshot.learnProgress.completed.arrays, '2026-12-23T09:30:00.000Z');
+  assert.equal(snapshot.recall.cards['welcome::q0'].seen, true);
+  assert.ok(storage.getItem('codefield.learner.v1'), 'snapshot migrates into the ledger');
+  assert.equal(storage.getItem(LEGACY_KEYS.practice), practice, 'old Practice key stays untouched');
+  assert.equal(storage.getItem(LEGACY_KEYS.learn), learn, 'old Learn key stays untouched');
+  assert.equal(storage.getItem(LEGACY_KEYS.recall), recall, 'old Recall key stays untouched');
+
+  const ledger = JSON.stringify({ version: 1, progress: { problems: { 'two-sum': { slug: 'two-sum', passed: false, runs: 3, at: '', language: 'python' } } } });
+  const withLedger = memoryStorage({ [LEGACY_KEYS.practice]: practice, 'codefield.learner.v1': ledger });
+  const merged = learningPathsSnapshot(withLedger).attempts['two-sum'];
+  assert.equal(merged.passed, true, 'a legacy pass is not lost');
+  assert.equal(merged.runs, 3, 'ledger run count is kept');
+  assert.equal(merged.language, 'python', 'ledger language is kept');
+});
+
+test('Learning Paths source reads the shared ledger instead of old keys', async () => {
+  const source = await readFile(join(app, 'learning-paths.js'), 'utf8');
+  assert.match(source, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(source, /learningPathsSnapshot\(/);
+  assert.match(source, /normalizeRecallState\(/);
+  assert.doesNotMatch(source, /localStorage\.getItem\('codefield\.practice\.v1'\)/);
+  assert.doesNotMatch(source, /localStorage\.getItem\('codefield\.learn\.v1'\)/);
+  assert.doesNotMatch(source, /loadRecallState\(/);
 });
 
 test('Learn and Learning Lab source use the hub helpers and the real check passes', async () => {

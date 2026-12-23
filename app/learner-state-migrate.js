@@ -581,6 +581,33 @@ export function recordBugHuntSolve(storage, { packId = '', title = '', language 
   return { applied: true, saved, solved: true };
 }
 
+/** Read the Learning Paths view from the migrated U03 learner ledger. */
+export function learningPathsSnapshot(storage, { now = new Date().toISOString() } = {}) {
+  const migrated = migrateLearnerState(storage, { write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const attempts = {};
+  for (const [key, problem] of Object.entries(state.progress.problems || {})) {
+    if (!problem) continue;
+    attempts[key] = {
+      passed: problem.passed === true,
+      runs: problem.runs || 0,
+      at: problem.at || '',
+      language: problem.language || ''
+    };
+  }
+  const completed = {};
+  for (const [id, lesson] of Object.entries(state.progress.lessons || {})) {
+    if (!lesson) continue;
+    completed[id] = lesson.completedAt || '';
+  }
+  return {
+    attempts,
+    solutions: Array.isArray(state.progress.solutions) ? clone(state.progress.solutions) : [],
+    learnProgress: { completed },
+    recall: state.progress.recall || null
+  };
+}
+
 export function needsMigration(storage) {
   try {
     if (storage?.getItem?.(LEARNER_STATE_KEY)) return false;
