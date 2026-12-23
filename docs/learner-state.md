@@ -7,7 +7,10 @@ trail rounds through `practice-loop.js`. Playground resume reads Continue from
 the ledger through `next-step.js`. Ruby Trail reads and writes its done flags
 and notes through the ledger adapters (`rubyTrailState`,
 `saveRubyTrailState`), migrating the old `codefield.ruby-trail.v1` key once at
-page load. Other bundled pages still write old keys.
+page load. Book Studio reads and writes its chapter/checkpoint progress in
+the ledger through `app/book-progress.js`, migrating
+`codefield.books.progress.v1` once and keeping it read-only. Other bundled
+pages still write old keys.
 
 ## One key, one shape
 
@@ -239,8 +242,13 @@ These are model timings, not a browser profile. Values vary by machine.
 - `app/learning-paths.js` now reads attempts, lesson completions, and the recall
   snapshot from `learningPathsSnapshot(storage)` after migration instead of
   reading `codefield.practice.v1` and `codefield.learn.v1` directly.
+- Book Studio chapter/checkpoint progress now uses `readBookProgress` /
+  `writeBookProgress` in `app/book-progress.js`; `codefield.books.progress.v1`
+  migrates once through `migrateLearnerState`, stays read-only, and is never
+  written again. Once book records exist in the ledger they are trusted, so an
+  unchecked chapter or checkpoint is not resurrected by the old key.
 - Other bundled pages still write their old keys and do not call this ledger
-  yet: Book Studio and Rustlings.
+  yet: Rustlings (and Problem Trails).
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by

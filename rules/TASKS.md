@@ -1,4 +1,20 @@
-No safe Group C card remains. Group C is done (10 of 10 hours).
+Active Group D card: D2 U03/C01: Problem Trails shared learner state (2h)
+
+- [ ] Read rules/RULES.md, app/problem-trails.js, app/learner-state-migrate.js, app/learner-state.js, tests/learn-hub.test.js and docs/learner-state.md.
+- [ ] Add failing tests in tests/learn-hub.test.js for a Problem Trails ledger snapshot/adapter: one-time migration of attempts, visited, achievements, bookmarks, trail labs, trail view, trail checkpoints and last-problem state; ledger reads/writes; old-key preservation; source wiring that removes direct old-key reads/writes; confirm the focused test fails first.
+- [ ] Add the adapter in app/learner-state-migrate.js and wire app/problem-trails.js to it, keeping its existing UI behaviour, `creditTrailRound` ledger call and storage event handling; the old keys stay read-only.
+- [ ] Run `node --test tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`; all must pass.
+- [ ] Update docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md for the Problem Trails ledger adoption; tick D2 in rules/ROADMAP.md (Group D hours 4 of 10 done) and move card D3 steps into rules/TASKS.md.
+
+## Done: D1 U03/C01: Book Studio shared learner state
+
+- [x] Read rules/RULES.md, docs/learner-state.md, docs/learn-hub.md, app/book-progress.js, app/book-studio.js, app/learning-lab-state.js, app/learner-state-migrate.js and tests/book-progress.test.js.
+- [x] Added failing tests in tests/book-progress.test.js for one-time migration from `codefield.books.progress.v1`, ledger reads/writes, old-key preservation, no old-key writes, toggle/setLastChapter chains and source wiring; first run failed on old-key reads and writes.
+- [x] Wired app/book-progress.js to `migrateLearnerState` / `readLearnerState` / `writeLearnerState`, kept optional storage injection and `BOOK_PROGRESS_EVENT`, and stopped reading/writing `codefield.books.progress.v1` directly. Found and fixed a re-merge bug: once ledger book records exist they are trusted, so the old key cannot resurrect an unchecked chapter or checkpoint.
+- [x] Ran `node --test tests/book-progress.test.js` (5 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2144 tests, 2140 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked D1 in rules/ROADMAP.md (Group D hours 2 of 10 done) and moved card D2 steps into rules/TASKS.md.
+
+No other safe Group C card remains. Group C is done (10 of 10 hours).
 
 Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 

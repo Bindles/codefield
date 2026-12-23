@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: 10 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 2 of 10 done
 
 ## Cards
 
@@ -107,3 +107,32 @@ Group C hours: 10 of 10 done
   Pass Voice preview/manual outcomes and Book Studio code lab run outcomes through the U05 shared run-result contract, so every run surface named in U05 uses the same result object.
   files: app/voice.js, app/book-code-lab.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/run-output.test.js` passes with Voice and Book Studio contract cases and source wiring; closes U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+## Group D
+
+Group D hours: 2 of 10 done
+
+- [x] D1 U03/C01: Book Studio shared learner state (2h)
+  Move Book Studio chapter/checkpoint progress onto the U03 learner ledger after one-time migration from `codefield.books.progress.v1`; stop writing the old key and keep it read-only for rollback.
+  files: app/book-progress.js, tests/book-progress.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/book-progress.test.js` passes with migration, ledger reads/writes, old-key preservation and source wiring; closes the Book Studio gap in `docs/learner-state.md` "Other bundled pages still write their old keys... Book Studio and Rustlings" and the `docs/learn-hub.md` C01 progress-key gap; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] D2 U03/C01: Problem Trails shared learner state (2h)
+  Move Problem Trails attempts, bookmarks, visited problems, achievements, trail labs, trail view, checkpoints and last-problem state onto the U03 learner ledger after one-time migration, and stop reading or writing the old keys directly.
+  files: app/learner-state-migrate.js, app/problem-trails.js, tests/book-progress.test.js, tests/learn-hub.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/learn-hub.test.js` passes with migration, ledger reads/writes, old-key preservation and source wiring; closes the `docs/learner-state.md` honest gap "Other bundled pages still write their old keys" for Problem Trails and the `docs/learn-hub.md` / `docs/unified-app-tasklist.md` C01 gap "other track/lab pages keep old keys"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] D3 U03/C01: Learn catalog and path picker shared learner state (2h)
+  Read active-lesson and completed-lesson state in `learn-catalog.js` and the shared path picker from the U03 learner ledger after one-time migration instead of reading `codefield.learn.v1` directly.
+  files: app/learner-state-migrate.js, app/learn-catalog.js, app/learn-path-picker.js, tests/learn-path-picker.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
+  done when: `node --test tests/learn-path-picker.test.js` passes with migration, ledger-backed active/completed reads, old-key preservation and source wiring; closes the `docs/learner-state.md` U03 adoption gap for Learn catalog reads and the `docs/learn-hub.md` honest gap on direct `codefield.learn.v1` reads; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] D4 2.0: Learn lesson-loop media UI (2h)
+  Normalize pack `media[]` into the lesson-loop model and render a dedicated Learn media section with type, alt text, caption, transcript and captions, without adding a new storage key or a browser-only render check.
+  files: app/lesson-loop.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md
+  done when: `node --test tests/lesson-loop.test.js` passes with media normalization, bounds, rendered media evidence and source checks; closes the `docs/codefield-2.0-implementation.md` line "Media and reviews are kept in the data but still have no dedicated Learn UI" for media; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
+
+- [ ] D5 2.0: Learn lesson-loop review UI (2h)
+  Normalize pack `review[]` cards into the lesson-loop model and render a dedicated Learn review section with prompt, revealable answer/options, interval and evidence recording to the shared ledger, without adding a new storage key or a browser-only render check.
+  files: app/lesson-loop.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md
+  done when: `node --test tests/lesson-loop.test.js` passes with media normalization, bounds, rendered media evidence and source checks; closes the `docs/codefield-2.0-implementation.md` line "Media and reviews are kept in the data but still have no dedicated Learn UI" for reviews; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
