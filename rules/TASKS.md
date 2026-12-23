@@ -1,10 +1,18 @@
-Active Group D card: D3 U03/C01: Learn catalog and path picker shared learner state (2h)
+Active Group D card: D4 2.0: Learn lesson-loop media UI (2h)
 
-- [ ] Read rules/RULES.md, app/learn-catalog.js, app/learn-path-picker.js, app/learner-state-migrate.js, app/learn-progress.js, tests/learn-path-picker.test.js and docs/learner-state.md.
-- [ ] Add failing tests in tests/learn-path-picker.test.js for one-time migration of `codefield.learn.v1` `lastId` and completions into the U03 ledger, ledger-backed `resolveActiveLessonId` and `completedLessonSet`, old-key preservation, and source wiring that stops reading the old key directly; confirm the focused test fails first.
-- [ ] Add a ledger snapshot helper in app/learner-state-migrate.js and wire app/learn-catalog.js and app/learn-path-picker.js to it, keeping existing URL/session precedence and hidden/unknown lesson handling; old keys stay read-only.
-- [ ] Run `node --test tests/learn-path-picker.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`; all must pass.
-- [ ] Update docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md for the Learn catalog/path picker ledger reads; tick D3 in rules/ROADMAP.md (Group D hours 6 of 10 done) and move card D4 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/codefield-2.0-implementation.md media/review fields, examples/learning-packs/learning-loop-2.0.learning-pack.json, app/lesson-loop.js and tests/lesson-loop.test.js.
+- [ ] Add failing tests in tests/lesson-loop.test.js for pack `media[]` normalization (type, alt, caption, transcript, captions, tutorialId), bounds and invalid-entry rejection, rendered media section with transcript/captions/alt text, and source checks; confirm `node --test tests/lesson-loop.test.js` fails first.
+- [ ] Add media normalization to `lessonLoopModel` and a dedicated Learn media render block in `mountLessonLoop` without adding a storage key or backend; use text-only safe nodes.
+- [ ] Run `node --test tests/lesson-loop.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`; all must pass.
+- [ ] Update docs/codefield-2.0-implementation.md and docs/acceptance-matrix.md for the Learn media UI; tick D4 in rules/ROADMAP.md (Group D hours 8 of 10 done) and move card D5 steps into rules/TASKS.md.
+
+## Done: D3 U03/C01: Learn catalog and path picker shared learner state
+
+- [x] Read rules/RULES.md, app/learn-catalog.js, app/learn-path-picker.js, app/learner-state-migrate.js, app/learn-progress.js, tests/learn-path-picker.test.js and docs/learner-state.md.
+- [x] Added failing tests in tests/learn-path-picker.test.js for migration of `codefield.learn.v1` `lastId` and completions into the U03 ledger, ledger-backed `resolveActiveLessonId` and `completedLessonSet`, old-key preservation, and source wiring; first run failed on the missing helper and old-key reads.
+- [x] Added `learnCatalogSnapshot(storage)` in app/learner-state-migrate.js and wired app/learn-catalog.js and app/learn-path-picker.js to it, keeping URL/session precedence and unknown/malformed handling. Legacy `lastId` migration now records the Learn resume without creating a fake completed lesson.
+- [x] Ran `node --test tests/learn-path-picker.test.js tests/next-step.test.js tests/learn-hub.test.js tests/learner-state.test.js tests/route-build.test.js` (63 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2146 tests, 2142 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked D3 in rules/ROADMAP.md (Group D hours 6 of 10 done) and moved card D4 steps into rules/TASKS.md.
 
 ## Done: D2 U03/C01: Problem Trails shared learner state
 

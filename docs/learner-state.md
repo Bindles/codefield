@@ -7,7 +7,9 @@ trail rounds through `practice-loop.js`. Playground resume reads Continue from
 the ledger through `next-step.js`. Ruby Trail reads and writes its done flags
 and notes through the ledger adapters (`rubyTrailState`,
 `saveRubyTrailState`), migrating the old `codefield.ruby-trail.v1` key once at
-page load. Book Studio reads and writes its chapter/checkpoint progress in
+page load. The Learn catalog and shared path picker read active and completed
+lesson state through `learnCatalogSnapshot` from the ledger. Book Studio reads
+and writes its chapter/checkpoint progress in
 the ledger through `app/book-progress.js`, migrating
 `codefield.books.progress.v1` once and keeping it read-only. Problem Trails
 reads and writes its attempts, bookmarks, visited problems, achievements,
@@ -259,6 +261,10 @@ These are model timings, not a browser profile. Values vary by machine.
 - `migrateRemaining` now copies legacy `practice.visited` values into
   `progress.practiceVisited`, and book records already in the ledger win as a
   whole instead of unioning legacy arrays.
+- `learn-catalog.js` and `learn-path-picker.js` now read active-lesson and
+  completed-lesson state through `learnCatalogSnapshot(storage)` after
+  migration instead of reading `codefield.learn.v1` directly. A legacy `lastId`
+  is kept as the Learn resume record, not a fake lesson completion.
 - Other bundled pages still write their old keys and do not call this ledger
   yet: Rustlings.
 - The remaining surfaces must flush an event at their existing completion

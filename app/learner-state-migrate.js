@@ -238,7 +238,7 @@ function migrateLearn(state, raw, now) {
     const parsed = parseLessonKey(source.lastId);
     setResume(state, {
       surface: 'learn', kind: 'lesson', targetId: parsed.id,
-      title: '', language: parsed.language, view: 'lesson', at: '',
+      title: '', language: parsed.language, view: 'lesson', at: now,
       href: `./learn.html?lesson=${encodeURIComponent(parsed.id)}${parsed.language ? `&language=${parsed.language}` : ''}`
     });
     addRecent(state, {
@@ -677,6 +677,30 @@ export function updateProblemTrailsState(storage, patch = {}, { now = new Date()
   }
   progress.problemTrailsMigrated = true;
   return writeLearnerState(storage, state, { now });
+}
+
+/** Read Learn catalog state from the migrated U03 ledger. */
+export function learnCatalogSnapshot(storage, { now = new Date().toISOString() } = {}) {
+  const current = readLearnerState(storage);
+  const migrated = migrateLearnerState(storage, { state: current, write: true, now });
+  const state = migrated.changed && !migrated.saved ? migrated.state : readLearnerState(storage);
+  const progress = state.progress || {};
+  const completed = {};
+  for (const [id, lesson] of Object.entries(progress.lessons || {})) {
+    if (!lesson) continue;
+    completed[id] = lesson.completedAt || '';
+    for (const key of lesson.keys || []) if (key) completed[key] = lesson.completedAt || '';
+  }
+  return clone({
+    lastId: state.resume?.bySurface?.learn?.targetId || '',
+    completed,
+    progress: {
+      completed,
+      xp: progress.xp || 0,
+      combo: progress.combo || 0,
+      labs: progress.labs || {}
+    }
+  });
 }
 
 export function needsMigration(storage) {

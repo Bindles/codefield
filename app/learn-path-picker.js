@@ -4,7 +4,7 @@ import {
   learnTracks, learnLessons, learnLessonHref, completedLessonSet, filterLearnPath, rankFor, resolveActiveLessonId
 } from './learn-catalog.js';
 import { loadLazyStylesheet } from './lazy-stylesheet.js';
-import { readLearnProgress } from './learn-progress.js';
+import { learnCatalogSnapshot } from './learner-state-migrate.js';
 
 const RUST_ATLAS_ADDRESS = 'https://doc.rust-lang.org/book/';
 let sharedPicker = null;
@@ -116,7 +116,7 @@ export function createLearnPathPicker({
   function currentProgress() {
     const live = typeof getProgress === 'function' ? getProgress() : null;
     if (live && typeof live === 'object') return live;
-    return readLearnProgress(storage);
+    return learnCatalogSnapshot(storage).progress;
   }
 
   function lessonButton(lesson, track, done) {

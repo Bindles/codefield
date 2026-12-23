@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 4 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 6 of 10 done
 
 ## Cards
 
@@ -110,7 +110,7 @@ Group C hours: 10 of 10 done
 
 ## Group D
 
-Group D hours: 4 of 10 done
+Group D hours: 6 of 10 done
 
 - [x] D1 U03/C01: Book Studio shared learner state (2h)
   Move Book Studio chapter/checkpoint progress onto the U03 learner ledger after one-time migration from `codefield.books.progress.v1`; stop writing the old key and keep it read-only for rollback.
@@ -122,7 +122,7 @@ Group D hours: 4 of 10 done
   files: app/learner-state-migrate.js, app/learner-state.js, app/problem-trails.js, tools/practice-loop-check.mjs, tests/book-progress.test.js, tests/learn-hub.test.js, tests/journey-gate.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/learn-hub.test.js` passes with migration, ledger reads/writes, old-key preservation and source wiring; closes the `docs/learner-state.md` honest gap "Other bundled pages still write their old keys" for Problem Trails and the `docs/learn-hub.md` / `docs/unified-app-tasklist.md` C01 gap "other track/lab pages keep old keys"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] D3 U03/C01: Learn catalog and path picker shared learner state (2h)
+- [x] D3 U03/C01: Learn catalog and path picker shared learner state (2h)
   Read active-lesson and completed-lesson state in `learn-catalog.js` and the shared path picker from the U03 learner ledger after one-time migration instead of reading `codefield.learn.v1` directly.
   files: app/learner-state-migrate.js, app/learn-catalog.js, app/learn-path-picker.js, tests/learn-path-picker.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/learn-path-picker.test.js` passes with migration, ledger-backed active/completed reads, old-key preservation and source wiring; closes the `docs/learner-state.md` U03 adoption gap for Learn catalog reads and the `docs/learn-hub.md` honest gap on direct `codefield.learn.v1` reads; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

@@ -90,6 +90,10 @@ language when a lesson opens.
   U03 ledger. The old key is no longer the only source for the Lab meter, but
   it is not gone yet; removing the legacy mirror waits for the remaining
   Rustlings fields to move into U03.
+- The Learn catalog and shared path picker now read active-lesson and
+  completed-lesson state from the U03 ledger through `learnCatalogSnapshot`
+  after migration, instead of reading `codefield.learn.v1` directly. The old
+  key stays read-only.
 - `learning-paths.js` now reads its Practice attempts, Learn completions, and
   recall snapshot from `learningPathsSnapshot(storage)` in the U03 ledger after
   one-time migration, instead of reading `codefield.practice.v1` or
