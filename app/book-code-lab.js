@@ -1,6 +1,7 @@
 import { copyText } from './clipboard.js';
 import { CODE_LANGUAGES } from './code-languages.js';
 import { writeBookHandoff } from './book-handoff.js';
+import { withRunContract } from './run-result.js';
 import { documentationUrl } from './documentation.js';
 import { sharedCompletion } from './shared-completion.js';
 import {
@@ -618,13 +619,17 @@ export function createBookCodeLab(root, callbacks = {}) {
     showStatus('Running…');
     state.editor.clearErrorLine?.();
     try {
-      const result = await state.tools.languages.runProgram(language, code, { signal: controller.signal });
+      const ran = await state.tools.languages.runProgram(language, code, { signal: controller.signal });
       if (!state.open || state.controller !== controller || state.section?.id !== sectionId) return;
       if (state.editor?.getValue() !== code) {
-        if (output) output.textContent = 'Code changed while the run was in flight. Run again for the current version.';
+        const stale = withRunContract(ran, {language, sourceText: code, status: 'stale'});
+        if (output) output.textContent = stale.contract.status === 'stale'
+          ? 'Code changed while the run was in flight. Run again for the current version.'
+          : 'Run again for the current code.';
         showStatus('Code changed while running. Run again for the current version.');
         return;
       }
+      const result = withRunContract(ran, {language, sourceText: code});
       const text = outputText(result);
       if (output) output.textContent = text || (result.ok ? '(no output)' : 'The program did not produce output.');
       const line = errorLine(result?.error) || errorLine(result?.stderr);
@@ -639,8 +644,9 @@ export function createBookCodeLab(root, callbacks = {}) {
       }
     } catch (error) {
       if (!state.open || state.controller !== controller || state.section?.id !== sectionId) return;
-      if (output) output.textContent = error?.message || 'Run failed.';
-      showStatus(error?.message || 'Run failed.');
+      const failure = withRunContract({ok: false, output: '', error: error?.message || 'Run failed.'}, {language, sourceText: code});
+      if (output) output.textContent = failure.error || 'Run failed.';
+      showStatus(failure.error || 'Run failed.');
     } finally {
       if (state.controller === controller) {
         state.controller = null;
@@ -670,7 +676,8 @@ export function createBookCodeLab(root, callbacks = {}) {
         return;
       }
       state.trace = { ...recorded.trace, source: recorded.source || code };
-      const text = outputText({ output: recorded.output, error: recorded.error, stderr: recorded.stderr });
+      const traced = withRunContract({ok: !recorded.error, output: recorded.output || '', error: recorded.error || '', stderr: recorded.stderr || ''}, {language: state.editorLanguage, sourceText: code});
+      const text = outputText(traced);
       if (output) output.textContent = text || (recorded.trace.steps.length ? '(no printed output)' : 'No runtime steps were recorded for this listing.');
       const line = errorLine(recorded.error) || errorLine(recorded.stderr);
       if (line) state.editor.showErrorLine(line);

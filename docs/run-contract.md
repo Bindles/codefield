@@ -67,7 +67,11 @@ records carry the same contract beside the legacy fields. A wrong answer stays
 result text. Stale results keep the previous output and emit no error
 diagnostic. Learn wraps its checkpoint lifecycle outcomes, lesson lab Run and
 Check results, and lesson snippet runs with `withRunContract`, so those run
-paths carry the same contract beside the legacy fields. Voice and Book Studio
-are not wired to the contract yet; they still build legacy result objects, so
-that remains the open gap in U05. The frozen state machine and compatibility
-barrel were removed, along with the unused diagnostics bundle.
+paths carry the same contract beside the legacy fields. Voice wraps its
+preview and manual outcomes (JS runner, browser run, thrown failure, and
+settle result) with `withRunContract`, and Book Studio's code lab wraps run,
+trace, thrown failure, and stale outcomes. Every run surface named in U05 now
+carries the shared contract beside its legacy display fields. Honest gap: no
+browser run was done in this pass, so the rendered Voice and Book Studio states
+are not browser-verified. The frozen state machine and compatibility barrel
+were removed, along with the unused diagnostics bundle.

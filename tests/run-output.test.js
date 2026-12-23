@@ -339,6 +339,54 @@ test('Learn source routes checkpoint, lab and snippet outcomes through the share
   assert.match(source, /withRunContract\(raw, \{language: snippetLanguage, sourceText: section\.code\}\)/);
 });
 
+test('Voice and Book Studio run outcomes carry the shared run contract', () => {
+  const voicePreview = withRunContract(
+    {ok: true, output: '42\n', value: '42'},
+    {language: 'python', sourceText: 'print(42)', startedAt: 0, finishedAt: 7}
+  );
+  assert.equal(voicePreview.contract.status, 'success');
+  assert.equal(voicePreview.contract.output, '42\n');
+  assert.deepEqual(runOutputParts(voicePreview.contract), ['42\n']);
+  assert.equal(runStatusText(voicePreview.contract), 'Finished.');
+
+  const voiceFailure = withRunContract(
+    {ok: false, output: '', error: 'NameError: missing name', diagnostics: [{message: 'missing name', line: 2, severity: 'error'}]},
+    {language: 'python', sourceText: 'print(name)', startedAt: 0, finishedAt: 4}
+  );
+  assert.equal(voiceFailure.contract.status, 'error');
+  assert.equal(voiceFailure.contract.diagnostics[0].line, 2);
+  assert.ok(voiceFailure.contract.diagnostics[0].nextAction);
+
+  const bookRun = withRunContract(
+    {ok: false, output: '', error: 'Compilation failed.', diagnostics: [{message: 'expected ;', line: 1, severity: 'error'}]},
+    {language: 'rust', sourceText: 'fn main() {}', startedAt: 0, finishedAt: 9}
+  );
+  assert.equal(bookRun.contract.status, 'error');
+  assert.equal(bookRun.contract.diagnostics[0].line, 1);
+  assert.match(bookRun.contract.revision, /^rev-/);
+
+  const bookStale = withRunContract(
+    {ok: true, output: 'old output'},
+    {language: 'python', sourceText: 'print(1)', status: 'stale', startedAt: 0, finishedAt: 12}
+  );
+  assert.equal(bookStale.contract.status, 'stale');
+  assert.deepEqual(bookStale.contract.diagnostics, []);
+});
+
+test('Voice and Book Studio sources route run outcomes through the shared contract', async () => {
+  const voice = await readFile(new URL('../app/voice.js', import.meta.url), 'utf8');
+  assert.match(voice, /from '\.\/run-result\.js'/);
+  assert.match(voice, /withRunContract\(/);
+  assert.doesNotMatch(voice, /autoLifecycle\.settle\((?!withRunContract\()/);
+  assert.doesNotMatch(voice, /manualLifecycle\.settle\((?!withRunContract\()/);
+  const lab = await readFile(new URL('../app/book-code-lab.js', import.meta.url), 'utf8');
+  assert.match(lab, /from '\.\/run-result\.js'/);
+  assert.match(lab, /withRunContract\(/);
+  assert.match(lab, /withRunContract\(ran, \{language, sourceText: code, status: 'stale'\}\)/);
+  assert.match(lab, /withRunContract\(ran, \{language, sourceText: code\}\)/);
+  assert.match(lab, /withRunContract\(\{ok: false/);
+});
+
 test('the shared renderer keeps rustc first and clears its presentation on the next success', () => {
   globalThis.document = {createElement: tag => new FakeNode(tag)};
   const host = new FakeNode('div');

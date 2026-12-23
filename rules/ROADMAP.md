@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: 0 of 10 done
+Hours: 10 of 10 done
 
 ## Cards
 
@@ -81,7 +81,7 @@ Group B hours: 9 of 10 done
 
 ## Group C
 
-Group C hours: 8 of 10 done
+Group C hours: 10 of 10 done
 
 - [x] C1 U03/C01: Learning Lab shared learner state (2h)
   Move the Learning Lab myth, interleave and planner state onto the U03 learner ledger with a one-time migration from `codefield.learninglab.v1`, and stop writing the old key.
@@ -103,7 +103,7 @@ Group C hours: 8 of 10 done
   files: app/learn.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/run-output.test.js` passes with Learn contract cases and source wiring; closes the Learn gap in U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] C5 U05: Voice and Book Studio shared run contract (2h)
+- [x] C5 U05: Voice and Book Studio shared run contract (2h)
   Pass Voice preview/manual outcomes and Book Studio code lab run outcomes through the U05 shared run-result contract, so every run surface named in U05 uses the same result object.
   files: app/voice.js, app/book-code-lab.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/run-output.test.js` passes with Voice and Book Studio contract cases and source wiring; closes U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

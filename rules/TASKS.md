@@ -1,10 +1,4 @@
-## Current: C5 U05: Voice and Book Studio shared run contract (2h)
-
-- [ ] Read rules/RULES.md, docs/run-contract.md, docs/unified-app-tasklist.md U05, app/voice.js, app/book-code-lab.js, app/run-result.js and tests/run-output.test.js.
-- [ ] Add failing tests for Voice preview/manual and Book Studio run contract outcomes and source wiring in tests/run-output.test.js.
-- [ ] Wrap Voice preview/manual preview and run outcomes and Book Studio code lab run outcomes with `withRunContract`, including stale and failure cases.
-- [ ] Run `node --test tests/run-output.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (0 failures).
-- [ ] Update docs/run-contract.md, docs/unified-app-tasklist.md (U05 done), docs/acceptance-matrix.md and any U05 claims fixture; tick C5 in rules/ROADMAP.md and move no further safe card in.
+No safe Group C card remains. Group C is done (10 of 10 hours).
 
 Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 
@@ -12,6 +6,14 @@ Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 - [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
 
 No other safe Group B card remains.
+
+## Done: C5 U05: Voice and Book Studio shared run contract
+
+- [x] Read rules/RULES.md, docs/run-contract.md, docs/unified-app-tasklist.md U05, app/voice.js, app/book-code-lab.js, app/run-result.js and tests/run-output.test.js.
+- [x] Added failing tests for Voice preview/manual and Book Studio run contract outcomes and source wiring in tests/run-output.test.js; first run failed on the missing imports and unwrapped Voice settles.
+- [x] Wrapped Voice preview and manual outcomes (JS runner, browser run, thrown failures, and settle result) and Book Studio code lab run, trace, thrown failure, and stale outcomes with `withRunContract`.
+- [x] Ran `node --test tests/run-output.test.js` (20 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (0 failures).
+- [x] Updated docs/run-contract.md, docs/unified-app-tasklist.md (U05 done), docs/acceptance-matrix.md; ticked C5 in rules/ROADMAP.md (Group C hours 10 of 10 done) and recorded that no safe Group C card remains.
 
 ## Done: C4 U05: Learn shared run contract
 
