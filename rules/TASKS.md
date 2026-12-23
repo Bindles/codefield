@@ -1,10 +1,17 @@
-Now: B2 Learn sidebar and status regression
+Now: B3 Bug Hunt shared learner state
 
-- [ ] Read rules/RULES.md, app/learn.js, tests/untrusted-content.test.js, tests/state-rule.test.js and tools/status-rule-check.mjs.
-- [ ] Find why the Learn sidebar track-title render and the Learn no-results status path are missing from app/learn.js; restore safe text-only sidebar titles (no innerHTML) and the shared no-results status render.
-- [ ] Run `node --test tests/untrusted-content.test.js tests/state-rule.test.js` (focused failing tests first where behaviour is restored) and `node tools/status-rule-check.mjs` (0 errors).
-- [ ] Run `node tools/surface-map-check.mjs`, `npm run build`, and `npm test` (0 failures expected).
-- [ ] Update docs/state-rule.md if the Learn state list changed; tick B2 in rules/ROADMAP.md and move card B3 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, app/bug-hunt.js, app/learner-state.js, tests/bug-hunt.test.js, tests/learn-hub.test.js and docs/learn-hub.md.
+- [ ] Add a failing test for the Bug Hunt migration from `codefield.bughunts.v1` into the U03 learner ledger, ledger reads/writes, and no double credit for a repeated solve.
+- [ ] Move Bug Hunt drafts and solved hunts onto U03 with a one-time migration from `codefield.bughunts.v1`; update C01 docs and tests.
+- [ ] Run `node --test tests/bug-hunt.test.js tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, and `npm run build`; then run `npm test` and say if the failure count changed.
+- [ ] Update docs/learn-hub.md, docs/unified-app-tasklist.md, and docs/acceptance-matrix.md; tick B3 in rules/ROADMAP.md and move card B4 steps into rules/TASKS.md.
+
+## Done: B2 Learn sidebar and status regression
+
+- [x] Read rules/RULES.md, app/learn.js, tests/untrusted-content.test.js, tests/state-rule.test.js and tools/status-rule-check.mjs.
+- [x] Found the Learn sidebar moved to `app/learn-path-picker.js` in the dirty tree. Added a failing test for the shared no-results status, passed a `renderEmpty` renderer from `app/learn.js`, and updated the untrusted-content test to check the picker's text-only track title render.
+- [x] Ran `node --test tests/untrusted-content.test.js tests/state-rule.test.js tests/learn-path-picker.test.js` (27 passed, 0 failed), `node tools/status-rule-check.mjs` (15 seeded messages, 0 errors), `node tools/surface-map-check.mjs` (0 errors), `npm run build` (exit 0), and `npm test` (2124 tests, 2120 passed, 0 failed; failure count dropped from 2 to 0).
+- [x] Updated docs/state-rule.md, ticked B2 in rules/ROADMAP.md (Group B hours 4 of 10 done), and moved card B3 steps into rules/TASKS.md.
 
 ## Done: B1 Content index and language coverage truth pass
 

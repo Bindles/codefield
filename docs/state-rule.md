@@ -94,8 +94,10 @@ details" action. Pages do not draw a second status shape.
 
 Wired pages:
 
-- **Learn (`app/learn.js`)** — failed lesson/content-pack load with Retry and
-  Back to Playground; no-results in the path search with Edit search.
+- **Learn (`app/learn.js` with `app/learn-path-picker.js`)** — failed
+  lesson/content-pack load with Retry and Back to Playground; no-results in the
+  path picker search with Edit search. Learn passes the shared status renderer
+  to the picker's empty state.
 - **Practice (`app/practice.js`)** — loading catalog and source, failed and
   offline catalog load, failed and offline problem load, stale run banner,
   no-results problem list, and empty saved-problems view.
@@ -110,9 +112,8 @@ Wired pages:
 Remaining gaps: other routes keep their local dialogs or plain text until
 their surface cards adopt the adapter. The journey browser check now has a
 Playground note assertion, but it was not run because this pass must not
-start the app server. The seeded check also flags the dirty `app/learn.js`
-tree, which currently renders `failed` only for Learn, as a pre-existing
-mismatch. No rendered browser state was visually checked in this pass.
+start the app server. No rendered browser state was visually checked in this
+pass.
 
 ## Verification and honest status
 

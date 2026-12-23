@@ -47,16 +47,16 @@ Hours: 0 of 10 done
 
 ## Group B
 
-Group B hours: 2 of 10 done
+Group B hours: 4 of 10 done
 
 - [x] B1 Content index and language coverage truth pass (2h)
   Fix the stale content counts, regenerate the content indexes and the language coverage table, and align the tests and docs with the shipped tree.
   files: app/content/curriculum-index.js, app/content/recall-index.js, app/content/problem-index.js, app/content/path-index.js, docs/language-parity.md, tools/language-content-check.mjs, tests/content-sdk.test.js, tests/language-content.test.js
   done when: `node --test tests/content-sdk.test.js tests/language-content.test.js` passes and the 6 content/language failures leave `npm test` (8 failures down to 2).
 
-- [ ] B2 Learn sidebar and status regression (2h)
+- [x] B2 Learn sidebar and status regression (2h)
   Restore the Learn sidebar track-title text rendering and the Learn no-results status path so the remaining 2 `npm test` failures pass without bringing back unsafe HTML.
-  files: app/learn.js, tests/untrusted-content.test.js, tests/state-rule.test.js, tools/status-rule-check.mjs, docs/state-rule.md
+  files: app/learn.js, app/learn-path-picker.js, tests/untrusted-content.test.js, tests/state-rule.test.js, docs/state-rule.md
   done when: `node --test tests/untrusted-content.test.js tests/state-rule.test.js` passes, `node tools/status-rule-check.mjs` reports 0 errors, and `npm test` has 0 failures.
 
 - [ ] B3 Bug Hunt shared learner state (2h)

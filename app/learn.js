@@ -1,12 +1,15 @@
 import { copyText } from './clipboard.js';
+import { highlightCode } from './code-tokens.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {groupStudyTools} from './core-foundation.js';
 import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
 import {concepts} from './universal-concepts.js';
 import {goVisual} from './go-visual.js';
 import {languages,tokenizers,runProgram} from './languages.js';
+import {isNativeCodeLanguage, runNativeCode} from './bootdev-runners.js';
 import {RUST_ATLAS_HREF, applyRustAtlasVisibility} from './rust-atlas-link.js';
-import { curriculum as coreCurriculum } from './curriculum.js';
+import { curriculum as coreCurriculum, guidedRetryFor } from './curriculum.js';
+import { independentChallengeFor } from './independent-challenges.js';
 import { curriculumIndex } from './content/curriculum-index.js';
 import { hasContentPack, loadTrackCurriculum } from './content/pack-loaders.js';
 import { isLearningTrack } from './learn-navigation.js';
@@ -16,8 +19,12 @@ import { nextAction } from './next-step.js';
 import { readLearnerState } from './learner-state.js';
 import { mountPredictionLock, predictionForLesson } from './prediction-lock.js';
 import { mountLearnToday } from './learn-today.js';
+import { mountLessonLoop } from './lesson-loop.js';
+import { resolveActiveProject } from './active-project.js';
+import { coachEvidencePacket, coachLadderContext } from './coach-ladder.js';
 import { renderStatus } from './status-view.js';
 import { readLearnProgress, writeLearnProgress } from './learn-progress.js';
+import { rememberWorkspaceLocation } from './navigation-model.js';
 import { sanitizeHtml } from './sanitize.js';
 import { lazyCoach } from './lazy-coach.js';
 import {publishBrainState} from './brain-model.js';
@@ -27,6 +34,8 @@ import {applyCompilerBaseline, clearCompilerBaseline, revealCompilerNode} from '
 import {errorLinesFor} from './error-lines.js';
 import { createMethodCard } from './method-card.js';
 import {initLibraryLazy} from './library-loader.js';
+import {createLearnPathPicker} from './learn-path-picker.js';
+import {rankFor} from './learn-catalog.js';
 import {RECALL_UPDATED_EVENT, buildLedgerCards, captureCheckpointOutcome, captureQuizAnswer, completedLessonIds, loadRecallState, recallCardId} from './recall-model.js';
 import {walkthroughFor} from './trace-walkthrough-data.js';
 import {mountConceptConstellation} from './learn-constellation.js';
@@ -121,7 +130,10 @@ function retryDeferredMounts() {
   requestAnimationFrame(flushDeferredMounts);
   setTimeout(flushDeferredMounts, 120);
 }
-const desktopWorkbench = window.matchMedia('(min-width: 821px)');
+// Split the workspace only when both panes have room. Keep this query in sync
+// with the layout queries in learn-redesign.css.
+const LEARN_SPLIT_QUERY = '(min-width: 760px) and (min-height: 520px)';
+const desktopWorkbench = window.matchMedia(LEARN_SPLIT_QUERY);
 function flushDesktopWorkbench() {
   if (desktopWorkbench.matches) retryDeferredMounts();
 }
@@ -138,6 +150,7 @@ const curriculum={
 const lessons = curriculum.lessons;
 const byId = new Map(lessons.map(lesson => [lesson.id, lesson]));
 const trackById = new Map(curriculum.tracks.map(track => [track.id, track]));
+const trackProjects = new Map();
 const coreTrackIds = new Set(coreCurriculum.tracks.map(track => track.id));
 
 // A lesson has one working language. Core lessons and reflective lessons are
@@ -179,13 +192,18 @@ let conceptConstellation = null;
 let labEditors = [];
 let learningLoop = null;
 let learnToday = null;
+let lessonLoop = null;
 let predictionLock = null;
 let recallDeck = null;
 let traceWalkthrough = null;
+let closeLessonTrace = null;
+let activeCheckpointReplay = null;
 let supportMountToken = 0;
 let studyToolsSupportAbort = null;
-let sidebarRendered = false;
+let pathPicker = null;
 let momentumHost = null;
+let activeHintIndex = 0;
+let activeRevealOpen = false;
 let momentumSignatureValue = '';
 const initialContext = resolveLearnContext({ href: location.href, storage: browserSessionStorage(), lessons: ordered });
 const requestedLanguage = initialContext.context.language || (['python','rust','go'].includes(courseKey)?courseKey:'');
@@ -211,15 +229,18 @@ function markComplete(id, silent = false) {
   if (isLessonComplete(id)) return;
   recordHubLessonCompletion(browserStorage(), {lessonId: id, language: lessonLanguage, title: byId.get(id)?.title || ''});
   progress.completed[draftId(id)] = new Date().toISOString();
+  progress.touchedAt ||= {};
+  progress.touchedAt[id] = progress.completed[draftId(id)];
   awardXp(50, `checkpoint:${draftId(id)}`, 'Checkpoint cleared');
   save();
-  if (sidebarRendered) renderSidebar();
+  pathPicker?.refresh();
   renderProgress();
   conceptConstellation?.update();
   learningLoop?.next?.refresh();
   learningLoop?.map?.refresh();
   learnToday?.refresh?.();
   refreshLessonFooter();
+  refreshLessonBridge();
   if (!silent) toast('Checkpoint passed. Lesson marked complete.');
 }
 
@@ -227,6 +248,46 @@ function refreshLessonFooter() {
   if (!activeLesson) return;
   const foot = $('#lesson-main .lesson-foot');
   if (foot) foot.replaceWith(footerNode(activeLesson));
+}
+
+function refreshLessonBridge() {
+  if (!activeLesson) return;
+  const host = $('#workbench-body')?.closest('.learn-workbench')?.querySelector(':scope > .checkpoint-actions');
+  if (!host) return;
+  const challenge = challengeForLesson(activeLesson);
+  const practiceLink = host.querySelector('[data-workbench-next-practice]');
+  const completed = isLessonComplete(activeLesson.id);
+  const solved = challenge ? problemPassed(challenge.slug) : false;
+  if (practiceLink && challenge) {
+    practiceLink.href = practiceBridgeHref(activeLesson, challenge.slug);
+    practiceLink.textContent = `Practice: ${challenge.title} →`;
+    practiceLink.hidden = !(completed && !solved);
+  }
+  let nextLink = host.querySelector('[data-workbench-next-lesson]');
+  if (completed && challenge && solved) {
+    const step = nextLessonStep({
+      sequence: lessonSequence(activeLesson),
+      currentLessonId: activeLesson.id,
+      track: trackById.get(activeLesson.track),
+      tracks: curriculum.tracks,
+      hasLesson: lessonId => byId.has(lessonId)
+    });
+    if (step?.kind === 'lesson') {
+      if (!nextLink) {
+        nextLink = document.createElement('button');
+        nextLink.type = 'button';
+        nextLink.className = 'pill-button next-lesson-secondary';
+        host.insertBefore(nextLink, host.querySelector('.run-hint'));
+      }
+      const nextTitle = byId.get(step.lessonId)?.title || '';
+      nextLink.dataset.workbenchNextLesson = step.lessonId;
+      nextLink.textContent = nextTitle ? `Next lesson: ${nextTitle} →` : step.label;
+      nextLink.onclick = () => openLesson(step.lessonId);
+      nextLink.hidden = false;
+    }
+  } else if (nextLink) {
+    nextLink.hidden = true;
+  }
 }
 
 // Lesson labs and snippets predate the Playground's diagnostic card. Give a
@@ -285,19 +346,6 @@ function sparkFlash(text) {
   setTimeout(() => node.remove(), 1900);
 }
 
-const sparkRanks = [
-  { at: 0, name: 'Curious' },
-  { at: 150, name: 'Apprentice' },
-  { at: 400, name: 'Operator' },
-  { at: 800, name: 'Builder' },
-  { at: 1400, name: 'Shipper' },
-  { at: 2200, name: 'Dangerous' }
-];
-
-function rankFor(xp) {
-  const value = Math.max(0, Number(xp) || 0);
-  return sparkRanks.reduce((best, rank) => value >= rank.at ? rank : best, sparkRanks[0]);
-}
 
 function awardXp(points, key, label = 'Spark earned') {
   if (!key || !points) return 0;
@@ -644,38 +692,13 @@ function renderProgress() {
     meter.setAttribute('aria-valuenow', String(percent));
     meter.setAttribute('aria-label', activeTrack ? `Progress in ${activeTrack.title}` : 'Lesson progress');
   }
-  const modalBar = $('#learn-progress-modal');
-  const modalMeter = $('#learn-meter-modal');
-  if (modalBar) modalBar.style.width = `${percent}%`;
-  if (modalMeter) {
-    modalMeter.setAttribute('aria-valuenow', String(percent));
-    modalMeter.setAttribute('aria-label', activeTrack ? `Progress in ${activeTrack.title}` : 'Lesson progress');
-  }
-  const progressLabel = $('#learn-progress-label');
-  if (progressLabel) progressLabel.textContent = activeTrack
-    ? `${done} of ${total} lessons in ${trackLabel}`
-    : `${doneGlobal} of ${lessons.length} lessons complete`;
   const paneLabel = $('#pane-progress-label');
   if (paneLabel) {
     paneLabel.textContent = activeTrack ? `${done} / ${total} lessons` : `${doneGlobal} / ${lessons.length} lessons`;
     paneLabel.title = `${doneGlobal} of ${lessons.length} lessons complete overall`;
   }
-  const trackSummary = $('#track-summary');
-  if (trackSummary) trackSummary.textContent = activeTrack
-    ? `${activeTrack.title} · ${doneGlobal} of ${lessons.length} lessons overall`
-    : `${doneGlobal} of ${lessons.length} lessons across ${curriculum.tracks.length} tracks`;
+  pathPicker?.updateSummary();
   updatePathHead();
-  const xp = Math.max(0, Number(progress.xp) || 0);
-  const combo = Math.max(0, Number(progress.combo) || 0);
-  const loot = Object.values(progress.labs || {}).filter(lab => lab?.passed).length;
-  const xpNode = $('#learn-xp');
-  const comboNode = $('#learn-combo');
-  const lootNode = $('#learn-loot');
-  const rankNode = $('#learn-rank');
-  if (xpNode) xpNode.textContent = String(xp);
-  if (comboNode) comboNode.textContent = `x${combo}`;
-  if (lootNode) lootNode.textContent = String(loot);
-  if (rankNode) rankNode.textContent = rankFor(xp).name;
 }
 
 function lessonSequence(lesson) {
@@ -692,69 +715,6 @@ function updatePathHead() {
   label.textContent = track && activeLesson
     ? `${track.title} · ${sequence.indexOf(activeLesson) + 1} of ${sequence.length}`
     : 'Choose a lesson';
-}
-
-function renderSidebar() {
-  const list = $('#track-list');
-  if (!list) return;
-  sidebarRendered = true;
-  list.replaceChildren();
-  for (const track of curriculum.tracks) {
-    const group = document.createElement('div');
-    group.className = 'track-group';
-    const heading = document.createElement('h3');
-    const done = track.lessonIds.filter(id => isLessonComplete(id)).length;
-    // Track titles can come from authored content packs; render them as text.
-    const headingTitle = document.createElement('span');
-    headingTitle.textContent = track.title;
-    const headingCount = document.createElement('em');
-    headingCount.textContent = `${done}/${track.lessonIds.length}`;
-    heading.append(headingTitle, headingCount);
-    group.dataset.trackSearch = track.title.toLowerCase();
-    group.append(heading);
-    for (const id of track.lessonIds) {
-      const lesson = byId.get(id);
-      if (!lesson) continue;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'lesson-link';
-      button.setAttribute('aria-current', String(id === activeId));
-      button.title = lesson.title;
-      button.dataset.lessonId = id;
-      button.dataset.search = [track.title, lesson.title, lesson.summary].filter(Boolean).join(' ').toLowerCase();
-      const dot = document.createElement('span');
-      dot.className = 'lesson-dot' + (isLessonComplete(id) ? ' done' : '');
-      const label = document.createElement('span');
-      label.textContent = lesson.title;
-      const minutes = document.createElement('small');
-      minutes.textContent = `${lesson.minutes}m`;
-      button.append(dot, label, minutes);
-      button.onclick = () => { closePathModal(); openLesson(id); };
-      group.append(button);
-    }
-    list.append(group);
-  }
-  const resources = document.createElement('div');
-  resources.className = 'track-group rust-resources';
-  const resourcesHeading = document.createElement('h3');
-  resourcesHeading.innerHTML = '<span>Rust resources</span><em>Atlas</em>';
-  const atlas = document.createElement('a');
-  atlas.className = 'lesson-link rust-atlas-track-link';
-  atlas.href = RUST_ATLAS_HREF;
-  atlas.setAttribute('aria-label', 'Open The Rust Atlas');
-  atlas.append(
-    Object.assign(document.createElement('span'), {className: 'lesson-dot'}),
-    Object.assign(document.createElement('span'), {textContent: 'The Rust Atlas'}),
-    Object.assign(document.createElement('small'), {textContent: '↗'})
-  );
-  resources.append(resourcesHeading, atlas);
-  list.append(resources);
-  filterPathList($('#path-search')?.value || '');
-  updatePathHead();
-}
-
-function ensureSidebar() {
-  if (!sidebarRendered) renderSidebar();
 }
 
 function retrievalNode(section, lesson, sectionIndex) {
@@ -1325,12 +1285,15 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
     return node;
   }
   if (section.type === 'code') {
+    const language = section.language || course || 'javascript';
+    const lessonId = lesson?.id || activeLesson?.id || '';
+    const editable = Object.hasOwn(languages, language);
     const figure = document.createElement('figure');
     figure.className = 'lesson-section snippet';
     const bar = document.createElement('div');
     bar.className = 'snippet-bar';
     const label = document.createElement('strong');
-    label.textContent = section.label || languages[section.language || course || 'javascript'] || 'Code';
+    label.textContent = section.label || languages[language] || 'Code';
     const run = document.createElement('button');
     run.type = 'button';
     run.className = 'pill-button';
@@ -1366,10 +1329,10 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
     readOnly.className = 'lesson-language-note';
     readOnly.textContent = 'Read only';
     if (section.runnable === false) bar.append(label, ask, copy, readOnly);
-    else bar.append(label, openButton, ask, copy, run);
+    else bar.append(label, ...(editable ? [openButton] : []), ask, copy, run);
     const pre = document.createElement('pre');
     const code = document.createElement('code');
-    code.textContent = section.code;
+    code.innerHTML = highlightCode(section.code, language);
     pre.append(code);
     const caption = document.createElement('figcaption');
     caption.className = 'snippet-caption';
@@ -1379,22 +1342,83 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
     output.className = 'snippet-output';
     output.setAttribute('role', 'status');
     figure.append(bar, pre, caption, output);
+    if (section.runnable !== false && ['javascript', 'python', 'ruby', 'go', 'bash', 'shell', 'git', 'sql'].includes(language)) {
+      const trace = document.createElement('button');
+      trace.type = 'button';
+      trace.className = 'text-button lesson-trace-toggle';
+      trace.textContent = '◇ Trace example';
+      trace.setAttribute('aria-expanded', 'false');
+      const traceHost = document.createElement('div');
+      traceHost.className = 'lesson-trace';
+      traceHost.hidden = true;
+      trace.onclick = async () => {
+        const wasOpen = !traceHost.hidden;
+        closeLessonTrace?.();
+        if (wasOpen) return;
+        const controller = new AbortController();
+        let scene;
+        closeLessonTrace = () => {
+          closeLessonTrace = null;
+          controller.abort();
+          scene?.destroy();
+          traceHost.hidden = true;
+          traceHost.replaceChildren();
+          trace.setAttribute('aria-expanded', 'false');
+          trace.textContent = '◇ Trace example';
+        };
+        traceHost.hidden = false;
+        trace.setAttribute('aria-expanded', 'true');
+        trace.textContent = '◇ Close trace';
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        status.textContent = 'Recording this example…';
+        traceHost.append(status);
+        try {
+          const [{recordExecution}, {mountExecutionScene}] = await Promise.all([
+            import('./record-trace.js'), import('./execution-scene.js')
+          ]);
+          if (controller.signal.aborted) return;
+          const result = await recordExecution(null, language, section.code, {signal: controller.signal, lessonId, fixtureId: '', sectionIndex});
+          if (controller.signal.aborted) return;
+          const traceData = result.trace;
+          status.textContent = result.error ? `Run ended with an error. ${result.error}`
+            : traceData?.truncated?.steps ? 'Showing the first recorded steps. This run hit the trace limit.' : '';
+          if (!traceData?.steps.some(step => !['start', 'end'].includes(step.event))) {
+            if (!status.textContent) status.textContent = 'This example did not capture any execution steps. Run it to see the output.';
+            return;
+          }
+          scene = mountExecutionScene(traceHost, {
+            title: 'Example trace', subtitle: 'Step through the code and watch what changes.', captions: true
+          });
+          scene.setTrace(traceData, {startAt: 0});
+        } catch {
+          if (!controller.signal.aborted) status.textContent = 'The trace could not load. Close it and try again, or use Run to see the output.';
+        }
+      };
+      bar.insertBefore(trace, run);
+      figure.append(traceHost);
+    }
     run.onclick = async () => {
       beginFailureCardRun(output);
       run.disabled = true;
       clearCompilerBaseline(output);
       output.textContent = 'Running…';
       output.classList.remove('error');
-      const result = await runProgram(section.language || course || 'javascript',section.code);
-      const language = section.language || course || 'javascript';
+      const snippetLanguage = section.language || course || 'javascript';
+      const native = isNativeCodeLanguage(snippetLanguage);
+      const result = native
+        ? await runNativeCode(snippetLanguage, section.code, {lessonId, sectionIndex})
+        : await runProgram(snippetLanguage, section.code);
       if (result.ok) output.textContent = [result.output, result.value && result.value !== 'undefined' ? `⇒ ${result.value}` : ''].filter(Boolean).join('\n') || '(no output)';
-      else {
-        const baseline = applyCompilerBaseline(output, result, language);
+      else if (native) {
+        output.textContent = result.output || result.error || 'The snippet failed.';
+      } else {
+        const baseline = applyCompilerBaseline(output, result, snippetLanguage);
         if (!baseline) output.textContent = `${displayErrorText(result) || result.error || 'The snippet failed.'}${result.output ? `\n${result.output}` : ''}`;
         if (baseline) revealCompilerNode(output);
       }
       output.classList.toggle('error', !result.ok);
-      appendFailureCard(output, result, section.code, section.language || course || 'javascript');
+      if (!native) appendFailureCard(output, result, section.code, snippetLanguage);
       run.disabled = false;
     };
     return figure;
@@ -1477,27 +1501,54 @@ function expectationText(expect) {
   return 'This checkpoint is reviewed by you, or by the coach.';
 }
 
+function challengeForLesson(lesson) {
+  if (!lesson?.problem) return null;
+  const challenge = independentChallengeFor(lesson.problem);
+  return {
+    slug: lesson.problem,
+    title: challenge?.title || String(lesson.problem).replaceAll('-', ' '),
+    difficulty: challenge?.difficulty || lesson.level || 'Easy'
+  };
+}
+
+function problemPassed(slug) {
+  if (!slug) return false;
+  try {
+    if (readLearnerState(browserStorage())?.progress?.problems?.[slug]?.passed) return true;
+  } catch {}
+  return Boolean(practiceAttempts()?.[slug]?.passed);
+}
+
+function practiceBridgeHref(lesson, slug) {
+  return learnPracticeHref({
+    lessonId: lesson.id,
+    problem: slug,
+    language: fixedLanguageFor(lesson) || lessonLanguage,
+    fromHref: location.href,
+    storage: browserSessionStorage()
+  });
+}
+
 function practiceNode(lesson) {
   if (!lesson.problem) return null;
+  const challenge = challengeForLesson(lesson);
   const card = document.createElement('section');
   card.className = 'lesson-section lesson-callout lesson-callout--tip';
+  card.dataset.practiceBridge = challenge.slug;
   const eyebrow = document.createElement('p');
   eyebrow.className = 'eyebrow';
   eyebrow.textContent = 'APPLY IT';
   const title = document.createElement('h3');
   title.textContent = 'Take the idea for a run';
   const text = document.createElement('p');
-  text.textContent = 'Open the matching challenge in the problem workspace. The judge runs the same language as this lesson.';
+  text.textContent = challenge.title
+    ? `Solve a related challenge on your own in Practice: ${challenge.title}. The judge runs the same language as this lesson.`
+    : 'Open the matching challenge in the problem workspace. The judge runs the same language as this lesson.';
   const link = document.createElement('a');
   link.className = 'pill-button';
-  link.textContent = 'Open the challenge →';
-  link.href = learnPracticeHref({
-    lessonId: lesson.id,
-    problem: lesson.problem,
-    language: fixedLanguageFor(lesson) || lessonLanguage,
-    fromHref: location.href,
-    storage: browserSessionStorage()
-  });
+  link.dataset.practiceBridge = challenge.slug;
+  link.textContent = challenge.title ? `Open the challenge: ${challenge.title} →` : 'Open the challenge →';
+  link.href = practiceBridgeHref(lesson, challenge.slug);
   card.append(eyebrow, title, text, link);
   return card;
 }
@@ -1560,25 +1611,47 @@ function learnLoopOptions(lesson) {
   };
   const cards = [...recallCards, ...buildLedgerCards(state)];
   const completed = completedLessonIds(progress);
-  const nextProblemLesson = ordered.find(item => item.problem && !completed.has(item.id));
+  const currentChallenge = challengeForLesson(lesson);
+  const currentNeedsPractice = Boolean(currentChallenge && completed.has(lesson.id) && !problemPassed(currentChallenge.slug));
+  const nextProblemLesson = currentNeedsPractice
+    ? null
+    : ordered.find(item => {
+        const challenge = challengeForLesson(item);
+        return Boolean(challenge && !completed.has(item.id) && !problemPassed(challenge.slug));
+      });
+  const nextProblem = currentNeedsPractice
+    ? {
+        slug: currentChallenge.slug,
+        title: currentChallenge.title,
+        stage: lesson.title,
+        difficulty: currentChallenge.difficulty,
+        lessonId: lesson.id
+      }
+    : nextProblemLesson
+      ? (() => {
+          const challenge = challengeForLesson(nextProblemLesson);
+          return {
+            slug: challenge.slug,
+            title: challenge.title,
+            stage: nextProblemLesson.title,
+            difficulty: challenge.difficulty,
+            lessonId: nextProblemLesson.id
+          };
+        })()
+      : null;
   return {
     state,
     cards,
     lessons: ordered,
     completedIds: completed,
     currentLessonId: lesson.id,
-    path: nextProblemLesson ? {
+    path: nextProblem ? {
       title: 'Learn',
-      nextProblem: {
-        slug: nextProblemLesson.problem,
-        title: nextProblemLesson.problem.replaceAll('-', ' '),
-        stage: nextProblemLesson.title,
-        difficulty: nextProblemLesson.level
-      }
+      nextProblem
     } : null,
     attempts: practiceAttempts(),
     language: lessonLanguage,
-    activeProject: null,
+    activeProject: resolveActiveProject({progress, now: Date.now()}),
     plan: null,
     hrefs: {recall: './learn.html?recall=1', learn: './learn.html', practice: './problems-v2.html', bug: './bug-hunt.html'}
   };
@@ -1620,12 +1693,51 @@ function loadDeferredLearnCss() {
   return deferredCssPromise;
 }
 
+function prerequisiteNode(lesson) {
+  const items = (Array.isArray(lesson?.prerequisites) ? lesson.prerequisites : [])
+    .map(item => typeof item === 'string' ? {text: item, lessonId: null} : item)
+    .filter(item => item && String(item.text || '').trim());
+  if (!items.length) return null;
+  const section = document.createElement('section');
+  section.className = 'lesson-section lesson-callout lesson-callout--note lesson-prerequisites';
+  section.dataset.lessonPrerequisites = lesson.id;
+  section.setAttribute('aria-label', 'Prerequisites');
+  const eyebrow = document.createElement('p');
+  eyebrow.className = 'eyebrow';
+  eyebrow.textContent = 'PREREQUISITES';
+  section.append(eyebrow);
+  for (const item of items) {
+    const row = document.createElement('p');
+    row.className = 'lesson-prerequisite';
+    row.style.margin = '0';
+    row.append(document.createTextNode(String(item.text).trim()));
+    const prior = item.lessonId ? byId.get(item.lessonId) : null;
+    if (prior) {
+      const link = document.createElement('a');
+      link.className = 'lesson-prerequisite-link';
+      link.dataset.prerequisiteLink = prior.id;
+      link.href = './learn.html?' + new URLSearchParams({lesson: prior.id, language: lessonLanguage});
+      link.textContent = `Review: ${prior.title}`;
+      link.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        openLesson(prior.id);
+      });
+      row.append(' ', link);
+    }
+    section.append(row);
+  }
+  return section;
+}
+
 function renderLesson() {
   studyToolsSupportAbort?.abort();
   studyToolsSupportAbort = null;
   const lesson = activeLesson;
   const main = $('#lesson-main');
   const workbench = $('#workbench-body');
+  const workbenchHost = workbench?.closest('.learn-workbench');
+  workbenchHost?.querySelector(':scope > .checkpoint-actions')?.remove();
   if (checkpointEditor) checkpointEditor.destroy();
   checkpointEditor = null;
   checkpointReplay?.destroy();
@@ -1638,11 +1750,16 @@ function renderLesson() {
   learningLoop = null;
   learnToday?.destroy();
   learnToday = null;
+  lessonLoop?.destroy();
+  lessonLoop = null;
   predictionLock?.destroy();
   predictionLock = null;
   recallDeck = null;
   traceWalkthrough?.destroy();
   traceWalkthrough = null;
+  closeLessonTrace?.();
+  activeCheckpointReplay?.destroy();
+  activeCheckpointReplay = null;
   momentumHost = null;
   momentumSignatureValue = '';
   main.replaceChildren();
@@ -1704,21 +1821,10 @@ function renderLesson() {
     : 'Examples and checkpoint use JavaScript.';
   if (learningPath) main.append(top, title, summary, objectives);
   else main.append(top, title, summary, languageBar, objectives);
-  // The assist layer inserts a study-tools disclosure after the objectives.
-  // Reserve its row before that lazy layer mounts; hide the reserve as soon as
-  // the real disclosure exists.
-  const studyReserve = document.createElement('div');
-  studyReserve.className = 'core-study-tools-reserve';
-  studyReserve.setAttribute('aria-hidden', 'true');
-  main.append(studyReserve);
-
-  // Today sits at the top of the lesson: one next step with its reason, due
-  // review count, and at most one weak spot from real ledger evidence.
-  const todayHost = document.createElement('div');
-  todayHost.className = 'lesson-today-host';
-  main.append(todayHost);
-  learnToday = mountLearnToday(todayHost, () => learnLoopOptions(lesson));
   loadDeferredLearnCss().catch(() => {});
+
+  const prerequisites = prerequisiteNode(lesson);
+  if (prerequisites) main.append(prerequisites);
 
   // A prediction lock is a small guess-first step. It never gates the
   // checkpoint Run button and writes one predict evidence event to the ledger.
@@ -1756,7 +1862,7 @@ function renderLesson() {
     walkthrough.append(walkthroughTitle);
     // Reading-first paths show the concept, worked example, trace, quiz, and
     // recall before the practice handoff. The content pack carries the flag.
-    if (track?.notesFirst) walkthrough.open = true;
+    if (track?.notesFirst || !completedLessonIds(progress).has(lesson.id)) walkthrough.open = true;
   }
 
   // The constellation maps programming concepts, so it would be noise on the
@@ -1922,9 +2028,30 @@ function renderLesson() {
     }).catch(() => {});
   }
 
+  const lessonLoopHost = document.createElement('div');
+  lessonLoopHost.className = 'lesson-loop-host';
+  lessonLoop = mountLessonLoop(lessonLoopHost, {
+    lesson,
+    projects: trackProjects.get(lesson.track) || [],
+    storage: browserStorage(),
+    onEvidence: () => {
+      learningLoop?.next?.refresh?.();
+      learningLoop?.map?.refresh?.();
+      learnToday?.refresh?.();
+      try { window.dispatchEvent(new Event(RECALL_UPDATED_EVENT)); } catch {}
+    }
+  });
+  if (lessonLoop) main.append(lessonLoopHost);
+
   const practice = practiceNode(lesson);
   if (practice) main.append(practice);
   main.append(footerNode(lesson));
+  // Show recommendations after the current exercise so the first action
+  // belongs to the lesson the learner just chose.
+  const todayHost = document.createElement('div');
+  todayHost.className = 'lesson-today-host';
+  main.append(todayHost);
+  learnToday = mountLearnToday(todayHost, () => learnLoopOptions(lesson));
   groupStudyTools();
   studyToolsSupportAbort = new AbortController();
   main.addEventListener('toggle', event => {
@@ -1942,7 +2069,10 @@ function renderLesson() {
   if (workbench) {
     const intro = workbenchIntro(lesson);
     if (intro) workbench.append(intro);
-    workbench.append(checkpointNode(lesson));
+    const checkpoint = checkpointNode(lesson);
+    workbench.append(checkpoint.card);
+    workbenchHost?.append(checkpoint.actions);
+    refreshLessonBridge();
     workbench.scrollTop = 0;
   }
 }
@@ -2001,6 +2131,18 @@ function checkpointNode(lesson) {
   const prompt = document.createElement('p');
   prompt.textContent = checkpoint.prompt;
   heading.append(eyebrow, title, prompt);
+  const changeOne = checkpoint.changeOne && typeof checkpoint.changeOne === 'object' ? checkpoint.changeOne : null;
+  if (changeOne?.text) {
+    const changeHint = document.createElement('p');
+    changeHint.className = 'checkpoint-change-one';
+    changeHint.style.marginTop = '6px';
+    changeHint.textContent = 'Change one thing after your first run: ' + changeOne.text;
+    changeHint.dataset.changeOne = changeOne.text;
+    changeHint.dataset.changeFind = changeOne.find || '';
+    changeHint.dataset.changeReplace = changeOne.replace || '';
+    changeHint.dataset.changeExpected = changeOne.expected || '';
+    heading.append(changeHint);
+  }
   head.append(heading);
   const body = document.createElement('div');
   body.className = 'checkpoint-body';
@@ -2034,6 +2176,16 @@ function checkpointNode(lesson) {
   status.className = 'run-hint';
   status.setAttribute('role', 'status');
   actions.append(run, hint, reset, solution, status);
+  const bridgeChallenge = challengeForLesson(lesson);
+  if (bridgeChallenge) {
+    const workbenchBridge = document.createElement('a');
+    workbenchBridge.className = 'pill-button practice-next checkpoint-practice-next';
+    workbenchBridge.dataset.workbenchNextPractice = bridgeChallenge.slug;
+    workbenchBridge.href = practiceBridgeHref(lesson, bridgeChallenge.slug);
+    workbenchBridge.textContent = `Practice: ${bridgeChallenge.title} →`;
+    workbenchBridge.hidden = !(isLessonComplete(lesson.id) && !problemPassed(bridgeChallenge.slug));
+    actions.insertBefore(workbenchBridge, status);
+  }
   // Reading-first checkpoints use expect.kind = 'self'. Their completion action
   // must be available before a run; running is optional practice, not a gate.
   const selfCheck = (checkpoint.expect || {}).kind === 'self';
@@ -2101,11 +2253,73 @@ function checkpointNode(lesson) {
     toast('Reference solution copied into the editor. Read it, then change something.');
   };
   solutionBox.append(useSolution, solutionPre);
+  // Guided retry: a wrong answer gets one targeted hint and a smaller worked
+  // example, while the learner's draft stays untouched in the editor.
+  const retryPanel = document.createElement('section');
+  retryPanel.className = 'guided-retry';
+  retryPanel.dataset.guidedRetry = 'true';
+  retryPanel.dataset.guidedRetryState = 'hidden';
+  retryPanel.hidden = true;
+  retryPanel.setAttribute('aria-live', 'polite');
+  retryPanel.setAttribute('aria-label', 'Guided retry');
+  const retryKicker = document.createElement('p');
+  retryKicker.className = 'eyebrow';
+  retryKicker.textContent = 'GUIDED RETRY';
+  const retryTitle = document.createElement('strong');
+  retryTitle.className = 'guided-retry-title';
+  retryTitle.dataset.guidedRetryTitle = 'true';
+  const retryHint = document.createElement('p');
+  retryHint.className = 'guided-retry-hint';
+  retryHint.dataset.guidedRetryHint = 'true';
+  const retryExample = document.createElement('details');
+  retryExample.className = 'guided-retry-example';
+  retryExample.dataset.guidedRetryExample = 'true';
+  retryExample.open = true;
+  const retryExampleSummary = document.createElement('summary');
+  retryExampleSummary.textContent = 'Smaller worked example';
+  const retryExampleTitle = document.createElement('strong');
+  retryExampleTitle.className = 'guided-retry-example-title';
+  retryExampleTitle.dataset.guidedExampleTitle = 'true';
+  const retryExampleCode = document.createElement('pre');
+  retryExampleCode.className = 'guided-retry-code';
+  retryExampleCode.dataset.guidedExampleCode = 'true';
+  const retryExampleOutputLabel = document.createElement('p');
+  retryExampleOutputLabel.className = 'guided-retry-output-label';
+  retryExampleOutputLabel.textContent = 'Prints:';
+  const retryExampleOutput = document.createElement('pre');
+  retryExampleOutput.className = 'guided-retry-output';
+  retryExampleOutput.dataset.guidedExampleOutput = 'true';
+  const retryExampleNote = document.createElement('p');
+  retryExampleNote.className = 'guided-retry-note';
+  retryExampleNote.dataset.guidedExampleNote = 'true';
+  retryExample.append(retryExampleSummary, retryExampleTitle, retryExampleCode, retryExampleOutputLabel, retryExampleOutput, retryExampleNote);
+  const retryActions = document.createElement('div');
+  retryActions.className = 'guided-retry-actions';
+  const retryButton = document.createElement('button');
+  retryButton.type = 'button';
+  retryButton.className = 'outline guided-retry-button';
+  retryButton.dataset.guidedRetryAction = 'true';
+  retryButton.textContent = 'Retry with my code';
+  const retryKeep = document.createElement('span');
+  retryKeep.className = 'guided-retry-keep';
+  retryKeep.textContent = 'Your draft stays in the editor. Change one thing, then select Run & check.';
+  retryButton.onclick = () => {
+    const input = editorHost.querySelector('.code-input');
+    editorHost.scrollIntoView?.({block: 'nearest'});
+    input?.focus({preventScroll: true});
+    status.textContent = 'Your draft is unchanged. Change one thing, then select Run & check.';
+  };
+  retryActions.append(retryButton, retryKeep);
+  retryPanel.append(retryKicker, retryTitle, retryHint, retryExample, retryActions);
   const workspace=document.createElement('div');workspace.className='learning-workspace';
   const resultPanel=document.createElement('section');resultPanel.className='learning-output';
   const resultTitle=document.createElement('h3');resultTitle.textContent='Output & check';
   result.textContent='Run your code to see the result here.';
   const replayHost=document.createElement('div');replayHost.className='checkpoint-replay-host';
+  const nextChange=document.createElement('p');
+  nextChange.className='checkpoint-change-next';
+  nextChange.hidden=true;
+  nextChange.dataset.changeOneFollowup='true';
   let replayModulePromise = null;
   let replaySeq = 0;
   const loadCheckpointReplay = async () => {
@@ -2119,7 +2333,10 @@ function checkpointNode(lesson) {
         });
       }
       const { mountCheckpointReplay } = await replayModulePromise;
-      if (!checkpointReplay && replayHost.isConnected) checkpointReplay = mountCheckpointReplay(replayHost);
+      if (!checkpointReplay && replayHost.isConnected) {
+        checkpointReplay = mountCheckpointReplay(replayHost);
+        activeCheckpointReplay = checkpointReplay;
+      }
       return checkpointReplay;
     } catch {
       if (replayHost.isConnected) {
@@ -2146,13 +2363,12 @@ function checkpointNode(lesson) {
       resultPanel.classList.add('has-replay');
     });
   };
-  resultPanel.append(resultTitle,result,replayHost);
+  resultPanel.append(resultTitle,result,replayHost,nextChange);
   workspace.append(editorHost,resultPanel);
-  workspace.style.gridTemplateColumns='minmax(0, 1fr)';
   // Attach the parts that mount the editor and the replay first. Their own
   // sizes then land in the first layout instead of moving the card later.
   card.append(head, body);
-  body.append(languageNote, workspace, guideHost, actions, hints, solutionBox);
+  body.append(languageNote, workspace, retryPanel, guideHost, hints, solutionBox);
 
   async function mountCheckpoint() {
     if (!editorHost.isConnected) return;
@@ -2221,12 +2437,55 @@ function checkpointNode(lesson) {
   // become visible instead of downloading the editor for a panel nobody sees.
   const workbench = $('#learn-workbench');
   queueMicrotask(() => whenVisible(workbench, mountCheckpoint, {
-    when: () => window.matchMedia('(min-width: 821px)').matches || document.body.dataset.learnTab === 'code'
+    when: () => desktopWorkbench.matches || document.body.dataset.learnTab === 'code'
   }));
 
   let previousAttempt = null;
+  let attemptedCheckpoint = false;
+  const showNextChange = () => {
+    if (!changeOne?.text) return;
+    nextChange.hidden = false;
+    nextChange.textContent = 'Change one thing and run again: ' + changeOne.text + ' Your draft stays in the editor.';
+  };
+  const hideGuidedRetry = () => {
+    retryPanel.hidden = true;
+    retryPanel.dataset.guidedRetryState = 'hidden';
+    delete retryPanel.dataset.guidedRetryId;
+    delete retryPanel.dataset.mistakeId;
+  };
+  const showGuidedRetry = ({code, output, error = ''}) => {
+    if (!(nativeCheckpoint || lessonLanguage === 'javascript')) {
+      hideGuidedRetry();
+      return;
+    }
+    const retry = guidedRetryFor(lesson, {
+      code,
+      output,
+      error,
+      expected: checkpoint.expect?.kind === 'output' ? checkpoint.expect.value : expectationText(checkpoint.expect)
+    });
+    if (!retry || !retry.worked) {
+      hideGuidedRetry();
+      return;
+    }
+    retryPanel.hidden = false;
+    retryPanel.dataset.guidedRetryState = retry.matched ? 'mistake' : 'generic';
+    retryPanel.dataset.guidedRetryId = retry.id;
+    retryPanel.dataset.mistakeId = retry.mistakeId || '';
+    retryTitle.textContent = retry.label;
+    retryHint.textContent = retry.hint;
+    retryExampleTitle.textContent = retry.worked.title || 'Smaller worked example';
+    retryExampleCode.textContent = retry.worked.code || '';
+    retryExampleOutput.textContent = retry.worked.output || '';
+    retryExampleNote.textContent = retry.worked.note || '';
+    retryExample.open = true;
+    retryButton.textContent = retry.retryLabel || 'Retry with my code';
+    retryButton.disabled = false;
+  };
 
   let hintIndex = 0;
+  activeHintIndex = 0;
+  activeRevealOpen = false;
   hint.onclick = () => {
     if (hintIndex >= (checkpoint.hints || []).length) {
       toast('No more hints. Ask the coach for a nudge.');
@@ -2236,7 +2495,9 @@ function checkpointNode(lesson) {
     item.className = 'hint-item';
     item.textContent = nativeCheckpoint || lessonLanguage === 'javascript' ? checkpoint.hints[hintIndex] : (lessonLanguageNotes[lesson.id]?.[lessonLanguage] || 'Follow the checkpoint requirements and inspect your output.');
     hints.append(item);
+    requestAnimationFrame(() => item.scrollIntoView({block: 'nearest'}));
     hintIndex++;
+    activeHintIndex = hintIndex;
     hint.textContent = hintIndex >= (checkpoint.hints || []).length || !(nativeCheckpoint || lessonLanguage==='javascript') ? 'No more hints' : `Hint ${hintIndex + 1}`;
     if(!(nativeCheckpoint || lessonLanguage==='javascript'))hintIndex=(checkpoint.hints || []).length;
   };
@@ -2251,10 +2512,19 @@ function checkpointNode(lesson) {
     checkpointEditor?.clearErrorLine?.();
     result.className = 'checkpoint-result';
     result.textContent = '';
+    nextChange.hidden = true;
+    nextChange.textContent = '';
+    hideGuidedRetry();
   };
   solution.onclick = () => {
+    if (solutionBox.hidden && !isLessonComplete(lesson.id) && !attemptedCheckpoint) {
+      toast('Try the checkpoint once before revealing the solution.');
+      return;
+    }
     solutionBox.hidden = !solutionBox.hidden;
+    activeRevealOpen = !solutionBox.hidden;
     solution.textContent = solutionBox.hidden ? 'Show solution' : 'Hide solution';
+    if (!solutionBox.hidden) requestAnimationFrame(() => solutionBox.scrollIntoView({block: 'nearest'}));
   };
   run.onclick = async () => {
     if (!checkpointEditor || run.disabled) return;
@@ -2266,10 +2536,14 @@ function checkpointNode(lesson) {
     checkpointEditor?.clearErrorLine?.();
     result.className = 'checkpoint-result';
     result.textContent = '';
+    nextChange.hidden = true;
+    nextChange.textContent = '';
+    hideGuidedRetry();
     checkpointReplay?.reset();
     resultPanel.classList.remove('has-replay');
     const editorForRun = checkpointEditor;
     const code = editorForRun.getValue();
+    saveDraft();
     let recorded;
     try {
       const {recordExecution} = await import('./record-trace.js');
@@ -2298,6 +2572,7 @@ function checkpointNode(lesson) {
     if (errorText) {
       checkpointLifecycle.settle({ok: false, output, value: null, error: errorText}, {id: lifecycleId, language: lessonLanguage});
       previousAttempt = {ok: false, code};
+      attemptedCheckpoint = true;
       status.textContent = '';
       result.className = 'checkpoint-result fail';
       result.textContent = `${errorText}${output ? `\n\nOutput:\n${output}` : ''}`;
@@ -2314,7 +2589,9 @@ function checkpointNode(lesson) {
           error: errorText
         });
       }
+      showGuidedRetry({code, output, error: errorText});
       run.disabled = false;
+      showNextChange();
       publishBrainState({kind:'error',code,output:{error:errorText,output,expected:checkpoint.expect},title:lesson.title+' checkpoint',compilerFailure:Boolean(recorded?.compilerFailure),host:resultPanel});
       return;
     }
@@ -2330,6 +2607,7 @@ function checkpointNode(lesson) {
       else if (!wasComplete) milestone = 'first-pass';
     }
     previousAttempt = {ok: passed !== false, code};
+    attemptedCheckpoint = true;
     showCheckpointReplay({
       expect: checkpoint.expect,
       output,
@@ -2339,12 +2617,14 @@ function checkpointNode(lesson) {
       milestone
     });
     if (passed === null) {
+      hideGuidedRetry();
       result.className = 'checkpoint-result';
       result.textContent = `Program ran.\n\n${expectationText(checkpoint.expect)}\n\nOutput:\n${output || '(no output)'}`;
       status.textContent = 'Reviewed by you or the coach.';
       // The immediate Mark button is already in the actions row. Do not add a
       // second one after an optional run.
     } else if (passed) {
+      hideGuidedRetry();
       result.className = 'checkpoint-result pass';
       result.textContent = milestone === 'first-pass'
         ? 'First pass. The expected and actual output match.'
@@ -2357,7 +2637,9 @@ function checkpointNode(lesson) {
       result.className = 'checkpoint-result fail';
       result.textContent = 'Not yet. Compare the expected and actual output below.';
       status.textContent = 'Compare the expected and actual output closely.';
+      showGuidedRetry({code, output});
     }
+    showNextChange();
     if (passed !== null) {
       const detail = passed
         ? `Output matched: ${(output || '(no output)').slice(0, 180)}`
@@ -2374,7 +2656,9 @@ function checkpointNode(lesson) {
     }
     run.disabled = false;
   };
-  return card;
+  // The checkpoint card scrolls inside the workbench. The run bar is a
+  // workbench footer, so it stays visible at every window height.
+  return { card, actions };
 }
 
 function saveDraft() {
@@ -2382,9 +2666,23 @@ function saveDraft() {
   focusSnippet = null;
   progress.drafts[draftId(activeLesson.id)] = checkpointEditor.getValue();
   progress.lastId = activeLesson.id;
+  progress.touchedAt ||= {};
+  progress.touchedAt[activeLesson.id] = new Date().toISOString();
   clearTimeout(saveDraft.timer);
   saveDraft.timer = setTimeout(save, 250);
 }
+
+function flushLearnDraft() {
+  clearTimeout(saveDraft.timer);
+  if (!activeLesson || !checkpointEditor) return;
+  progress.drafts[draftId(activeLesson.id)] = checkpointEditor.getValue();
+  progress.lastId = activeLesson.id;
+  save();
+  rememberWorkspaceLocation(browserStorage(), location);
+}
+addEventListener('pagehide', flushLearnDraft);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushLearnDraft(); });
+addEventListener('cf:flush-drafts', flushLearnDraft);
 
 function footerNode(lesson) {
   const sequence = lessonSequence(lesson);
@@ -2408,6 +2706,8 @@ function footerNode(lesson) {
     tracks: curriculum.tracks,
     hasLesson: lessonId => byId.has(lessonId)
   });
+  const nextLesson = step?.kind === 'lesson' ? step : null;
+  const challenge = challengeForLesson(lesson);
   let back = {label: 'Back to Playground', href: './index.html'};
   if (isLessonComplete(lesson.id)) {
     try {
@@ -2415,12 +2715,28 @@ function footerNode(lesson) {
         state: readLearnerState(browserStorage()),
         surface: 'learn',
         context: {lessonId: lesson.id, language: lessonLanguage},
-        lessons: sequence.map(item => ({id: item.id, title: item.title, language: fixedLanguageFor(item)}))
+        lessons: sequence.map(item => ({
+          id: item.id,
+          title: item.title,
+          summary: item.summary,
+          language: fixedLanguageFor(item),
+          minutes: item.minutes,
+          level: item.level
+        })),
+        problems: challenge ? [{slug: challenge.slug, title: challenge.title}] : []
       });
       if (resolved?.back?.href) back = resolved.back;
       const primary = resolved?.primary;
-      if (primary?.kind === 'lesson' && primary.targetId && primary.targetId !== lesson.id &&
-          byId.has(primary.targetId) && !isLessonComplete(primary.targetId)) {
+      if (primary?.kind === 'problem' && primary.targetId && challenge && primary.targetId === challenge.slug) {
+        step = {
+          kind: 'practice',
+          slug: challenge.slug,
+          label: `Practice: ${challenge.title} →`,
+          href: practiceBridgeHref(lesson, challenge.slug)
+        };
+      } else if (primary?.kind === 'lesson' && primary.targetId && primary.targetId !== lesson.id &&
+          byId.has(primary.targetId) && !isLessonComplete(primary.targetId) &&
+          (!nextLesson || primary.targetId === nextLesson.lessonId)) {
         step = {kind: 'lesson', lessonId: primary.targetId, label: `Next: ${primary.title} →`};
       }
     } catch {}
@@ -2429,7 +2745,8 @@ function footerNode(lesson) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'pill-button next';
-    button.textContent = step.label;
+    const nextTitle = byId.get(step.lessonId)?.title || '';
+    button.textContent = nextTitle ? `Next: ${nextTitle} →` : step.label;
     button.onclick = () => openLesson(step.lessonId);
     foot.append(button);
   } else if (step?.kind === 'lab' || step?.kind === 'review') {
@@ -2438,6 +2755,23 @@ function footerNode(lesson) {
     link.href = step.href;
     link.textContent = step.label;
     foot.append(link);
+  } else if (step?.kind === 'practice') {
+    const link = document.createElement('a');
+    link.className = 'pill-button next practice-next';
+    link.dataset.nextPractice = step.slug;
+    link.href = step.href;
+    link.textContent = step.label;
+    foot.append(link);
+    if (nextLesson && nextLesson.lessonId && nextLesson.lessonId !== lesson.id) {
+      const secondary = document.createElement('button');
+      secondary.type = 'button';
+      secondary.className = 'pill-button next-lesson-secondary';
+      secondary.dataset.nextLesson = nextLesson.lessonId;
+      const nextTitle = byId.get(nextLesson.lessonId)?.title || '';
+      secondary.textContent = nextTitle ? `Next lesson: ${nextTitle} →` : nextLesson.label.replace(/^Next:\s*/, 'Next lesson: ');
+      secondary.onclick = () => openLesson(nextLesson.lessonId);
+      foot.append(secondary);
+    }
   }
   const backLink = document.createElement('a');
   backLink.className = 'pill-button';
@@ -2468,110 +2802,18 @@ function setLearnTab(tab) {
   }
 }
 
-function filterPathList(query) {
-  if (!sidebarRendered) return;
-  const list = $('#track-list');
-  if (!list) return;
-  const term = String(query || '').trim().toLowerCase();
-  let visible = 0;
-  for (const group of list.querySelectorAll('.track-group')) {
-    const lessons = [...group.querySelectorAll('.lesson-link[data-search]')];
-    if (!lessons.length) {
-      group.hidden = Boolean(term);
-      continue;
-    }
-    let matches = 0;
-    for (const link of lessons) {
-      const match = !term || link.dataset.search.includes(term);
-      link.hidden = !match;
-      if (match) matches += 1;
-    }
-    group.hidden = Boolean(term) && !matches;
-    visible += matches;
-  }
-  const count = $('#path-search-count');
-  if (count) count.textContent = term ? `${visible} lesson${visible === 1 ? '' : 's'}` : '';
-  const empty = $('#path-search-empty');
-  if (empty) {
-    const show = Boolean(term) && visible === 0;
-    empty.hidden = !show;
-    if (show && empty.dataset.statusText !== term) {
-      empty.dataset.statusText = term;
-      renderStatus(empty, {
-        state: 'no-results',
-        surface: 'learn.html',
-        surfaceName: 'Learn',
-        cause: 'No lesson matches that search.',
-        nextStep: 'Edit the search text. Your search stays in the field.',
-        handlers: {
-          'edit-query': () => {
-            const search = $('#path-search');
-            search?.focus();
-            search?.select?.();
-            return {ok: true, keptInput: true};
-          }
-        }
-      });
-    } else if (!show) {
-      delete empty.dataset.statusText;
-    }
-  }
-}
-
-function openPathModal() {
-  const modal = $('#path-modal');
-  if (!modal) return;
-  ensureSidebar();
-  updatePathHead();
-  const search = $('#path-search');
-  if (search) {
-    search.value = '';
-    filterPathList('');
-  }
-  if (typeof modal.showModal === 'function') {
-    if (!modal.open) modal.showModal();
-  } else {
-    modal.setAttribute('open', '');
-  }
-  // A 101-lesson path is long. Open at the lesson the learner is on, not at
-  // the very first lesson every time. The app is zoomed to .88, so convert the
-  // physical rect into the scroll container's CSS unit rather than relying on
-  // scrollIntoView across a zoomed fixed dialog.
-  // A timeout rather than rAF: Learn may be opened in a background tab, where
-  // rAF is paused but the dialog still needs to open on the current lesson.
-  setTimeout(() => {
-    const body = modal.querySelector('.path-modal-body');
-    const current = modal.querySelector('.lesson-link[aria-current="true"]');
-    if (!body || !current) return;
-    const bodyRect = body.getBoundingClientRect();
-    const currentRect = current.getBoundingClientRect();
-    body.scrollTop += (currentRect.top - (bodyRect.top + bodyRect.height / 2)) / .88;
-  }, 30);
-  // On a pointer-sized screen the search box is the fastest way around a long
-  // path. Do not auto-focus on phones, where the keyboard would cover the map.
-  if (search && window.matchMedia('(min-width: 821px)').matches) {
-    setTimeout(() => search.focus({preventScroll: true}), 80);
-  }
-}
-
-function closePathModal() {
-  const modal = $('#path-modal');
-  if (!modal) return;
-  if (modal.open) modal.close();
-  else modal.removeAttribute('open');
-}
-
 const trackLoads = new Map();
 function hydrateTrack(trackId) {
   if (!hasContentPack(trackId)) return Promise.resolve(false);
   if (trackLoads.has(trackId)) return trackLoads.get(trackId);
   const load = loadTrackCurriculum(trackId).then(pack => {
     if (!pack) return false;
+    trackProjects.set(trackId, Array.isArray(pack.projects) ? pack.projects : []);
     for (const lesson of pack.lessons) {
       const target = byId.get(lesson.id);
       if (target) Object.assign(target, lesson);
     }
-    if (sidebarRendered) renderSidebar();
+    pathPicker?.refresh();
     renderProgress();
     const current = activeLesson && byId.get(activeLesson.id);
     if (current && !activeLesson.sections) {
@@ -2646,6 +2888,8 @@ async function openLesson(id) {
   applyRustAtlasVisibility(atlasLink, trackById.get(lesson.track));
   focusSnippet = null;
   progress.lastId = id;
+  progress.touchedAt ||= {};
+  progress.touchedAt[id] = new Date().toISOString();
   lastCheck = '';
   save();
   const lessonURL=new URL(location.href);
@@ -2653,7 +2897,8 @@ async function openLesson(id) {
   lessonURL.searchParams.set('language',lessonLanguage);
   history.replaceState(null,'',lessonURL);
   rememberLearnContext(browserSessionStorage(), {lessonId: id, language: lessonLanguage});
-  if (sidebarRendered) renderSidebar();
+  rememberWorkspaceLocation(browserStorage(), location);
+  pathPicker?.refresh();
   updatePathHead();
   renderProgress();
   renderLesson();
@@ -2674,6 +2919,22 @@ const coach = lazyCoach({
       code: inNotebook ? notebook.getValue() : focusSnippet || (checkpointEditor ? checkpointEditor.getValue() : ''),
       selection: checkpointEditor?.getSelection?.() || '',
       output: inNotebook || focusSnippet ? '' : lastCheck,
+      ladder: activeLesson
+        ? {
+            given: Math.min(activeHintIndex, (checkpoint?.hints || []).length + (activeLesson.hints || []).length),
+            attempts: isLessonComplete(activeLesson.id) ? 1 : 0,
+            revealed: activeRevealOpen,
+            prompt: checkpoint?.prompt || activeLesson.summary || activeLesson.title
+          }
+        : null,
+      evidencePacket: coachEvidencePacket({
+        lessonId: activeLesson?.id || '',
+        conceptId: activeLesson?.conceptId || '',
+        code: inNotebook ? notebook.getValue() : focusSnippet || (checkpointEditor ? checkpointEditor.getValue() : ''),
+        output: inNotebook || focusSnippet ? '' : lastCheck,
+        failedTest: lastCheck && !isLessonComplete(activeLesson?.id || '') ? 'checkpoint' : '',
+        hintsUsed: activeHintIndex
+      }),
       details: activeLesson
         ? [
             `Track: ${trackById.get(activeLesson.track)?.title || ''}`,
@@ -2682,7 +2943,11 @@ const coach = lazyCoach({
             inNotebook ? `The learner is editing "${notebook.getTitle()}" in the code notebook.` : '',
             focusSnippet ? 'The learner asked about the example currently shown in the coach context.' : '',
             checkpoint ? `Checkpoint: ${checkpoint.prompt}` : '',
-            checkpoint ? `Expected: ${expectationText(checkpoint.expect || { kind: 'self' })}` : ''
+            checkpoint ? `Expected: ${expectationText(checkpoint.expect || { kind: 'self' })}` : '',
+            coachLadderContext({
+              ladder: {given: activeHintIndex, attempts: isLessonComplete(activeLesson.id) ? 1 : 0, revealed: activeRevealOpen, prompt: checkpoint?.prompt || activeLesson.summary || activeLesson.title},
+              evidencePacket: coachEvidencePacket({lessonId: activeLesson.id, conceptId: activeLesson.conceptId || '', hintsUsed: activeHintIndex})
+            })
           ].filter(Boolean).join('\n')
         : ''
     };
@@ -2709,29 +2974,32 @@ initLibraryLazy({
   getEditor: () => (notebook && notebook.isOpen() ? notebook.getEditor() : checkpointEditor)
 });
 
-$('#path-open')?.addEventListener('click', openPathModal);
-$('#path-close')?.addEventListener('click', closePathModal);
-const pathSearch = $('#path-search');
-pathSearch?.addEventListener('input', () => { ensureSidebar(); filterPathList(pathSearch.value); });
-pathSearch?.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && pathSearch.value) {
-    event.preventDefault();
-    pathSearch.value = '';
-    filterPathList('');
-    return;
-  }
-  if (event.key === 'Enter') {
-    ensureSidebar();
-    const first = [...document.querySelectorAll('#track-list .lesson-link')].find(link => !link.hidden && !link.closest('.track-group')?.hidden);
-    if (first) {
-      event.preventDefault();
-      first.click();
+pathPicker = createLearnPathPicker({
+  tracks: curriculum.tracks,
+  lessons: ordered,
+  storage: browserStorage(),
+  isComplete: isLessonComplete,
+  activeLessonId: () => activeId,
+  getProgress: () => progress,
+  renderEmpty: host => renderStatus(host, {
+    state: 'no-results',
+    surface: 'learn.html',
+    surfaceName: 'Learn',
+    cause: 'No lesson matches that search.',
+    nextStep: 'Edit the search text. Your search stays in the field.',
+    handlers: {
+      'edit-query': () => {
+        const field = $('#path-search');
+        field?.focus();
+        field?.select?.();
+        return {ok: true, keptInput: true};
+      }
     }
-  }
+  }),
+  onOpen: () => updatePathHead(),
+  onSelect: lesson => openLesson(lesson.id)
 });
-$('#path-modal')?.addEventListener('click', event => {
-  if (event.target === event.currentTarget) closePathModal();
-});
+pathPicker.bindTrigger($('#path-open'));
 for (const button of document.querySelectorAll('button[data-learn-tab]')) {
   button.addEventListener('click', () => setLearnTab(button.dataset.learnTab));
 }
@@ -2746,7 +3014,7 @@ renderProgress();
 // The path list is 1,112 nodes. Build it after the first paint so it is ready
 // for the closed dialog and for completion counts, without holding the startup
 // task that the editor and lesson text need.
-const settleSidebar = () => { if (!sidebarRendered) ensureSidebar(); };
+const settleSidebar = () => { pathPicker?.ensureRendered(); };
 if ('requestIdleCallback' in window) requestIdleCallback(settleSidebar, {timeout: 300});
 else setTimeout(settleSidebar, 50);
 
@@ -2762,4 +3030,37 @@ const initial = initialLessonId({
 if (initialContext.needsRecovery) toast(initialContext.recovery[0]);
 if (initial) openLesson(initial);
 
-mountPaneWidths(document.querySelector('.learn-shell'),[document.querySelector('.lesson-pane'),document.querySelector('.learn-workbench')],[385,415],['Resize lesson and workbench'],'learn',1100);
+window.codefieldWorkspaceActions = {
+  ...(window.codefieldWorkspaceActions || {}),
+  run: async () => {
+    if (!activeLesson) return false;
+    const findRun = () => [...document.querySelectorAll('.checkpoint-actions [data-core-run], .checkpoint .run, [data-core-run]')].find(button => button.isConnected);
+    let run = findRun();
+    for (let attempt = 0; attempt < 20 && (!run || run.disabled); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      run = findRun();
+    }
+    if (!run || run.disabled) return false;
+    setLearnTab('code');
+    run.click();
+    return true;
+  },
+  results: () => {
+    if (!activeLesson) return false;
+    setLearnTab('code');
+    const panel = document.querySelector('.learning-output') || document.querySelector('.checkpoint');
+    if (!panel) return false;
+    const target = panel.querySelector('.checkpoint-result, [data-observed-values], .checkpoint-replay-host') || panel;
+    const reveal = () => {
+      panel.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus?.({preventScroll: true});
+    };
+    reveal();
+    requestAnimationFrame(reveal);
+    setTimeout(reveal, 60);
+    return true;
+  }
+};
+
+mountPaneWidths(document.querySelector('.learn-shell'),[document.querySelector('.lesson-pane'),document.querySelector('.learn-workbench')],[385,415],['Resize lesson and workbench'],'learn',760);

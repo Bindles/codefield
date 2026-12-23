@@ -118,9 +118,11 @@ function localStorageKeyIsStable(key) {
   return typeof key === 'string' && key.length > 0;
 }
 
-test('the Learn sidebar renders track titles as text, never through innerHTML', () => {
-  const source = readFileSync(new URL('../app/learn.js', import.meta.url), 'utf8');
+test('the Learn path picker renders track titles as text, never through innerHTML', () => {
+  const source = readFileSync(new URL('../app/learn-path-picker.js', import.meta.url), 'utf8');
+  const learn = readFileSync(new URL('../app/learn.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /heading\.innerHTML\s*=\s*`[^`]*\$\{track\.title\}/);
-  assert.match(source, /headingTitle\.textContent = track\.title/);
-  assert.match(source, /heading\.append\(headingTitle, headingCount\)/);
+  assert.match(source, /const title = element\('span', '', track\.title\)/);
+  assert.match(source, /heading\.append\(title, headingCount\)/);
+  assert.match(learn, /import \{createLearnPathPicker\} from '\.\/learn-path-picker\.js'/);
 });

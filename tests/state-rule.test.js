@@ -306,6 +306,20 @@ test('the seeded check covers the three wired pages and their rendered states', 
   }
 });
 
+test('Learn path picker renders the shared no-results status message', async () => {
+  const [learn, picker] = await Promise.all([
+    readFile(join(appDirectory, 'learn.js'), 'utf8'),
+    readFile(join(appDirectory, 'learn-path-picker.js'), 'utf8')
+  ]);
+  assert.match(learn, /renderEmpty: host => renderStatus\(host, \{/);
+  assert.match(learn, /state: 'no-results'/);
+  assert.match(learn, /surface: 'learn\.html'/);
+  assert.match(learn, /'edit-query': \(\) => \{/);
+  assert.match(picker, /renderEmpty = null/);
+  assert.match(picker, /typeof renderEmpty === 'function'/);
+  assert.match(picker, /renderEmpty\(empty, term\)/);
+});
+
 test('Playground renders the shared status message in its runtime note', async () => {
   const [app, template, journey] = await Promise.all([
     readFile(join(appDirectory, 'app.js'), 'utf8'),
