@@ -73,6 +73,7 @@ import { lazyCoach } from './lazy-coach.js';
 import { mountPlaygroundStage } from './run-stage-adapters.js';
 import { renderStatus } from './status-view.js';
 import {createRunOwner} from './run-owner.js';
+import {withRunContract} from './run-result.js';
 import {completionAnnouncement, outputStatusLabel, staleAnnouncement, STALE_RUN_NOTE, STALE_DRAFT_NOTE} from './run-stability.js';
 import {RUN_LIMITS, timeoutMessage, stoppedNote, stoppedStatus, stoppedAnnouncement} from './resource-bound.js';
 import {methodGuide,ensureMethodGuides} from './method-guides-lite.js';
@@ -380,6 +381,8 @@ function markOutputEdited() {
 }
 function markRunStale({stopRuntime = false} = {}) {
   if (stopRuntime) stop();
+  const staleResult = withRunContract({ok: false, output: '', error: STALE_RUN_NOTE}, {language: state.language, status: 'stale'});
+  outputView.dataset.runStatus = staleResult.contract.status;
   setOutputRunState({busy: false, stale: true});
   status('STALE');
   renderPlaygroundStatus('stale', {cause: STALE_RUN_NOTE});
@@ -1871,7 +1874,7 @@ async function failRuntimeStartup(noteText=null){
  try{
   const pipeline=await loadRunPipeline();
   clearRunValues('This run has no values',pendingRun.valueEpoch??valueRunEpoch);
-  const result=pipeline.normalizeRunResult({ok:false,error:'Could not load the runtime.'},{language:pendingRun.language||''});
+  const result=withRunContract(pipeline.normalizeRunResult({ok:false,error:'Could not load the runtime.'},{language:pendingRun.language||''}),{language:pendingRun.language||'',sourceText:pendingRun.code,startedAt:pendingRun.startedAt});
   appendEntry(pendingRun.code,result);state.history.push(pipeline.historyEntry({language:pendingRun.language,code:pendingRun.code,result}));state.history=state.history.slice(-50);save();
   emitRunComplete(result,{language:pendingRun.language,source:'manual',startedAt:pendingRun.startedAt});
   status('ERROR');$('#execution-note').textContent=message;
@@ -1911,7 +1914,7 @@ function ensureWorker(attempt=0){
    if(!runGuard.is(id) || message.id!==id)return;
    if(!finishRun(id))return;
    if(!runStillApplies('manual')){markRunStale();return}
-   const result=pipeline.normalizeRunResult(message.result,{language});
+   const result=withRunContract(pipeline.normalizeRunResult(message.result,{language}),{language,sourceText:code,startedAt:run.startedAt,finishedAt:performance.now(),status:message.result?.timedOut?'timeout':message.result?.stopped?'stopped':''});
    if(code===editor.getValue())showRunValues(result,run.valueEpoch);
    delete result.observations;delete result.observationsLimited;
    appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
@@ -1935,7 +1938,7 @@ function ensureWorker(attempt=0){
    if(!runGuard.is(id))return;
    if(!finishRun(run.id))return;
    if(!runStillApplies('manual')){markRunStale({stopRuntime:true});return}
-   const result=pipeline.normalizeRunResult({ok:false,error:'Runtime error: '+message.error},{language});
+   const result=withRunContract(pipeline.normalizeRunResult({ok:false,error:'Runtime error: '+message.error},{language}),{language,sourceText:code,startedAt:run.startedAt,finishedAt:performance.now()});
    clearRunValues('This run has no values',run.valueEpoch);
    appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
    emitRunState('error',{language,source:'manual'});
@@ -2054,7 +2057,7 @@ async function runCompiled(code,language,runId,valueEpoch){
   ({compilerBaseline}=await loadCompilerBaseline());
   const raw=await compileProgram(language,code,controller.signal);
   if(!runGuard.is(runId) || rustAbort!==controller)return;
-  const result=pipeline.normalizeRunResult(raw,{language});
+  const result=withRunContract(pipeline.normalizeRunResult(raw,{language}),{language,sourceText:code,startedAt,finishedAt:performance.now(),status:raw?.timedOut?'timeout':raw?.stopped?'stopped':''});
   if(!finishRun(runId))return;
   if(!runStillApplies('manual')){markRunStale();return}
      const compilerFailure=!result.ok && Boolean(compilerBaseline(result,language));
@@ -2073,7 +2076,7 @@ async function runCompiled(code,language,runId,valueEpoch){
   if(runGuard.is(runId) && rustAbort===controller){
    if(!runStillApplies('manual')){markRunStale();return}
    const timed=controller.signal.aborted;
-   const result=pipeline.normalizeRunResult({ok:false,error:timed?'Compiler request timed out.':String(error?.message||error)},{language});
+   const result=withRunContract(pipeline.normalizeRunResult({ok:false,error:timed?'Compiler request timed out.':String(error?.message||error)},{language}),{language,sourceText:code,startedAt,finishedAt:performance.now(),status:timed?'timeout':''});
    if(finishRun(runId)){
     clearRunValues('This run has no values',valueEpoch);
     appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
@@ -2413,7 +2416,7 @@ function timeoutRun(id){
  worker=null;ready=false;booting=false;
  clearRunValues('This run has no values',run.valueEpoch);
  if(!runPipeline)return;
- const result=runPipeline.normalizeRunResult({ok:false,error:timeoutMessage(RUN_LIMITS.runMs)},{language:run.language});
+ const result=withRunContract(runPipeline.normalizeRunResult({ok:false,timedOut:true,error:timeoutMessage(RUN_LIMITS.runMs)},{language:run.language}),{language:run.language,sourceText:run.code,startedAt:run.startedAt,finishedAt:performance.now(),status:'timeout'});
  appendEntry(run.code,result);state.history.push(runPipeline.historyEntry({language:run.language,code:run.code,result}));state.history=state.history.slice(-50);save();
  status('TIMEOUT');renderPlaygroundStatus('failed',{cause:`${timeoutMessage(RUN_LIMITS.runMs)} The runtime was reset; press Run to start a fresh session.`});
  if(playgroundStage?.isRunning())playgroundStage.fail('Execution timed out');

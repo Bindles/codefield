@@ -1,10 +1,20 @@
-Now: B4 Playground shared run result
+Now: B5 A7 R04: remote fallback evidence — SKIPPED, needs Nick
 
-- [ ] Read rules/RULES.md, app/app.js, app/run-result.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
-- [ ] Add a failing test for Playground success, error, timeout and stale run outcomes through the shared U05 run-result contract.
-- [ ] Pass Playground run outcomes through the shared contract so status and diagnostics use one shape.
-- [ ] Run `node --test tests/run-output.test.js`, `node tools/surface-map-check.mjs`, and `npm run build`; then run `npm test` and say if the failure count changed.
-- [ ] Update docs/run-contract.md, docs/unified-app-tasklist.md, and docs/acceptance-matrix.md; tick B4 in rules/ROADMAP.md and move card B5 steps into rules/TASKS.md, keeping the needs Nick line.
+- [ ] needs Nick: live network access to Compiler Explorer / Rust Playground and review of the remote fallback results.
+- [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
+
+Next safe: B6 A8: build and claims gate
+
+- [ ] Read rules/RULES.md, docs/acceptance-matrix.md, docs/unified-app-tasklist.md, tests/journey-gate.test.js, tools/claims-check.mjs and tools/journey-gate.mjs.
+- [ ] Run the full checks after B1-B4 (`npm test`, `npm run build`, `node tools/claims-check.mjs`, `node tools/journey-gate.mjs`) and record the remaining not-tested browser items.
+- [ ] Update the acceptance matrix and tasklist status rows to match the green tree; tick B6/A8 when its done-when line is true.
+
+## Done: B4 Playground shared run result
+
+- [x] Read rules/RULES.md, app/app.js, app/run-result.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [x] Added failing tests for Playground success, error, timeout and stale outcomes through the U05 contract, then added `withRunContract` in `app/run-result.js` and wrapped each manual Playground result in `app/app.js`; stale results emit no error diagnostic.
+- [x] Ran `node --test tests/run-output.test.js` (14 passed, 0 failed), `node tools/surface-map-check.mjs` (0 errors), `npm run build` (exit 0), `node tools/claims-check.mjs` (passed), and `npm test` (2130 tests, 2126 passed, 0 failed; failure count stayed at 0).
+- [x] Updated docs/run-contract.md, docs/unified-app-tasklist.md, and docs/acceptance-matrix.md; ticked B4 in rules/ROADMAP.md (Group B hours 8 of 10 done) and moved B5 (skipped, needs Nick) and B6 steps into rules/TASKS.md.
 
 ## Done: B3 Bug Hunt shared learner state
 

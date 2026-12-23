@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {buildStatusText} from '../app/build-status.js';
 import {runOutputParts, runOutputText, renderRunOutput} from '../app/run-output.js';
-import {runPageCall} from '../app/run-result.js';
+import {runPageCall, withRunContract} from '../app/run-result.js';
 import {runStatusText} from '../app/run-text.js';
 
 const diagnostic = 'error[E0502]: cannot borrow `values` as mutable\n --> main.rs:3:5';
@@ -185,6 +186,55 @@ test('a baseline failure keeps its build status in the companion row, not beside
   renderRunOutput(output, {ok: true, output: 'clean'}, {language: 'rust'});
   assert.equal(host.children.length, 1);
   assert.equal(host.children[0], output);
+});
+
+test('Playground results carry the shared run contract for success, error, timeout and stale', () => {
+  const success = withRunContract(
+    {ok: true, output: '42\n', value: '42'},
+    {language: 'javascript', sourceText: 'console.log(42)', startedAt: 100, finishedAt: 160}
+  );
+  assert.equal(success.contract.status, 'success');
+  assert.equal(success.contract.output, '42\n');
+  assert.deepEqual(success.contract.diagnostics, []);
+  assert.match(success.contract.revision, /^rev-/);
+  assert.deepEqual(success.contract.timing, {startedAt: 100, finishedAt: 160, durationMs: 60});
+  assert.equal(runStatusText(success.contract), 'Finished.');
+  assert.deepEqual(runOutputParts(success.contract), ['42\n']);
+
+  const failed = withRunContract(
+    {ok: false, output: '', error: 'NameError: boom', diagnostics: [{message: 'boom', line: 2, severity: 'error'}]},
+    {language: 'python', sourceText: 'boom', startedAt: 0, finishedAt: 5}
+  );
+  assert.equal(failed.contract.status, 'error');
+  assert.equal(failed.contract.diagnostics[0].line, 2);
+  assert.match(failed.contract.diagnostics[0].cause, /boom/);
+  assert.ok(failed.contract.diagnostics[0].nextAction);
+  assert.equal(runStatusText(failed.contract), 'Could not run this example.');
+
+  const timeout = withRunContract(
+    {ok: false, timedOut: true, error: 'Execution timed out.'},
+    {language: 'ruby', sourceText: 'loop {}', startedAt: 0, finishedAt: 10_000}
+  );
+  assert.equal(timeout.contract.status, 'timeout');
+  assert.match(timeout.contract.diagnostics[0].nextAction, /infinite loop|large input/i);
+  assert.equal(runStatusText(timeout.contract), 'Timed out.');
+
+  const stale = withRunContract(
+    {ok: true, output: 'old output'},
+    {language: 'ruby', sourceText: 'puts 1', status: 'stale', startedAt: 0, finishedAt: 10}
+  );
+  assert.equal(stale.contract.status, 'stale');
+  assert.equal(stale.contract.output, 'old output');
+  assert.deepEqual(stale.contract.diagnostics, []);
+  assert.equal(runStatusText(stale.contract), 'The code changed before this run finished. Run again.');
+});
+
+test('Playground source routes run outcomes through the shared contract', async () => {
+  const source = await readFile(new URL('../app/app.js', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/run-result\.js'/);
+  assert.match(source, /withRunContract\(/);
+  assert.match(source, /function markRunStale[\s\S]*?withRunContract\(/);
+  assert.match(source, /const result=withRunContract\(pipeline\.normalizeRunResult\(/);
 });
 
 test('the shared renderer keeps rustc first and clears its presentation on the next success', () => {

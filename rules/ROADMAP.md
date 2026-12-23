@@ -47,7 +47,7 @@ Hours: 0 of 10 done
 
 ## Group B
 
-Group B hours: 6 of 10 done
+Group B hours: 8 of 10 done
 
 - [x] B1 Content index and language coverage truth pass (2h)
   Fix the stale content counts, regenerate the content indexes and the language coverage table, and align the tests and docs with the shipped tree.
@@ -64,7 +64,7 @@ Group B hours: 6 of 10 done
   files: app/bug-hunt.js, app/learner-state-migrate.js, tests/bug-hunt.test.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/bug-hunt.test.js tests/learn-hub.test.js` passes with migration, ledger reads/writes and no double credit for a repeated solve.
 
-- [ ] B4 Playground shared run result (2h)
+- [x] B4 Playground shared run result (2h)
   Pass Playground run outcomes through the U05 shared run-result contract so success, error, timeout and stale results share one shape and diagnostics.
   files: app/app.js, app/run-result.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/run-output.test.js` passes with Playground success, error, timeout and stale cases and `npm run build` passes.

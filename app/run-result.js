@@ -222,7 +222,7 @@ function buildDiagnostics(raw, status, { language = '', phase = '' } = {}) {
     }
   }
 
-  if (!listed.length && status !== 'success' && status !== 'stopped') {
+  if (!listed.length && status !== 'success' && status !== 'stopped' && status !== 'stale') {
     const fallback = STATUS_FALLBACK[status] || STATUS_FALLBACK.error;
     const info = raw?.errorInfo && typeof raw.errorInfo === 'object' ? raw.errorInfo : null;
     const cause = firstLine(rawText) ||
@@ -298,6 +298,25 @@ export function normalizeRunResult(raw, options = {}) {
     diagnostics,
     timing: { startedAt, finishedAt, durationMs },
     traceRef
+  };
+}
+
+/**
+ * Attach the shared U05 contract to one legacy page result. The legacy fields
+ * stay for existing output cards, while `contract` carries the one canonical
+ * shape for success, error, timeout, stopped, stale and unsupported outcomes.
+ */
+export function withRunContract(result, options = {}) {
+  if (!result || typeof result !== 'object') return result;
+  const status = options.status || (result.timedOut ? 'timeout' : result.stopped ? 'stopped' : result.ok ? 'success' : 'error');
+  const contract = normalizeRunResult(result, { ...options, status });
+  return {
+    ...result,
+    status: contract.status,
+    revision: contract.revision,
+    timing: contract.timing,
+    traceRef: contract.traceRef,
+    contract
   };
 }
 
