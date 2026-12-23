@@ -1,10 +1,18 @@
-Now: A7 R04: non-JS execution and fallback evidence
+Now: waiting on Nick for the remaining roadmap cards
 
-- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row R04 and section, docs/language-parity.md and docs/AGENT-WORKFLOW.md.
-- [ ] Check whether the missing-toolchain fallback can run end to end against the remote services (compile error and timeout) here, or whether it needs network access, a browser, or a started app that this run must not use. Do not fake remote evidence.
-- [ ] Run `node tools/language-content-check.mjs` and `node --test tests/language-content.test.js`; record exact commands and results in docs/language-parity.md with a dated evidence line only for what really ran.
-- [ ] Update docs/language-parity.md and the R04 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md, and tick R04 only if the done-when evidence is true; otherwise leave it waiting on Nick with the reason.
-- [ ] Tick this card A7 in rules/ROADMAP.md (if done) and move card A8 steps into rules/TASKS.md.
+waiting on Nick: A7 R04 has 4 pre-existing failures in `node --test tests/language-content.test.js` from the dirty content/tutorial tree, and end-to-end remote fallback evidence needs network access to Compiler Explorer / Rust Playground, which this run must not fake or start.
+
+waiting on Nick: A8 Build and claims gate needs `npm test` to pass, but the same 8 pre-existing failures from the dirty working tree remain (including the language content audit and Learn sidebar tests), so `acceptance-matrix.md` cannot match a green tree yet.
+
+## Waiting: A7 R04: non-JS execution and fallback evidence
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row R04 and section, docs/language-parity.md and docs/AGENT-WORKFLOW.md.
+- [x] Ran `node --test tests/language-content.test.js`: 8 tests, 4 passed, 4 failed — all pre-existing dirty-tree failures (content audit, tutorial coverage, generated coverage table, check command evidence). Did not fake remote fallback evidence or start the app.
+- [ ] Run missing-toolchain fallback end to end against remote services with a compile error and a timeout, record dated evidence, and tick R04.
+
+## Waiting: A8 Build and claims gate
+
+- [ ] Run the full checks after the old dirty-tree failures are fixed: `npm test` still fails 8 pre-existing tests; `npm run build` passes.
 
 ## Done: A6 C01: Learn old tracks on learner state
 
