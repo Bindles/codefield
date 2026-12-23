@@ -1,12 +1,24 @@
-Now: A4 R02: Playground status note and browser check
+Now: A5 T01: trace panel parity evidence
 
-- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row R02, docs/state-rule.md and docs/AGENT-WORKFLOW.md.
-- [ ] Find where Playground still shows its runtime note without the shared status message, and where tools/journey-browser.mjs stops before covering that note.
-- [ ] Wire the shared status message into Playground and extend the browser journey check to cover the Playground note. If the browser check cannot run without starting the app or a browser, record the remaining evidence honestly and say what is still open.
-- [ ] Add or update tests in tests/state-rule.test.js for the wired note (must fail first).
-- [ ] Run `node --test tests/state-rule.test.js`, `node tools/status-rule-check.mjs`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
-- [ ] Update docs/state-rule.md and the R02 row in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
-- [ ] Tick this card A4 in rules/ROADMAP.md and move card A5 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/unified-app-tasklist.md row T01, docs/acceptance-matrix.md T01 rows and docs/AGENT-WORKFLOW.md.
+- [ ] Compare the trace panel model in `src/trace-view.js` with the recorded goldens in `tests/fixtures/trace/goldens/` and find what is still open for panel/extension parity.
+- [ ] Update the trace panel model or its evidence tests to cover the recorded comparison, and record the panel result honestly in `docs/acceptance-matrix.md`.
+- [ ] Add or update tests in `tests/trace-goldens.test.js` for the comparison (must fail first).
+- [ ] Run `node --test tests/trace-goldens.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (failure count must not go up).
+- [ ] Update `docs/acceptance-matrix.md` (and `docs/unified-app-tasklist.md` if its T01 row status changes) and tick the T01 status row when the evidence matches.
+- [ ] Tick this card A5 in rules/ROADMAP.md and move card A6 steps into rules/TASKS.md.
+
+## Waiting: A4 R02: Playground status note and browser check
+
+waiting on Nick: `tests/state-rule.test.js` has one pre-existing failure from the dirty `app/learn.js` tree (Learn no longer renders `no-results` outside this card), and the extended journey browser check needs the local app server started, which this run must not do.
+
+- [x] Read rules/RULES.md, docs/unified-app-tasklist.md row R02, docs/state-rule.md and docs/AGENT-WORKFLOW.md.
+- [x] Found that Playground `#execution-note` used legacy plain text for stale, failed, and offline runtime notes, and `tools/journey-browser.mjs` did not assert the Playground note.
+- [x] Wired `renderPlaygroundStatus` in `app/app.js` through `renderStatus` for stale, failed, and offline notes. Added a stale-note assertion to the Playground step in `tools/journey-browser.mjs`. The browser check was not run.
+- [x] Added the test 'Playground renders the shared status message in its runtime note' and updated the seeded-check expectations in tests/state-rule.test.js to four wired pages. First run failed; now 12 tests, 11 pass, 1 pre-existing fail (`learn.html` dirty tree mismatch), and the new test passes.
+- [x] Ran `node --test tests/state-rule.test.js`: 11 passed, 1 pre-existing failed; `node tools/status-rule-check.mjs`: 15 seeded messages across 4 wired pages, 7 states, 1 pre-existing error (Learn dirty tree); `node tools/surface-map-check.mjs`: 0 errors; `npm run build`: exit 0; `node --test tests/journey-gate.test.js`: 10 passed; `npm test`: 2121 tests, 2108 passed, 8 failed — same 8 pre-existing failures, no new failure.
+- [x] Updated docs/state-rule.md and the R02 rows in docs/unified-app-tasklist.md and docs/acceptance-matrix.md.
+- [ ] Tick this card A4 in rules/ROADMAP.md and move card A5 steps into rules/TASKS.md. Blocked: the card done-when is not true yet.
 
 ## Done: A3 C02: Practice loop UI (LC06) and LC10
 

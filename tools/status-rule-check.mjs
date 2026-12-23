@@ -33,6 +33,7 @@ const SHARED_NEXT = 'Define score before this line, then run again.';
 
 /** States each wired page actually renders through app/status-view.js. */
 export const WIRED_PAGE_STATES = Object.freeze({
+  'index.html': Object.freeze(['failed', 'offline', 'stale']),
   'learn.html': Object.freeze(['no-results', 'failed']),
   'problems-v2.html': Object.freeze(['stale', 'loading', 'failed', 'offline', 'empty', 'no-results']),
   'projects.html': Object.freeze(['failed', 'quota', 'no-results', 'empty'])
@@ -374,7 +375,7 @@ export async function runStatusRuleCheck({ write = true } = {}) {
     status: failures.length ? 'failed' : 'passed',
     notes: [
       'Seeded model check only; no browser surface was opened.',
-      'Only the three wired pages and the states they render are seeded; page renderStatus() state values are checked against the seeded map, and the 19-route x 8-state matrix is intentionally not expanded.',
+      'Only the four wired pages and the states they render are seeded; page renderStatus() state values are checked against the seeded map, and the 19-route x 8-state matrix is intentionally not expanded.',
       'Pages import app/status-message.js through app/status-view.js; browser behavior is not tested.'
     ]
   };

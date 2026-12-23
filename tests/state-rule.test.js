@@ -34,7 +34,7 @@ test('status states and action ids are the shared fixed lists', () => {
 });
 
 test('every wired page has a complete message in each state it renders', () => {
-  assert.deepEqual(wiredRoutes.sort(), ['learn.html', 'problems-v2.html', 'projects.html']);
+  assert.deepEqual(wiredRoutes.sort(), ['index.html', 'learn.html', 'problems-v2.html', 'projects.html']);
   for (const route of wiredRoutes) {
     for (const state of WIRED_PAGE_STATES[route]) {
       const message = createStatusMessage({ state, surface: route, surfaceName: route });
@@ -292,7 +292,7 @@ test('the seeded check covers the three wired pages and their rendered states', 
   const result = await runStatusRuleCheck({ write: false });
   assert.equal(result.ok, true, result.failures.join('\n'));
   assert.equal(result.report.status, 'passed');
-  assert.equal(result.report.surfaces, 3);
+  assert.equal(result.report.surfaces, 4);
   assert.equal(result.report.states, STATUS_STATES.length);
   assert.equal(result.report.scenarios, wiredScenarios);
   assert.equal(result.report.sameFailureReads, 1);
@@ -301,9 +301,25 @@ test('the seeded check covers the three wired pages and their rendered states', 
   assert.equal(result.report.pageStatesChecked, true);
   assert.equal(result.report.uiAdoption.browserTested, false);
   assert.deepEqual(result.report.uiAdoption.pagesUsing.sort(), wiredRoutes.sort());
-  for (const page of ['learn.html', 'problems-v2.html', 'projects.html']) {
+  for (const page of ['index.html', 'learn.html', 'problems-v2.html', 'projects.html']) {
     assert.ok(result.report.uiAdoption.pagesUsing.includes(page), page + ' imports the shared status message');
   }
+});
+
+test('Playground renders the shared status message in its runtime note', async () => {
+  const [app, template, journey] = await Promise.all([
+    readFile(join(appDirectory, 'app.js'), 'utf8'),
+    readFile(join(appDirectory, 'index-deferred.tpl'), 'utf8'),
+    readFile(join(dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'journey-browser.mjs'), 'utf8')
+  ]);
+  assert.match(app, /from '\.\/status-view\.js'/);
+  assert.match(app, /renderStatus\(\$\('#execution-note'\)/);
+  assert.match(app, /state: 'stale'/);
+  assert.match(app, /state: 'offline'/);
+  assert.match(app, /state: 'failed'/);
+  assert.match(template, /id="execution-note"/);
+  assert.match(journey, /Playground note uses the shared status message/);
+  assert.match(journey, /#execution-note \.status-message/);
 });
 
 test('pages wire shared status messages, next actions, and storage dialogs', async () => {

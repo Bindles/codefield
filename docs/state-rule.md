@@ -102,30 +102,36 @@ Wired pages:
 - **Files (`app/projects.js`)** — empty tree, recent, pinned, and trash views;
   no-results file search; quota and storage write failures with recovery
   action; failed backup operations.
+- **Playground (`app/app.js` with `app/index-deferred.tpl`)** — degraded
+  `#execution-note` states (stale after an edit, failed run/runtime, offline
+  runtime) render the shared message with a Retry/Run again action. Normal
+  start, stop, reset, and idle notes stay short plain text.
 
-Remaining gaps: Playground `#execution-note` still uses its legacy text
-messages; other routes keep their local dialogs or plain text until their
-surface cards adopt the adapter. No rendered browser state was visually
-checked in this pass.
+Remaining gaps: other routes keep their local dialogs or plain text until
+their surface cards adopt the adapter. The journey browser check now has a
+Playground note assertion, but it was not run because this pass must not
+start the app server. The seeded check also flags the dirty `app/learn.js`
+tree, which currently renders `failed` only for Learn, as a pre-existing
+mismatch. No rendered browser state was visually checked in this pass.
 
 ## Verification and honest status
 
 `node tools/status-rule-check.mjs` runs a seeded model check and writes
-`.cache/qa/status-rule.json`. It builds messages only for the three wired pages
-and the states they render: Learn (no-results, failed), Practice (stale,
-loading, failed, offline, empty, no-results), and Files (failed, quota,
-no-results, empty) — 12 seeded messages across 3 pages and 7 states, not the
-old 19-route × 8-state matrix. It checks the message shape, a working main
-action, a local escape target, the retry input rule, U05 result mapping, the
-same failure text on the wired pages, and redacted copied details. It fails if
-the wired page list drifts from the seeded states, and it reads the actual
-`renderStatus()` `state` values from the three page sources and fails when they
-do not match the seeded map.
+`.cache/qa/status-rule.json`. It builds messages only for the four wired pages
+and the states they render: Playground (failed, offline, stale), Learn
+(no-results, failed), Practice (stale, loading, failed, offline, empty,
+no-results), and Files (failed, quota, no-results, empty) — 15 seeded messages
+across 4 pages and 7 states, not the old 19-route × 8-state matrix. It checks
+the message shape, a working main action, a local escape target, the retry
+input rule, U05 result mapping, the same failure text on the wired pages, and
+redacted copied details. It fails if the wired page list drifts from the seeded
+states, and it reads the actual `renderStatus()` `state` values from the page
+sources and fails when they do not match the seeded map.
 
 The check is a model-level seed. It does not open a browser. It scans each
 page's `data-modules` imports through `app/status-view.js` and records the
-pages that use `app/status-message.js` (Learn, Practice, and Files at this
-writing), with `browserTested: false`. Browser console, visual state, and
-rendered action checks remain open.
+pages that use `app/status-message.js` (Playground, Learn, Practice, and Files
+at this writing), with `browserTested: false`. Browser console, visual state,
+and rendered action checks remain open.
 
 Tests: `node --test tests/state-rule.test.js`.

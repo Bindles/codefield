@@ -14,6 +14,7 @@ import { downloadBlob, downloadText } from './download.js';
 import { copyText } from './clipboard.js';
 import { newId } from './portable-id.js';
 import {mountPaneWidths} from './pane-widths.js';
+import {rememberWorkspaceLocation} from './navigation-model.js';
 import {buildStatusNode} from './build-status.js';
 import {errorLinesFor} from './error-lines.js';
 import {createRunJournal,sourceRevision} from './run-journal.js';
@@ -70,6 +71,7 @@ import { plainCompilerMessages, setPlainCompilerMessages } from './compiler-pref
 import { visibleMethodName } from './method-filter.js';
 import { lazyCoach } from './lazy-coach.js';
 import { mountPlaygroundStage } from './run-stage-adapters.js';
+import { renderStatus } from './status-view.js';
 import {createRunOwner} from './run-owner.js';
 import {completionAnnouncement, outputStatusLabel, staleAnnouncement, STALE_RUN_NOTE, STALE_DRAFT_NOTE} from './run-stability.js';
 import {RUN_LIMITS, timeoutMessage, stoppedNote, stoppedStatus, stoppedAnnouncement} from './resource-bound.js';
@@ -287,17 +289,17 @@ function mountInsightsInFlow(){
   const insights=document.querySelector('.editor-panel .insights-panel');
   if(insights && insights.parentElement!==editorArea) editorArea.append(insights);
 }
-const codeMap=document.querySelector('.editor-area > .code-map') || document.createElement('section');codeMap.className='panel code-map';codeMap.setAttribute('aria-label','Code map');
+const codeMap=document.querySelector('.editor-area > .code-map') || document.createElement('section');codeMap.className='panel code-map ws-pane';codeMap.setAttribute('aria-label','Code map');
 if(!codeMap.childElementCount) codeMap.innerHTML='<div class="code-map-head"><div><span class="section-label">CODE MAP</span><p>Click a variable to explore methods or use ↗ to select its assignment. Types are inferred.</p></div><span class="code-map-badge">LIVE</span></div><div class="code-map-body"><div><span class="selected-caption">VARIABLES</span><div id="code-map-vars" class="code-map-chips"></div></div><div><span class="selected-caption">EXPRESSION PATH</span><div id="code-map-path" class="code-map-chips"></div></div></div>';
-const editorArea=document.querySelector('.editor-area') || document.createElement('div');editorArea.className='editor-area';
+const editorArea=document.querySelector('.editor-area') || document.createElement('div');editorArea.className='editor-area ws-pane-grid';
 const editorPanel=$('.editor-panel');
 if(editorPanel && editorPanel.parentElement!==editorArea) editorArea.append(editorPanel);
-const methodRail=document.querySelector('.editor-area .method-rail') || document.createElement('section');methodRail.className='method-rail';methodRail.setAttribute('aria-label','Methods and documentation');
+const methodRail=document.querySelector('.editor-area .method-rail') || document.createElement('section');methodRail.className='method-rail ws-pane';methodRail.setAttribute('aria-label','Methods and documentation');
 // Keep the execution-side panels together so tablet and phone layouts can
 // stack them as one rail. On the wide layout display:contents lets the same
 // panels sit in their three separate desktop columns.
 const executionRail=document.querySelector('.editor-area .execution-rail') || document.createElement('div');executionRail.className='execution-rail';
-const visualizerRail=document.querySelector('.editor-area .playground-visualizer') || document.createElement('div');visualizerRail.className='playground-visualizer';
+const visualizerRail=document.querySelector('.editor-area .playground-visualizer') || document.createElement('div');visualizerRail.className='playground-visualizer ws-pane';
 const outputPanel=$('.output-panel');
 if(outputPanel){
   if(!editorArea.isConnected) $('.editor-panel').before(editorArea);
@@ -373,16 +375,36 @@ function markOutputEdited() {
   }
   setOutputRunState({busy: false, stale: true});
   status('STALE');
-  $('#execution-note').textContent = STALE_DRAFT_NOTE;
+  renderPlaygroundStatus('stale', {cause: STALE_DRAFT_NOTE});
   playgroundStage?.stale?.('Stale · draft changed');
 }
 function markRunStale({stopRuntime = false} = {}) {
   if (stopRuntime) stop();
   setOutputRunState({busy: false, stale: true});
   status('STALE');
-  $('#execution-note').textContent = STALE_RUN_NOTE;
+  renderPlaygroundStatus('stale', {cause: STALE_RUN_NOTE});
   playgroundStage?.stale?.('Stale · previous output');
   announceRun(staleAnnouncement('run'));
+}
+// Degraded Playground notes use the shared R02 status message. Normal start,
+// finish, Clear and Reset notes stay short plain text.
+function renderPlaygroundStatus(stateName, {cause = '', nextStep = ''} = {}) {
+  const options = {
+    surface: 'index.html',
+    surfaceName: 'Playground',
+    cause,
+    nextStep,
+    handlers: {
+      retry: () => {
+        const button = $('#run');
+        if (button && !button.disabled) button.click();
+        return {ok: true, keptInput: true};
+      }
+    }
+  };
+  if (stateName === 'offline') return renderStatus($('#execution-note'), {...options, state: 'offline'});
+  if (stateName === 'stale') return renderStatus($('#execution-note'), {...options, state: 'stale'});
+  return renderStatus($('#execution-note'), {...options, state: 'failed'});
 }
 // The execution note is shared by start, finish, Clear and Reset. Returning it
 // to the fresh-session wording keeps a stale note from outliving a new run.
@@ -603,6 +625,7 @@ function save(){
  try{
   localStorage.setItem(storageKey,JSON.stringify(state));
   persistDraft();
+  rememberWorkspaceLocation(localStorage, location);
   $('#save-status').textContent='Saved locally';
   return true;
  }catch{
@@ -1842,7 +1865,7 @@ async function failRuntimeStartup(noteText=null){
  const message=noteText||'Runtime unavailable. Run again to retry, or use the language menu to switch. Your draft is saved.';
  // Settle the active run as an error before stop() clears owners and journals.
  if(pendingRun)emitRunState('error',{language:pendingRun.language,source:'manual'});
- stop();status('ERROR');$('#execution-note').textContent=message;
+ stop();status('ERROR');renderPlaygroundStatus(typeof navigator!=='undefined'&&navigator.onLine===false?'offline':'failed',{cause:message});
  playgroundStage?.fail?.('Could not load the runtime');
  if(!pendingRun)return;
  try{
@@ -1916,7 +1939,7 @@ function ensureWorker(attempt=0){
    clearRunValues('This run has no values',run.valueEpoch);
    appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
    emitRunState('error',{language,source:'manual'});
-   stop();status('ERROR');$('#execution-note').textContent='Runtime error: '+message.error+' Run again to retry.';
+   stop();status('ERROR');renderPlaygroundStatus('failed',{cause:'Runtime error: '+message.error+' Run again to retry.'});
    if(playgroundStage?.isRunning())playgroundStage.fail('Runtime error');
    emitRunComplete(result,{language,source:'manual',startedAt:run.startedAt});
   }
@@ -2054,7 +2077,7 @@ async function runCompiled(code,language,runId,valueEpoch){
    if(finishRun(runId)){
     clearRunValues('This run has no values',valueEpoch);
     appendEntry(code,result);state.history.push(pipeline.historyEntry({language,code,result}));state.history=state.history.slice(-50);save();
-    status('ERROR');$('#execution-note').textContent=timed?'Compiler request timed out. Press Run to retry.':String(error?.message||error);
+    status('ERROR');renderPlaygroundStatus('failed',{cause:timed?'Compiler request timed out. Press Run to retry.':String(error?.message||error)});
     if(playgroundStage?.isRunning())playgroundStage.fail(timed?'Compiler timed out':'Execution failed');
     emitRunState('error',{language,source:'manual'});
     emitRunComplete(result,{language,source:'manual',startedAt});
@@ -2375,7 +2398,7 @@ function startRun(code,language){
  }).catch(()=>{
   if(!finishRun(id))return;
   setOutputRunState({busy:false,stale:false});
-  status('ERROR');$('#execution-note').textContent='The run could not start. Press Run to retry.';
+  status('ERROR');renderPlaygroundStatus('failed',{cause:'The run could not start. Press Run to retry.'});
   playgroundStage?.fail?.('Could not start');
   announceRun(completionAnnouncement({surface:'playground',ok:false,error:'The run could not start.'}));
  });
@@ -2392,7 +2415,7 @@ function timeoutRun(id){
  if(!runPipeline)return;
  const result=runPipeline.normalizeRunResult({ok:false,error:timeoutMessage(RUN_LIMITS.runMs)},{language:run.language});
  appendEntry(run.code,result);state.history.push(runPipeline.historyEntry({language:run.language,code:run.code,result}));state.history=state.history.slice(-50);save();
- status('TIMEOUT');$('#execution-note').textContent=`${timeoutMessage(RUN_LIMITS.runMs)} The runtime was reset; press Run to start a fresh session.`;
+ status('TIMEOUT');renderPlaygroundStatus('failed',{cause:`${timeoutMessage(RUN_LIMITS.runMs)} The runtime was reset; press Run to start a fresh session.`});
  if(playgroundStage?.isRunning())playgroundStage.fail('Execution timed out');
  emitRunState('error',{language:run.language,source:'manual'});
  emitRunComplete(result,{language:run.language,source:'manual',startedAt:run.startedAt});
@@ -2627,6 +2650,28 @@ async function shareSnapshotAction(){
 }
 $('#share-snapshot').onclick=shareSnapshotAction;
 $('#run').onclick=execute;document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();execute()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&document.activeElement.closest('.code-editor')){e.preventDefault();$('#find-toggle').click()}});
+function revealWorkspaceResults(){
+  revealRailPane('run');
+  playgroundStage?.showOutput?.({reveal:false});
+  const reveal=()=>{
+    const target=[...document.querySelectorAll('.output-panel:not([hidden]) #output, .output-panel:not([hidden]), .live-preview:not([hidden]) #live-preview-output, #live-preview-output')].find(element=>element&&element.getClientRects().length);
+    if(!target)return;
+    target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    if(!target.hasAttribute('tabindex'))target.setAttribute('tabindex','-1');
+    target.focus?.({preventScroll:true});
+  };
+  reveal();requestAnimationFrame(reveal);setTimeout(reveal,60);
+  return true;
+}
+window.codefieldWorkspaceActions={
+  ...(window.codefieldWorkspaceActions||{}),
+  run:()=>{
+    if(!runButton||runButton.disabled)return false;
+    execute();
+    return true;
+  },
+  results:revealWorkspaceResults
+};
 function showMethods(){
   if(innerWidth>=1100 && document.documentElement.dataset.focus==='on')document.querySelector('.focus-toggle')?.click();
   if(document.querySelector('.layout.writing-focus-layout'))document.querySelector('.editor-view-switch button:last-child')?.click();
@@ -2739,11 +2784,12 @@ playgroundStage=mountPlaygroundStage({getEditor:()=>editor,onRun:execute,onMetho
 $('#clear').before(historyButton);
 setTimeout(async()=>{if(await latestCompilerFailure())await revealCompilerOutput();},0);
 const methodExplorerHead=document.createElement('header');
-methodExplorerHead.className='method-explorer-head';
+methodExplorerHead.className='method-explorer-head ws-pane-head';
 methodExplorerHead.innerHTML='<p class="eyebrow">LEARN AS YOU TYPE</p><h2>Method explorer</h2><p>Type a dot. Hover or use arrows.</p>';
-// Keep the explorer label to one line. The rail is deliberately narrow, so the
-// title and the hover hint share a row instead of stacking three blocks.
-methodExplorerHead.style.cssText='display:flex;align-items:baseline;flex-wrap:nowrap;gap:8px;padding:5px 9px;border-radius:8px;';
+// Keep the explorer label to one line. The shared pane-header rule owns the
+// row height, padding and alignment; only display stays inline so compact
+// rules that hide the header can still win.
+methodExplorerHead.style.cssText='display:flex;';
 const methodExplorerEyebrow=methodExplorerHead.querySelector('.eyebrow');
 const methodExplorerTitle=methodExplorerHead.querySelector('h2');
 const methodExplorerHint=methodExplorerHead.querySelector('p:last-child');
@@ -3089,7 +3135,7 @@ function syncRuntimeAvailabilityUI(){
  if(blocked){
   runButton.disabled=true;
   runButton.setAttribute('aria-disabled','true');
-  $('#execution-note').textContent=info.reason||(offline?'This runtime is not available offline.':'This runtime is unavailable.');
+  renderPlaygroundStatus(offline?'offline':'failed',{cause:info.reason||(offline?'This runtime is not available offline.':'This runtime is unavailable.')});
   offlineNoteShowing=true;
   return;
  }

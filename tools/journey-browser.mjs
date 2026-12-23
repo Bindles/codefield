@@ -506,6 +506,18 @@ export async function runBrowserJourneyGate({
       })()`);
       check('Playground runs JavaScript and prints the marker', ran && run.output.includes(marker), `${run.status} | ${run.output.slice(0, 160)}`);
       check('Playground records a browser trace for the run', traced && run.traceSteps > 0 && run.traceLanguage === 'javascript', `steps=${run.traceSteps} language=${run.traceLanguage}`);
+      await setTextarea(session, '#editor textarea.code-input', code + 'const journeyStale = 1;\n');
+      const staleNote = await poll(session, `!!document.querySelector('#execution-note .status-message[data-state="stale"]')`, {attempts: 80, interval: 150});
+      const note = await evaluate(session, `(()=>{
+        const box=document.querySelector('#execution-note .status-message');
+        return {
+          state: box?.dataset.state || '',
+          action: box?.querySelector('.status-message-action')?.textContent || '',
+          escape: box?.querySelector('.status-message-escape')?.getAttribute('href') || '',
+          text: box?.textContent || ''
+        };
+      })()`);
+      check('Playground note uses the shared status message', staleNote && note.state === 'stale' && note.action === 'Run again' && Boolean(note.escape), `${note.state} | ${note.action} | ${note.escape}`);
 
       await hydratePlayground(session, base);
       const restored = await evaluate(session, `(()=>({
