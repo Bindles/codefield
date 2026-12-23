@@ -10,7 +10,7 @@ Hours: 0 of 10 done
   files: app/learner-state.js, app/app.js, tests/learner-state.test.js
   done when: tests prove old keys migrate once and the remaining pages read and write the shared ledger; `node --test tests/learner-state.test.js` passes.
 
-- [ ] A2 U05: run result contract on the remaining pages
+- [x] A2 U05: run result contract on the remaining pages
   Feed run status and output through the shared run-result contract instead of legacy results.
   files: app/run-result.js, app/run-text.js, tests/run-output.test.js
   done when: tests cover success, error and timeout results from a page call; `node --test tests/run-output.test.js` passes.

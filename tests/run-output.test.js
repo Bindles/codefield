@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildStatusText} from '../app/build-status.js';
 import {runOutputParts, runOutputText, renderRunOutput} from '../app/run-output.js';
+import {runPageCall} from '../app/run-result.js';
+import {runStatusText} from '../app/run-text.js';
 
 const diagnostic = 'error[E0502]: cannot borrow `values` as mutable\n --> main.rs:3:5';
 
@@ -31,6 +33,63 @@ test('a successful value is included once and an empty result has a fallback', (
   assert.deepEqual(runOutputParts({ok: true, output: '5', value: '5'}), ['5']);
   assert.deepEqual(runOutputParts({ok: true, output: 'printed', value: '5'}), ['printed', '5']);
   assert.equal(runOutputText({ok: true}), '(no output)');
+});
+
+test('a page call normalizes a successful run into the shared result contract', async () => {
+  const result = await runPageCall(
+    async () => ({ok: true, output: '42\n', value: 42, traceRef: 'tr-1'}),
+    {language: 'ruby', sourceText: 'puts 42', startedAt: 100, finishedAt: 160}
+  );
+  assert.equal(result.status, 'success');
+  assert.equal(result.output, '42\n');
+  assert.deepEqual(result.diagnostics, []);
+  assert.match(result.revision, /^rev-/);
+  assert.equal(result.traceRef, 'tr-1');
+  assert.deepEqual(result.timing, {startedAt: 100, finishedAt: 160, durationMs: 60});
+  assert.equal(runStatusText(result), 'Finished.');
+  assert.deepEqual(runOutputParts(result), ['42\n']);
+});
+
+test('a page call normalizes an error run and a thrown failure into diagnostics', async () => {
+  const result = await runPageCall(
+    async () => ({ok: false, output: '', stderr: 'boom', error: 'boom'}),
+    {language: 'ruby', sourceText: 'boom!', startedAt: 10, finishedAt: 25}
+  );
+  assert.equal(result.status, 'error');
+  assert.equal(result.diagnostics.length, 1);
+  assert.equal(result.diagnostics[0].severity, 'error');
+  assert.match(result.diagnostics[0].cause, /boom/);
+  assert.ok(result.diagnostics[0].nextAction);
+  assert.equal(runStatusText(result), 'Could not run this example.');
+  assert.ok(runOutputParts(result).some(part => /boom/.test(part)));
+
+  const thrown = await runPageCall(
+    async () => { throw new Error('runtime missing'); },
+    {language: 'python', sourceText: 'print(1)', startedAt: 0, finishedAt: 5}
+  );
+  assert.equal(thrown.status, 'error');
+  assert.match(thrown.diagnostics[0].cause, /runtime missing/);
+  assert.equal(runStatusText(thrown), 'Could not run this example.');
+});
+
+test('a page call normalizes timeout and stopped runs', async () => {
+  const timeout = await runPageCall(
+    async () => ({ok: false, timedOut: true, output: '', error: 'Execution timed out.'}),
+    {language: 'ruby', sourceText: 'loop {}', startedAt: 0, finishedAt: 10_000}
+  );
+  assert.equal(timeout.status, 'timeout');
+  assert.match(timeout.diagnostics[0].nextAction, /infinite loop|large input/i);
+  assert.equal(runStatusText(timeout), 'Timed out.');
+  assert.ok(runOutputParts(timeout).some(part => /timed out/i.test(part)));
+
+  const controller = new AbortController();
+  controller.abort();
+  const stopped = await runPageCall(
+    async ({signal}) => signal.aborted ? {ok: false, error: 'Cancelled.', output: ''} : {ok: true},
+    {language: 'ruby', sourceText: 'puts 1', signal: controller.signal, startedAt: 0, finishedAt: 3}
+  );
+  assert.equal(stopped.status, 'stopped');
+  assert.equal(runStatusText(stopped), 'Stopped.');
 });
 
 class FakeNode {

@@ -3,6 +3,8 @@ import {runProgram} from './languages.js';
 import {runOutputParts} from './run-output.js';
 import {readLearnerState,rubyTrailState,saveRubyTrailState} from './learner-state.js';
 import {migrateLearnerState} from './learner-state-migrate.js';
+import {runPageCall} from './run-result.js';
+import {runStatusText} from './run-text.js';
 
 import {lessons,docs,review} from './ruby-trail-content.js';
 const tracks={learn:{title:'Learn Ruby',items:lessons},review:{title:'Review challenge',items:review},docs:{title:'Documentation guide',items:docs}};
@@ -22,5 +24,5 @@ function render(){
   document.querySelectorAll('[data-track]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.track===track)));
 }
 document.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{track=b.dataset.track;index=0;render();});
-$('run').onclick=async()=>{controller?.abort();const current=controller=new AbortController();$('status').textContent='Starting Ruby…';const result=await runProgram('ruby',editor.getValue(),{signal:current.signal});if(current!==controller||current.signal.aborted)return;$('status').textContent=result.ok?'Finished.':'Could not run this example.';$('output').textContent=runOutputParts(result).join('\n') || '(no printed output)';};
+$('run').onclick=async()=>{controller?.abort();const current=controller=new AbortController();$('status').textContent='Starting Ruby…';const source=editor.getValue();const result=await runPageCall(({signal})=>runProgram('ruby',source,{signal}),{language:'ruby',sourceText:source,signal:current.signal});if(current!==controller||current.signal.aborted)return;$('status').textContent=runStatusText(result);$('output').textContent=runOutputParts(result).join('\n') || '(no printed output)';};
 $('reset').onclick=()=>{editor.setValue(tracks[track].items[index].code);};$('complete').onclick=()=>{saved.done[track+':'+index]=true;save();render();};$('next').onclick=()=>{index++;render();};$('prev').onclick=()=>{index--;render();};render();

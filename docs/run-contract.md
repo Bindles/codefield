@@ -22,6 +22,12 @@ modules are data-only: no DOM, no timers, no network. `app/run-output.js` and
 Options: `revision`, `sourceText`, `language`, `status`, `startedAt`,
 `finishedAt`, `now`, `traceRef`.
 
+`runPageCall(call, options)` runs one page call (`call({signal})`) and returns
+that normalized result: a thrown error becomes an `error` result with its
+message, and an aborted signal becomes `stopped`. Pages show the status line
+with `runStatusText(result)` from `app/run-text.js` and the output with
+`runOutputParts(result)` or `renderRunOutput(...)` from `app/run-output.js`.
+
 ## Diagnostic shape
 
 Every diagnostic has the same fields, even when a value is unknown:
@@ -45,8 +51,10 @@ plain text.
 
 ## Adoption status
 
-`app/status-message.js` and `app/run-output.js` use the narrow result core.
+`app/status-message.js`, `app/run-output.js`, and the Ruby Trail page use the
+narrow result core. The Ruby Trail Run button calls `runPageCall` around
+`runProgram`, shows `runStatusText(result)`, and prints `runOutputParts(result)`.
 The bundled Playground, Practice, and Learn pages still build legacy result
-objects and use `run-lifecycle.js` events, so U05 is not surfaced yet.
+objects and use `run-lifecycle.js` events, so U05 is not surfaced there yet.
 The frozen state machine and compatibility barrel were removed, along with the
 unused diagnostics bundle.

@@ -301,6 +301,32 @@ export function normalizeRunResult(raw, options = {}) {
   };
 }
 
+/**
+ * Run one page call and normalize its value into the shared result contract.
+ *
+ * `call` receives `{signal}` and resolves to a legacy worker/page result; a
+ * thrown error becomes an `error` result with its message, and an aborted
+ * signal becomes `stopped`. `language`, `sourceText`, `startedAt`,
+ * `finishedAt`, `now` and `traceRef` pass through to `normalizeRunResult`.
+ */
+export async function runPageCall(call, options = {}) {
+  const startedAt = finiteNumber(options.startedAt) ?? Date.now();
+  let raw;
+  let status = options.status;
+  try {
+    raw = await call({ signal: options.signal });
+  } catch (error) {
+    const message = error && typeof error === 'object' && typeof error.message === 'string' && error.message.trim()
+      ? error.message
+      : String(error ?? 'The run failed.');
+    raw = { ok: false, error: message };
+    status = 'error';
+  }
+  if (options.signal?.aborted) status = 'stopped';
+  const finishedAt = finiteNumber(options.finishedAt) ?? Date.now();
+  return normalizeRunResult(raw, { ...options, status, startedAt, finishedAt });
+}
+
 /** Render diagnostics as plain text for logs or output panes. */
 export function formatRunDiagnostics(diagnostics = []) {
   if (!Array.isArray(diagnostics) || !diagnostics.length) return '';
