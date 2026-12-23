@@ -1,10 +1,12 @@
-Active Group D card: D5 2.0: Learn lesson-loop review UI (2h)
+No active Group D card. All five safe Group D cards (D1-D5, 10 of 10 hours) are done. No other safe Group D card remains; cards needing Nick, live network, a browser-only render check or a push stay marked needs Nick.
 
-- [ ] Read rules/RULES.md, docs/codefield-2.0-implementation.md review fields, examples/learning-packs/learning-loop-2.0.learning-pack.json, app/lesson-loop.js and tests/lesson-loop.test.js.
-- [ ] Add failing tests in tests/lesson-loop.test.js for pack `review[]` normalization (id, tutorialId, conceptId, kind, prompt, answer/options, intervalDays), bounds and invalid-entry rejection, rendered review section with prompt, revealable answer/options, interval and ledger evidence recording, and source checks; confirm `node --test tests/lesson-loop.test.js` fails first.
-- [ ] Add review normalization to `lessonLoopModel`, a dedicated Learn review render block in `mountLessonLoop` and review evidence recording to the shared learner ledger without adding a storage key or backend; use safe text nodes.
-- [ ] Run `node --test tests/lesson-loop.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`; all must pass.
-- [ ] Update docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md for the Learn review UI; tick D5 in rules/ROADMAP.md (Group D hours 10 of 10 done) and record that no safe Group D card remains in rules/TASKS.md.
+## Done: D5 2.0: Learn lesson-loop review UI
+
+- [x] Read rules/RULES.md, docs/codefield-2.0-implementation.md review fields, examples/learning-packs/learning-loop-2.0.learning-pack.json, app/lesson-loop.js, app/learn.js and tests/lesson-loop.test.js.
+- [x] Added failing tests in tests/lesson-loop.test.js for pack `review[]` normalization (id, tutorialId, conceptId, kind, prompt, answer/options, intervalDays), bounds and invalid-entry rejection, rendered review section with prompt, revealable answer/options, interval and ledger evidence recording, and source checks; first run failed on missing model field, reviewEvidence export, render block and track wiring.
+- [x] Added review normalization, an exported `reviewEvidence` helper that records `source: recall` evidence in the shared ledger, a safe review render block with choice-gated reveal and pass/fail rating, and hydrated track review wiring in `app/learn.js`; no new storage key or backend.
+- [x] Ran `node --test tests/lesson-loop.test.js` (26 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2154 tests, 2150 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md; ticked D5 in rules/ROADMAP.md (Group D hours 10 of 10 done) and recorded that no safe Group D card remains in rules/TASKS.md.
 
 ## Done: D4 2.0: Learn lesson-loop media UI
 

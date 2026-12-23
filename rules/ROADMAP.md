@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 8 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done
 
 ## Cards
 
@@ -110,7 +110,7 @@ Group C hours: 10 of 10 done
 
 ## Group D
 
-Group D hours: 8 of 10 done
+Group D hours: 10 of 10 done
 
 - [x] D1 U03/C01: Book Studio shared learner state (2h)
   Move Book Studio chapter/checkpoint progress onto the U03 learner ledger after one-time migration from `codefield.books.progress.v1`; stop writing the old key and keep it read-only for rollback.
@@ -132,7 +132,7 @@ Group D hours: 8 of 10 done
   files: app/lesson-loop.js, app/content-sdk.js, app/learn.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
   done when: `node --test tests/lesson-loop.test.js` passes with media normalization, bounds, rendered media evidence and source checks; closes the `docs/codefield-2.0-implementation.md` line "Media and reviews are kept in the data but still have no dedicated Learn UI" for media; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] D5 2.0: Learn lesson-loop review UI (2h)
+- [x] D5 2.0: Learn lesson-loop review UI (2h)
   Normalize pack `review[]` cards into the lesson-loop model and render a dedicated Learn review section with prompt, revealable answer/options, interval and evidence recording to the shared ledger, without adding a new storage key or a browser-only render check.
-  files: app/lesson-loop.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md
+  files: app/lesson-loop.js, app/learn.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
   done when: `node --test tests/lesson-loop.test.js` passes with review normalization, bounds, rendered review evidence and source checks; closes the `docs/codefield-2.0-implementation.md` line "Media and reviews are kept in the data but still have no dedicated Learn UI" for reviews; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

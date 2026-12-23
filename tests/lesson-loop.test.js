@@ -10,7 +10,8 @@ import {
   milestoneSourceId,
   mountLessonLoop,
   practiceEvidence,
-  traceEvidence
+  traceEvidence,
+  reviewEvidence
 } from '../app/lesson-loop.js';
 import { contentCurriculum } from '../app/content-sdk.js';
 import { bundledContent } from '../app/content/index.js';
@@ -751,4 +752,150 @@ test('Learn and content curriculum pass pack media from the loaded track to the 
   assert.match(learnSource, /trackMedia/);
   assert.match(learnSource, /media: trackMedia\.get\(lesson\.track\)/);
   assert.match(sdkSource, /media: Array\.isArray\(pack\.media\)/);
+});
+
+test('lessonLoopModel normalizes pack review cards for one lesson with bounds and rejects invalid entries', () => {
+  const loopLesson = lesson('py-predict-before-run');
+  const model = lessonLoopModel(loopLesson, { review: content.review });
+  assert.deepEqual(model.reviews.map(item => item.id), ['review-predict-output', 'review-explain-total']);
+  const [quiz, explain] = model.reviews;
+  assert.equal(quiz.kind, 'quiz');
+  assert.equal(quiz.conceptId, 'predict-before-run');
+  assert.deepEqual(quiz.options, ['3', '6', '10']);
+  assert.equal(quiz.answerIndex, 1);
+  assert.equal(quiz.answer, '6');
+  assert.equal(quiz.intervalDays, 3);
+  assert.equal(explain.kind, 'explain');
+  assert.equal(explain.answerIndex, -1);
+  assert.match(explain.answer, /0 \+ 1 = 1/);
+  assert.equal(explain.intervalDays, 7);
+
+  const raw = {
+    id: 'review-lesson',
+    conceptIds: ['predict-before-run'],
+    review: [
+      {id: 'ok-quiz', tutorialId: 'review-lesson', conceptId: 'predict-before-run', kind: 'quiz', prompt: 'Pick B.', answer: 'B', options: ['A', 'B'], intervalDays: 5},
+      {id: 'ok-explain', tutorialId: 'review-lesson', kind: 'explain', prompt: 'Why?', answer: 'Because.', intervalDays: 999},
+      {id: 'ok-predict', kind: 'predict', prompt: 'What prints?', answer: '4', options: ['2', '4'], intervalDays: 0},
+      {id: 'bad-kind', tutorialId: 'review-lesson', kind: 'video', prompt: 'No.', answer: 'No.'},
+      {id: 'no-prompt', tutorialId: 'review-lesson', kind: 'explain', answer: 'No prompt.'},
+      {id: 'bad-quiz-answer', tutorialId: 'review-lesson', kind: 'quiz', prompt: 'No answer.', options: ['A', 'B'], answer: 5},
+      {id: 'one-option', tutorialId: 'review-lesson', kind: 'quiz', prompt: 'One option.', options: ['A'], answer: 0},
+      {id: 'no-answer', tutorialId: 'review-lesson', kind: 'explain', prompt: 'No answer.'},
+      {id: 'other-lesson', tutorialId: 'another', kind: 'explain', prompt: 'Elsewhere.', answer: 'Elsewhere.'},
+      {id: 'ok-quiz', tutorialId: 'review-lesson', kind: 'explain', prompt: 'Duplicate.', answer: 'Drop.'},
+      {tutorialId: 'review-lesson', kind: 'explain', prompt: 'Missing id.', answer: 'Drop.'}
+    ]
+  };
+  const reviews = lessonLoopModel(raw, { review: raw.review }).reviews;
+  assert.deepEqual(reviews.map(item => item.id), ['ok-quiz', 'ok-explain', 'ok-predict']);
+  assert.equal(reviews[0].answerIndex, 1);
+  assert.equal(reviews[0].answer, 'B');
+  assert.equal(reviews[1].intervalDays, 365);
+  assert.equal(reviews[2].conceptId, 'predict-before-run');
+  assert.equal(reviews[2].answerIndex, 1);
+  assert.equal(reviews[2].answer, '4');
+  assert.equal(reviews[2].intervalDays, 1);
+  const many = Array.from({length: 30}, (_, index) => ({id: `r${index}`, tutorialId: 'many', kind: 'explain', prompt: `Prompt ${index}`, answer: 'Yes.'}));
+  assert.equal(lessonLoopModel({id: 'many'}, {review: many}).reviews.length, 20);
+  const long = lessonLoopModel({id: 'long', conceptIds: ['predict-before-run']}, {review: [{id: 'long', tutorialId: 'long', kind: 'explain', prompt: 'p'.repeat(900), answer: 'a'.repeat(3000)}]}).reviews[0];
+  assert.ok(long.prompt.length <= 600);
+  assert.ok(long.answer.length <= 1200);
+});
+
+test('reviewEvidence records bounded recall evidence with retry-safe source ids', () => {
+  const loopLesson = lesson('py-predict-before-run');
+  const quiz = {id: 'review-predict-output', kind: 'quiz', conceptId: 'predict-before-run'};
+  const pass = reviewEvidence(loopLesson, quiz, {result: 'pass', attempt: 'a1'});
+  assert.deepEqual({
+    conceptId: pass.conceptId, level: pass.level, result: pass.result, source: pass.source, sourceId: pass.sourceId
+  }, {
+    conceptId: 'predict-before-run',
+    level: 'recognize',
+    result: 'pass',
+    source: 'recall',
+    sourceId: 'py-predict-before-run::review:review-predict-output@a1'
+  });
+  assert.equal(pass.detail, 'Review quiz: pass');
+  assert.equal(reviewEvidence(loopLesson, {id: 'e', kind: 'explain', conceptId: 'predict-before-run'}, {result: 'wrong'}).level, 'explain');
+  assert.equal(reviewEvidence(loopLesson, {id: 'p', kind: 'predict', conceptId: 'predict-before-run'}, {}).level, 'predict');
+  assert.equal(reviewEvidence(loopLesson, {id: 'd', kind: 'spot-bug', conceptId: 'predict-before-run'}, {}).level, 'debug');
+  assert.equal(reviewEvidence(loopLesson, {id: 'w', kind: 'write', conceptId: 'predict-before-run'}, {}).level, 'build');
+  const wrong = reviewEvidence(loopLesson, {id: 'x', kind: 'explain', conceptId: 'predict-before-run'}, {result: 'fail'});
+  assert.equal(wrong.result, 'fail');
+  const stored = emptyLearnerState();
+  const first = recordLearningEvidence(stored, pass, {now: '2026-12-20T00:00:00.000Z'});
+  assert.equal(first.applied, true);
+  const retry = recordLearningEvidence(first.state, reviewEvidence(loopLesson, quiz, {result: 'fail', attempt: 'a2'}), {now: '2026-12-20T00:00:01.000Z'});
+  assert.equal(retry.applied, true);
+});
+
+test('mountLessonLoop renders review cards, reveals answers and records pass or fail evidence once', () => withFakeDocument(() => {
+  const storage = fakeStorage();
+  const host = new FakeNode('div');
+  const mounted = mountLessonLoop(host, {
+    lesson: lesson('py-predict-before-run'),
+    projects: content.projects,
+    review: content.review,
+    storage,
+    now: () => '2026-12-20T00:00:00.000Z'
+  });
+  const cards = all(host, 'lesson-loop-review');
+  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.map(card => card.dataset.reviewId), ['review-predict-output', 'review-explain-total']);
+  const quizCard = cards[0];
+  assert.match(quizCard.textContent, /What does the loop print for \[1, 2, 3\]\?/);
+  assert.match(quizCard.textContent, /every 3 days/);
+  const reveal = findByText(quizCard, 'lesson-loop-action', 'Show answer');
+  assert.equal(reveal.disabled, true, 'quiz requires a choice before revealing');
+  const answerHost = all(quizCard, 'lesson-loop-review-answer')[0];
+  assert.equal(answerHost.hidden, true);
+  assert.doesNotMatch(answerHost.textContent, /Answer: 6/);
+  const radios = byTag(quizCard, 'input').filter(node => node.type === 'radio');
+  assert.equal(radios.length, 3);
+  radios[1].click();
+  assert.equal(reveal.disabled, false);
+  reveal.click();
+  assert.equal(answerHost.hidden, false);
+  assert.match(answerHost.textContent, /Answer: 6/);
+  const right = findByText(quizCard, 'lesson-loop-action', 'I got it right');
+  const wrong = findByText(quizCard, 'lesson-loop-action', 'I got it wrong');
+  assert.ok(right && wrong);
+  right.click();
+  assert.equal(right.disabled, true);
+  assert.equal(wrong.disabled, true);
+  assert.match(quizCard.textContent, /Saved review evidence \(pass\)/);
+  let evidence = listLearningEvidence(readLearnerState(storage));
+  assert.equal(evidence.length, 1);
+  assert.equal(evidence[0].source, 'recall');
+  assert.equal(evidence[0].sourceId, 'py-predict-before-run::review:review-predict-output@20261220T000000000Z-1');
+  assert.equal(evidence[0].level, 'recognize');
+  assert.equal(evidence[0].result, 'pass');
+  right.click();
+  assert.equal(listLearningEvidence(readLearnerState(storage)).length, 1);
+
+  const explainCard = cards[1];
+  assert.match(explainCard.textContent, /every 7 days/);
+  const revealExplain = findByText(explainCard, 'lesson-loop-action', 'Show answer');
+  assert.equal(revealExplain.disabled, false, 'open review can reveal without options');
+  revealExplain.click();
+  assert.match(all(explainCard, 'lesson-loop-review-answer')[0].textContent, /Answer: The loop adds each value/);
+  findByText(explainCard, 'lesson-loop-action', 'I got it wrong').click();
+  evidence = listLearningEvidence(readLearnerState(storage));
+  assert.equal(evidence.length, 2);
+  const explainEvidence = evidence.find(item => item.level === 'explain');
+  assert.ok(explainEvidence, 'explain review records explain-level evidence');
+  assert.equal(explainEvidence.conceptId, 'predict-before-run');
+  assert.equal(explainEvidence.result, 'fail');
+  mounted.destroy();
+}));
+
+test('Learn passes pack review cards from the loaded track to the lesson loop', async () => {
+  const fs = await import('node:fs/promises');
+  const root = new URL('../', import.meta.url);
+  const learnSource = await fs.readFile(new URL('app/learn.js', root), 'utf8');
+  const sdkSource = await fs.readFile(new URL('app/content-sdk.js', root), 'utf8');
+  assert.match(learnSource, /trackReviews/);
+  assert.match(learnSource, /review: trackReviews\.get\(lesson\.track\)/);
+  assert.match(sdkSource, /review: Array\.isArray\(pack\.review\)/);
 });

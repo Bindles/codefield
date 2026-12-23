@@ -1,6 +1,6 @@
 # Codefield 2.0 implementation contracts
 
-Status: Phase 0 foundation and early Phase 1 slices shipped (18 December 2026); the v2 packs now load into the default Learn catalog and the native adapter keeps their v2 data (LD08, 19 December 2026); Learn has a dedicated lesson-loop UI for steps, practice, trace fixtures and projects, Python write/debug/extend practice items with tests run through the browser worker, the 7 Boot.dev Path tracks appear in Learning Paths with the 2.0 lesson contract on all 60 shipped lessons (21 December 2026), and native Bash/Git/SQL/Go code and trace runners close the runnable-code, code-gate, and trace gates (21 December 2026); the Learn lesson loop now renders pack media with alt text, captions, transcript and captions text (23 December 2026).
+Status: Phase 0 foundation and early Phase 1 slices shipped (18 December 2026); the v2 packs now load into the default Learn catalog and the native adapter keeps their v2 data (LD08, 19 December 2026); Learn has a dedicated lesson-loop UI for steps, practice, trace fixtures and projects, Python write/debug/extend practice items with tests run through the browser worker, the 7 Boot.dev Path tracks appear in Learning Paths with the 2.0 lesson contract on all 60 shipped lessons (21 December 2026), and native Bash/Git/SQL/Go code and trace runners close the runnable-code, code-gate, and trace gates (21 December 2026); the Learn lesson loop now renders pack media with alt text, captions, transcript and captions text and pack review cards with revealable answers and Recall-ledger evidence (23 December 2026).
 This file pins the shared shapes used by the 2.0 work and records what shipped,
 what was checked, and what remains open. [codefield-2.0-spec.md](codefield-2.0-spec.md)
 stays the product source of truth.
@@ -352,7 +352,7 @@ Shipped and checked on the combined tree:
 
 Honest gaps after this pass:
 
-- The three shipped v2 packs (learning-loop-v2, BookBot, Fix-It) load into the default Learn catalog as tracks through `pack-loaders` (LD08). Steps, practice items, trace fixtures, projects and pack media now render in the dedicated Learn lesson-loop section (20 December 2026 for the first four; media added 23 December 2026). Reviews are kept in the data but still have no dedicated Learn UI.
+- The three shipped v2 packs (learning-loop-v2, BookBot, Fix-It) load into the default Learn catalog as tracks through `pack-loaders` (LD08). Steps, practice items, trace fixtures, projects and pack media now render in the dedicated Learn lesson-loop section (20 December 2026 for the first four; media added 23 December 2026). Reviews now render in the same section as revealable cards that record Recall evidence in the shared ledger (23 December 2026).
 - Prediction evidence uses `sourceId = "<lock id>@<committedAt>"` so a later retry is new evidence while repeated clicks dedupe. A later pass at the same or higher level closes earlier failed evidence cards in Recall Deck.
 - The Learn Today panel receives the active project from completed lessons and saved checkpoints (LD09); full Project Studio progression remains open.
 - Coach UI calls still use the old hint path; `hint-ladder.js` and `evidencePacket` are ready but not yet wired into the AI route/UI.
@@ -390,8 +390,7 @@ default Learn catalog:
 Open limits: Learn renders each new lesson's sections, quizzes and checkpoints
 (BookBot and the Learning Loop lesson have checkpoints; Fix-It lessons check
 work with practice items instead). Steps, practice items, trace fixtures,
-projects and media now render in the Learn lesson loop; reviews are kept in
-the data but still have no dedicated Learn UI. Native content packs carry the v2 arrays with array-shape checks only;
+projects, media and reviews now render in the Learn lesson loop. Native content packs carry the v2 arrays with array-shape checks only;
 the full v2 rules run when `readLearningPack` reads an `open-learning-pack` or
 when `fromContentPack` converts a native pack back.
 
@@ -453,9 +452,12 @@ Learn now renders the v2 lesson loop below the lesson notes and walkthrough:
   drops unknown step/practice kinds, and returns `null` for a normal v1 lesson.
 - `app/content-sdk.js` now returns pack-level `projects`, `media` and `review`
   from `contentCurriculum`. Learn stores them per hydrated track and passes the
-  matching projects and media to the lesson-loop mount. Media render as a
+  matching projects, media and reviews to the lesson-loop mount. Media render as a
   dedicated text-only section with type label, caption, alt text, transcript,
-  captions and a safe source line; no image or iframe is loaded, and no new
+  captions and a safe source line; no image or iframe is loaded. Review cards
+  show the prompt, interval and kind, require a choice before revealing quiz
+  answers, reveal open answers on request, and record pass/fail evidence as
+  `source: recall` in the shared ledger with retry-safe source ids. No new
   storage key is added.
 - The mount shows required steps with their evidence level, self-check
   practice cards, runnable trace fixtures, and project milestones. Practice
@@ -505,7 +507,7 @@ event; a project milestone saved evidence credited to `files-and-errors`
 (`project:bookbot:bookbot-parse`) and stayed done after reload; there was no
 overflow at 360/390 px and there were 0 console errors. The full unit suite
 was not run in this pass; media and reviews still had no dedicated Learn UI
-at that point (media now renders in the lesson loop; reviews remain open),
+at that point (media and reviews now render in the lesson loop),
 and the listed Phase 2+ gaps remain open.
 
 ### Practice auto-check shipped (20 December 2026)
@@ -563,7 +565,7 @@ tests; the debug item credited `problem-contract`. The probes also checked the
 `py-predict-before-run` write editor, solution gating after reload, no overflow
 at 390/360 px, and 0 console errors. The full unit suite was not run in this
 pass; media and reviews still had no dedicated Learn UI at that point (media
-now renders in the lesson loop; reviews remain open), and the listed
+and reviews now render in the lesson loop), and the listed
 Phase 2+ gaps remain open.
 
 ### Boot.dev Path placement and 2.0 lesson contract shipped (20 December 2026)

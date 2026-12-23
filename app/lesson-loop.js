@@ -14,6 +14,16 @@ import {highlightCode} from './code-tokens.js';
 
 export const LESSON_STEP_TYPES = Object.freeze(['read', 'predict', 'trace', 'debug', 'build', 'explain', 'quiz']);
 export const LESSON_MEDIA_TYPES = Object.freeze(['diagram', 'narration', 'image', 'chart']);
+export const LESSON_REVIEW_KINDS = Object.freeze(['quiz', 'predict', 'next-step', 'spot-bug', 'write', 'explain']);
+
+export const REVIEW_LEVELS = Object.freeze({
+  quiz: 'recognize',
+  predict: 'predict',
+  'next-step': 'recognize',
+  'spot-bug': 'debug',
+  write: 'build',
+  explain: 'explain'
+});
 export const LESSON_PRACTICE_KINDS = Object.freeze(['predict', 'trace', 'write', 'debug', 'explain', 'extend']);
 
 export const STEP_LEVELS = Object.freeze({
@@ -57,6 +67,7 @@ const PRACTICE_LABELS = Object.freeze({
 const STEP_SET = new Set(LESSON_STEP_TYPES);
 const PRACTICE_SET = new Set(LESSON_PRACTICE_KINDS);
 const MEDIA_SET = new Set(LESSON_MEDIA_TYPES);
+const REVIEW_SET = new Set(LESSON_REVIEW_KINDS);
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -289,6 +300,50 @@ function normalizeMedia(item, lessonId) {
   };
 }
 
+function normalizeReview(item, lessonId, lesson) {
+  if (!item || typeof item !== 'object') return null;
+  const id = cleanText(item.id, 120);
+  const kind = cleanText(item.kind, 40).toLowerCase();
+  if (!id || !REVIEW_SET.has(kind)) return null;
+  const tutorialId = cleanText(item.tutorialId, 120);
+  if (tutorialId && tutorialId !== lessonId) return null;
+  const prompt = cleanText(item.prompt, 600);
+  if (!prompt) return null;
+  const options = textList(item.options, 200, 6);
+  const choiceCapable = ['quiz', 'predict', 'next-step'].includes(kind) && options.length >= 2;
+  const answerIndex = choiceCapable ? answerIndexFor(item.answer, options) : -1;
+  if (kind === 'quiz' && answerIndex < 0) return null;
+  const openAnswer = answerIndex >= 0 ? options[answerIndex] : cleanText(item.answer, 1200);
+  if (!openAnswer) return null;
+  const rawDays = Math.trunc(Number(item.intervalDays));
+  const intervalDays = Number.isFinite(rawDays) && rawDays > 0 ? Math.min(365, rawDays) : 1;
+  const conceptId = cleanText(item.conceptId, 80) || cleanText(list(lesson?.conceptIds)[0], 80);
+  return {
+    id,
+    tutorialId,
+    conceptId,
+    kind,
+    prompt,
+    options: answerIndex >= 0 ? options : [],
+    answer: openAnswer,
+    answerIndex,
+    intervalDays
+  };
+}
+
+function normalizeReviewList(value, lessonId, lesson) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list(value)) {
+    const review = normalizeReview(item, lessonId, lesson);
+    if (!review || seen.has(review.id)) continue;
+    seen.add(review.id);
+    out.push(review);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 function normalizeMediaList(value, lessonId) {
   const seen = new Set();
   const out = [];
@@ -305,7 +360,7 @@ function normalizeMediaList(value, lessonId) {
 /**
  * Pure lesson-loop model. Returns null when a lesson has no v2 loop content.
  */
-export function lessonLoopModel(lesson, {projects = [], media = []} = {}) {
+export function lessonLoopModel(lesson, {projects = [], media = [], review = []} = {}) {
   if (!lesson || typeof lesson !== 'object') return null;
   const lessonId = cleanText(lesson.id, 160);
   const steps = list(lesson.steps).map(normalizeStep).filter(Boolean).slice(0, 20);
@@ -313,7 +368,8 @@ export function lessonLoopModel(lesson, {projects = [], media = []} = {}) {
   const traces = list(lesson.traceFixtures).map((fixture, index) => normalizeTrace(fixture, index, lesson)).filter(Boolean).slice(0, 10);
   const matchedProjects = projectsForLesson(lesson, projects);
   const mediaItems = normalizeMediaList(media, lessonId);
-  if (!steps.length && !practice.length && !traces.length && !matchedProjects.length && !mediaItems.length) return null;
+  const reviewItems = normalizeReviewList(review, lessonId, lesson);
+  if (!steps.length && !practice.length && !traces.length && !matchedProjects.length && !mediaItems.length && !reviewItems.length) return null;
   return {
     lessonId,
     concepts: [...new Set(list(lesson.conceptIds).map(item => cleanText(item, 80)).filter(Boolean))],
@@ -321,7 +377,25 @@ export function lessonLoopModel(lesson, {projects = [], media = []} = {}) {
     practice,
     traces,
     media: mediaItems,
+    reviews: reviewItems,
     projects: matchedProjects
+  };
+}
+
+/** Evidence event for one review card, recorded as Recall evidence in the ledger. */
+export function reviewEvidence(lesson, review, {result = 'pass', attempt = ''} = {}) {
+  const outcome = result === 'fail' || result === 'partial' ? result : 'pass';
+  const conceptId = cleanText(review?.conceptId, 80) || cleanText(list(lesson?.conceptIds)[0], 80);
+  const reviewId = cleanText(review?.id, 120) || 'review';
+  const kind = cleanText(review?.kind, 40) || 'quiz';
+  const suffix = attempt ? `@${cleanText(attempt, 60)}` : '';
+  return {
+    conceptId,
+    level: REVIEW_LEVELS[kind] || 'recognize',
+    result: outcome,
+    source: 'recall',
+    sourceId: `${cleanText(lesson?.id, 120) || 'lesson'}::review:${reviewId}${suffix}`,
+    detail: cleanText(`Review ${kind}: ${outcome}`, 700)
   };
 }
 
@@ -996,6 +1070,79 @@ function renderMedia(item) {
   return card;
 }
 
+function renderReview(item, lesson, context) {
+  const card = el('article', 'lesson-loop-card lesson-loop-review');
+  card.dataset.reviewId = item.id;
+  const head = el('div', 'lesson-loop-card-head');
+  const dayLabel = item.intervalDays === 1 ? 'day' : 'days';
+  const label = item.kind.charAt(0).toUpperCase() + item.kind.slice(1);
+  head.append(el('span', 'lesson-loop-kind lesson-loop-kind--review', 'Review'), el('span', 'lesson-loop-meta', `${label} · every ${item.intervalDays} ${dayLabel}`));
+  card.append(head, el('h4', 'lesson-loop-prompt', item.prompt));
+
+  let selected = -1;
+  const reveal = el('button', 'lesson-loop-action', 'Show answer');
+  reveal.type = 'button';
+  if (item.answerIndex >= 0) {
+    reveal.disabled = true;
+    const fieldset = el('fieldset', 'lesson-loop-options');
+    fieldset.append(el('legend', 'lesson-loop-legend', 'Choose one'));
+    const name = `review-${context.instance}-${context.safe(item.id)}`;
+    for (const [index, option] of item.options.entries()) {
+      const optionLabel = el('label', 'lesson-loop-option');
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = name;
+      radio.value = String(index);
+      radio.onclick = () => {
+        selected = index;
+        reveal.disabled = false;
+      };
+      optionLabel.append(radio, el('span', '', option));
+      fieldset.append(optionLabel);
+    }
+    card.append(fieldset);
+  }
+
+  const actions = el('div', 'lesson-loop-actions');
+  actions.append(reveal);
+  card.append(actions);
+  const answerHost = el('div', 'lesson-loop-review-answer lesson-loop-text');
+  answerHost.hidden = true;
+  card.append(answerHost);
+  const status = el('p', 'lesson-loop-status');
+  status.setAttribute('role', 'status');
+  card.append(status);
+
+  let rated = false;
+  let revealed = false;
+  reveal.onclick = () => {
+    if (revealed) return;
+    if (item.answerIndex >= 0 && selected < 0) return;
+    revealed = true;
+    reveal.disabled = true;
+    answerHost.hidden = false;
+    answerHost.replaceChildren(el('strong', '', 'Answer: '), document.createTextNode(item.answer));
+    const right = el('button', 'lesson-loop-action lesson-loop-action--primary', 'I got it right');
+    const wrong = el('button', 'lesson-loop-action', 'I got it wrong');
+    right.type = 'button';
+    wrong.type = 'button';
+    const rate = result => {
+      if (rated) return;
+      rated = true;
+      right.disabled = true;
+      wrong.disabled = true;
+      const evidence = reviewEvidence(lesson, item, {result, attempt: context.attempt()});
+      context.record(evidence);
+      status.classList.toggle('is-wrong', result === 'fail');
+      status.textContent = `Saved review evidence (${result}). Review again in ${item.intervalDays} ${dayLabel}.`;
+    };
+    right.onclick = () => rate('pass');
+    wrong.onclick = () => rate('fail');
+    actions.append(right, wrong);
+  };
+  return card;
+}
+
 function renderProject(project, lesson, context) {
   const card = el('article', 'lesson-loop-card lesson-loop-project');
   card.dataset.projectId = project.id;
@@ -1061,7 +1208,7 @@ function renderProject(project, lesson, context) {
  */
 export function mountLessonLoop(host, options = {}) {
   if (!host || typeof document === 'undefined') return null;
-  const model = lessonLoopModel(options.lesson, {projects: options.projects || [], media: options.media || []});
+  const model = lessonLoopModel(options.lesson, {projects: options.projects || [], media: options.media || [], review: options.review || []});
   if (!model) return null;
   const instance = ++mountCount;
   const cleanups = [];
@@ -1140,6 +1287,13 @@ export function mountLessonLoop(host, options = {}) {
     const block = el('div', 'lesson-loop-block');
     block.append(el('h3', 'lesson-loop-group-title', `Lesson media (${model.media.length})`));
     for (const item of model.media) block.append(renderMedia(item));
+    root.append(block);
+  }
+
+  if (model.reviews.length) {
+    const block = el('div', 'lesson-loop-block');
+    block.append(el('h3', 'lesson-loop-group-title', `Review cards (${model.reviews.length})`));
+    for (const item of model.reviews) block.append(renderReview(item, options.lesson, context));
     root.append(block);
   }
 
