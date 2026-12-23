@@ -6,6 +6,7 @@ import {
   RECALL_CARD_KINDS,
   RECALL_CARD_KIND_LABELS,
   RECALL_LEGACY_STORAGE_KEY,
+  RECALL_REVIEW_LOG_LIMIT,
   RECALL_STORAGE_KEY,
   buildLedgerCards,
   buildRecallCards,
@@ -460,6 +461,53 @@ test('quiz answers and reviews save the prompt fingerprint with the card state',
   assert.equal(bounded.cards['arrays::q1'].fingerprint.length, 32);
 });
 
+test('reviewRecallCard appends a bounded, normalized review log', () => {
+  const fp = questionFingerprint('Which index is last?');
+  const state = normalizeRecallState();
+  recordRecallChoice(state, 'arrays::q1', 1, true, now, {fingerprint: fp});
+  reviewRecallCard(state, 'arrays::q1', 'good', now, {fingerprint: fp});
+  assert.equal(state.log.length, 1);
+  assert.deepEqual({
+    cardId: state.log[0].cardId,
+    at: state.log[0].at,
+    result: state.log[0].result,
+    rating: state.log[0].rating
+  }, {cardId: 'arrays::q1', at: now, result: 'correct', rating: 'good'});
+  const loaded = normalizeRecallState(JSON.parse(JSON.stringify(state)));
+  assert.equal(loaded.log.length, 1);
+  assert.equal(loaded.log[0].result, 'correct');
+
+  recordRecallChoice(state, 'strings::q0', 0, false, now + day);
+  reviewRecallCard(state, 'strings::q0', 'again', now + day);
+  assert.equal(state.log.at(-1).result, 'wrong');
+  assert.equal(state.log.at(-1).rating, 'again');
+
+  const open = normalizeRecallState();
+  reviewRecallCard(open, 'open-card', 'again', now);
+  assert.equal(open.log[0].result, 'wrong', 'an open card rated Again counts as a miss');
+  reviewRecallCard(open, 'open-card', 'good', now + day);
+  assert.equal(open.log[1].result, 'correct');
+
+  assert.ok(RECALL_REVIEW_LOG_LIMIT > 0 && RECALL_REVIEW_LOG_LIMIT <= 1000);
+  const many = Array.from({length: RECALL_REVIEW_LOG_LIMIT + 25}, (_, index) => ({
+    cardId: 'card', at: now + index * 1000, result: index % 2 ? 'correct' : 'wrong', rating: 'good'
+  }));
+  const bounded = normalizeRecallState({log: many});
+  assert.equal(bounded.log.length, RECALL_REVIEW_LOG_LIMIT);
+  assert.equal(bounded.log[0].at, now + 25 * 1000, 'the oldest entries are dropped');
+  assert.equal(bounded.log.at(-1).at, now + (RECALL_REVIEW_LOG_LIMIT + 24) * 1000);
+
+  const dirty = normalizeRecallState({log: [
+    {cardId: '', at: 1, result: 'correct'},
+    {cardId: 'c', at: 0, result: 'correct'},
+    {cardId: 'c', at: 10, result: 'maybe'},
+    {cardId: 'c', at: 20, result: 'correct', rating: 'bogus'}
+  ]});
+  assert.equal(dirty.log.length, 1);
+  assert.equal(dirty.log[0].at, 20);
+  assert.equal(dirty.log[0].rating, '');
+});
+
 test('reconcileRecallCards migrates a legacy index card when the prompt fingerprint matches', () => {
   const cards = buildRecallCards(lessons, tracks);
   const movedFingerprint = questionFingerprint('What does strip do?');
@@ -512,7 +560,7 @@ test('Recall deck and Learn pass prompt fingerprints and reconcile cards on load
   assert.match(deck, /reconcileRecallCards\(state, cards\)/);
   assert.match(deck, /questionFingerprint\(card\.question\)/);
   assert.match(deck, /recordRecallChoice\(state, card\.id, index, session\.correct, undefined, \{fingerprint: questionFingerprint\(card\.question\)\}\)/);
-  assert.match(deck, /reviewRecallCard\(state, card\.id, chosen\.id, undefined, \{fingerprint: questionFingerprint\(card\.question\)\}\)/);
+  assert.match(deck, /reviewRecallCard\(state, card\.id, chosen\.id, undefined, \{fingerprint: questionFingerprint\(card\.question\), result: session\.correct && chosen\.id !== 'again' \? 'correct' : 'wrong'\}\)/);
   assert.match(learn, /questionFingerprint\(section\.question\)/);
   assert.match(learn, /captureQuizAnswer\(storage, cardId, index, index === section\.answer, undefined, \{fingerprint: questionFingerprint\(section\.question\)\}\)/);
   assert.match(learn, /reconcileRecallCards\(recallState, recallCards\)/);

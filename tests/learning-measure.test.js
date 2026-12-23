@@ -103,6 +103,8 @@ test('the seeded report follows the 2.0 contract with honest counts and rates', 
   assert.deepEqual(report.outcomes, {
     firstPassRate: 0.75,
     delayedReviewRate: 0.5,
+    delayedReview7DayRate: null,
+    delayedReview30DayRate: null,
     hintIndependenceRate: 0.6,
     projectCompletionRate: null
   });
@@ -172,6 +174,8 @@ test('empty or partial data gives null rates, never invented values', () => {
   assert.deepEqual(empty.outcomes, {
     firstPassRate: null,
     delayedReviewRate: null,
+    delayedReview7DayRate: null,
+    delayedReview30DayRate: null,
     hintIndependenceRate: null,
     projectCompletionRate: null
   });
@@ -191,6 +195,44 @@ test('empty or partial data gives null rates, never invented values', () => {
     recallState: {cards: {a: {reviewedAt: Date.parse(T1), lastResult: ''}}}
   });
   assert.equal(reviewedButUnanswered.outcomes.delayedReviewRate, null);
+});
+
+test('delayed recall uses the bounded review log for 7 and 30 day rates and keeps the proxy fallback', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const base = Date.parse('2026-11-01T10:00:00.000Z');
+  const log = [
+    {cardId: 'a', at: base, result: 'wrong', rating: 'again'},
+    {cardId: 'a', at: base + 8 * DAY, result: 'correct', rating: 'good'},
+    {cardId: 'b', at: base, result: 'correct', rating: 'good'},
+    {cardId: 'b', at: base + 31 * DAY, result: 'wrong', rating: 'again'},
+    {cardId: 'c', at: base, result: 'wrong', rating: 'again'},
+    {cardId: 'c', at: base + 3 * DAY, result: 'correct', rating: 'good'}
+  ];
+  const report = exportLearningReport(seedLedger(), {now: NOW, recallState: {version: 2, cards: recallSeed.cards, log}});
+  assert.equal(report.outcomes.delayedReview7DayRate, 0.5, 'one of two reviews at least 7 days after the last one was correct');
+  assert.equal(report.outcomes.delayedReview30DayRate, 0, 'the only 30-day review was a miss');
+  assert.equal(report.outcomes.delayedReviewRate, 0.5, 'the real 7-day rate replaces the proxy when a log exists');
+  assert.equal(validateLearningReport(report).ok, true);
+
+  const noDelay = exportLearningReport(seedLedger(), {
+    now: NOW,
+    recallState: {version: 2, cards: recallSeed.cards, log: [{cardId: 'a', at: base, result: 'correct', rating: 'good'}]}
+  });
+  assert.equal(noDelay.outcomes.delayedReview7DayRate, null);
+  assert.equal(noDelay.outcomes.delayedReview30DayRate, null);
+  assert.equal(noDelay.outcomes.delayedReviewRate, null, 'a log with no delayed review is not replaced by the proxy');
+
+  const proxyOnly = exportLearningReport(seedLedger(), {now: NOW, recallState: recallSeed});
+  assert.equal(proxyOnly.outcomes.delayedReviewRate, 0.5, 'the old proxy stays when no review log exists');
+  assert.equal(proxyOnly.outcomes.delayedReview7DayRate, null);
+  assert.equal(proxyOnly.outcomes.delayedReview30DayRate, null);
+
+  const badRate = validateLearningReport({...report, outcomes: {...report.outcomes, delayedReview7DayRate: 2}});
+  assert.equal(badRate.ok, false);
+  assert.ok(badRate.issues.some(issue => issue.path === 'outcomes.delayedReview7DayRate'));
+  const missing = JSON.parse(JSON.stringify(report));
+  delete missing.outcomes.delayedReview30DayRate;
+  assert.equal(validateLearningReport(missing).ok, false);
 });
 
 test('first-pass rate falls back to attempts when firstPass flags are missing, and hint data needs records', () => {

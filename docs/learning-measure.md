@@ -12,7 +12,10 @@ network, no telemetry, no storage writes, and no new learner state.
   `evidenceByConcept`).
 - The concept catalog via `learning-graph.js` for stage and title.
 - An optional Recall Deck state passed as `{recallState}`. The module never
-  reads browser storage for recall data.
+  reads browser storage for recall data. The deck's review log is stored
+  inside `codefield.recall.v2` (no new storage key) and keeps the newest 300
+  entries; each entry records the card id, time, result (`correct` or `wrong`)
+  and rating.
 
 The input state is not changed. `includeCode` is accepted for forward
 compatibility and is ignored in report version 1.
@@ -58,6 +61,8 @@ compatibility and is ignored in report version 1.
   "outcomes": {
     "firstPassRate": 0.75,
     "delayedReviewRate": 0.5,
+    "delayedReview7DayRate": null,
+    "delayedReview30DayRate": null,
     "hintIndependenceRate": 0.6,
     "projectCompletionRate": null
   }
@@ -91,7 +96,9 @@ decimal places.
 | Field | Definition | Null when |
 | --- | --- | --- |
 | `firstPassRate` | Share of events with an explicit boolean `meta.firstPass` that passed with `firstPass: true`. If no event has that flag, falls back to events with finite `meta.attempts >= 1`, counting a pass with one attempt or fewer as first pass. | Neither field exists. |
-| `delayedReviewRate` | Share of reviewed Recall Deck cards whose last recorded answer was correct. Only cards with `reviewedAt > 0` and `lastResult` of `correct` or `wrong` count. This is a reviewed-card accuracy proxy, not a strict 7/30-day delayed-recall measure; the field name is kept for the 2.0 contract. | No `recallState` is passed or no card was reviewed and answered. |
+| `delayedReviewRate` | Real 7-day delayed recall from the Recall review log when the log has entries (same rule as `delayedReview7DayRate`). When no review log exists, falls back to the old proxy: share of reviewed Recall Deck cards whose last recorded answer was correct (`reviewedAt > 0`, `lastResult` of `correct` or `wrong`). | The log has entries but no review with a 7-day gap, or no recall state or proxy cards exist. |
+| `delayedReview7DayRate` | Share of Recall review-log entries whose previous review of the same card was at least 7 days earlier and that were recalled correctly. | The recall state has no log entries, or no review has a 7-day gap. |
+| `delayedReview30DayRate` | Same rule as the 7-day rate with a 30-day gap between reviews of the same card. | The recall state has no log entries, or no review has a 30-day gap. |
 | `hintIndependenceRate` | Share of evidence events with recorded hint counts (`meta.hints` or `meta.hintsUsed`) that passed with zero hints. | No event records hint usage. |
 | `projectCompletionRate` | Not computed in report version 1: the ledger has no reliable "project started" denominator, so finished projects are shown in `funnel.projectsBuilt` only. | Always. |
 

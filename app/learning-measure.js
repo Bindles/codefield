@@ -28,9 +28,12 @@ const FUNNEL_KEYS = Object.freeze([
 const OUTCOME_KEYS = Object.freeze([
   'firstPassRate',
   'delayedReviewRate',
+  'delayedReview7DayRate',
+  'delayedReview30DayRate',
   'hintIndependenceRate',
   'projectCompletionRate'
 ]);
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function cleanText(value, limit = 700) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
@@ -126,12 +129,11 @@ function hintIndependenceRate(evidence, ledger) {
 }
 
 /**
- * Delayed review accuracy from an explicitly passed Recall Deck state:
+ * Old delayed-review proxy from an explicitly passed Recall Deck state:
  * last recorded answer among cards that have been reviewed at least once.
- * Never reads storage and returns null when no recall state or reviewed card
- * exists.
+ * Used only when the review log has no entries. Never reads storage.
  */
-function delayedReviewRate(recallState) {
+function proxyDelayedReviewRate(recallState) {
   if (recallState === undefined || recallState === null) return null;
   const normalized = normalizeRecallState(recallState);
   const reviewed = Object.values(normalized.cards || {}).filter(card =>
@@ -140,6 +142,38 @@ function delayedReviewRate(recallState) {
   if (!reviewed.length) return null;
   const correct = reviewed.filter(card => card.lastResult === 'correct').length;
   return ratio(correct, reviewed.length);
+}
+
+/**
+ * Delayed recall from the bounded Recall review log: a review counts when the
+ * previous review of the same card happened at least 7 (or 30) days earlier.
+ * Null when the log is absent or no review has that gap.
+ */
+function delayedReviewFromLog(recallState) {
+  if (recallState === undefined || recallState === null) return {hasLog: false, rate7: null, rate30: null};
+  const normalized = normalizeRecallState(recallState);
+  const log = Array.isArray(normalized.log) ? normalized.log : [];
+  const previousAt = new Map();
+  let sampled7 = 0;
+  let correct7 = 0;
+  let sampled30 = 0;
+  let correct30 = 0;
+  for (const entry of log) {
+    const previous = previousAt.get(entry.cardId);
+    if (previous !== undefined) {
+      const gap = entry.at - previous;
+      if (gap >= 7 * DAY_MS) {
+        sampled7 += 1;
+        if (entry.result === 'correct') correct7 += 1;
+      }
+      if (gap >= 30 * DAY_MS) {
+        sampled30 += 1;
+        if (entry.result === 'correct') correct30 += 1;
+      }
+    }
+    previousAt.set(entry.cardId, entry.at);
+  }
+  return {hasLog: log.length > 0, rate7: ratio(correct7, sampled7), rate30: ratio(correct30, sampled30)};
 }
 
 /**
@@ -198,9 +232,12 @@ export function exportLearningReport(state, {
     projectsBuilt: projectSourceIds.size
   };
 
+  const delayed = delayedReviewFromLog(recallState);
   const outcomes = {
     firstPassRate: firstPassRate(evidence, ledger),
-    delayedReviewRate: delayedReviewRate(recallState),
+    delayedReviewRate: delayed.hasLog ? delayed.rate7 : proxyDelayedReviewRate(recallState),
+    delayedReview7DayRate: delayed.rate7,
+    delayedReview30DayRate: delayed.rate30,
     hintIndependenceRate: hintIndependenceRate(evidence, ledger),
     // No reliable started-project denominator exists in the local ledger yet.
     // Do not invent a completion rate from finished projects alone.

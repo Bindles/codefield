@@ -284,7 +284,8 @@ Pure local module (no DOM, no network, no telemetry):
   lastAt}], evidence: [{conceptId, level, result, source, at, detail}],
   funnel: {lessonsCompleted, problemsSolved, evidenceCount,
   predictAttempts, traceAttempts, projectsBuilt}, outcomes: {firstPassRate,
-  delayedReviewRate, hintIndependenceRate, projectCompletionRate}}`.
+  delayedReviewRate, delayedReview7DayRate, delayedReview30DayRate,
+  hintIndependenceRate, projectCompletionRate}}`.
   Rates are `null` when the denominator is zero, never invented. Do not
   include learner code, drafts, or raw storage keys. `includeCode` is accepted
   for forward compatibility and must not add code in v1.
@@ -356,7 +357,7 @@ Honest gaps after this pass:
 - Prediction evidence uses `sourceId = "<lock id>@<committedAt>"` so a later retry is new evidence while repeated clicks dedupe. A later pass at the same or higher level closes earlier failed evidence cards in Recall Deck.
 - The Learn Today panel receives the active project from completed lessons and saved checkpoints (LD09); full Project Studio progression remains open.
 - Coach UI calls still use the old hint path; `hint-ladder.js` and `evidencePacket` are ready but not yet wired into the AI route/UI.
-- `delayedReviewRate` in the learning report is the latest reviewed Recall Deck card accuracy, not a strict 7/30-day delayed-recall measure. It stays null unless the caller passes recall state.
+- `delayedReviewRate` in the learning report now uses the real 7-day delayed-recall rate from the bounded Recall review log (newest 300 reviews, stored inside `codefield.recall.v2`) when the log has entries, with `delayedReview7DayRate` and `delayedReview30DayRate` as separate outcomes (23 December 2026). When no review log exists it falls back to the old reviewed-card accuracy proxy. It stays null unless the caller passes recall state.
 - Project Studio runner/Docker, SQL/Git/HTTP/shell visual models, Tier B trace transports, and Stage 3–8 content remain open.
 - Rendered UI was not visually reviewed in a browser in this pass; browser checks are listed in the final verification record.
 

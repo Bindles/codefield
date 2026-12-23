@@ -23,6 +23,7 @@ export const RECALL_SESSION_LIMIT = 5;
 export const RECALL_UPDATED_EVENT = 'codefield:recall-updated';
 export const MINUTE_MS = 60 * 1000;
 export const MAX_EVIDENCE = 300;
+export const RECALL_REVIEW_LOG_LIMIT = 300;
 
 export const RECALL_RATINGS = Object.freeze([
   {id: 'again', label: 'Again', quality: 1, interval: '10m', blurb: 'Bring it back soon'},
@@ -172,11 +173,34 @@ export function normalizeRecallState(value) {
     evidence.push(normalized);
   }
   evidence.sort((a, b) => a.at - b.at);
+  const log = [];
+  for (const item of Array.isArray(source.log) ? source.log : []) {
+    const entry = normalizeReviewEntry(item);
+    if (entry) log.push(entry);
+  }
+  log.sort((a, b) => a.at - b.at);
   return {
     version: RECALL_VERSION,
     cards,
     history,
-    evidence: evidence.slice(-MAX_EVIDENCE)
+    evidence: evidence.slice(-MAX_EVIDENCE),
+    log: log.slice(-RECALL_REVIEW_LOG_LIMIT)
+  };
+}
+
+function normalizeReviewEntry(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const cardId = cleanText(value.cardId, 220);
+  if (!cardId) return null;
+  const at = timestamp(value.at);
+  if (!at) return null;
+  const result = value.result === 'correct' || value.result === 'wrong' ? value.result : '';
+  if (!result) return null;
+  return {
+    cardId,
+    at,
+    result,
+    rating: ratingById.has(value.rating) ? value.rating : ''
   };
 }
 
@@ -783,12 +807,19 @@ export function captureBugOutcome(storage, {
  * again: 10 minutes, hard: 1 day, good: 2 days, easy: 4 days.
  * Later reviews grow with the ease factor; a hard card grows gently.
  */
-export function reviewRecallCard(state, cardId, ratingId, now = Date.now(), {fingerprint = ''} = {}) {
+export function reviewRecallCard(state, cardId, ratingId, now = Date.now(), {fingerprint = '', result = ''} = {}) {
   const rating = ratingById.get(ratingId);
   const card = ensureCard(state, cardId);
   if (!rating || !card) return null;
   const clean = cleanText(fingerprint, 32);
   if (clean) card.fingerprint = clean;
+  const loggedResult = result === 'correct' || result === 'wrong'
+    ? result
+    : card.lastResult === 'correct'
+      ? 'correct'
+      : card.lastResult === 'wrong'
+        ? 'wrong'
+        : rating.id === 'again' ? 'wrong' : 'correct';
   const at = timestamp(now) || Date.now();
   const quality = rating.quality;
   card.ease = clamp(card.ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)), 1.3, 3);
@@ -814,6 +845,9 @@ export function reviewRecallCard(state, cardId, ratingId, now = Date.now(), {fin
     state.history ||= {};
     state.history[key] = integer(state.history[key], 0, 0, 10000) + 1;
   }
+  state.log ||= [];
+  state.log.push({cardId, at, result: loggedResult, rating: rating.id});
+  if (state.log.length > RECALL_REVIEW_LOG_LIMIT) state.log = state.log.slice(-RECALL_REVIEW_LOG_LIMIT);
   return card;
 }
 

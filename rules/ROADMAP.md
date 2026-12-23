@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 7 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 9 of 10 done
 
 ## Cards
 
@@ -139,7 +139,7 @@ Group D hours: 10 of 10 done
 
 ## Group E
 
-Group E hours: 7 of 10 done
+Group E hours: 9 of 10 done
 
 - [x] E1 U03/C01: Rustlings lab shared learner state (2h)
   Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
@@ -166,7 +166,7 @@ Group E hours: 7 of 10 done
   files: app/recall-model.js, app/recall-deck.js, app/learning-evidence.js, tests/recall.test.js, tests/learning-evidence.test.js, docs/market-research-next-version.md, docs/acceptance-matrix.md
   done when: `node --test tests/recall.test.js tests/learning-evidence.test.js` passes with wrong and right code-reading evidence, dedupe and source wiring; closes the code-reading mistakes gap in `docs/market-research-next-version.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] E6 2.0: 7 and 30 day delayed review measure (2h)
+- [x] E6 2.0: 7 and 30 day delayed review measure (2h)
   Add a bounded review log to Recall state and compute real 7-day and 30-day delayed recall rates in the local learning report, keeping the old proxy fallback when no log exists.
   files: app/recall-model.js, app/recall-deck.js, app/learning-measure.js, tests/recall.test.js, tests/learning-measure.test.js, docs/learning-measure.md, docs/acceptance-matrix.md
   done when: `node --test tests/recall.test.js tests/learning-measure.test.js` passes with the log bound, 7 and 30 day rates, the proxy fallback, report validation and docs update; closes the `delayedReviewRate` honest gap in `docs/codefield-2.0-implementation.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

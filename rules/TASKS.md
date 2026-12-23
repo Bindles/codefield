@@ -1,10 +1,18 @@
-## Active: E6 2.0: 7 and 30 day delayed review measure
+## Active: E7 C01: Track pages share the next-lesson helper
 
-- [ ] Read rules/RULES.md, docs/learning-measure.md, docs/codefield-2.0-implementation.md delayedReviewRate note, app/recall-model.js, app/recall-deck.js, app/learning-measure.js, tests/recall.test.js and tests/learning-measure.test.js.
-- [ ] Added failing tests for a bounded review log in Recall state, real 7 and 30 day delayed recall rates in the local learning report, the proxy fallback when no log exists and report validation; first run failed on the missing log and rates.
-- [ ] Added the bounded review log to app/recall-model.js and computed real 7 and 30 day delayed recall rates in app/learning-measure.js with the old proxy fallback; no new storage key.
-- [ ] Ran `node --test tests/recall.test.js tests/learning-measure.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/learning-measure.md and docs/codefield-2.0-implementation.md; ticked E6 in rules/ROADMAP.md (Group E hours 9 of 10 done) and moved card E7 steps into rules/TASKS.md.
+- [ ] Read rules/RULES.md, docs/learn-hub.md next-lesson gap, app/learn-hub.js, app/ruby-trail.js, app/original-track.js and tests/learn-hub.test.js.
+- [ ] Added failing tests in tests/learn-hub.test.js for Ruby Trail and Original Track calling `nextLessonStep` for their next control while keeping current navigation; first run failed on the missing imports and own next controls.
+- [ ] Wired app/ruby-trail.js and app/original-track.js next controls to `nextLessonStep` from app/learn-hub.js, keeping previous/current navigation and link behaviour.
+- [ ] Ran `node --test tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
+- [ ] Updated docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E7 in rules/ROADMAP.md (Group E hours 10 of 10 done) and recorded that Group E is complete in rules/TASKS.md.
+
+## Done: E6 2.0: 7 and 30 day delayed review measure
+
+- [x] Read rules/RULES.md, docs/learning-measure.md, docs/codefield-2.0-implementation.md delayedReviewRate note, app/recall-model.js, app/recall-deck.js, app/learning-measure.js, tests/recall.test.js and tests/learning-measure.test.js.
+- [x] Added failing tests for a bounded review log in Recall state, real 7 and 30 day delayed recall rates in the local learning report, the proxy fallback when no log exists and report validation; first run failed on the missing log and rates.
+- [x] Added the bounded review log (`RECALL_REVIEW_LOG_LIMIT = 300`) to app/recall-model.js, passed the explicit result from app/recall-deck.js ratings and computed `delayedReview7DayRate` / `delayedReview30DayRate` in app/learning-measure.js with the old proxy fallback when no log exists; no new storage key.
+- [x] Ran `node --test tests/recall.test.js tests/learning-measure.test.js` (33 passed, 0 failed), `node tools/learning-measure-check.mjs` (passed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2174 tests, 2170 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/learning-measure.md, docs/codefield-2.0-implementation.md and docs/acceptance-matrix.md; ticked E6 in rules/ROADMAP.md (Group E hours 9 of 10 done) and moved card E7 steps into rules/TASKS.md.
 
 ## Done: E5 2.0: Code-reading mistakes feed weak-concept evidence
 

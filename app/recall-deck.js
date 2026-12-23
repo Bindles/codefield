@@ -414,7 +414,7 @@ export function mountRecallDeck(host, options = {}) {
     const chosen = session.correct ? rating : RECALL_RATINGS[0];
     clearTimeout(noteTimer);
     const ratedAt = Date.now();
-    reviewRecallCard(state, card.id, chosen.id, undefined, {fingerprint: questionFingerprint(card.question)});
+    reviewRecallCard(state, card.id, chosen.id, undefined, {fingerprint: questionFingerprint(card.question), result: session.correct && chosen.id !== 'again' ? 'correct' : 'wrong'});
     if (isOpenRecallCard(card)) {
       recordRecallEvidence(storage, card, {result: chosen.id === 'again' ? 'fail' : 'pass', attempt: String(ratedAt), now: ratedAt});
     }
