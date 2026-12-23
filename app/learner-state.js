@@ -578,6 +578,58 @@ export function recordTrailCompletion(state, event = {}, options = {}) {
   }, options);
 }
 
+const RUBY_TRAIL_PREFIX = 'ruby-trail:';
+
+function rubyTrailDone(value) {
+  const done = {};
+  for (const [key, flag] of Object.entries(plainObject(value) || {})) {
+    if (flag === true || flag === 1 || flag === 'true') done[String(key)] = true;
+  }
+  return done;
+}
+
+/**
+ * Ruby Trail page adapter: read `{done, notes}` from the shared ledger.
+ * Legacy done flags copied by migration and new `trail.complete` credits
+ * (`ruby-trail:<track>:<index>`) both count.
+ */
+export function rubyTrailState(state) {
+  const progress = normalizeLearnerState(state).progress;
+  const done = rubyTrailDone(progress.rubyTrail?.done);
+  for (const [trailKey, record] of Object.entries(progress.trails || {})) {
+    if (!trailKey.startsWith(RUBY_TRAIL_PREFIX) || !record?.done) continue;
+    done[trailKey.slice(RUBY_TRAIL_PREFIX.length)] = true;
+  }
+  return {
+    done,
+    notes: typeof progress.rubyTrail?.notes === 'string' ? progress.rubyTrail.notes : ''
+  };
+}
+
+/**
+ * Ruby Trail page adapter: save `{done, notes}` into the shared ledger.
+ * Each new done key records one `trail.complete` event with a stable id; the
+ * old key is never written. Returns false when storage is full or blocked.
+ */
+export function saveRubyTrailState(storage, saved = {}, { now = new Date().toISOString() } = {}) {
+  let state = readLearnerState(storage);
+  const done = rubyTrailDone(saved?.done);
+  const notes = typeof saved?.notes === 'string' ? saved.notes : '';
+  for (const key of Object.keys(done)) {
+    const trailKey = RUBY_TRAIL_PREFIX + key;
+    if (state.progress.trails[trailKey]?.done) continue;
+    const result = recordTrailCompletion(state, {
+      eventId: `ruby-trail:complete:${key}`,
+      trailKey,
+      surface: 'trail',
+      at: now
+    }, { now });
+    if (result.applied) state = result.state;
+  }
+  state.progress.rubyTrail = { ...(plainObject(state.progress.rubyTrail) || {}), done, notes };
+  return writeLearnerState(storage, state, { now });
+}
+
 /**
  * Store one 2.0 learning-evidence event in the same ledger and activity map.
  * The caller supplies a stable id (or eventId) and meta; this wrapper only

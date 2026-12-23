@@ -37,7 +37,7 @@ test('README claims pass now and fail when a count or Trace picker claim goes st
   const readme = await readFile(join(root, 'README.md'), 'utf8');
   const facts = capabilityFacts();
   assert.deepEqual(checkReadmeClaims(readme, facts), []);
-  const staleCount = readme.replace('guided practice in 10 languages', 'guided practice in 11 languages');
+  const staleCount = readme.replace('guided practice in 10 runnable languages', 'guided practice in 11 runnable languages');
   assert.notEqual(staleCount, readme);
   assert.ok(checkReadmeClaims(staleCount, facts).some(error => /guided practice in 11/.test(error)));
   const stalePicker = readme + '\nThe Trace picker offers Trace for JavaScript.\n';
@@ -63,7 +63,7 @@ test('contract docs carry honest status notes and the accepted matrix covers all
   assert.ok(checkAcceptanceMatrix(matrix.replace('## Not tested', '## Notes')).some(error => /Not tested/.test(error)));
   const tasklist = await readFile(join(root, 'docs/unified-app-tasklist.md'), 'utf8');
   assert.deepEqual(checkStatusTables(tasklist, matrix), []);
-  const drifted = matrix.replace('Partial adoption (Learn, Practice, Playground resume; other pages use old keys)', 'Foundation only');
+  const drifted = matrix.replace('Partial adoption (Learn, Practice, Playground resume, Ruby Trail; other pages use old keys)', 'Foundation only');
   assert.ok(checkStatusTables(tasklist, drifted).some(error => /U03 status differs/.test(error)));
 });
 

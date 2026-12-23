@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
   LEARNER_STATE_KEY,
   LEARNER_STATE_VERSION,
@@ -18,7 +19,9 @@ import {
   recordProblemAttempt,
   recordTrailCompletion,
   resumeFor,
+  rubyTrailState,
   saveDraft,
+  saveRubyTrailState,
   solvedProblemKeys,
   surfaceProgress,
   updateLearnerState,
@@ -477,4 +480,55 @@ test('parsed legacy entries migrate purely and report corrupt/missing keys safel
   assert.equal(empty.changed, false);
   assert.deepEqual(empty.state, emptyLearnerState());
   assert.equal(needsMigration(memoryStorage()), false);
+});
+
+test('Ruby Trail old key migrates once and the page reads the shared ledger', () => {
+  const oldValue = JSON.stringify({ done: { 'learn:0': true, 'review:2': true }, notes: 'remember blocks' });
+  const storage = memoryStorage({ [LEGACY_KEYS.rubyTrail]: oldValue });
+  const first = migrateLearnerState(storage, { write: true, now: NOW });
+  assert.equal(first.changed, true);
+  assert.equal(storage.getItem(LEGACY_KEYS.rubyTrail), oldValue, 'old key is never changed');
+  const saved = rubyTrailState(readLearnerState(storage));
+  assert.deepEqual(saved, { done: { 'learn:0': true, 'review:2': true }, notes: 'remember blocks' });
+  // Running migration again is a no-op and the page read stays the same.
+  const again = migrateLearnerState(storage, { write: true, now: NOW });
+  assert.equal(again.changed, false);
+  assert.deepEqual(rubyTrailState(readLearnerState(storage)), saved);
+  // Only the old key (read-only) and the shared ledger key exist.
+  assert.deepEqual([...storage.data.keys()].sort(), [LEARNER_STATE_KEY, LEGACY_KEYS.rubyTrail].sort());
+});
+
+test('Ruby Trail page write goes to the shared ledger and never to the old key', () => {
+  const oldValue = JSON.stringify({ done: { 'learn:0': true }, notes: 'old note' });
+  const storage = memoryStorage({ [LEGACY_KEYS.rubyTrail]: oldValue });
+  migrateLearnerState(storage, { write: true, now: NOW });
+  const saved = { done: { 'learn:0': true, 'docs:1': true }, notes: 'new note' };
+  assert.equal(saveRubyTrailState(storage, saved, { now: NOW }), true);
+  assert.equal(storage.getItem(LEGACY_KEYS.rubyTrail), oldValue, 'old key stays byte-for-byte');
+  const state = readLearnerState(storage);
+  assert.deepEqual(rubyTrailState(state), saved);
+  assert.deepEqual(state.progress.rubyTrail.done, saved.done);
+  assert.equal(state.progress.rubyTrail.notes, 'new note');
+  assert.equal(state.progress.trails['ruby-trail:learn:0'].done, true);
+  assert.equal(state.progress.trails['ruby-trail:docs:1'].done, true);
+  // Saving the same data again adds no duplicate event or trail credit.
+  const events = Object.keys(state.activity).length;
+  assert.equal(saveRubyTrailState(storage, saved, { now: NOW }), true);
+  const again = readLearnerState(storage);
+  assert.equal(Object.keys(again.activity).length, events);
+  assert.equal(Object.keys(again.progress.trails).length, 2);
+  // Full or blocked storage reports false and does not throw.
+  assert.equal(saveRubyTrailState(memoryStorage({}, { limit: 10 }), saved, { now: NOW }), false);
+  assert.equal(saveRubyTrailState(null, saved, { now: NOW }), false);
+});
+
+test('Ruby Trail page reads and writes the shared ledger, not the old key', async () => {
+  const source = await readFile(new URL('../app/ruby-trail.js', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/learner-state\.js'/);
+  assert.match(source, /from '\.\/learner-state-migrate\.js'/);
+  assert.match(source, /migrateLearnerState\(/);
+  assert.match(source, /rubyTrailState\(/);
+  assert.match(source, /saveRubyTrailState\(/);
+  assert.doesNotMatch(source, /localStorage\.setItem\(/);
+  assert.doesNotMatch(source, /localStorage\.getItem\(/);
 });

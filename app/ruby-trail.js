@@ -1,12 +1,16 @@
 import {createEditor} from './workspace-editor.js';
 import {runProgram} from './languages.js';
 import {runOutputParts} from './run-output.js';
+import {readLearnerState,rubyTrailState,saveRubyTrailState} from './learner-state.js';
+import {migrateLearnerState} from './learner-state-migrate.js';
 
 import {lessons,docs,review} from './ruby-trail-content.js';
 const tracks={learn:{title:'Learn Ruby',items:lessons},review:{title:'Review challenge',items:review},docs:{title:'Documentation guide',items:docs}};
-const $=id=>document.getElementById(id);let track='learn',index=0,editor,controller;const key='codefield.ruby-trail.v1';
-let saved={done:{},notes:''};try{saved={...saved,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{};
-function save(){try{localStorage.setItem(key,JSON.stringify(saved));}catch{$('status').textContent='Could not save progress in this browser.';}}
+const $=id=>document.getElementById(id);let track='learn',index=0,editor,controller;
+const storage=(()=>{try{return window.localStorage;}catch{return null;}})();
+try{migrateLearnerState(storage,{write:true});}catch{}
+let saved={done:{},notes:''};try{saved={...saved,...rubyTrailState(readLearnerState(storage))};}catch{}
+function save(){try{if(!saveRubyTrailState(storage,saved))$('status').textContent='Could not save progress in this browser.';}catch{$('status').textContent='Could not save progress in this browser.';}}
 $('notes').value=saved.notes || ''; $('notes').oninput=()=>{saved.notes=$('notes').value;save();};
 function render(){
   controller?.abort();const items=tracks[track].items;index=Math.max(0,Math.min(index,items.length-1));const item=items[index];

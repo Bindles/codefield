@@ -16,7 +16,7 @@ an L card before starting if it needs more than five focused days.
 | --- | --- | --- | --- | --- | --- |
 | U01 | One surface map and route rule | M | — | Foundation only | `tools/surface-catalog.js`, `tools/surface-map-check.mjs`, `docs/surface-map.md`, `tests/surface-map.test.js` |
 | U02 | One language capability registry | M | — | Foundation only | `app/capability-registry.js`, `tools/capability-check.mjs`, `docs/capability-matrix.md`, `tests/capability-registry.test.js` |
-| U03 | One learner state and progress ledger | L | U01 | Partial adoption (Learn, Practice, Playground resume; other pages use old keys) | `app/learner-state.js`, `app/learner-state-migrate.js`, `docs/learner-state.md`, `tests/learner-state.test.js` |
+| U03 | One learner state and progress ledger | L | U01 | Partial adoption (Learn, Practice, Playground resume, Ruby Trail; other pages use old keys) | `app/learner-state.js`, `app/learner-state-migrate.js`, `docs/learner-state.md`, `tests/learner-state.test.js` |
 | U04 | One session context and URL rule | M | U01 | Partial (wired flow uses narrow flow-context; Learn hub uses full contract) | `app/flow-context.js`, `app/session-context.js`, `app/context-route.js`, `app/resume.js`, `docs/session-context.md`, `tests/session-context.test.js` |
 | U05 | One run result and diagnostics contract | L | U02, U04 | Partial (narrow run-result feeds status/output; pages use legacy results) | `app/run-result.js`, `app/run-text.js`, `docs/run-contract.md`, `tests/run-output.test.js` |
 | T01 | Trace v1 release gate | L | U02, U05 | Goldens + panel model (browser panel/parity open) | `tests/trace-goldens.test.js`, `tests/fixtures/trace/goldens/`, `src/trace-view.js` |
@@ -109,7 +109,7 @@ records each remaining gap.
 - **Gap:** Progress and drafts live in separate modules: Learn, checkpoints, Practice, resume, Book Studio, Ruby Trail, Rustlings, and the workspace library. Work done on one surface may not count on another. Backup does not cover all of it.
 - **Work:** Add one versioned local store for activity, progress, draft pointers, recent items, and resume data. Give each surface one adapter. Migrate current keys without loss. Add two queries: `continue` and `next step for this context`.
 - **Done:** Old data migrates without loss. One lesson completion shows once in Learn, Practice, and Trail. Reload and backup restore give the same state. A repeated event gives no double credit.
-- **Status:** Partial. Learn, Practice, and Playground resume use the ledger; other pages still write old keys. See `docs/learner-state.md`.
+- **Status:** Partial. Learn, Practice, Playground resume, and Ruby Trail use the ledger; other pages still write old keys. See `docs/learner-state.md`.
 - **Needs:** U01.
 
 ### U04 · One session context and URL rule — M

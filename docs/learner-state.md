@@ -4,7 +4,10 @@ Status: **partial adoption**. The versioned record, event dedupe, queries,
 migration, tests, and backup round-trip are in place. Learn mirrors lesson
 completion into the ledger through `learn-hub.js`. Practice credits solves and
 trail rounds through `practice-loop.js`. Playground resume reads Continue from
-the ledger through `next-step.js`. Other bundled pages still write old keys.
+the ledger through `next-step.js`. Ruby Trail reads and writes its done flags
+and notes through the ledger adapters (`rubyTrailState`,
+`saveRubyTrailState`), migrating the old `codefield.ruby-trail.v1` key once at
+page load. Other bundled pages still write old keys.
 
 ## One key, one shape
 
@@ -71,6 +74,11 @@ Learn, Practice, and Trail.
 - `resumeFor(state, surface?)`, `recentItems(state, limit)`
 - `completedLessonIds`, `solvedProblemKeys`, `completionSummary`,
   `surfaceProgress(state, surface)`
+- `rubyTrailState(state)` → `{done, notes}` for the Ruby Trail page;
+  `saveRubyTrailState(storage, {done, notes}, {now})` records one
+  `trail.complete` event per new done key (`ruby-trail:<track>:<index>`, stable
+  id `ruby-trail:complete:<key>`), keeps `progress.rubyTrail`, and never writes
+  the old key
 
 ### Event kinds
 
@@ -173,7 +181,7 @@ Migration is additive and idempotent:
 
 ## Tests
 
-`node --test tests/learner-state.test.js` covers 13 cases:
+`node --test tests/learner-state.test.js` covers 18 cases:
 
 - Event dedupe and no double credit, including the `learning.evidence` wrapper.
 - 2.0 evidence normalisation, invalid input, unknown-concept rejection,
@@ -189,6 +197,9 @@ Migration is additive and idempotent:
 - Full legacy migration with all old keys and exact old-key preservation.
 - Idempotent migration, newer-ledger priority, corrupt legacy data, backup
   export/restore, and the pure migration API.
+- Ruby Trail migration once from the old key, the page read from the shared
+  ledger, the page write into the ledger (no old-key write, no duplicate
+  event, full/blocked storage safe), and the page source import check.
 
 ## Performance
 
@@ -218,7 +229,7 @@ These are model timings, not a browser profile. Values vary by machine.
 ## Honest gaps
 
 - Other bundled pages still write their old keys and do not call this ledger
-  yet: Ruby Trail, Original Track, Bug Hunt, Book Studio, and Rustlings.
+  yet: Original Track, Bug Hunt, Book Studio, and Rustlings.
 - The remaining surfaces must flush an event at their existing completion
   points and read `nextStepFor` when they adopt the ledger.
 - Book Studio books in IndexedDB and workspace library files remain owned by

@@ -5,7 +5,7 @@ Hours: 0 of 10 done
 
 ## Cards
 
-- [ ] A1 U03: learner state on the remaining pages
+- [x] A1 U03: learner state on the remaining pages
   Move the remaining pages off old storage keys onto the shared learner-state ledger.
   files: app/learner-state.js, app/app.js, tests/learner-state.test.js
   done when: tests prove old keys migrate once and the remaining pages read and write the shared ledger; `node --test tests/learner-state.test.js` passes.
