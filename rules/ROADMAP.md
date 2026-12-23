@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 6 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 8 of 10 done
 
 ## Cards
 
@@ -110,7 +110,7 @@ Group C hours: 10 of 10 done
 
 ## Group D
 
-Group D hours: 6 of 10 done
+Group D hours: 8 of 10 done
 
 - [x] D1 U03/C01: Book Studio shared learner state (2h)
   Move Book Studio chapter/checkpoint progress onto the U03 learner ledger after one-time migration from `codefield.books.progress.v1`; stop writing the old key and keep it read-only for rollback.
@@ -127,9 +127,9 @@ Group D hours: 6 of 10 done
   files: app/learner-state-migrate.js, app/learn-catalog.js, app/learn-path-picker.js, tests/learn-path-picker.test.js, docs/learner-state.md, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/learn-path-picker.test.js` passes with migration, ledger-backed active/completed reads, old-key preservation and source wiring; closes the `docs/learner-state.md` U03 adoption gap for Learn catalog reads and the `docs/learn-hub.md` honest gap on direct `codefield.learn.v1` reads; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] D4 2.0: Learn lesson-loop media UI (2h)
+- [x] D4 2.0: Learn lesson-loop media UI (2h)
   Normalize pack `media[]` into the lesson-loop model and render a dedicated Learn media section with type, alt text, caption, transcript and captions, without adding a new storage key or a browser-only render check.
-  files: app/lesson-loop.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md
+  files: app/lesson-loop.js, app/content-sdk.js, app/learn.js, tests/lesson-loop.test.js, docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md, README.md
   done when: `node --test tests/lesson-loop.test.js` passes with media normalization, bounds, rendered media evidence and source checks; closes the `docs/codefield-2.0-implementation.md` line "Media and reviews are kept in the data but still have no dedicated Learn UI" for media; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
 - [ ] D5 2.0: Learn lesson-loop review UI (2h)

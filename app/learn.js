@@ -152,6 +152,7 @@ const lessons = curriculum.lessons;
 const byId = new Map(lessons.map(lesson => [lesson.id, lesson]));
 const trackById = new Map(curriculum.tracks.map(track => [track.id, track]));
 const trackProjects = new Map();
+const trackMedia = new Map();
 const coreTrackIds = new Set(coreCurriculum.tracks.map(track => track.id));
 
 // A lesson has one working language. Core lessons and reflective lessons are
@@ -2035,6 +2036,7 @@ function renderLesson() {
   lessonLoop = mountLessonLoop(lessonLoopHost, {
     lesson,
     projects: trackProjects.get(lesson.track) || [],
+    media: trackMedia.get(lesson.track) || [],
     storage: browserStorage(),
     onEvidence: () => {
       learningLoop?.next?.refresh?.();
@@ -2811,6 +2813,7 @@ function hydrateTrack(trackId) {
   const load = loadTrackCurriculum(trackId).then(pack => {
     if (!pack) return false;
     trackProjects.set(trackId, Array.isArray(pack.projects) ? pack.projects : []);
+    trackMedia.set(trackId, Array.isArray(pack.media) ? pack.media : []);
     for (const lesson of pack.lessons) {
       const target = byId.get(lesson.id);
       if (target) Object.assign(target, lesson);

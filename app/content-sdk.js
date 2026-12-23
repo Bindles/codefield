@@ -19,6 +19,12 @@ export { defineProblem, defineProblemSet };
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 const languagePattern = /^[a-z][a-z0-9-]*$/;
 const levels = new Set(['beginner', 'intermediate', 'advanced']);
+// Optional Open Learning Pack v2 fields. They stay plain JSON data on the
+// native pack so the adapter can export and re-import a v2 pack without
+// dropping its steps, trace fixtures, practice, hints, variants or concepts.
+const tutorialV2Fields = ['conceptIds', 'prerequisites', 'steps', 'traceFixtures', 'practice', 'hints', 'variants'];
+const tutorialJsonFields = ['conceptId', 'prediction', 'misconception', 'counterexample', 'source', 'reviewed'];
+const packV2Fields = ['concepts', 'projects', 'media', 'review'];
 
 function fail(message) {
   throw new TypeError(message);
@@ -39,6 +45,12 @@ function list(value, name) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) fail(name + ' must be an array');
   return value;
+}
+
+function optionalJsonList(value, name) {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) fail(name + ' must be an array');
+  return JSON.parse(JSON.stringify(value));
 }
 
 function escapeHtml(value) {
@@ -205,6 +217,14 @@ export function defineTutorial(input) {
   if (!levels.has(tutorial.level)) fail('tutorial.level must be beginner, intermediate, or advanced');
   if (!Number.isInteger(tutorial.minutes) || tutorial.minutes < 1) fail('tutorial.minutes must be a positive integer');
   if (tutorial.problem && !slugPattern.test(tutorial.problem)) fail('tutorial.problem must be a problem id');
+  for (const key of tutorialV2Fields) {
+    const value = optionalJsonList(input[key], 'tutorial.' + key);
+    if (value !== undefined) tutorial[key] = value;
+  }
+  for (const key of tutorialJsonFields) {
+    if (input[key] === undefined || input[key] === null) continue;
+    tutorial[key] = JSON.parse(JSON.stringify(input[key]));
+  }
   return tutorial;
 }
 
@@ -289,7 +309,7 @@ export function defineContentPack(input) {
       fail('Tutorial "' + tutorial.id + '" references missing problem "' + tutorial.problem + '"');
     }
   }
-  return {
+  const pack = {
     format: CONTENT_PACK_FORMAT,
     version: CONTENT_PACK_VERSION,
     id,
@@ -299,6 +319,11 @@ export function defineContentPack(input) {
     tutorials,
     paths
   };
+  for (const key of packV2Fields) {
+    const value = optionalJsonList(input[key], 'pack.' + key);
+    if (value !== undefined) pack[key] = value;
+  }
+  return pack;
 }
 
 /** Alias with the friendlier authoring name. */
@@ -319,18 +344,39 @@ export function readContentPack(pack) {
 export function mergeContentPacks(packs) {
   const items = list(packs, 'packs');
   if (!items.length) fail('At least one content pack is required');
-  return defineContentPack({
+  const merged = {
     id: items[0].id === items[1]?.id ? items[0].id : 'content',
     title: 'Codefield content',
     problems: items.flatMap(pack => pack.problems || []),
     tutorials: items.flatMap(pack => pack.tutorials || []),
     paths: items.flatMap(pack => pack.paths || [])
-  });
+  };
+  for (const key of packV2Fields) {
+    const lists = items.map(pack => pack[key]).filter(Array.isArray);
+    if (!lists.length) continue;
+    // Merged packs can share a v2 id (for example the BookBot project in two
+    // packs). Keep the first definition so the merged catalog has one entry
+    // per id; the later packs still keep their tutorials and paths.
+    const seen = new Set();
+    const entries = [];
+    for (const list of lists) {
+      for (const entry of list) {
+        const id = entry && typeof entry === 'object' ? entry.id : undefined;
+        if (typeof id === 'string' && id) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+        }
+        entries.push(entry);
+      }
+    }
+    merged[key] = entries;
+  }
+  return defineContentPack(merged);
 }
 
 /** Turn a tutorial into the lesson shape used by Learn. */
 export function tutorialAsLesson(tutorial, path) {
-  return {
+  const lesson = {
     id: tutorial.id,
     track: path.id,
     title: tutorial.title,
@@ -348,6 +394,10 @@ export function tutorialAsLesson(tutorial, path) {
     } : null,
     problem: tutorial.problem
   };
+  for (const key of [...tutorialV2Fields, ...tutorialJsonFields]) {
+    if (tutorial[key] !== undefined) lesson[key] = JSON.parse(JSON.stringify(tutorial[key]));
+  }
+  return lesson;
 }
 
 /** Build the Learn tracks and lessons for every path in a pack. */
@@ -371,5 +421,11 @@ export function contentCurriculum(pack) {
     }))
   }));
   const lessons = pack.paths.flatMap(path => path.tutorialIds.map(id => tutorialAsLesson(tutorialById.get(id), path)));
-  return { tracks, lessons };
+  return {
+    tracks,
+    lessons,
+    projects: Array.isArray(pack.projects) ? pack.projects : [],
+    media: Array.isArray(pack.media) ? pack.media : [],
+    review: Array.isArray(pack.review) ? pack.review : []
+  };
 }

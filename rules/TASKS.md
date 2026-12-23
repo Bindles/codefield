@@ -1,10 +1,18 @@
-Active Group D card: D4 2.0: Learn lesson-loop media UI (2h)
+Active Group D card: D5 2.0: Learn lesson-loop review UI (2h)
 
-- [ ] Read rules/RULES.md, docs/codefield-2.0-implementation.md media/review fields, examples/learning-packs/learning-loop-2.0.learning-pack.json, app/lesson-loop.js and tests/lesson-loop.test.js.
-- [ ] Add failing tests in tests/lesson-loop.test.js for pack `media[]` normalization (type, alt, caption, transcript, captions, tutorialId), bounds and invalid-entry rejection, rendered media section with transcript/captions/alt text, and source checks; confirm `node --test tests/lesson-loop.test.js` fails first.
-- [ ] Add media normalization to `lessonLoopModel` and a dedicated Learn media render block in `mountLessonLoop` without adding a storage key or backend; use text-only safe nodes.
+- [ ] Read rules/RULES.md, docs/codefield-2.0-implementation.md review fields, examples/learning-packs/learning-loop-2.0.learning-pack.json, app/lesson-loop.js and tests/lesson-loop.test.js.
+- [ ] Add failing tests in tests/lesson-loop.test.js for pack `review[]` normalization (id, tutorialId, conceptId, kind, prompt, answer/options, intervalDays), bounds and invalid-entry rejection, rendered review section with prompt, revealable answer/options, interval and ledger evidence recording, and source checks; confirm `node --test tests/lesson-loop.test.js` fails first.
+- [ ] Add review normalization to `lessonLoopModel`, a dedicated Learn review render block in `mountLessonLoop` and review evidence recording to the shared learner ledger without adding a storage key or backend; use safe text nodes.
 - [ ] Run `node --test tests/lesson-loop.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`; all must pass.
-- [ ] Update docs/codefield-2.0-implementation.md and docs/acceptance-matrix.md for the Learn media UI; tick D4 in rules/ROADMAP.md (Group D hours 8 of 10 done) and move card D5 steps into rules/TASKS.md.
+- [ ] Update docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md for the Learn review UI; tick D5 in rules/ROADMAP.md (Group D hours 10 of 10 done) and record that no safe Group D card remains in rules/TASKS.md.
+
+## Done: D4 2.0: Learn lesson-loop media UI
+
+- [x] Read rules/RULES.md, docs/codefield-2.0-implementation.md media/review fields, examples/learning-packs/learning-loop-2.0.learning-pack.json, app/lesson-loop.js, app/content-sdk.js, app/learn.js and tests/lesson-loop.test.js.
+- [x] Added failing tests in tests/lesson-loop.test.js for pack `media[]` normalization (type, alt, caption, transcript, captions, tutorialId), bounds and invalid-entry rejection, rendered media section with transcript/captions/alt text, and source checks; first run failed on the missing model field, media options and track wiring.
+- [x] Added media normalization and a text-only media render block to `lessonLoopModel` / `mountLessonLoop`; exposed pack media and review from `contentCurriculum` and passed hydrated track media from `app/learn.js`, with no new storage key or backend.
+- [x] Ran `node --test tests/lesson-loop.test.js tests/content-sdk.test.js` (40 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2150 tests, 2146 passed, 4 skipped, 0 failed; browser check 1 passed).
+- [x] Updated docs/codefield-2.0-implementation.md, docs/acceptance-matrix.md and README.md; ticked D4 in rules/ROADMAP.md (Group D hours 8 of 10 done) and moved card D5 steps into rules/TASKS.md.
 
 ## Done: D3 U03/C01: Learn catalog and path picker shared learner state
 

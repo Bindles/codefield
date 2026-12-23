@@ -1,7 +1,7 @@
 # Acceptance matrix (Q01)
 
-Status: contract/source gate passes after the Group B cards (23 December
-2026): `npm test` passes 2130 tests with 0 failures and the browser check
+Status: contract/source gate passes after the Group D cards (23 December
+2026): `npm test` passes 2150 tests with 0 failures and the browser check
 passes, `npm run build` passes, `node tools/claims-check.mjs` passes, and
 `node tools/journey-gate.mjs` passes. The five seeded journey contract steps
 (46 checks) and the live-offer audit pass. The last built-app browser journey
@@ -72,8 +72,15 @@ Evidence files:
 
 ## Tested
 
-- Full test suite (`npm test`): 2130 tests, 2126 pass, 0 fail, plus 1/1
+- Full test suite (`npm test`): 2150 tests, 2146 pass, 0 fail, plus 1/1
   browser check pass; the 2 pre-existing failures were cleared by B1/B2.
+- 2.0 Learn lesson-loop media (`D4`, 23 December 2026): `app/lesson-loop.js`
+  normalizes pack `media[]` for the active lesson with bounds and rejects bad
+  entries; `app/content-sdk.js` exposes pack media and reviews from
+  `contentCurriculum`; `app/learn.js` passes the hydrated track media;
+  `tests/lesson-loop.test.js` covers model, fake-DOM text-only render (alt,
+  captions, transcript, no img/iframe) and source wiring. Reviews remain open
+  for D5; rendered media in a browser was not part of this pass.
 - App build (`npm run build`): passed after B4 and rebuilt the route bundles
   (30 route entries, 430 JS files, 12860 KiB; 33 CSS files, 5436 KiB);
   `node --test tests/route-build.test.js`: 6/6 pass.
