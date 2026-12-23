@@ -97,6 +97,7 @@ import {diagnostic,errorCard} from './compact-error.js';
 import {errorLinesFor} from './error-lines.js';
 import {compilerBaseline} from '../src/compiler-baseline.js';
 import { runOutputParts, runOutputText } from './run-output.js';
+import { withRunContract } from './run-result.js';
 import {mountPracticeStage} from './run-stage-adapters.js';
 import {mountPanelDrawer} from './panel-drawer.js';
 import { sanitizeHtml, textOf } from './sanitize.js';
@@ -2671,7 +2672,7 @@ async function runTests() {
         finishPracticeRun(passed?'settle':'error',passed?'All examples passed':'Review results');
         // Example verdicts stay in the output. `ok` reports execution success so
         // a wrong answer is not mistaken for a crash or compile failure.
-        manualLifecycle.settle({ok:!checked.error,output:[...runOutputParts(checked),resultText(checked.results)].filter(Boolean).join('\n'),value:null,error:String(checked.error||'')},{id:lifecycleId});
+        manualLifecycle.settle(withRunContract({ok:!checked.error,output:[...runOutputParts(checked),resultText(checked.results)].filter(Boolean).join('\n'),value:null,error:String(checked.error||'')},{language,sourceText:code}),{id:lifecycleId});
         showFullOutput('Manual run · '+language,[...runOutputParts(checked),resultText(checked.results)]);
         if (passed) { celebration.show(problem.slug,language,state.variant?'variant':'original',code); state.lastVerifiedCode = code; const key=problem.slug+(state.variant?':harder':''); store.attempts[key] = {...store.attempts[key], passed:true, at:new Date().toISOString()}; saveStore(); creditPracticeSolve(localStorage,{slug:problem.slug,language,variant:state.variant,title:problem.title}); renderVariantControl(); if(!state.variant) sprintSolved(); }
         $('#test-status').textContent = passed ? 'All examples passed ✓' : checked.error ? 'Execution failed' : score.nextAction;
@@ -2697,12 +2698,12 @@ async function runTests() {
         showFullOutput('Manual run · '+language,runOutputParts(result));
         finishPracticeRun(result.ok?'settle':'error',result.error||result.output||'Program finished');
         rememberDraftRun({key:draftKeyFor({slug:problem.slug,language,variant:Boolean(state.variant)}),language,code,report:{loadError:result.ok?'':result.error||''},results:[],ok:result.ok,status:result.ok?'done':'error',passed:0,total:0,revision:sourceRevision(code)});
-        manualLifecycle.settle(result,{id:lifecycleId});
+        manualLifecycle.settle(withRunContract(result,{language,sourceText:code}),{id:lifecycleId});
         $('#test-status').textContent = result.ok ? 'Program finished · check output against examples' : 'Execution failed';
         practiceStage?.settle(result.ok ? 'done' : 'fail', result.ok ? 'Run complete. Program finished.' : completionAnnouncement({surface:'practice',ok:false,error:String(result.error||'')}));
       }
     } catch(error) {
-      if (state.runToken === token) { setPracticeResultsState({busy:false,stale:false,banner:''}); $('#results').textContent = error.message; showResultPane('tests'); displayExampleProgress([],true,'tests'); practiceStage?.fail(completionAnnouncement({surface:'practice',ok:false,error:String(error?.message||error)})); finishPracticeRun('error', error.message); manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId}); }
+      if (state.runToken === token) { setPracticeResultsState({busy:false,stale:false,banner:''}); $('#results').textContent = error.message; showResultPane('tests'); displayExampleProgress([],true,'tests'); practiceStage?.fail(completionAnnouncement({surface:'practice',ok:false,error:String(error?.message||error)})); finishPracticeRun('error', error.message); manualLifecycle.settle(withRunContract({ok:false,output:'',value:null,error:String(error?.message||error)},{language,sourceText:code}),{id:lifecycleId}); }
       else { manualLifecycle.cancel(lifecycleId); dropPracticeRun('superseded'); }
     } finally {
       if (manualAbort === runAbort) manualAbort = null;
@@ -2753,7 +2754,7 @@ async function runTests() {
       $('#test-status').textContent = 'Could not run. Read the error below.';
       practiceStage?.fail(completionAnnouncement({surface:'practice',ok:false,error:String(error?.message||error)}));
       finishPracticeRun('error', error.message);
-      manualLifecycle.settle({ok:false,output:'',value:null,error:String(error?.message||error)},{id:lifecycleId});
+      manualLifecycle.settle(withRunContract({ok:false,output:'',value:null,error:String(error?.message||error)},{language:languageSelect.value,sourceText:code}),{id:lifecycleId});
     } else { manualLifecycle.cancel(lifecycleId); dropPracticeRun('superseded'); }
     return;
   }
@@ -2770,7 +2771,7 @@ async function runTests() {
   battle.report(results,code);
   renderResults(report, results);
   finishPracticeRun(report.ok?'settle':'error',report.loadError||'Program finished');
-  manualLifecycle.settle({ok:!report.loadError,output:[report.loadError,resultText(results)].filter(Boolean).join('\n'),value:null,error:String(report.loadError||'')},{id:lifecycleId});
+  manualLifecycle.settle(withRunContract({ok:!report.loadError,output:[report.loadError,resultText(results)].filter(Boolean).join('\n'),value:null,error:String(report.loadError||'')},{language:languageSelect.value,sourceText:code}),{id:lifecycleId});
   showFullOutput('Manual run · JavaScript',[report.loadError,resultText(results)]);
   if(!report.loadError)void traceManualExample(code, token, problem).catch(()=>{});
   const score = scorePracticeRun({results, total: plan.tests.length, stale: false, sourceRevision: state.lastRunRevision, currentRevision: journalRevision()});
@@ -3515,7 +3516,7 @@ async function queueTrace(autoplay = false) {
         output.textContent = message;
         practiceScene?.clear(message, code);
         settlePracticeAuto('error', message);
-        autoLifecycle.settle({ok:false, output:'', value:null, error:message}, {id:lifecycleId});
+        autoLifecycle.settle(withRunContract({ok:false, output:'', value:null, error:message},{language,sourceText:source || code}), {id:lifecycleId});
         return;
       }
       if (version !== traceVersion) { autoLifecycle.cancel(lifecycleId); dropPracticeAuto('superseded'); return; }
@@ -3529,7 +3530,7 @@ async function queueTrace(autoplay = false) {
       const liveOutput=result.output?.split(/\r?\n/).filter(line=>!line.startsWith('__CODEFIELD_CASE__')).join('\n');
       showFullOutput('Live run · '+language,[...runOutputParts({...result,output:liveOutput}),resultText(preview.results||[])]);
       settlePracticeAuto(result.ok?'settle':'error',liveOutput||result.error||'');
-      autoLifecycle.settle({ok:Boolean(result.ok),output:liveOutput||result.error||'',value:result.value??null,error:result.ok?'':String(result.error||'')},{id:lifecycleId});
+      autoLifecycle.settle(withRunContract({ok:Boolean(result.ok),output:liveOutput||result.error||'',value:result.value??null,error:result.ok?'':String(result.error||'')},{language,sourceText:source || code}),{id:lifecycleId});
       status.textContent=preview.verdict+' · published examples';
 
       if(result.ok && preview.results?.length && preview.results.length===plan.tests.length && preview.results.every(row=>row.passed===true))recordLivePass(language,code);
@@ -3569,7 +3570,7 @@ async function queueTrace(autoplay = false) {
       output.textContent = message;
       practiceScene?.clear(message, code);
       settlePracticeAuto('error', message);
-      autoLifecycle.settle({ok:false, output:'', value:null, error:message}, {id:lifecycleId});
+      autoLifecycle.settle(withRunContract({ok:false, output:'', value:null, error:message},{language,sourceText:code}), {id:lifecycleId});
       return;
     }
     if (version !== traceVersion) { autoLifecycle.cancel(lifecycleId); dropPracticeAuto('superseded'); return; }
@@ -3579,7 +3580,7 @@ async function queueTrace(autoplay = false) {
     showObservedValues(results[0]?.logs || [], code);
     showFullOutput('Live run · JavaScript',[report.loadError,resultText(results)]);
     settlePracticeAuto(report.loadError?'error':'settle',report.loadError||resultText(results));
-    autoLifecycle.settle({ok:!report.loadError,output:report.loadError||resultText(results),value:null,error:String(report.loadError||'')},{id:lifecycleId});
+    autoLifecycle.settle(withRunContract({ok:!report.loadError,output:report.loadError||resultText(results),value:null,error:String(report.loadError||'')},{language,sourceText:code}),{id:lifecycleId});
     const row = results[0];
     if (report.loadError || !row) {
 

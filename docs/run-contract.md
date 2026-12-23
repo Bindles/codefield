@@ -51,16 +51,21 @@ plain text.
 
 ## Adoption status
 
-`app/status-message.js`, `app/run-output.js`, Ruby Trail, and the Playground
-use the narrow result core. The Ruby Trail Run button calls `runPageCall`
-around `runProgram`, shows `runStatusText(result)`, and prints
+`app/status-message.js`, `app/run-output.js`, Ruby Trail, the Playground, and
+Practice use the narrow result core. The Ruby Trail Run button calls
+`runPageCall` around `runProgram`, shows `runStatusText(result)`, and prints
 `runOutputParts(result)`. The Playground wraps each manual run outcome
 (worker result, worker failure, compiled result, startup failure, timeout, and
 stale result) with `withRunContract(result, options)`, so the history card
 keeps its legacy display fields and also carries `result.contract` with the
 canonical `status`, `revision`, `output`, `diagnostics`, `timing`, and
-`traceRef`. Stale results keep the previous output and emit no error
-diagnostic. Practice and Learn still build legacy result objects and use
+`traceRef`. Practice wraps every manual and live lifecycle outcome (passed
+examples, wrong-answer run, program fallback, thrown failure, timeout,
+stopped result, and stale shape) with `withRunContract`, so its lifecycle
+records carry the same contract beside the legacy fields. A wrong answer stays
+`success` because the program executed; its verdict stays in the output and
+result text. Stale results keep the previous output and emit no error
+diagnostic. Learn still builds legacy result objects and uses
 `run-lifecycle.js` events, so U05 is not surfaced there yet. The frozen state
 machine and compatibility barrel were removed, along with the unused
 diagnostics bundle.

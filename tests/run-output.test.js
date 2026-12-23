@@ -237,6 +237,66 @@ test('Playground source routes run outcomes through the shared contract', async 
   assert.match(source, /const result=withRunContract\(pipeline\.normalizeRunResult\(/);
 });
 
+test('Practice outcomes carry the shared run contract for pass, wrong answer, error, timeout, stopped and stale', () => {
+  const passed = withRunContract(
+    {ok: true, output: 'All examples passed', value: null},
+    {language: 'python', sourceText: 'def two_sum(nums, target): return [0, 1]', startedAt: 0, finishedAt: 12}
+  );
+  assert.equal(passed.contract.status, 'success');
+  assert.equal(passed.contract.output, 'All examples passed');
+  assert.deepEqual(passed.contract.diagnostics, []);
+  assert.match(passed.contract.revision, /^rev-/);
+  assert.equal(runStatusText(passed.contract), 'Finished.');
+
+  const wrongAnswer = withRunContract(
+    {ok: true, output: '0/2 pass · Check the first mismatch.', value: null},
+    {language: 'javascript', sourceText: 'function twoSum() { return []; }', startedAt: 0, finishedAt: 9}
+  );
+  assert.equal(wrongAnswer.contract.status, 'success', 'a wrong answer is a completed run, not a crash');
+  assert.match(wrongAnswer.contract.output, /0\/2 pass/);
+  assert.deepEqual(wrongAnswer.contract.diagnostics, []);
+
+  const failed = withRunContract(
+    {ok: false, output: '', error: 'NameError: boom', diagnostics: [{message: 'boom', line: 2, severity: 'error'}]},
+    {language: 'python', sourceText: 'boom', startedAt: 0, finishedAt: 5}
+  );
+  assert.equal(failed.contract.status, 'error');
+  assert.equal(failed.contract.diagnostics[0].line, 2);
+  assert.match(failed.contract.diagnostics[0].cause, /boom/);
+  assert.ok(failed.contract.diagnostics[0].nextAction);
+
+  const timeout = withRunContract(
+    {ok: false, timedOut: true, error: 'Execution timed out.'},
+    {language: 'ruby', sourceText: 'loop {}', startedAt: 0, finishedAt: 10_000}
+  );
+  assert.equal(timeout.contract.status, 'timeout');
+  assert.equal(runStatusText(timeout.contract), 'Timed out.');
+
+  const stopped = withRunContract(
+    {ok: false, stopped: true, error: 'Run stopped.'},
+    {language: 'ruby', sourceText: 'loop {}', startedAt: 0, finishedAt: 40}
+  );
+  assert.equal(stopped.contract.status, 'stopped');
+  assert.equal(runStatusText(stopped.contract), 'Stopped.');
+
+  const stale = withRunContract(
+    {ok: true, output: 'old output'},
+    {language: 'ruby', sourceText: 'puts 1', status: 'stale', startedAt: 0, finishedAt: 10}
+  );
+  assert.equal(stale.contract.status, 'stale');
+  assert.equal(stale.contract.output, 'old output');
+  assert.deepEqual(stale.contract.diagnostics, []);
+  assert.equal(runStatusText(stale.contract), 'The code changed before this run finished. Run again.');
+});
+
+test('Practice source routes manual and live run outcomes through the shared contract', async () => {
+  const source = await readFile(new URL('../app/practice.js', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/run-result\.js'/);
+  assert.match(source, /withRunContract\(/);
+  assert.doesNotMatch(source, /manualLifecycle\.settle\((?!withRunContract\()/);
+  assert.doesNotMatch(source, /autoLifecycle\.settle\((?!withRunContract\()/);
+});
+
 test('the shared renderer keeps rustc first and clears its presentation on the next success', () => {
   globalThis.document = {createElement: tag => new FakeNode(tag)};
   const host = new FakeNode('div');

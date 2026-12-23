@@ -1,10 +1,10 @@
-## Current: C3 U05: Practice shared run contract (2h)
+## Current: C4 U05: Learn shared run contract (2h)
 
-- [ ] Read rules/RULES.md, docs/run-contract.md, docs/unified-app-tasklist.md U05, app/practice.js, app/run-result.js and tests/run-output.test.js.
-- [ ] Add failing tests for Practice success, wrong-answer, error, timeout, stopped and stale contract outcomes and Practice source wiring in tests/run-output.test.js.
-- [ ] Wrap every Practice manual and live run outcome with `withRunContract` and pass the contract through `manualLifecycle` / `autoLifecycle` settles and draft-run records.
+- [ ] Read rules/RULES.md, docs/run-contract.md, docs/unified-app-tasklist.md U05, app/learn.js, app/run-result.js and tests/run-output.test.js.
+- [ ] Add failing tests for Learn checkpoint, lesson lab and lesson snippet contract outcomes and Learn source wiring in tests/run-output.test.js.
+- [ ] Wrap Learn checkpoint, lab run/check, and snippet run outcomes with `withRunContract` before lifecycle settle, error cards, and output rendering.
 - [ ] Run `node --test tests/run-output.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test` (0 failures).
-- [ ] Update docs/run-contract.md, docs/unified-app-tasklist.md (U05) and docs/acceptance-matrix.md; tick C3 in rules/ROADMAP.md and move C4 steps into rules/TASKS.md.
+- [ ] Update docs/run-contract.md, docs/unified-app-tasklist.md (U05) and docs/acceptance-matrix.md; tick C4 in rules/ROADMAP.md and move C5 steps into rules/TASKS.md.
 
 Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 
@@ -12,6 +12,14 @@ Waiting: B5 A7 R04: remote fallback evidence — needs Nick
 - [ ] Run the missing-toolchain fallback end to end with a compile error and a timeout, record a dated evidence line with exact commands in docs/language-parity.md, and run `node --test tests/language-content.test.js`.
 
 No other safe Group B card remains.
+
+## Done: C3 U05: Practice shared run contract
+
+- [x] Read rules/RULES.md, docs/run-contract.md, docs/unified-app-tasklist.md U05, app/practice.js, app/run-result.js and tests/run-output.test.js.
+- [x] Added failing tests for Practice pass, wrong-answer, error, timeout, stopped and stale contract outcomes and Practice source wiring in tests/run-output.test.js; first run failed on the missing import and unwrapped lifecycle settles.
+- [x] Wrapped every Practice manual and live lifecycle settle with `withRunContract` with language and source revision options, keeping legacy display fields and draft-run records.
+- [x] Ran `node --test tests/run-output.test.js` (16 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (0 failures).
+- [x] Updated docs/run-contract.md, docs/unified-app-tasklist.md (U05) and docs/acceptance-matrix.md; ticked C3 in rules/ROADMAP.md (Group C hours 6 of 10 done) and moved C4 steps into rules/TASKS.md.
 
 ## Done: C2 U03/C01: Learning Paths shared learner state
 
