@@ -81,7 +81,7 @@ Group B hours: 9 of 10 done
 
 ## Group C
 
-Group C hours: 6 of 10 done
+Group C hours: 8 of 10 done
 
 - [x] C1 U03/C01: Learning Lab shared learner state (2h)
   Move the Learning Lab myth, interleave and planner state onto the U03 learner ledger with a one-time migration from `codefield.learninglab.v1`, and stop writing the old key.
@@ -98,7 +98,7 @@ Group C hours: 6 of 10 done
   files: app/practice.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/run-output.test.js` passes with Practice contract cases and source wiring; closes the Practice gap in U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] C4 U05: Learn shared run contract (2h)
+- [x] C4 U05: Learn shared run contract (2h)
   Pass Learn checkpoint, lesson lab and lesson snippet run outcomes through the U05 shared run-result contract.
   files: app/learn.js, tests/run-output.test.js, docs/run-contract.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/run-output.test.js` passes with Learn contract cases and source wiring; closes the Learn gap in U05; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

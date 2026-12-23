@@ -3,6 +3,7 @@ import { highlightCode } from './code-tokens.js';
 import {mountPaneWidths} from './pane-widths.js';
 import {groupStudyTools} from './core-foundation.js';
 import {createRunLifecycle, createSelectionEmitter, bindSelectionEvents} from './run-lifecycle.js';
+import { withRunContract } from './run-result.js';
 import {concepts} from './universal-concepts.js';
 import {goVisual} from './go-visual.js';
 import {languages,tokenizers,runProgram} from './languages.js';
@@ -1122,7 +1123,7 @@ function labNode(section, lesson, sectionIndex) {
     output.className = 'book-lab-output';
     output.textContent = 'Running…';
     const language = section.language || 'ruby';
-    const result = await runProgram(language, editor.getValue());
+    const result = withRunContract(await runProgram(language, editor.getValue()), {language, sourceText: editor.getValue()});
     if (result.ok) {
       output.textContent = result.output || '(no output)';
       editor.clearErrorLine?.();
@@ -1145,7 +1146,7 @@ function labNode(section, lesson, sectionIndex) {
     output.textContent = 'Checking…';
     clearTriage();
     const language = section.language || 'ruby';
-    const result = await runProgram(language, editor.getValue());
+    const result = withRunContract(await runProgram(language, editor.getValue()), {language, sourceText: editor.getValue()});
     const failed = (failure, ranButWrong = false) => {
       if (!saved) return false;
       const transition = failureTransition({repairLab, passed: saved.passed, bossMode, attempts, momentum: progress.momentum});
@@ -1406,9 +1407,10 @@ function sectionNode(section, lesson = null, sectionIndex = -1) {
       output.classList.remove('error');
       const snippetLanguage = section.language || course || 'javascript';
       const native = isNativeCodeLanguage(snippetLanguage);
-      const result = native
+      const raw = native
         ? await runNativeCode(snippetLanguage, section.code, {lessonId, sectionIndex})
         : await runProgram(snippetLanguage, section.code);
+      const result = withRunContract(raw, {language: snippetLanguage, sourceText: section.code});
       if (result.ok) output.textContent = [result.output, result.value && result.value !== 'undefined' ? `⇒ ${result.value}` : ''].filter(Boolean).join('\n') || '(no output)';
       else if (native) {
         output.textContent = result.output || result.error || 'The snippet failed.';
@@ -2570,7 +2572,7 @@ function checkpointNode(lesson) {
           : '';
     lastCheck = errorText ? `${errorText}\n${output}`.trim() : output;
     if (errorText) {
-      checkpointLifecycle.settle({ok: false, output, value: null, error: errorText}, {id: lifecycleId, language: lessonLanguage});
+      checkpointLifecycle.settle(withRunContract({ok: false, output, value: null, error: errorText}, {language: lessonLanguage, sourceText: code}), {id: lifecycleId, language: lessonLanguage});
       previousAttempt = {ok: false, code};
       attemptedCheckpoint = true;
       status.textContent = '';
@@ -2598,7 +2600,7 @@ function checkpointNode(lesson) {
     const passed = comparison(checkpoint.expect || { kind: 'self' }, output);
     // A wrong answer is still a completed run: the verdict stays in the UI and
     // output, while `ok` reports that the program ran without an execution error.
-    checkpointLifecycle.settle({ok: true, output, value: null, error: ''}, {id: lifecycleId, language: lessonLanguage});
+    checkpointLifecycle.settle(withRunContract({ok: true, output, value: null, error: ''}, {language: lessonLanguage, sourceText: code}), {id: lifecycleId, language: lessonLanguage});
     publishBrainState({kind:passed===true?'success':'mismatch',code,output:{actual:output,expected:checkpoint.expect},title:lesson.title+' checkpoint',host:resultPanel});
     const wasComplete = isLessonComplete(lesson.id);
     let milestone = '';

@@ -65,7 +65,9 @@ stopped result, and stale shape) with `withRunContract`, so its lifecycle
 records carry the same contract beside the legacy fields. A wrong answer stays
 `success` because the program executed; its verdict stays in the output and
 result text. Stale results keep the previous output and emit no error
-diagnostic. Learn still builds legacy result objects and uses
-`run-lifecycle.js` events, so U05 is not surfaced there yet. The frozen state
-machine and compatibility barrel were removed, along with the unused
-diagnostics bundle.
+diagnostic. Learn wraps its checkpoint lifecycle outcomes, lesson lab Run and
+Check results, and lesson snippet runs with `withRunContract`, so those run
+paths carry the same contract beside the legacy fields. Voice and Book Studio
+are not wired to the contract yet; they still build legacy result objects, so
+that remains the open gap in U05. The frozen state machine and compatibility
+barrel were removed, along with the unused diagnostics bundle.

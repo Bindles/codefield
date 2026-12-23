@@ -297,6 +297,48 @@ test('Practice source routes manual and live run outcomes through the shared con
   assert.doesNotMatch(source, /autoLifecycle\.settle\((?!withRunContract\()/);
 });
 
+test('Learn checkpoint, lab and snippet outcomes carry the shared run contract', () => {
+  const checkpointError = withRunContract(
+    {ok: false, output: 'before\n', value: null, error: 'NameError: missing name', diagnostics: [{message: 'missing name', line: 3, severity: 'error'}]},
+    {language: 'python', sourceText: 'print(name)', startedAt: 0, finishedAt: 8}
+  );
+  assert.equal(checkpointError.contract.status, 'error');
+  assert.equal(checkpointError.contract.diagnostics[0].line, 3);
+  assert.ok(checkpointError.contract.diagnostics[0].nextAction);
+  assert.equal(runStatusText(checkpointError.contract), 'Could not run this example.');
+
+  const checkpointPass = withRunContract(
+    {ok: true, output: '42', value: null, error: ''},
+    {language: 'python', sourceText: 'print(42)', startedAt: 0, finishedAt: 6}
+  );
+  assert.equal(checkpointPass.contract.status, 'success');
+  assert.equal(checkpointPass.contract.output, '42');
+  assert.deepEqual(checkpointPass.contract.diagnostics, []);
+
+  const labWrong = withRunContract(
+    {ok: true, output: 'one of the checks failed', value: null, error: ''},
+    {language: 'rust', sourceText: 'fn main() {}', startedAt: 0, finishedAt: 12}
+  );
+  assert.equal(labWrong.contract.status, 'success', 'a wrong lab output is a completed run');
+  assert.match(labWrong.contract.revision, /^rev-/);
+
+  const timeout = withRunContract(
+    {ok: false, timedOut: true, error: 'Execution timed out.'},
+    {language: 'python', sourceText: 'while True: pass', startedAt: 0, finishedAt: 10_000}
+  );
+  assert.equal(timeout.contract.status, 'timeout');
+  assert.equal(runStatusText(timeout.contract), 'Timed out.');
+});
+
+test('Learn source routes checkpoint, lab and snippet outcomes through the shared contract', async () => {
+  const source = await readFile(new URL('../app/learn.js', import.meta.url), 'utf8');
+  assert.match(source, /from '\.\/run-result\.js'/);
+  assert.match(source, /withRunContract\(/);
+  assert.doesNotMatch(source, /checkpointLifecycle\.settle\((?!withRunContract\()/);
+  assert.ok((source.match(/withRunContract\(await runProgram\(language, editor\.getValue\(\)\)/g) || []).length >= 2, 'lesson lab Run and Check wrap runProgram');
+  assert.match(source, /withRunContract\(raw, \{language: snippetLanguage, sourceText: section\.code\}\)/);
+});
+
 test('the shared renderer keeps rustc first and clears its presentation on the next success', () => {
   globalThis.document = {createElement: tag => new FakeNode(tag)};
   const host = new FakeNode('div');
