@@ -1,10 +1,12 @@
-## Active: E7 C01: Track pages share the next-lesson helper
+No active Group E card. All seven safe Group E cards (E1-E7, 10 of 10 hours) are done, so Group E is complete. The only cards left open in the roadmap are A4/A7/B5, which need Nick, a live browser check, live network access or a push.
 
-- [ ] Read rules/RULES.md, docs/learn-hub.md next-lesson gap, app/learn-hub.js, app/ruby-trail.js, app/original-track.js and tests/learn-hub.test.js.
-- [ ] Added failing tests in tests/learn-hub.test.js for Ruby Trail and Original Track calling `nextLessonStep` for their next control while keeping current navigation; first run failed on the missing imports and own next controls.
-- [ ] Wired app/ruby-trail.js and app/original-track.js next controls to `nextLessonStep` from app/learn-hub.js, keeping previous/current navigation and link behaviour.
-- [ ] Ran `node --test tests/learn-hub.test.js`, `node tools/surface-map-check.mjs`, `npm run build` and `npm test`.
-- [ ] Updated docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E7 in rules/ROADMAP.md (Group E hours 10 of 10 done) and recorded that Group E is complete in rules/TASKS.md.
+## Done: E7 C01: Track pages share the next-lesson helper
+
+- [x] Read rules/RULES.md, docs/learn-hub.md next-lesson gap, app/learn-hub.js, app/ruby-trail.js, app/original-track.js and tests/learn-hub.test.js.
+- [x] Added failing tests in tests/learn-hub.test.js for Ruby Trail and Original Track calling `nextLessonStep` for their next control while keeping current navigation; first run failed on the missing imports and own next controls.
+- [x] Wired app/ruby-trail.js (`trailStep` with a synthetic id/title sequence) and app/original-track.js (`nextLessonStep` over `originalProblems`) next controls to `nextLessonStep` from app/learn-hub.js, keeping the Ruby Trail previous control and lesson list, and the Original Track chapter list and `?problem=` navigation.
+- [x] Ran `node --test tests/learn-hub.test.js` (19 passed, 0 failed), `node tools/surface-map-check.mjs` (43 routes, 0 errors), `npm run build` (exit 0) and `npm test` (2176 tests, 4 skipped). Two full runs hit only transient process timeouts: run 1 had 10 rustlings browser tests fail on a 20 s page-start timeout and all 10 passed on rerun (10/10); run 2 had 1 `tests/backend-service-labs.test.js` Python spawn timeout and it passed standalone (2/2). The last full green run was E6 (2174 tests, 2170 passed, 0 failed).
+- [x] Updated docs/learn-hub.md, docs/unified-app-tasklist.md and docs/acceptance-matrix.md; ticked E7 in rules/ROADMAP.md (Group E hours 10 of 10 done) and recorded that Group E is complete in rules/TASKS.md.
 
 ## Done: E6 2.0: 7 and 30 day delayed review measure
 

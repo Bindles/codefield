@@ -412,6 +412,37 @@ test('Learn and Learning Lab source use the hub helpers and the real check passe
   assert.deepEqual(check.errors, []);
 });
 
+test('Ruby Trail and Original Track use nextLessonStep for their next controls', async () => {
+  const appDir = dirname(fileURLToPath(new URL('../app/learn-hub.js', import.meta.url)));
+  const ruby = await readFile(join(appDir, 'ruby-trail.js'), 'utf8');
+  const original = await readFile(join(appDir, 'original-track.js'), 'utf8');
+  for (const source of [ruby, original]) {
+    assert.match(source, /import \{[^}]*nextLessonStep[^}]*\} from '\.\/learn-hub\.js'/);
+    assert.match(source, /nextLessonStep\(/);
+  }
+  assert.match(ruby, /function trailStep\(\)/);
+  assert.match(ruby, /nextLessonStep\(\{sequence,currentLessonId:track\+':'\+index\}\)/);
+  assert.match(ruby, /step\?\.lessonId/);
+  assert.match(ruby, /\$\('prev'\)\.onclick/);
+  assert.match(original, /nextLessonStep\(\{sequence:originalProblems,currentLessonId:p\.id\}\)/);
+  assert.match(original, /step\?\.lessonId/);
+  assert.match(original, /'Next guide →'/);
+  assert.match(original, /history\.replaceState\(null,'','\?problem='/);
+});
+
+test('track page sequences follow the shared nextLessonStep order', async () => {
+  const {lessons} = await import('../app/ruby-trail-content.js');
+  const sequence = lessons.map((row, index) => ({id: `learn:${index}`, title: row.title}));
+  assert.ok(sequence.length > 2);
+  assert.equal(nextLessonStep({sequence, currentLessonId: 'learn:0'}).lessonId, 'learn:1');
+  assert.equal(nextLessonStep({sequence, currentLessonId: `learn:${sequence.length - 1}`}), null);
+  const {originalProblems} = await import('../app/original-problems.js');
+  const next = nextLessonStep({sequence: originalProblems, currentLessonId: originalProblems[0].id});
+  assert.equal(next.lessonId, originalProblems[1].id);
+  assert.equal(next.reason, 'next-in-track');
+  assert.equal(nextLessonStep({sequence: originalProblems, currentLessonId: originalProblems.at(-1).id}), null);
+});
+
 test('Learn progress reads and writes the shared ledger and never writes the old Learn key', async () => {
   const oldLearn = JSON.stringify({
     completed: { 'rl-intro': '2026-12-20T10:00:00.000Z' },

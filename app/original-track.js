@@ -1,6 +1,7 @@
 import {problemBench} from './lesson-bench.js';
 import {readLearnerState,solvedProblemKeys} from './learner-state.js';
 import {migrateLearnerState} from './learner-state-migrate.js';
+import {nextLessonStep} from './learn-hub.js';
 import {teach} from './trail-workshop.js';
 import {lessons} from './trail-lessons.js';
 import {originalProblems as collection} from './original-problems.js';
@@ -25,7 +26,8 @@ function draw(){
  const p=originalProblems[index],host=$('lesson');teach(host,p);
  const hints=el('details'),summary=el('summary','Show hints');hints.append(summary);p.hints.forEach(h=>hints.append(el('p',h)));host.append(hints);
  const a=el('a',completed(p)?'Practice again →':'Open challenge →');a.className='action';a.href='problems-v2.html?'+new URLSearchParams({p:p.id,mode:'problem',original:'1'});a.textContent='Open full workspace ↗';host.append(a);problemBench($('coding'),a.href,p.title);
- if(index<originalProblems.length-1){const next=el('button','Next guide →');next.onclick=()=>{index++;history.replaceState(null,'','?problem='+originalProblems[index].id);draw();window.scrollTo(0,0)};host.append(document.createTextNode(' '),next)}
+ const step=nextLessonStep({sequence:originalProblems,currentLessonId:p.id});const target=step?.lessonId?originalProblems.findIndex(item=>item.id===step.lessonId):-1;
+ if(target>index){const next=el('button','Next guide →');next.onclick=()=>{index=target;history.replaceState(null,'','?problem='+originalProblems[index].id);draw();window.scrollTo(0,0)};host.append(document.createTextNode(' '),next)}
 }
 window.addEventListener('storage',event=>{
  if(event.key!=='codefield.learner.v1')return;

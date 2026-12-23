@@ -1,7 +1,7 @@
 # Roadmap: Codefield
 
 Goal: close the open page-adoption gaps in docs/unified-app-tasklist.md and docs/codefield-2.0-implementation.md.
-Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 9 of 10 done
+Hours: Groups A-C 10 of 10 done; Group D 10 of 10 done; Group E 10 of 10 done
 
 ## Cards
 
@@ -139,7 +139,7 @@ Group D hours: 10 of 10 done
 
 ## Group E
 
-Group E hours: 9 of 10 done
+Group E hours: 10 of 10 done
 
 - [x] E1 U03/C01: Rustlings lab shared learner state (2h)
   Move Rustlings momentum, lab checkpoints, retrieval answers, awards and XP off `codefield.learn.v1` onto the U03 learner ledger after one-time migration, and keep the old key read-only.
@@ -171,7 +171,7 @@ Group E hours: 9 of 10 done
   files: app/recall-model.js, app/recall-deck.js, app/learning-measure.js, tests/recall.test.js, tests/learning-measure.test.js, docs/learning-measure.md, docs/acceptance-matrix.md
   done when: `node --test tests/recall.test.js tests/learning-measure.test.js` passes with the log bound, 7 and 30 day rates, the proxy fallback, report validation and docs update; closes the `delayedReviewRate` honest gap in `docs/codefield-2.0-implementation.md`; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.
 
-- [ ] E7 C01: Track pages share the next-lesson helper (1h)
+- [x] E7 C01: Track pages share the next-lesson helper (1h)
   Use the shared `nextLessonStep` helper for the previous and next lesson controls on the Ruby Trail and Original Track pages, so the separate track pages follow the same order and next-action rule as Learn.
   files: app/ruby-trail.js, app/original-track.js, app/learn-hub.js, tests/learn-hub.test.js, docs/learn-hub.md, docs/unified-app-tasklist.md, docs/acceptance-matrix.md
   done when: `node --test tests/learn-hub.test.js` passes and proves both track pages call `nextLessonStep` for their next control while keeping current navigation; closes the `docs/learn-hub.md` gap "the separate track pages keep their own previous/next controls"; `node tools/surface-map-check.mjs`, `npm run build` and `npm test` pass.

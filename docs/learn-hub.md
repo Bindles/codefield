@@ -120,8 +120,11 @@ language when a lesson opens.
   `codefield.bughunts.v1` drafts and solved hunts into the U03 ledger once and
   reads/writes drafts, diagnoses, and solved hunts through `bug-hunt:` entries
   instead of the old local record. The old key is left for rollback.
-- Only Learn uses the next-lesson helper; the separate track pages keep their
-  own previous/next controls.
+- Ruby Trail and Original Track now call the shared `nextLessonStep` helper
+  for their next control (23 December 2026), so the separate track pages
+  follow the same next-in-sequence rule as Learn. Ruby Trail keeps its own
+  previous control and lesson list, and Original Track keeps its chapter list
+  and `?problem=` navigation; the helper only supplies the next lesson id.
 - The site build (`npm run build`) ran after this card and rebuilt the route
   bundles. The focused Node checks pass. No browser run was done for this card,
   so the rendered Learn UI is not tested.
