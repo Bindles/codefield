@@ -20,6 +20,22 @@ function defaultValue() {
   return Date.now();
 }
 
+// A zero-debounce preview applies in the same task turn. A zero-delay timer on
+// Windows waits for the next timer tick (~15 ms), one frame later than needed.
+function scheduleDefault(callback, ms) {
+  if (ms > 0) return setTimeout(callback, ms);
+  let cancelled = false;
+  const handle = {cancel() { cancelled = true; }};
+  if (typeof queueMicrotask === 'function') queueMicrotask(() => { if (!cancelled) callback(); });
+  else setTimeout(() => { if (!cancelled) callback(); }, 0);
+  return handle;
+}
+
+function cancelDefault(handle) {
+  if (handle && typeof handle === 'object' && typeof handle.cancel === 'function') handle.cancel();
+  else clearTimeout(handle);
+}
+
 function tokenize(text) {
   const tokens = [];
   let index = 0;
@@ -52,16 +68,28 @@ function tokenize(text) {
       tokens.push({type: 'string', value});
       continue;
     }
-    if (/[0-9]/.test(char) || (char === '.' && /[0-9]/.test(text[index + 1] || ''))) {
-      const match = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(text.slice(index));
-      tokens.push({type: 'number', value: Number(match[0])});
-      index += match[0].length;
+    const digit = char >= '0' && char <= '9';
+    if (digit || (char === '.' && text[index + 1] >= '0' && text[index + 1] <= '9')) {
+      let end = index;
+      if (digit) while (text[end] >= '0' && text[end] <= '9') end += 1;
+      if (text[end] === '.') {
+        end += 1;
+        while (text[end] >= '0' && text[end] <= '9') end += 1;
+      }
+      tokens.push({type: 'number', value: Number(text.slice(index, end))});
+      index = end;
       continue;
     }
-    if (/[A-Za-z_$]/.test(char)) {
-      const match = /^[A-Za-z_$][\w$]*/.exec(text.slice(index));
-      tokens.push({type: 'ident', value: match[0]});
-      index += match[0].length;
+    const identStart = (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char === '_' || char === '$';
+    if (identStart) {
+      let end = index + 1;
+      while (end < text.length) {
+        const next = text[end];
+        if (!((next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9') || next === '_' || next === '$')) break;
+        end += 1;
+      }
+      tokens.push({type: 'ident', value: text.slice(index, end)});
+      index = end;
       continue;
     }
     if ('+-*/%().[],'.includes(char)) {
@@ -403,10 +431,11 @@ export function previewProgram(language, source) {
 export function createLivePreviewEngine({
   apply = null,
   now = defaultValue,
-  schedule = (callback, ms) => setTimeout(callback, ms),
-  cancel = id => clearTimeout(id),
+  schedule = scheduleDefault,
+  cancel = cancelDefault,
   debounceMs = 0,
-  revisionOf = sourceRevision
+  revisionOf = sourceRevision,
+  interpret = previewProgram
 } = {}) {
   const stats = {scheduled: 0, applied: 0, cancelled: 0, staleDropped: 0, lastLatencyMs: 0};
   let timer = null;
@@ -428,6 +457,7 @@ export function createLivePreviewEngine({
       stats.staleDropped += 1;
       return false;
     }
+    if (!snapshot.preview) snapshot.preview = interpret(snapshot.language, snapshot.code);
     stats.applied += 1;
     stats.lastLatencyMs = Math.max(0, now() - snapshot.startedAt);
     if (typeof apply === 'function') {
@@ -448,7 +478,7 @@ export function createLivePreviewEngine({
     const snapshot = {
       language,
       code,
-      preview: previewProgram(language, code),
+      preview: null,
       revision,
       startedAt: now()
     };

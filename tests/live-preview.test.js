@@ -152,6 +152,49 @@ test('cancel and flush control the pending preview without duplicate apply', () 
   assert.equal(engine.isCurrent(revision), false);
 });
 
+test('the default engine applies a zero-debounce preview in the same task turn', async () => {
+  const applied = [];
+  const engine = createLivePreviewEngine({apply: value => applied.push(value)});
+  engine.schedule('javascript', 'console.log(7);');
+  assert.equal(applied.length, 0);
+  await Promise.resolve();
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].preview.output, '7');
+});
+
+test('a cancelled schedule is interpreted zero times and only the newest source runs', () => {
+  const scheduler = fakeScheduler();
+  const applied = [];
+  let interpreted = 0;
+  const engine = createLivePreviewEngine({
+    apply: value => applied.push(value),
+    interpret: (language, code) => {
+      interpreted += 1;
+      return previewProgram(language, code);
+    },
+    schedule: scheduler.schedule,
+    cancel: scheduler.cancel
+  });
+  engine.schedule('javascript', 'console.log(1);');
+  engine.schedule('javascript', 'console.log(2);');
+  assert.equal(interpreted, 0);
+  scheduler.fire();
+  assert.equal(interpreted, 1);
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].preview.output, '2');
+  engine.schedule('javascript', 'console.log(3);');
+  engine.cancel();
+  scheduler.fire();
+  assert.equal(interpreted, 1);
+  assert.equal(applied.length, 1);
+});
+
+test('preview tokenizer reads decimal numbers and dollar identifiers', () => {
+  const preview = previewProgram('javascript', 'let $n1 = .5;\nlet $n2 = $n1 + 1.5;\nconsole.log($n2, 1.);');
+  assert.equal(preview.supported, true);
+  assert.equal(preview.output, '2 1');
+});
+
 test('the preview source does not evaluate user code', () => {
   const moduleSource = readFileSync(new URL('../src/live-preview.js', import.meta.url), 'utf8');
   assert.equal(moduleSource.includes('eval('), false);

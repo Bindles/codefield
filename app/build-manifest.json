@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "buildId": "27A73BC8E19E3A69",
+  "buildId": "BE2C0F16A96D9918",
   "assets": [
     "route-algorithm.33E0A60896.css",
     "route-algorithm.DCC684D1FC.bundle.js",
@@ -428,7 +428,7 @@
     "route-index-late-full.8505F64EDC.css",
     "route-index-late.8623C6A04A.css",
     "route-index.0ABD6E329E.css",
-    "route-index.3693366829.bundle.js",
+    "route-index.D2F326F074.bundle.js",
     "route-language-reference.40F7D0919B.css",
     "route-language-reference.956DE54690.bundle.js",
     "route-learn-deferred.2BD83E2665.css",
@@ -484,7 +484,7 @@
     "documentation-lab": "route-documentation-lab.F9A06244BB.bundle.js",
     "floating": "route-floating.391D302A90.bundle.js",
     "how": "route-how.7096B9F0F2.bundle.js",
-    "index": "route-index.3693366829.bundle.js",
+    "index": "route-index.D2F326F074.bundle.js",
     "language-reference": "route-language-reference.956DE54690.bundle.js",
     "learn": "route-learn.94B33E728E.bundle.js",
     "learning-lab": "route-learning-lab.C9998AFC46.bundle.js",

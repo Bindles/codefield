@@ -2130,3 +2130,41 @@ Checks: `node tools/boot-graph.mjs`; `node tools/startup-benchmark.mjs --cold 5
 --warm 5`; `node tools/cold-load-benchmark.mjs --samples 5`; new test in
 `tests/workspace-frame.test.js` rejects the static imports and requires the idle
 mount; `npm run test:unit` passes 2,177 tests (2,173 pass, 4 skipped, 0 fail).
+
+## PF09 instant live preview — 24 December 2026
+
+`tools/live-preview-benchmark.mjs` reported p95 15.5–16.0 ms for a 200-line
+JavaScript or Python edit, while `previewProgram` itself measured 0.23–0.24 ms
+per preview. The gap was the default `setTimeout(callback, 0)` scheduler: on
+Windows it waits for the next timer tick (~15 ms), one frame later than the
+preview needs. The engine also interpreted every scheduled source immediately,
+even when a newer schedule cancelled it before the timer ran.
+
+`createLivePreviewEngine` now stores the source snapshot without interpreting
+it, checks the revision first, and interprets only when the newest schedule is
+applied. With zero debounce the default scheduler queues a microtask (a timer
+is kept for positive debounce), and `cancel` handles both forms. The tokenizer
+also scans numbers and identifiers directly instead of matching regexes on a
+slice from every token.
+
+Three back-to-back runs of `node tools/live-preview-benchmark.mjs`:
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| JavaScript p95 | 15.50–15.69 ms | 0.35–0.44 ms |
+| JavaScript max | 15.76–15.91 ms | 0.70–0.85 ms |
+| Python p95 | 15.65–15.96 ms | 0.26–0.48 ms |
+| Python max | 15.82–16.33 ms | 0.33–0.84 ms |
+
+Final run: JS p95 0.471 ms / max 0.705 ms; Python p95 0.251 ms / max 0.332 ms;
+20/20 bursts applied, 0 stale applies, `ok: true`. That is about 40x lower
+p95 for the same 200-line programs.
+
+Tests: `tests/live-preview.test.js` adds a same-turn microtask check, a check
+that cancelled schedules are interpreted zero times, and decimal/`$` tokenizer
+coverage. Targeted `node --test tests/live-preview.test.js
+tests/live-values.test.js tests/method-preview.test.js` passes 36/36;
+`node --test tests/live-preview.test.js tests/performance-playbook.test.js
+tests/route-build.test.js` passes 23/23. `npm run build` refreshes the index
+bundle. `npm run test:unit` passes 2,180 tests (2,176 pass, 4 skipped,
+0 fail; 383.9 s); `npm run check:core` passes 177/177.
