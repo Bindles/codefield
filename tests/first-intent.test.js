@@ -16,6 +16,9 @@ test('Playground boot loader replays cold first intent after hydration', async (
   assert.match(source, /closest\('\[data-static-run\]'\)/, 'the existing static Run replay stays in place');
   assert.match(source, /\.then\(\(\)=>\{root\.dataset\.cfHydrated='1'\}\)/, 'hydration still finishes before replay');
   assert.match(source, /Promise\.resolve\(window\.__cfRouteStyles\?\.activate\?\.\(\)\)/, 'the active route stylesheet wait stays in place');
+  assert.match(source, /requestIdleCallback\(\(\)=>start\(\{type:'idle'\}\),\{timeout:1200\}\)/, 'a quiet reader hydrates on the first idle frame after load');
+  assert.match(source, /else setTimeout\(\(\)=>start\(\{type:'idle'\}\),250\)/, 'browsers without requestIdleCallback hydrate after a short fallback');
+  assert.doesNotMatch(source, /setTimeout\(start,3500\)/, 'hydration no longer waits 3.5 seconds after load');
 });
 
 test('Playground critical CSS paints a saved collapsed rail before hydration', async () => {

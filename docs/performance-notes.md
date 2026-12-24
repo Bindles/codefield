@@ -2058,3 +2058,43 @@ a different cost in the typing session. Flow scroll: probe checks `flow.scrollTo
 Not verified: visual check of the editor while typing (syntax colours after a
 pause, caret overlay alignment, flow scroll on screen), full `npm test`, and
 the other ~100 ms frame source in the typing benchmark.
+
+## PF07 idle hydration — 24 December 2026
+
+The Playground static shell painted fast but a quiet reader waited for the
+3,500 ms fallback before the route bundle ran. `tools/startup-benchmark.mjs`
+(5 cold + 5 warm samples) measured a usable editor at 3,788 ms cold (p50) and
+3,603 ms warm. A first click hydrated sooner, but reading the page or waiting
+for it left the editor and Run button inactive for almost four seconds.
+
+The boot loader in `tools/build-routes.js` now starts hydration on the first
+idle frame after the load event (`requestIdleCallback` with a 1,200 ms timeout,
+and a 250 ms timer where that API is missing). First trusted intent still
+hydrates immediately, and the static shell, intent replay and late stylesheet
+wait are unchanged.
+
+| Measure (5 samples unless noted) | Before | After | Diff |
+| --- | ---: | ---: | ---: |
+| Usable editor, cold p50 | 3,788 ms | 237 ms | −3,551 ms |
+| Usable editor, warm p50 | 3,603 ms | 91 ms | −3,512 ms |
+| Cold load event p50 | 39 ms | 36 ms | −3 ms |
+| Warm load event p50 | 12 ms | 12 ms | 0 ms |
+| Cold longest long task | 129 ms | 79 ms | −50 ms |
+| Cold-transfer total once hydrated | 207,446 B | 207,522 B | +76 B |
+| Cold LCP (static first paint, 5 samples) | 104 ms | 120 ms | +16 ms |
+| Cold load event (5 samples) | 69 ms | 38 ms | −31 ms |
+
+The full cold transfer is unchanged at about 207.5 KB because the app still
+loads the same files. The difference is when they load: before, the editor was
+usable only after the 3.5 s wait; now the route bundle and its 40 subresources
+start on the first idle frame and finish well before 300 ms. With idle
+hydration running, `tools/cold-load-benchmark.mjs` sees 41 resources, 216 KiB
+transfer, 1.6 MB heap and 131 ms longest long task. The cold-load budget still
+guards the static first paint: its probe replaces `requestIdleCallback` with a
+no-op so it stops at the static shell, and `npm run perf:budget` keeps the
+first-paint limits unchanged (load, LCP, 0.6 MB heap, 8.7 KiB, 0 resources,
+0 ms long task).
+
+Tests: `node --test tests/first-intent.test.js tests/route-build.test.js` passes
+9/9; the new assertions reject a return to the 3.5 s wait. `npm run build`
+updates `app/index.html` with the new loader; `npm run perf:budget` passes 6/6.

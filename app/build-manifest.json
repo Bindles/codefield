@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "buildId": "A2CCC4299EE94443",
+  "buildId": "D91A409C803FBBE1",
   "assets": [
     "route-algorithm.33E0A60896.css",
     "route-algorithm.DCC684D1FC.bundle.js",
@@ -462,7 +462,7 @@
     "route-skill-explorer.57F3382205.css",
     "route-skill-explorer.F6532F1473.bundle.js",
     "route-ui-history.0FFFB92013.css",
-    "route-ui-history.1A2BE9EE4B.bundle.js",
+    "route-ui-history.DFB7632C1A.bundle.js",
     "route-visualization.32BD7B9A2A.bundle.js",
     "route-visualization.EF7F274732.css",
     "route-voice.09FB6FB8D0.css",
@@ -497,7 +497,7 @@
     "rustlings": "route-rustlings.E1F021A20E.bundle.js",
     "script-board": "route-script-board.0865F06212.bundle.js",
     "skill-explorer": "route-skill-explorer.F6532F1473.bundle.js",
-    "ui-history": "route-ui-history.1A2BE9EE4B.bundle.js",
+    "ui-history": "route-ui-history.DFB7632C1A.bundle.js",
     "visualization": "route-visualization.32BD7B9A2A.bundle.js",
     "voice": "route-voice.ED47698F7E.bundle.js",
     "web-lab": "route-web-lab.D1F25B3303.bundle.js"

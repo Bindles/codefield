@@ -143,6 +143,11 @@ const probe = `(() => {
   // pwa.js checks 'serviceWorker' in navigator. Remove the API before app
   // scripts run so no worker is registered during the cold measurement.
   try { delete Navigator.prototype.serviceWorker; } catch {}
+  // Keep this sample on the static first paint: the boot loader starts the
+  // route bundle on an idle frame, so a no-op keeps hydration out of the
+  // transfer/heap numbers. tools/startup-benchmark.mjs measures the usable
+  // editor with idle hydration enabled.
+  try { window.requestIdleCallback = () => 0; } catch {}
 })();`;
 
 async function runSample(index, executable) {
