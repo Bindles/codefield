@@ -59,8 +59,25 @@ async function runProgram(...args){
 import { createEditor } from './workspace-editor.js';
 import { setRubyInferContext } from '../src/languages/ruby-inference.js';
 import { selectionContext } from '../src/completion.js';
-import { mountMethodDock } from './method-dock.js';
-import { buildMethodDockRecord } from './method-record.js';
+// The method dock and run stage mount after the editor's first frame. Their
+// modules load in parallel then, keeping ~32 KiB out of the boot graph.
+let buildMethodDockRecord = null;
+let playgroundChromeModules = null, playgroundChromePromise = null;
+function loadPlaygroundChromeModules() {
+  if (playgroundChromeModules) return Promise.resolve(playgroundChromeModules);
+  playgroundChromePromise ??= Promise.all([import('./run-stage-adapters.js'), import('./method-dock.js'), import('./method-record.js')])
+    .then(([stage, dock, record]) => {
+      playgroundChromeModules = {
+        mountPlaygroundStage: stage.mountPlaygroundStage,
+        mountMethodDock: dock.mountMethodDock,
+        buildMethodDockRecord: record.buildMethodDockRecord
+      };
+      buildMethodDockRecord = playgroundChromeModules.buildMethodDockRecord;
+      return playgroundChromeModules;
+    })
+    .catch(error => { playgroundChromePromise = null; throw error; });
+  return playgroundChromePromise;
+}
 import { content } from './content-core.js';
 import { loadDocs, loadedDocs, docsReady } from './content-docs.js';
 import { documentationUrl } from './documentation.js';
@@ -70,7 +87,6 @@ import { rustProgram } from './rust-snippet.js';
 import { plainCompilerMessages, setPlainCompilerMessages } from './compiler-preferences.js';
 import { visibleMethodName } from './method-filter.js';
 import { lazyCoach } from './lazy-coach.js';
-import { mountPlaygroundStage } from './run-stage-adapters.js';
 import { renderStatus } from './status-view.js';
 import {createRunOwner} from './run-owner.js';
 import {withRunContract} from './run-result.js';
@@ -1574,7 +1590,7 @@ async function showMethodDetail(name,doc,scroll=true,methodType=selectedType){
  }).catch(()=>{});
  let snippets=null;try{snippets=await loadSnippets()}catch{}
  const exampleText=snippets?snippets.methodExample(language,methodType,name,info,methodGuide(language,name,doc)):'';
- if(methodDock?.setRecord){
+ if(methodDock?.setRecord && buildMethodDockRecord){
   const topicUrl=info?.validation?.primaryUrl||info?.url||'';
   methodDock.setRecord(buildMethodDockRecord({
    name, methodType, methodReceiver, info, doc, example:exampleText, owner,
@@ -2783,7 +2799,14 @@ if(bookHandoff){
  if(anchor)anchor.after(row);else document.querySelector('.layout')?.prepend(row);
 }
 function mountPlaygroundChrome(){
-playgroundStage=mountPlaygroundStage({getEditor:()=>editor,onRun:execute,onMethods:showMethods,onFullScene:()=>{editor.openScene?.().catch(()=>{});}});
+function mountChromeModules(){
+ const loaded=loadPlaygroundChromeModules().catch(()=>null);
+ void loaded.then(modules=>{
+  if(!modules)return;
+  playgroundStage=modules.mountPlaygroundStage({getEditor:()=>editor,onRun:execute,onMethods:showMethods,onFullScene:()=>{editor.openScene?.().catch(()=>{});}});
+  methodDock=modules.mountMethodDock({host:methodRail,methods:learningPanel,inspector:$('#inspection')});
+ });
+}
 $('#clear').before(historyButton);
 setTimeout(async()=>{if(await latestCompilerFailure())await revealCompilerOutput();},0);
 const methodExplorerHead=document.createElement('header');
@@ -2805,7 +2828,7 @@ function syncMethodExplorerHint(){
 syncMethodExplorerHint();
 window.addEventListener('resize',syncMethodExplorerHint,{passive:true});
 methodRail.prepend(methodExplorerHead);
-methodDock=mountMethodDock({host:methodRail,methods:learningPanel,inspector:$('#inspection')});
+
 const methodsToolbarButton=document.createElement('button');
 methodsToolbarButton.type='button';
 methodsToolbarButton.className='text-button methods-toggle';
@@ -2897,6 +2920,10 @@ if(editorTools){
  new ResizeObserver(arrangeTools).observe(editorTools);
  new MutationObserver(arrangeTools).observe(editorTools,{childList:true});
  arrangeTools();
+ // Wait for idle so the dock and run stage chunks do not compete with the
+ // runtime startup that enables the editor.
+ if('requestIdleCallback' in window)requestIdleCallback(mountChromeModules,{timeout:900});
+ else setTimeout(mountChromeModules,120);
 }
 }
 // The editor and its first value paint are the critical path. The surrounding

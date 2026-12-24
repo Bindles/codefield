@@ -342,3 +342,16 @@ test('each workspace owns its content rules and shared sheets keep shared parts'
   assert.ok(!playgroundHtml.includes('learn-redesign.css'), 'Playground does not load the Learn sheet');
   assert.ok(!playgroundHtml.includes('practice-workspace.css'), 'Playground does not load the Practice sheet');
 });
+
+test('Playground loads deferred dock and run stage modules on demand', () => {
+  const app = read('app/app.js');
+  assert.ok(!app.includes("import { mountMethodDock } from './method-dock.js'"));
+  assert.ok(!app.includes("import { buildMethodDockRecord } from './method-record.js'"));
+  assert.ok(!app.includes("from './run-stage-adapters.js'"));
+  assert.ok(app.includes("import('./run-stage-adapters.js')"));
+  assert.ok(app.includes("import('./method-dock.js')"));
+  assert.ok(app.includes("import('./method-record.js')"));
+  assert.ok(app.includes('function mountChromeModules(){'));
+  assert.ok(app.includes('loadPlaygroundChromeModules()'));
+  assert.ok(app.includes("requestIdleCallback(mountChromeModules,{timeout:900})"));
+});

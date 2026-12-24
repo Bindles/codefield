@@ -2098,3 +2098,35 @@ first-paint limits unchanged (load, LCP, 0.6 MB heap, 8.7 KiB, 0 resources,
 Tests: `node --test tests/first-intent.test.js tests/route-build.test.js` passes
 9/9; the new assertions reject a return to the 3.5 s wait. `npm run build`
 updates `app/index.html` with the new loader; `npm run perf:budget` passes 6/6.
+
+## PF08 deferred chrome modules — 24 December 2026
+
+The Playground entry loaded the method dock, method record/reading and run
+stage adapter statically even though `mountPlaygroundChrome` runs after the
+first frame. `app/app.js` now starts dynamic imports for those modules in
+parallel and mounts the stage and dock at the first idle callback (900 ms
+timeout, 120 ms fallback timer) so they do not compete with runtime startup.
+If the imports fail, the optional stage/dock calls stay no-ops.
+
+| Measure | Before | After | Diff |
+| --- | ---: | ---: | ---: |
+| Boot graph (minified, `tools/boot-graph.mjs`) | 43 files / 351.8 KiB | 40 files / 319.8 KiB | −3 files / −32.0 KiB |
+| Entry bundle (minified) | 128.2 KiB | 121.5 KiB | −6.7 KiB |
+| `route-index` raw / gzip | 225,389 / 71,642 B | 203,185 / 64,687 B | −22,204 / −6,955 B |
+| Cold usable editor p50 (same-condition A/B) | 294 ms | 270 ms | −24 ms |
+| Warm usable editor p50 | 93 ms | 95 ms | +2 ms (noise) |
+| Cold load event p50 | 39 ms | 39 ms | 0 ms |
+| Cold longest long task total | 135 ms | 89 ms | −46 ms |
+| Cold transfer after chrome mounts | 207,522 B | 212,159 B | +4,637 B |
+| Static shell load / LCP / heap (5 samples) | 40 ms / 56 ms / 0.56 MB | same | unchanged |
+
+The cold usable-editor baseline shifted on this machine during the day, so the
+before row is the old source rebuilt and measured back-to-back with the new
+source, not the earlier 237 ms sample. The transfer total grows by 4.6 KB
+because the split modules arrive as three extra chunk requests after idle; the
+bytes parsed before the editor is usable and the long task total both fall.
+
+Checks: `node tools/boot-graph.mjs`; `node tools/startup-benchmark.mjs --cold 5
+--warm 5`; `node tools/cold-load-benchmark.mjs --samples 5`; new test in
+`tests/workspace-frame.test.js` rejects the static imports and requires the idle
+mount; `npm run test:unit` passes 2,177 tests (2,173 pass, 4 skipped, 0 fail).
