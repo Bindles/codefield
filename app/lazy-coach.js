@@ -31,6 +31,10 @@ export function lazyCoach(options = {}) {
   let loading = null;
   const toggle = document.querySelector('#coach-toggle');
 
+  if (toggle && /^(?:✦\s*)?AI coach$/i.test(toggle.textContent.trim())) {
+    toggle.textContent = '✦ Brain';
+    toggle.title = 'Ask the Brain · Ctrl + J';
+  }
   const detach = () => {
     toggle?.removeEventListener('click', onToggle, true);
     document.removeEventListener('keydown', onShortcut, true);
@@ -65,6 +69,7 @@ export function lazyCoach(options = {}) {
   const api = {
     configure: next => { if(!next.fallback)configuration=next; },
     open: () => load().then(coach => coach?.open()),
+    setup: () => load().then(coach => coach?.setup()),
     close: () => real ? real.close() : load().then(coach => coach?.close()),
     isOpen: () => Boolean(real?.isOpen?.()),
     notify: (...args) => load().then(coach => coach?.notify?.(...args)),

@@ -790,13 +790,16 @@ function asksForConcept(question) {
 }
 
 function asksAboutCode(question) {
-  return /\b(?:this|my|the) (?:code|solution|function|program|snippet|attempt|implementation|error|bug|exception)\b|\b(?:failing|fails|failure)\b|\bstack trace\b|\btraceback\b|\bread(?:ing)? (?:this|the) code\b/i.test(question);
+  return /\b(?:this|my|the) (?:code|solution|function|program|snippet|attempt|implementation|error|bug|exception|line)\b|\b(?:failing|fails|failure)\b|\bwhat(?:'s| is) wrong\b|\bstack trace\b|\btraceback\b|\bread(?:ing)? (?:this|the) code\b/i.test(question);
 }
 
 function hasFailure(context) {
   const output = typeof context.output === 'string' ? context.output : '';
+  const outputObject = context.output && typeof context.output === 'object' ? context.output : {};
   const last = context.lastRun || {};
-  return Boolean(context.error || context.stderr || last.error || last.stderr || (last.ok === false)
+  const lastResult = last.result && typeof last.result === 'object' ? last.result : {};
+  return Boolean(context.error || context.stderr || last.error || last.stderr || lastResult.error
+    || outputObject.error || outputObject.stderr || (last.ok === false) || (lastResult.ok === false)
     || /Traceback|TypeError|SyntaxError|panic:|error\[|compilation failed|failed to compile/i.test(output));
 }
 
@@ -817,6 +820,10 @@ export async function offlineKnowledgeReply({question = '', task = 'chat', conte
   if (['diagnose', 'review', 'edge', 'tests', 'complexity', 'clarity', 'syntax', 'deeper', 'recap', 'hint'].includes(task)) return null;
   const current = contextObject(context);
   const hasCode = Boolean(current.code || current.selection);
+  // A failed run with visible source is a diagnosis request, not a concept
+  // lookup. Keep quiz and practice recommendations on the retrieval path.
+  if (hasCode && includeCode !== false && hasFailure(current)
+    && !asksForQuiz(asked, task) && !asksForRecommendation(asked, task)) return null;
   // With code sharing off, a question about the code must reach the sync coach,
   // which explains the no-sharing limit instead of pretending to see a file.
   if (hasCode && includeCode === false && asksAboutCode(asked)) return null;

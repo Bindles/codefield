@@ -66,7 +66,14 @@
   }
   input, progress { accent-color: var(--field-accent) !important; }
   ::placeholder { color: var(--field-soft) !important; }
-  :is(.panel, .toolkit, .reference-head, .space-drawer, .attr-panel, .pad-menu, dialog, .core-tools, .board-panel, .scene-panel, .script-shelf, .inspector-panel) {
+  :is(.panel, .toolkit, .reference-head, .space-drawer, .attr-panel, .pad-menu, dialog, .board-panel, .scene-panel, .script-shelf, .inspector-panel) {
+    color: var(--field-text) !important;
+    border-color: var(--field-line) !important;
+    background: var(--field-panel) !important;
+    box-shadow: none !important;
+    border-radius: 12px !important;
+  }
+  body:not(.learn-page) .core-tools {
     color: var(--field-text) !important;
     border-color: var(--field-line) !important;
     background: var(--field-panel) !important;
@@ -242,7 +249,7 @@
   @media (min-width: 1800px) {
     .unified-links a, .unified-more > summary, .unified-actions > :is(button,a) { font-size: 15px !important; }
   }
-  .brain-launch, .cf-term-launch {
+  body:not(.learn-page) .brain-launch, body:not(.learn-page) .cf-term-launch {
     color: var(--field-text) !important; border: 1px solid var(--field-edge) !important;
     background: var(--field-raised) !important; border-radius: 8px !important; box-shadow: 0 4px 14px #0003 !important;
   }
@@ -339,25 +346,21 @@
 
 @layer field {
   @media (min-width: 1000px) {
-    .brain-launch {
+    body:not(.learn-page) .brain-launch {
       width: 40px !important; height: 40px !important; padding: 0 !important;
       font-size: 0 !important; color: var(--field-accent) !important;
       display: inline-grid; place-items: center;
     }
-    .brain-launch::before { content: ""; display: block; width: 21px; height: 21px; background: currentColor; mask: var(--icon-spark) center / contain no-repeat; }
+    body:not(.learn-page) .brain-launch::before { content: ""; display: block; width: 21px; height: 21px; background: currentColor; mask: var(--icon-spark) center / contain no-repeat; }
     .files-statusbar { padding-right: 60px !important; }
   }
   @media (max-width: 759px) {
     .unified-header .brand { min-width: 24px !important; }
-    .learn-page .unified-header .brand, .practice-page .unified-header .brand { font-size: 0 !important; width: 25px !important; padding: 0 !important; gap: 0 !important; }
+    .practice-page .unified-header .brand { font-size: 0 !important; width: 25px !important; padding: 0 !important; gap: 0 !important; }
     .unified-header .brand-icon { flex: none !important; }
     .unified-header .offline-link { padding: 4px !important; }
-    .mobile-learn-tabs, .practice-mobile-tabs { background: var(--field-panel) !important; border-color: var(--field-line) !important; }
-    .mobile-learn-tabs [aria-selected=true], .practice-mobile-tabs [aria-selected=true] { background: var(--field-accent) !important; color: #241307 !important; }
-  }
-  @media (max-width: 455px) {
-    .learn-page .rust-atlas-link { font-size: 11px !important; padding-inline: 3px !important; }
-    .learn-page .unified-header { padding-inline: 6px !important; gap: 3px !important; }
+    .practice-mobile-tabs { background: var(--field-panel) !important; border-color: var(--field-line) !important; }
+    .practice-mobile-tabs [aria-selected=true] { background: var(--field-accent) !important; color: #241307 !important; }
   }
 }
 
@@ -405,13 +408,13 @@
     --field-spectrum: linear-gradient(115deg,#ffd5ac,#ffcae4 26%,#c8b5ff 53%,#b6dcff 77%,#a3f3d8);
   }
   body > .unified-header .unified-actions .coach-toggle,
-  body > .unified-header .coach-toggle:not(:disabled), body .brain-launch:not(:disabled) {
+  body > .unified-header .coach-toggle:not(:disabled), body:not(.learn-page) .brain-launch:not(:disabled) {
     background: var(--field-spectrum) !important;
     border-color: transparent !important;
     color: #1a102b !important;
     -webkit-text-fill-color: currentColor !important;
   }
-  body > .unified-header .coach-toggle:hover, body .brain-launch:hover { filter: brightness(1.09); }
+  body > .unified-header .coach-toggle:hover, body:not(.learn-page) .brain-launch:hover { filter: brightness(1.09); }
   body > .unified-header #library-toggle {
     background: var(--field-raised) !important; border-color: var(--field-edge) !important;
     color: var(--field-text) !important;
@@ -659,10 +662,10 @@
   #workspace-rail a:not([aria-current]),#playground-rail-menu .rail-item:not(.active){color:#c6d1df!important}
   #workspace-rail:not([hidden]) {overflow-y:auto!important;overscroll-behavior:contain;scrollbar-width:thin}
   #workspace-rail a {flex-shrink:0}
-  body :is(.files-editor-area,.editor-panel,.statement,.workbench,.practice-result-rail,.method-rail,.lesson-pane,.learn-workbench,.file-tree,.method-dock-pane) {
+  body :is(.files-editor-area,.editor-panel,.statement,.workbench,.practice-result-rail,.method-rail,.file-tree,.method-dock-pane) {
     scrollbar-color:#47515e transparent;scrollbar-width:thin;
   }
-  body :is(.files-editor-area,.editor-panel,.statement,.workbench,.practice-result-rail,.method-rail,.lesson-pane,.learn-workbench,.file-tree,.method-dock-pane):hover {
+  body :is(.files-editor-area,.editor-panel,.statement,.workbench,.practice-result-rail,.method-rail,.file-tree,.method-dock-pane):hover {
     scrollbar-color:#657080 transparent;
   }
   :is(.practice-page,.playground-page) :is(#run,#test-run):not(:disabled):hover {
@@ -692,26 +695,6 @@
   }
   @media(prefers-reduced-motion:reduce){
     :is(#workspace-rail,#playground-rail-menu,.method-dock-pane,dialog[open],.case-picker,.live-preview,.practice-result-pane){animation:none!important;transition:none!important}
-  }
-}
-
-@layer field {
-  [data-resizable]{position:relative!important}
-  [data-resizable] > .pane-grip[hidden]{display:none!important}
-  [data-resizable] > .pane-grip:not([hidden]){
-    position:absolute!important;grid-row:1/-1;right:calc(-5px - var(--split-gap,10px)/2);
-    top:0;bottom:0;width:10px;display:grid!important;place-items:center;z-index:4;
-    touch-action:none;cursor:col-resize;outline:none;user-select:none;
-  }
-  .pane-grip::before{
-    content:"";display:block;height:38px;width:3px;border-radius:4px;
-    background:#424a54;
-  }
-  .pane-grip:is(:hover,:focus-visible,.dragging)::before{
-    background:#9de7d2;height:min(130px,60%);box-shadow:0 0 8px #9de7d244;
-  }
-  @media(prefers-reduced-motion:no-preference){
-    html:not([data-motion=off]) .pane-grip::before{transition:height .16s var(--cf-ease),background-color .16s}
   }
 }
 
@@ -761,4 +744,44 @@
       font-size: 11px !important;
     }
   }
+  /* On a 280px-class phone the nav rail only fits the current link beside More
+     when More drops its chevron and uses tighter side padding. */
+  @media (max-width: 300px) {
+    body > header.unified-header .unified-more > summary { padding-inline: 4px !important; }
+    body > header.unified-header .unified-more > summary::after {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      margin-left: 0 !important;
+    }
+  }
+}
+
+
+/* Phone header: keep Playground, Learn and Practice readable beside More.
+   Labels stay at 10px with the shared 15px destination icons, the brand is the
+   icon only, More shows only its icon, and the Library drawer toggle is
+   icon-only. Search, Paths and the coach stay visible so no phone control is
+   lost. Keep this in the field layer: important declarations in the first
+   layer outrank later layers and unlayered phone rules. */
+@layer field {
+@media (max-width: 599px) {
+  html body > header.unified-header { gap: 0 !important; padding-inline: 4px !important; }
+  html body > header.unified-header .brand { flex: 0 0 26px !important; width: 26px !important; padding: 0 !important; gap: 0 !important; font-size: 0 !important; }
+  html body > header.unified-header .brand .brand-icon { width: 24px !important; height: 24px !important; }
+  html body > header.unified-header .unified-links { gap: 0 !important; }
+  html body > header.unified-header .unified-links > a { padding-inline: 1px !important; font-size: 10px !important; gap: 1px !important; }
+  html body > header.unified-header .unified-more > summary { min-width: 28px !important; padding: 0 6px !important; font-size: 10px !important; gap: 0 !important; }
+  html body > header.unified-header .unified-more > summary .unified-nav-label { display: none !important; }
+  html body > header.unified-header .unified-more > summary::after { display: none !important; content: none !important; width: 0 !important; height: 0 !important; margin: 0 !important; }
+  html body > header.unified-header .coach-toggle { padding-inline: 3px !important; font-size: 10px !important; min-width: 0 !important; }
+  html body > header.unified-header .unified-actions .unified-entry { min-width: 24px !important; }
+  html body > header.unified-header #library-toggle { font-size: 0 !important; padding-inline: 5px !important; min-width: 26px !important; }
+  html body > header.unified-header #library-toggle::before { content: "▤"; font-size: 15px; line-height: 1; }
+}
+@media (max-width: 380px) {
+  /* The Playground primary link and the brand both open the home page. Drop
+     the duplicate logo so Practice keeps its place on small phones. */
+  html body > header.unified-header .brand { display: none !important; }
+}
 }

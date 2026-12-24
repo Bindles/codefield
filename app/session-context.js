@@ -16,6 +16,7 @@
 
 import { RUNTIMES } from './runtime-registry.js';
 import { contextUrl, routeKeyFromHref } from './context-route.js';
+import { isLessonId } from './flow-context.js';
 
 export const CONTEXT_VERSION = 1;
 export const CONTEXT_STORAGE_KEY = 'codefield.session.context.v1';
@@ -70,7 +71,6 @@ export const ROUTE_DEFAULTS = Object.freeze({
 });
 
 const SAFE_PROJECT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
-const SAFE_LESSON = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const SAFE_PROBLEM = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const SAFE_VIEW = /^[a-z][a-z0-9-]{0,39}$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -262,7 +262,7 @@ function syntaxValid(field, value, checks = {}) {
   switch (field) {
     case 'project': return SAFE_PROJECT.test(value);
     case 'file': return safeFile(value);
-    case 'lesson': return SAFE_LESSON.test(value);
+    case 'lesson': return isLessonId(value);
     case 'problem': return SAFE_PROBLEM.test(value);
     case 'view': return SAFE_VIEW.test(value);
     case 'language':

@@ -2,12 +2,19 @@ import { copyText } from './clipboard.js';
 if (globalThis.__cfRouteStyles?.ensureLazy) await globalThis.__cfRouteStyles.ensureLazy();
 import {coachPanel} from './coach-panel.js';
 import {formatCoachContext, shareableCoachContext} from './ai-context.js';
+import {coachLadderContext} from './coach-ladder.js';
 import {activeEditor} from '../src/active-editor.js';
 import {brainRecovery} from './brain-model.js';
 import {browserProviders, chatResponse, discover, askConnected} from './connection.js';
-import {FREE_ONLINE_PROVIDER, FREE_ONLINE_MODEL} from './free-ai.js';
+import {FREE_ONLINE_PROVIDER, FREE_ONLINE_MODEL, FREE_ONLINE_ROUTES} from './free-ai.js';
 import {AI_SETTINGS_KEY, AI_LEGACY_SETTINGS_KEY, DEFAULT_AI_SETTINGS, savedChoiceFallsToFree} from './ai-defaults.js';
-import {shouldFallbackToOffline} from './ai-fallback.js';
+import {
+  HELP_STALL_TIMEOUT_MS,
+  shouldFallbackToOffline,
+  helpFailureReason,
+  helpFallbackLabel,
+  helpFallbackNotice
+} from './ai-fallback.js';
 import {ambientStatus, ambientTaskForLabel} from './ai-ambient.js';
 import {OFFLINE_PROVIDER, resetOfflineSession} from './offline-coach.js';
 import { drills } from './ai-drills.js';
@@ -16,6 +23,7 @@ import { LOCAL_PROVIDERS, probeLocalModels, describeLocal } from './local-models
 import { renderMarkdown } from './markdown.js';
 import { highlightCode } from './code-tokens.js';
 import { apiBase, modelCandidates, STRATA_DESKTOP, STRATA_TERMINAL } from './provider-utils.js';
+import { hostedCoachProvider } from './hosted-coach.js';
 
 const settingsKey = AI_SETTINGS_KEY;
 const fallbackProviders = [
@@ -250,6 +258,25 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
   const stop = $('#coach-stop');
   const providerSelect = $('#coach-provider');
   const modelInput = $('#coach-model');
+  const freePicker = $('#coach-free-model');
+  freePicker.add(new Option('Auto · Nemotron 3.5 Super first', ''));
+  for (const route of FREE_ONLINE_ROUTES) freePicker.add(new Option(route.label, route.model));
+  freePicker.value = settings.freeModel || '';
+  if (freePicker.selectedIndex < 0) freePicker.selectedIndex = 0;
+  const freeModel = () => freePicker.value || FREE_ONLINE_MODEL;
+  const describeFree = () => {
+    $('#coach-free-info').textContent = (freePicker.value.startsWith('koboldcpp/')
+      ? 'Qwen uses volunteer workers on AI Horde. Only send public material.'
+      : freePicker.value ? 'Uses this free Kilo model only.' : 'Automatically tries other free Kilo models if busy.')
+      + ' No key needed. The offline coach takes over if unavailable. Keep secrets out of messages.';
+  };
+  describeFree();
+  freePicker.onchange = () => {
+    modelInput.value = settings.model = freeModel();
+    describeFree();
+    setStatus('Free · '+freePicker.selectedOptions[0].textContent, 'ok');
+    persist();
+  };
   const modelList = $('#coach-models');
   const baseInput = $('#coach-base');
   const keyInput = $('#coach-key');
@@ -264,9 +291,10 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
 
   providerSelect.innerHTML = providers.map(provider => `<option value="${provider.id}">${escapeHtml(provider.label)}</option>`).join('');
   providerSelect.value = settings.provider;
-  modelInput.value = settings.model;
+  modelInput.value = settings.provider === 'free' ? freeModel() : settings.model;
   baseInput.value = settings.baseUrl;
   const keySlot = () => 'codefield.tabKey.' + providerSelect.value + '.' + baseInput.value.trim();
+  const profileSlot = id => settingsKey + '.profile.' + id;
   try { keyInput.value = sessionStorage.getItem(keySlot()) || ''; } catch {}
   includeCode.checked = settings.includeCode;
   levelSelect.value = settings.level;
@@ -275,8 +303,14 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
   const persist = () => {
     try {
       sessionStorage.setItem(keySlot(), keyInput.value.trim());
+      if (hostedCoachProvider(providerSelect.value)) {
+        localStorage.setItem(profileSlot(providerSelect.value), JSON.stringify({
+          baseUrl: baseInput.value.trim(), model: modelInput.value.trim()
+        }));
+      }
       localStorage.setItem(settingsKey, JSON.stringify({
         provider: providerSelect.value,
+        freeModel: freePicker.value,
         model: modelInput.value.trim(),
         baseUrl: baseInput.value.trim(),
         level: levelSelect.value,
@@ -297,7 +331,10 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
   let verified=false;
   let triedLocal=false;
   let suggestedLocal=null;
-  function showView(view){
+  let setupRequested = false;
+  function showView(view, {automatic = false} = {}){
+    if (automatic && setupRequested && view === 'chat') return;
+    if (!automatic) setupRequested = view === 'setup' && aside.classList.contains('open');
     $('#coach-connection').hidden=view!=='setup';
     $('#coach-conversation').hidden=view!=='chat';
     for(const button of aside.querySelectorAll('[data-view]')){
@@ -319,17 +356,24 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
 
   const updateKeyVisibility = () => {
     const provider = providers.find(item => item.id === providerSelect.value);
+    const profile = hostedCoachProvider(providerSelect.value);
     const serverAI = provider?.id === 'ambient';
     const offline = provider?.id === OFFLINE_PROVIDER.id;
     const free = provider?.id === FREE_ONLINE_PROVIDER.id;
     keyField.hidden = serverAI || offline || free || !provider || provider.kind === 'ollama';
     $('#gemini-setup').hidden = serverAI || offline || free || provider?.id !== 'gemini';
-    $('#coach-address').hidden = serverAI || offline || free || provider?.id === 'gemini';
-    baseInput.disabled = serverAI || offline || free || provider?.id === 'gemini';
+    $('#coach-address').hidden = serverAI || offline || free || provider?.id === 'gemini' || Boolean(profile && !profile.editableBase);
+    baseInput.disabled = $('#coach-address').hidden;
     modelInput.readOnly = serverAI || offline || free;
     connect.hidden = serverAI || offline || free;
     const detect = $('#coach-detect');
-    if (detect) detect.hidden = serverAI || offline || free;
+    if (detect) detect.hidden = serverAI || offline || free || Boolean(profile);
+    const hostedHelp = $('#coach-hosted-note');
+    hostedHelp.hidden = !profile;
+    if (profile) {
+      hostedHelp.querySelector('span').textContent = profile.note;
+      hostedHelp.querySelector('a').href = profile.keyUrl;
+    }
     const note = $('#coach-offline-note');
     if (note) note.hidden = !offline;
     const freeNote = $('#coach-free-note');
@@ -463,6 +507,22 @@ export function initCoach({ context = () => ({}), insert = null } = {}) {
       empty.innerHTML = providerSelect.value === OFFLINE_PROVIDER.id
         ? `<p><strong>The free coach is ready.</strong></p><p>No API key and no model server. Ask a concept question, request a quiz, or get a practice recommendation grounded in this workspace.</p><div class="coach-empty-examples" aria-label="Try one of these questions">${['What is a sliding window?', 'How do I loop in Rust?', 'Quiz me', 'Recommend a problem for hash maps'].map(text => `<button type="button" class="coach-example" data-coach-example="${text}">${text}</button>`).join('')}</div>`
         : `<p><strong>What are you working on?</strong></p><p>Ask about your code, explore a language, or choose a practice problem.</p>`;
+      if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
+        empty.innerHTML = '<p><strong>What would you like to try?</strong></p><p>Ask for a hint or a tiny experiment. Your question goes to a public model. Code sharing starts off.</p>';
+        const examples = document.createElement('div');
+        examples.className = 'coach-empty-examples';
+        const prompts = pageMode === 'practice'
+          ? ['How do I trace a small input?', 'Give me a hint without solving it', 'How do I choose an edge case?']
+          : ['Give me a tiny prediction exercise', 'How do I trace a variable?', 'Quiz me on one concept'];
+        for (const prompt of prompts) {
+          const example = document.createElement('button');
+          example.type = 'button';
+          example.className = 'coach-example';
+          example.dataset.coachExample = example.textContent = prompt;
+          examples.append(example);
+        }
+        empty.append(examples);
+      }
       log.append(empty);
       return;
     }
@@ -497,7 +557,16 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     try {
       current = context() || {};
     } catch {}
-    return {...current,...focusContext,details:[current.details,focusContext?.details].filter(Boolean).join('\n')};
+    return {...current,...focusContext,details:[current.details,focusContext?.details,coachLadderLine(current, focusContext)].filter(Boolean).join('\n')};
+  }
+
+  function coachLadderLine(current, focusContext) {
+    const source = focusContext?.ladder || focusContext?.evidencePacket ? focusContext : current;
+    if (!source || (!source.ladder && !source.evidencePacket)) return '';
+    const line = coachLadderContext({ladder: source.ladder || undefined, evidencePacket: source.evidencePacket || undefined});
+    if (!line) return '';
+    const details = String(current?.details || '');
+    return details.includes('ladder=') ? '' : line;
   }
 
   function buildContext(focusContext) {
@@ -513,28 +582,11 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       return {backend:false, provider:'offline', baseUrl:'', apiKey:'', model:'offline', think:false, level:levelSelect.value, includeCode:includeCode.checked};
     }
     if (provider?.id === FREE_ONLINE_PROVIDER.id) {
-      return {backend:false, provider:FREE_ONLINE_PROVIDER.id, baseUrl:FREE_ONLINE_PROVIDER.baseUrl, apiKey:'', model:FREE_ONLINE_MODEL, think:false, level:levelSelect.value, includeCode:includeCode.checked};
+      return {backend:false, provider:FREE_ONLINE_PROVIDER.id, baseUrl:FREE_ONLINE_PROVIDER.baseUrl, apiKey:'', model:freeModel(), freeModel:freePicker.value, think:false, level:levelSelect.value, includeCode:includeCode.checked};
     }
     const address = baseInput.value.trim() || provider?.baseUrl;
     return {backend, provider:providerSelect.value, baseUrl:provider?.kind === 'openai' ? apiBase(address) : address,
       apiKey:keyInput.value.trim(), model:modelInput.value.trim(), think:$('#coach-think').checked, level:levelSelect.value, includeCode:includeCode.checked};
-  }
-
-  function switchToOffline(reason = '', {remember = false} = {}) {
-    if (!providers.some(provider => provider.id === OFFLINE_PROVIDER.id)) return false;
-    providerSelect.value = OFFLINE_PROVIDER.id;
-    settings.provider = OFFLINE_PROVIDER.id;
-    settings.model = 'offline';
-    settings.offlinePinned = remember;
-    modelInput.value = 'offline';
-    verified = true;
-    updateKeyVisibility();
-    showView('chat');
-    setStatus('✓ Offline coach · no key', 'ok');
-    renderQuick();
-    persist();
-    if (reason) notify(reason);
-    return true;
   }
 
   function restoreModelConnection(saved) {
@@ -548,7 +600,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     keyInput.value = saved.apiKey || '';
     settings.offlinePinned = saved.provider === OFFLINE_PROVIDER.id;
     if (saved.provider === FREE_ONLINE_PROVIDER.id) {
-      modelInput.value = FREE_ONLINE_MODEL;
+      modelInput.value = freeModel();
       baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
       includeCode.checked = false;
       settings.includeCode = false;
@@ -589,13 +641,10 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
 
   async function answerOfflineInPlace(pending, question, label, focusContext, notice = '', retryConnection = null, work = null) {
     const evidenceContext = contextFor(focusContext);
-    // Keep the conversation available to the fallback so a follow-up such as
-    // "what about in Rust?" still knows what was being discussed. If code
-    // sharing is off, send only the current question, exactly as the opt-in
-    // boundary promises.
-    const fallbackMessages = includeCode.checked
-      ? settings.messages.filter(message => message.content).slice(-12).map(message => ({role: message.role, content: message.content}))
-      : [];
+    // Offline analysis runs in this browser. Include code controls what the
+    // external connection receives, so local help can still inspect the run.
+    const fallbackMessages = settings.messages.filter(message => message.content).slice(-12)
+      .map(message => ({role: message.role, content: message.content}));
     if (fallbackMessages.at(-1)?.role === 'user') fallbackMessages[fallbackMessages.length - 1] = {role: 'user', content: question};
     else fallbackMessages.push({role: 'user', content: question});
     const response = await chatResponse({
@@ -607,8 +656,8 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       stream: false,
       label,
       ambientTask: ambientTaskForLabel(label),
-      ambientContext: shareableCoachContext(evidenceContext, includeCode.checked),
-      includeCode: includeCode.checked,
+      ambientContext: shareableCoachContext(evidenceContext, true),
+      includeCode: true,
       messages: fallbackMessages
     });
     if (!response.ok) throw new Error(`Offline coach returned HTTP ${response.status}.`);
@@ -651,58 +700,32 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       }
       pending.article.append(actions);
     }
-    if (lastAssistant) lastAssistant.content = shown;
+    if (pending.message) pending.message.content = shown;
     persist();
     return shown;
   }
 
-  async function ask(text, label = '', focusContext = null, task = '') {
+  async function ask(text, label = '', focusContext = null, task = '', {offline = false} = {}) {
     if (streaming) { open(); if(!input.value.trim())input.value=String(text || ''); notify('A response is running. Your next request is in the composer.'); return; }
     const question = String(text || '').trim();
     if (!question) return;
     if (!focusContext && stagedRequest?.question===question)focusContext=stagedRequest.focusContext;
-    let model = providerSelect.value === OFFLINE_PROVIDER.id ? 'offline' : modelInput.value.trim();
-    // A remote provider cannot answer while the browser is offline. Switch to
-    // the local coach before spending a request and a timeout on it.
-    if (!navigator.onLine && ['gemini', 'hosted'].includes(providerSelect.value)) {
-      if (switchToOffline('You are offline. Answered locally by the free offline coach.')) model = 'offline';
-    }
-    if (providerSelect.value === 'ambient' && !ambient.ready) {
-      if (switchToOffline('Server AI is unavailable. Answered locally by the free offline coach.')) {
-        model = 'offline';
-      } else {
-        stagedRequest={question,focusContext};
-        open();
-        input.value = question;
-        showView('setup');
-        notify('Server AI is not available. Start a local model server or choose another provider.', true);
-        return;
-      }
-    }
-    if (providerSelect.value === 'gemini' && !keyInput.value.trim()) {
-      if (switchToOffline('No Gemini key is connected. Answered locally by the free offline coach.')) {
-        model = 'offline';
-      }
-    }
-    if (providerSelect.value === 'hosted' && !keyInput.value.trim()) {
-      if (switchToOffline('No hosted API key is connected. Answered locally by the free offline coach.')) {
-        model = 'offline';
-      }
-    }
-    if (!model && providerSelect.value !== OFFLINE_PROVIDER.id) {
-      if (switchToOffline('No model is connected. Answered locally by the free offline coach.')) {
-        model = 'offline';
-      }
-    }
-    if (providerSelect.value !== OFFLINE_PROVIDER.id && (!model || (providerSelect.value==='gemini' && !keyInput.value.trim()))) {
-      stagedRequest={question,focusContext};
-      open();
-      input.value = question;
-      showView('setup');
-      if(providerSelect.value==='gemini'){notify('Enter your Gemini key, then choose an available model.',true);keyInput.focus();return;}
-      notify('Choose a model first. Start Ollama, Strata, or LM Studio, then choose Detect local model.', true);
-      return;
-    }
+    const editor = activeEditor();
+    const mentionsEditor = Boolean(editor && /\b(?:it|this|that|my code|the code|selection|this line|my function|checkpoint|attempt|failing|failure|error|wrong)\b/i.test(question));
+    const aboutEditor = Boolean(focusContext) || mentionsEditor;
+    if (!focusContext && mentionsEditor) focusContext = {code:editor.getValue(),selection:editor.getSelection(),language:editor.getLanguage()};
+    const selected = providerSelect.value;
+    const profile = hostedCoachProvider(selected);
+    const needsKey = Boolean(profile || ['gemini', 'hosted'].includes(selected));
+    const model = selected === OFFLINE_PROVIDER.id ? 'offline' : modelInput.value.trim();
+    const needsSetup = !model || (needsKey && !keyInput.value.trim()) || (selected === 'ambient' && !ambient.ready);
+    const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    const needsNetwork = needsKey || selected === FREE_ONLINE_PROVIDER.id;
+    const offlineReason = offline ? 'Answered by the offline coach.'
+      : !online && needsNetwork ? helpFallbackNotice('offline')
+      : aboutEditor && !includeCode.checked ? 'I read the editor locally because code sharing is off. Use Ask about code in the editor for a model answer.'
+      : needsSetup ? 'Answered by the offline coach. Open Connection to finish setting up your model.'
+      : '';
     stagedRequest=null;
     showView('chat');
     settings.messages.push({ role: 'user', content: label ? `${label}: ${question}` : question });
@@ -712,6 +735,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     pending.body.dataset.raw = '';
     settings.messages.push({ role: 'assistant', content: '' });
     lastAssistant = settings.messages.at(-1);
+    pending.message = lastAssistant;
     log.scrollTop = log.scrollHeight;
     streaming = true;
     send.disabled = true;
@@ -721,6 +745,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     const connectionIsCurrent=()=>{const now=connection();return now.provider===requestedConnection.provider && now.model===requestedConnection.model && now.baseUrl===requestedConnection.baseUrl && now.apiKey===requestedConnection.apiKey;};
     const work = await beginChatWork(pending, requestedConnection);
     let answer = '';
+    let answeredBy = '';
     let firstDelta = false;
     const paint = () => {
       pending.body.dataset.raw = answer;
@@ -730,13 +755,24 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     };
     try {
       const evidenceContext = contextFor(focusContext);
+      if (offlineReason || selected === OFFLINE_PROVIDER.id) {
+        const localReason = offline ? 'offline-explicit'
+          : !online && needsNetwork ? 'offline'
+          : aboutEditor && !includeCode.checked && online ? 'local'
+          : 'unavailable';
+        await answerOfflineInPlace(pending, question, label, focusContext, offlineReason, null, work);
+        if (connectionIsCurrent() && offlineReason) setStatus(helpFallbackLabel(localReason), 'warn');
+        persist();
+        return;
+      }
       const evidence = formatCoachContext(evidenceContext, includeCode.checked);
       const ambientRequest = requestedConnection.provider === 'ambient';
       const history = settings.messages.slice(-12).filter(message => message.content);
       // With code sharing off, only the current question may cross the wire.
       // Earlier turns can contain the same source and output the switch hides.
       const visibleHistory = includeCode.checked ? history : history.slice(-1);
-      const response = await chatResponse({ ...requestedConnection, signal:controller.signal, stream:true,
+      const response = await chatResponse({ ...requestedConnection, signal:controller.signal, stream:true, timeoutMs: HELP_STALL_TIMEOUT_MS,
+          ...(profile ? {maxOutputTokens: 2048} : {}),
           label,
           ambientTask: task || ambientTaskForLabel(label),
           ambientContext: shareableCoachContext(evidenceContext, includeCode.checked),
@@ -760,6 +796,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       work?.markRoute(workRouteLabel(requestedConnection));
       if (!response.body || !(response.headers.get('content-type') || '').includes('text/event-stream')) {
         const data = await response.json();
+        answeredBy = FREE_ONLINE_ROUTES.find(route => route.id === data.route)?.label || '';
         answer = data.text || '';
         paint();
         if (answer.trim()) work?.answerStarted('Answer', 'The reply arrived.');
@@ -808,7 +845,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       pending.body.dataset.raw = answer;
       pending.body.innerHTML = renderMarkdown(answer);
       decorateCodeBlocks(pending.body);
-      if(connectionIsCurrent()){verified=true;setStatus(providerSelect.value==='offline' ? '✓ Offline coach · no key' : providerSelect.value==='ambient' ? '✓ Server AI · '+(ambient.model||ambient.label) : providerSelect.value==='free' ? '✓ Free public AI · no key' : '✓ Verified · '+model,'ok');}
+      if(connectionIsCurrent()){verified=true;setStatus(providerSelect.value==='offline' ? '✓ Offline coach · no key' : providerSelect.value==='ambient' ? '✓ Server AI · '+(ambient.model||ambient.label) : providerSelect.value==='free' ? '✓ Free · '+(answeredBy || freePicker.selectedOptions[0].textContent) : '✓ Verified · '+model,'ok');}
       lastAssistant.content = answer;
       persist();
       const finished = addMessage('assistant', answer);
@@ -820,30 +857,32 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         work.answered();
       }
     } catch (error) {
-      const aborted = error.name === 'AbortError';
+      const aborted = controller?.signal?.aborted === true;
       const recovery=brainRecovery(error.message);
-      // A quota limit, an offline network, a stopped local server or an empty
-      // reply should still leave the learner with useful feedback. Fall back
-      // automatically when the model produced no text and the failure is not
-      // an authentication problem; otherwise keep the retry/connection UI.
+      const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+      // A quota limit, a timeout, an offline network, a stopped local server or
+      // an empty reply should still leave the learner with useful feedback.
+      // Fall back automatically when the model produced no text and the
+      // failure is not an authentication problem; otherwise keep the
+      // retry/connection UI.
       const transient = shouldFallbackToOffline({
         provider: requestedConnection.provider,
         aborted,
         answer,
-        error: error.message
+        error: error.message,
+        offline: offlineNow
       });
       if (transient) {
         try {
+          const reason = helpFailureReason({error: error.message, offline: offlineNow});
           work?.fallback('The model request did not complete.');
-          await answerOfflineInPlace(pending, question, label, focusContext, 'The model request did not complete, so this answer comes from the free offline coach.', requestedConnection, work);
+          await answerOfflineInPlace(pending, question, label, focusContext, helpFallbackNotice(reason), requestedConnection, work);
           if (connectionIsCurrent()) {
-            // Keep the chosen provider and the answer visible. The next
-            // question tries the selected model again; "Retry with model"
+            // Keep the chosen provider, selected model and answer visible. The
+            // next question tries the selected model again; "Retry with model"
             // repeats this one deliberately.
             verified = true;
-            setStatus(requestedConnection.provider === FREE_ONLINE_PROVIDER.id
-              ? 'Free AI unavailable · offline answer'
-              : '✓ Offline fallback · free coach', 'warn');
+            setStatus(helpFallbackLabel(reason), 'warn');
           }
           persist();
           return;
@@ -861,17 +900,24 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       if(!aborted){
         const actions=document.createElement('div');actions.className='coach-message-actions';
         const retry=document.createElement('button');retry.type='button';retry.className='md-code-action';retry.textContent=recovery.action==='connection'?'Open connection settings':'Retry request';
-        retry.onclick=()=>{if(recovery.action==='connection')showView('setup');else ask(question,label,focusContext);};
+        retry.onclick=()=>{
+          if(recovery.action!=='connection'){ask(question,label,focusContext,task);return;}
+          if(!input.value.trim()){
+            stagedRequest={question,label,focusContext,task};
+            input.value=question;
+          }
+          showView('setup');
+          providerSelect.focus();
+        };
         const local=document.createElement('button');local.type='button';local.className='md-code-action';local.textContent='Use free offline coach';
         local.onclick=async()=>{
-          if(!switchToOffline('Switched to the free offline coach. No key or model server needed.', {remember:true}))return;
           let nextWork = null;
           try {
             if (aiWorkEnabled()) {
-              nextWork = await beginChatWork(pending, connection());
+              nextWork = await beginChatWork(pending, {provider: OFFLINE_PROVIDER.id});
               if (nextWork) work?.element?.remove();
             }
-            await answerOfflineInPlace(pending,question,label,focusContext,'',null,nextWork);
+            await answerOfflineInPlace(pending,question,label,focusContext,'Answered by the offline coach.',null,nextWork);
           }
           catch(error){
             nextWork?.failed(error.message);
@@ -916,7 +962,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       // An explicit #gemini link is a request for Gemini setup, not a cue to
       // auto-select the keyless coach or the server model.
       const explicitGemini = location.hash === '#gemini';
-      const useAmbient = !explicitGemini && Boolean(status?.ready) && (!settings.model || settings.provider === 'ambient' || (settings.provider === 'gemini' && !settings.model));
+      const useAmbient = !explicitGemini && !hostedCoachProvider(current) && Boolean(status?.ready) && settings.provider === 'ambient';
       providerSelect.innerHTML = providers.map(provider => `<option value="${provider.id}">${escapeHtml(provider.label)}</option>`).join('');
       // A fresh workspace has no Gemini key. Use the keyless public model when
       // online; the local offline coach remains the explicit no-network choice.
@@ -924,7 +970,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       const preferFree = !explicitGemini && !useAmbient && navigator.onLine
         && savedChoiceFallsToFree({provider: settings.provider, serverReady: Boolean(status?.ready), hasKey: !noKey, offlinePinned: settings.offlinePinned});
       const preferOffline = !explicitGemini && !useAmbient && noKey && !preferFree
-        && (settings.provider === 'offline' || current === 'offline' || !navigator.onLine);
+        && !hostedCoachProvider(current) && (settings.provider === 'offline' || current === 'offline' || !navigator.onLine);
       providerSelect.value = useAmbient ? 'ambient' : preferFree ? FREE_ONLINE_PROVIDER.id : preferOffline ? 'offline' : providers.some(provider => provider.id === current) ? current : providers[0].id;
       if (providerSelect.value === 'ambient') {
         settings.provider = 'ambient';
@@ -937,10 +983,10 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         modelInput.value = 'offline';
       } else if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
         settings.provider = FREE_ONLINE_PROVIDER.id;
-        settings.model = FREE_ONLINE_MODEL;
+        settings.model = freeModel();
         settings.offlinePinned = false;
         settings.baseUrl = FREE_ONLINE_PROVIDER.baseUrl;
-        modelInput.value = FREE_ONLINE_MODEL;
+        modelInput.value = freeModel();
         baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
         // The public service is never a safe default recipient for source code.
         includeCode.checked = false;
@@ -956,14 +1002,14 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       const preferFree = location.hash !== '#gemini' && !status?.ready && navigator.onLine
         && savedChoiceFallsToFree({provider: settings.provider, serverReady: false, hasKey: !noKey, offlinePinned: settings.offlinePinned});
       const preferOffline = location.hash !== '#gemini' && !status?.ready && noKey && !preferFree
-        && (settings.provider === 'offline' || providerSelect.value === 'offline' || !navigator.onLine);
+        && !hostedCoachProvider(settings.provider) && (settings.provider === 'offline' || providerSelect.value === 'offline' || !navigator.onLine);
       providerSelect.value = preferFree ? FREE_ONLINE_PROVIDER.id : preferOffline ? 'offline' : providers.some(item => item.id === settings.provider) ? settings.provider : status?.ready ? 'ambient' : providers[0].id;
       if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
         settings.provider = FREE_ONLINE_PROVIDER.id;
-        settings.model = FREE_ONLINE_MODEL;
+        settings.model = freeModel();
         settings.offlinePinned = false;
         settings.baseUrl = FREE_ONLINE_PROVIDER.baseUrl;
-        modelInput.value = FREE_ONLINE_MODEL;
+        modelInput.value = freeModel();
         baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
         includeCode.checked = false;
         settings.includeCode = false;
@@ -997,14 +1043,14 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
         option.textContent = 'Codefield AI (server)';
         providerSelect.prepend(option);
       }
-      if (!settings.model || settings.provider === 'ambient' || providerSelect.value === 'ambient') {
+      if (settings.provider === 'ambient' || providerSelect.value === 'ambient') {
         providerSelect.value = 'ambient';
         settings.provider = 'ambient';
         settings.model = ambient.model;
         modelInput.value = ambient.model || '';
         verified = true;
         setStatus('✓ Server AI · ' + (ambient.model || ambient.label), 'ok');
-        showView('chat');
+        showView('chat', {automatic: true});
         persist();
       }
       updateKeyVisibility();
@@ -1025,12 +1071,26 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
   async function loadModels(verify=false) {
     verified=false;
     const request = ++modelRequest;
+    const profile = hostedCoachProvider(providerSelect.value);
+    if (profile) {
+      if (!baseInput.value || !profile.editableBase) baseInput.value = profile.baseUrl;
+      if (!modelInput.value) modelInput.value = profile.model;
+      modelList.replaceChildren(new Option(profile.model));
+      if (!navigator.onLine || !keyInput.value.trim() || (profile.bridge && !backend)) {
+        setStatus(profile.bridge && !backend ? 'Use the local Codefield app to connect NVIDIA.'
+          : !navigator.onLine ? 'Offline · reconnect to verify the hosted model.' : 'Paste your provider API key, then connect.', 'warn');
+      } else if (verify) {
+        try { await verifyModel(request); }
+        catch (error) { if (request === modelRequest) setStatus(error.message, 'warn'); }
+      } else setStatus('Ready to verify · ' + modelInput.value);
+      return;
+    }
     if (providerSelect.value === OFFLINE_PROVIDER.id) {
       verified = true;
       modelInput.value = 'offline';
       settings.model = 'offline';
       setStatus('Free · local analysis, no API key', 'ok');
-      showView('chat');
+      showView('chat', {automatic: true});
       renderQuick();
       if (!settings.messages.length) renderHistory();
       persist();
@@ -1039,12 +1099,12 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
       if (!navigator.onLine) { setStatus('Offline · reconnect to use the free public AI.', 'warn'); return; }
       verified = true;
-      modelInput.value = FREE_ONLINE_MODEL;
-      settings.model = FREE_ONLINE_MODEL;
+      modelInput.value = freeModel();
+      settings.model = freeModel();
       settings.baseUrl = FREE_ONLINE_PROVIDER.baseUrl;
       baseInput.value = FREE_ONLINE_PROVIDER.baseUrl;
-      setStatus('Free public AI · no key · public, rate-limited, auto-rotates', 'ok');
-      showView('chat');
+      setStatus('Free · '+freePicker.selectedOptions[0].textContent, 'ok');
+      showView('chat', {automatic: true});
       renderQuick();
       if (!settings.messages.length) renderHistory();
       persist();
@@ -1138,7 +1198,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     persist();
     showView('chat');
     if(aside.classList.contains('open'))input.focus();
-    if(stagedRequest && input.value.trim()===stagedRequest.question){const pending=stagedRequest;input.value='';await ask(pending.question,'',pending.focusContext);}
+    if(stagedRequest && input.value.trim()===stagedRequest.question){const pending=stagedRequest;input.value='';await ask(pending.question,pending.label,pending.focusContext,pending.task);}
   }
 
   const stateFallback = () => providerSelect.value === 'strata' ? '47831' : 'the default port';
@@ -1161,8 +1221,9 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
 
   function open() {
     updateKeyVisibility();
-    showView(verified?'chat':'setup');
-    if (!verified) {
+    const profile = hostedCoachProvider(providerSelect.value);
+    showView(verified || (profile && keyInput.value.trim()) ? 'chat' : 'setup', {automatic:true});
+    if (!verified && !profile) {
       providersReady.then(async()=>{
         if(verified || !aside.classList.contains('open') || location.hash==='#gemini')return;
         if(await refreshAmbientWhenStale()) return;
@@ -1185,10 +1246,14 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     renderQuick();
     if (!settings.messages.length) renderHistory();
     toggle?.setAttribute('aria-expanded','true');
-    setTimeout(() => {if(aside.classList.contains('open'))(providerSelect.value==='gemini' && !keyInput.value ? keyInput : input).focus();}, 120);
+    setTimeout(() => {
+      if(!aside.classList.contains('open') || aside.contains(document.activeElement)) return;
+      ($('#coach-connection').hidden ? input : providerSelect).focus();
+    }, 120);
   }
 
   function close() {
+    setupRequested = false;
     if (peek) { peek = false; applyDock(); }
     toggle?.setAttribute('aria-expanded','false');
     recognition?.abort();
@@ -1217,6 +1282,14 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
     keyInput.value = '';
     settings.baseUrl = '';
     settings.apiKey = '';
+    const profile = hostedCoachProvider(providerSelect.value);
+    if (profile) {
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem(profileSlot(profile.id)) || 'null'); } catch {}
+      baseInput.value = profile.editableBase && saved?.baseUrl ? saved.baseUrl : profile.baseUrl;
+      modelInput.value = saved?.model || profile.model;
+      try { keyInput.value = sessionStorage.getItem(keySlot()) || ''; } catch {}
+    }
     if (providerSelect.value === 'ambient') {
       modelInput.value = ambient.model || '';
       settings.model = ambient.model || '';
@@ -1224,8 +1297,8 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
       modelInput.value = 'offline';
       settings.model = 'offline';
     } else if (providerSelect.value === FREE_ONLINE_PROVIDER.id) {
-      modelInput.value = FREE_ONLINE_MODEL;
-      settings.model = FREE_ONLINE_MODEL;
+      modelInput.value = freeModel();
+      settings.model = freeModel();
       // The public service is not a safe default recipient for source code.
       includeCode.checked = false;
     }
@@ -1258,8 +1331,8 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
   keyInput.oninput = () => {
     verified=false;
     ++modelRequest;
-    modelInput.value='';
-    setStatus(keyInput.value.trim()?'Check your connection to continue.':'Key needed · paste your Gemini API key.');
+    if (!hostedCoachProvider(providerSelect.value)) modelInput.value='';
+    setStatus(keyInput.value.trim()?'Check your connection to continue.':'Paste your provider API key.');
   };
   keyInput.onchange = () => { if(providerSelect.value!=='gemini'){persist();loadModels();} };
   connect.onclick = () => {persist();loadModels(true);};
@@ -1390,6 +1463,7 @@ ${extra ? `Workspace context:\n${extra}` : 'No workspace context was provided.'}
   if(location.hash==='#gemini')openGemini();
   window.addEventListener('hashchange',()=>{if(location.hash==='#gemini')openGemini();});
   const api = { connection, open, close, isOpen: () => aside.classList.contains('open'), notify, ask,
+    setup: () => { open(); showView('setup'); providerSelect.focus(); },
     setSide: value => { if (value === 'left' || value === 'right') { side = value; chosenSide = true; applyDock(); } } };
   window.codefieldCoach = api;
   return api;

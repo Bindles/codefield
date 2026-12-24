@@ -9,6 +9,12 @@ import { contextUrl, routeKeyFromHref } from './context-route.js';
 
 export const FLOW_CONTEXT_FIELDS = Object.freeze(['file', 'language', 'lesson', 'problem']);
 export const FLOW_CONTEXT_STORAGE_KEY = 'codefield.session.context.v1';
+const LESSON_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+
+/** One lesson-id shape for session context, picker recovery and search links. */
+export function isLessonId(value) {
+  return typeof value === 'string' && LESSON_ID.test(value.trim());
+}
 
 const FLOW_CONTEXT_VERSION = 1;
 const URL_PARAMS = Object.freeze({

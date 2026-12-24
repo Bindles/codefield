@@ -17,7 +17,11 @@ export const coachPanel = `
     <h2>Connect your tutor</h2>
     <label class="coach-field">Provider<select id="coach-provider"></select></label>
     <p class="coach-note" id="coach-offline-note" hidden>Free local analysis. No API key and no model call. Code stays in this browser.</p>
-    <p class="coach-note" id="coach-free-note" hidden><strong>Free public AI, no key.</strong> A public, best-effort service that rotates across several keyless providers; each can be rate-limited. Source code stays out unless you tick “Include code” below.</p>
+    <div id="coach-free-note" hidden>
+      <label class="coach-field">Free model<select id="coach-free-model"></select></label>
+      <p class="coach-note" id="coach-free-info"></p>
+    </div>
+    <p class="coach-note" id="coach-hosted-note" hidden><span></span> <a target="_blank" rel="noopener noreferrer">Get an API key ↗</a></p>
     <div id="gemini-setup">
       <a href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">↗ Sign in or sign up</a>
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">⚿ Get an API key</a>
@@ -41,7 +45,7 @@ export const coachPanel = `
       <textarea id="coach-input" rows="2" placeholder="Ask about your code…"></textarea>
       <div class="coach-send-row">
         <button type="button" class="pill-button" id="coach-mic" aria-pressed="false">Voice</button>
-        <label class="coach-check"><input type="checkbox" id="coach-include"> Include code</label>
+        <label class="coach-check"><input type="checkbox" id="coach-include"> Share code with provider</label>
         <button type="button" class="coach-stop" id="coach-stop" hidden>Stop</button>
         <button type="submit" class="coach-send" id="coach-send">Send</button>
       </div>

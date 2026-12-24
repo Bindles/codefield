@@ -5,12 +5,12 @@
 // tries them in order: the route that answered last goes first, routes that
 // failed recently go last, and every attempt has its own timeout. When every
 // route fails the caller falls back to the offline coach or the local guide.
-import {askModel} from './ai-client.js';
+import {ask} from './buffdeck-models.js';
 import {FREE_ONLINE_ROUTES} from './free-ai.js';
 
 const FAILURE_COOLDOWN_MS = 60000;
 const DEFAULT_ATTEMPT_MS = 12000;
-const DEFAULT_TOTAL_MS = 50000;
+const DEFAULT_TOTAL_MS = 20000;
 
 const state = { preferredId: '', failedAt: new Map() };
 
@@ -39,32 +39,30 @@ function concise(error) {
  * Ask the keyless public AI routes in turn. Returns the answer and the route
  * and model that produced it. Throws only after every route failed.
  */
-export async function askFree(messages, { signal = null, timeoutMs = DEFAULT_ATTEMPT_MS, totalMs = DEFAULT_TOTAL_MS, maxOutputTokens } = {}) {
+export async function askFree(messages, { signal = null, timeoutMs = DEFAULT_ATTEMPT_MS, totalMs = DEFAULT_TOTAL_MS, maxOutputTokens, model } = {}) {
   const started = Date.now();
   const errors = [];
-  const order = freeRouteOrder();
+  const selected = FREE_ONLINE_ROUTES.find(route => route.model === model);
+  const session = {};
+  const order = selected ? [selected] : freeRouteOrder().filter(route => route.id !== 'Qwen');
   for (const route of order) {
     if (signal?.aborted) throw Error('Request timed out or was cancelled.');
     const remaining = totalMs - (Date.now() - started);
     if (remaining < 1500) break;
     try {
-      const text = await askModel({
-        provider: 'remote',
-        base: route.baseUrl,
-        chatUrl: route.chatUrl,
-        key: '',
-        model: route.model,
-        signal,
-        timeoutMs: Math.max(1500, Math.min(timeoutMs, remaining)),
-        maxOutputTokens,
-        messages
-      });
+      const timer = AbortSignal.timeout(Math.min(timeoutMs, remaining));
+      const stop = signal ? AbortSignal.any([timer, signal]) : timer;
+      const text = await ask(route.index, messages, stop, session, maxOutputTokens);
       if (!text?.trim()) throw Error('The model returned no text.');
       state.preferredId = route.id;
       state.failedAt.delete(route.id);
       return { text: text.trim(), model: route.model, route };
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (session.catalog && !await session.catalog.catch(() => null)) {
+        errors.push('Free pricing unavailable');
+        break;
+      }
       state.failedAt.set(route.id, Date.now());
       if (state.preferredId === route.id) state.preferredId = '';
       errors.push(`${route.label}: ${concise(error)}`);

@@ -311,12 +311,13 @@ export function mountPlaygroundStage(options = {}) {
   }
   if (livePanel) {
     drawerTabsElement = document.createElement('div');
-    drawerTabsElement.className = 'live-preview-tabs';
+    drawerTabsElement.className = 'live-preview-tabs ws-pane-head';
     drawerTabsElement.setAttribute('role', 'group');
     drawerTabsElement.setAttribute('aria-label', 'Result view');
     // The phone rail is 40% of the editor row. Full labels do not fit at 360px,
     // so use short visible labels and keep the full meaning in the title.
-    const phone = window.matchMedia?.('(max-width: 699px)').matches;
+    const compactTabs = window.matchMedia?.('(max-width: 699px)');
+    const phone = compactTabs?.matches;
     for (const [id, label, title] of [
       ['auto', phone ? 'Result' : 'Live result', 'Show the auto-run result'],
       ['run', phone ? 'Run' : 'Run & atlas', 'Show the full run atlas and output']
@@ -332,6 +333,10 @@ export function mountPlaygroundStage(options = {}) {
       drawerTabsElement.append(tab);
       drawerTabs[id] = tab;
     }
+    compactTabs?.addEventListener?.('change', event => {
+      drawerTabs.auto.textContent = event.matches ? 'Result' : 'Live result';
+      drawerTabs.run.textContent = event.matches ? 'Run' : 'Run & atlas';
+    });
     drawerTabsElement.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       const ids = ['auto', 'run'];

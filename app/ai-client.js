@@ -48,12 +48,14 @@ async function request(url, init, timeoutMs = 60000) {
   try {
     response = await fetch(url, {...init, signal, redirect:'error', credentials:'omit', cache:'no-store'});
   } catch (error) {
-    if (signal.aborted || error.name === 'AbortError') {
+    if (init.signal?.aborted) {
       const cancelled = Error('Request timed out or was cancelled.');
       cancelled.name = 'AbortError';
       throw cancelled;
     }
+    if (timeout.aborted) throw Error('The model request timed out.');
     if (url.startsWith(geminiBase + '/')) throw Error('Could not reach Gemini from this browser. Check your internet connection, browser extensions, and network access to generativelanguage.googleapis.com.');
+    if (new URL(url).protocol === 'https:') throw Error('Could not reach this hosted model from your browser. Check its address and browser access.');
     throw Error('Connection failed. Check that the server is running on this computer, allow local network access in the browser, or use the local bridge below.');
   }
   if (!response.ok) {
@@ -62,7 +64,7 @@ async function request(url, init, timeoutMs = 60000) {
     // Provider diagnostics may echo credentials. Never display their values.
     for (const name of ['x-goog-api-key','Authorization']) {
       const secret = init.headers?.[name];
-      if (secret) reason = reason.split(secret).join('[redacted]');
+      if (secret) reason = reason.split(secret).join('[redacted]').split(secret.replace(/^Bearer /, '')).join('[redacted]');
     }
     const hint = [402, 429].includes(response.status) ? 'Usage limit reached. Check the provider quota or retry later.'
       : response.status === 404 ? 'This model is unavailable. Choose another available model.'
@@ -105,9 +107,13 @@ export async function askModel(options) {
       body.generationConfig.thinkingConfig = {thinkingLevel:options.think ? 'high' : 'minimal'};
     }
   }
-  if (provider !== 'gemini' && provider !== 'ollama' && Number.isInteger(options.maxOutputTokens)) {
+  if (options.profile === 'luna') {
+    body.max_completion_tokens = Number.isInteger(options.maxOutputTokens) ? Math.max(64, Math.min(8192, options.maxOutputTokens)) : 2048;
+    body.reasoning_effort = options.think ? 'medium' : 'none';
+  } else if (provider !== 'gemini' && provider !== 'ollama' && Number.isInteger(options.maxOutputTokens)) {
     body.max_tokens = Math.max(64, Math.min(8192, options.maxOutputTokens));
   }
+  if (options.profile === 'qwen') body.enable_thinking = Boolean(options.think);
   const data = await request(options.chatUrl || aiEndpoint(base,provider,model), {
     method:'POST', signal, headers:{...auth(provider,key), 'Content-Type':'application/json'}, body:JSON.stringify(body)
   }, options.timeoutMs);

@@ -4,7 +4,7 @@ import {BRAIN_EVENT,brainActions,publishBrainState,proposalSource,changeSummary,
 import {ambientTaskForLabel} from './ai-ambient.js';
 
 const style=document.createElement('link'); style.rel='stylesheet';
-style.href=new URL('./brain.css?v=20261204-6',import.meta.url).href; document.head.append(style);
+style.href=new URL('./brain.css?v=20261221-1',import.meta.url).href; document.head.append(style);
 let evidence=null;
 const mode=()=>location.pathname.includes('learn')?'lesson':location.pathname.includes('problem')||location.pathname.includes('practice')?'practice':'playground';
 function pageContext() {
@@ -22,16 +22,40 @@ function ensureCoach() {
   if (!window.codefieldCoach) lazyCoach({fallback:true,context:pageContext,insert:text=>activeEditor()?.insert(text)});
   return window.codefieldCoach;
 }
+// Brain loads on first use. If the learner already has a failed run on screen,
+// read that visible result so opening Help still explains the actual mistake.
+function domFailureEvidence() {
+  const node = document.querySelector('.checkpoint-result.fail, .checkpoint-result.error, .practice-program-output.error, .practice-output-panel .error, #output.error, .result-panel.fail');
+  if (!node) return null;
+  const text = String(node.innerText || node.textContent || '').replace(/\r\n?/g, '\n').trim();
+  if (!text || !/SyntaxError|Error|Exception|Traceback|panic:|error\[|unexpected|unterminated|missing|is not defined/i.test(text)) return null;
+  const editor = activeEditor();
+  const title = document.querySelector('#problem-title,.lesson-main h1,main h1')?.textContent?.trim() || document.title;
+  return {kind: 'error', code: editor?.getValue() || '', output: {error: text}, title, host: node};
+}
 function focusContext(state=evidence) {
   const context=pageContext();
   if (!state) return context;
+  const code = state.code ?? context.code;
   const stale=state.code!==undefined && state.code!==context.code;
-  return {...context,output:state.output || context.output,details:[context.details,state.title || '',state.kind==='start'?'No run result is asserted. Help the learner get started.':stale?'The code was edited after this captured result. Treat the failure as previous evidence and compare it with the current source.':'Captured result is from this source.'].join('\n')};
+  return {...context,code,output:state.output || context.output,details:[context.details,state.title || '',state.kind==='start'?'No run result is asserted. Help the learner get started.':stale?'The code was edited after this captured result. Treat the failure as previous evidence and compare it with the current source.':'Captured result is from this source.'].join('\n')};
 }
-async function askAction(action,goal='',state=evidence) {
+async function askAction(action,goal='',state=evidence,options) {
   const coach=ensureCoach();
   await coach.open();
-  return coach.ask(action.prompt+(goal.trim()?`\nMy goal: ${goal.trim().slice(0,2000)}`:''),action.label,focusContext(state),ambientTaskForLabel(action.label));
+  return coach.ask(action.prompt+(goal.trim()?`\nMy goal: ${goal.trim().slice(0,2000)}`:''),action.label,focusContext(state),ambientTaskForLabel(action.label),options);
+}
+
+export async function explainBrainTrace(step) {
+  const coach = ensureCoach();
+  await coach.open();
+  const context = {
+    ...pageContext(), code: step.source, selection: step.codeLine,
+    output: {values: step.values, output: step.output, condition: step.condition},
+    details: `Recorded step ${step.index} on line ${step.line}. Event: ${step.event}.`
+  };
+  return coach.ask('Explain the selected execution step and why the observed values changed. Give me one thing to check on the next step. Treat unobserved behavior as unknown.',
+    'Explain this trace step', context, 'explain', {offline: !coach.connection().includeCode});
 }
 function button(label,action,className='') {
   const node=document.createElement('button');node.type='button';node.textContent=label;node.className=className;node.onclick=action;return node;
@@ -39,6 +63,8 @@ function button(label,action,className='') {
 function openBrain() {
   const existing=document.querySelector('#brain-menu');
   if(existing){existing.showModal();return;}
+  const state = evidence || domFailureEvidence();
+  if (state) evidence = state;
   const dialog=document.createElement('dialog');dialog.id='brain-menu';dialog.className='brain-dialog';
   dialog.setAttribute('aria-labelledby','brain-menu-title');
   const header=document.createElement('header');
@@ -48,16 +74,26 @@ function openBrain() {
   const label=document.createElement('label');label.textContent='What are you trying to do? (optional)';
   const goal=document.createElement('textarea');goal.rows=2;goal.placeholder='Describe your goal or what feels confusing…';label.append(goal);
   const actions=document.createElement('div');actions.className='brain-action-grid';
-  const error=document.createElement('p');error.setAttribute('role','status');
-  for(const action of brainActions(mode(),evidence?.kind)) {
+  const choices=brainActions(mode(),state?.kind);
+  for(const [index,action] of choices.entries()) {
     const item=button(action.label,async()=>{
       item.disabled=true;
-      try{dialog.close();await askAction(action,goal.value);}catch(e){window.codefieldCoach?.notify?.(e.message,true);}finally{item.disabled=false;}
-    });
+      try{dialog.close();await askAction(action,goal.value,state);}catch(e){window.codefieldCoach?.notify?.(e.message,true);}finally{item.disabled=false;}
+    },index===0?'brain-primary':'');
     actions.append(item);
   }
-  const note=document.createElement('small');note.textContent='Uses your configured tutor and the Include code setting. Suggestions stay proposals until you apply them.';
-  dialog.append(header,subtitle,label,actions,error,note);document.body.append(dialog);
+  const options=document.createElement('div');options.className='brain-connection-actions';
+  options.append(button('◎ Use offline coach',async()=>{
+    dialog.close();
+    try { await askAction(choices[0],goal.value,state,{offline:true}); }
+    catch (error) { window.codefieldCoach?.notify?.(error.message,true); }
+  }),button('⚙ Choose model',async()=>{
+    dialog.close();
+    try { await ensureCoach().setup(); }
+    catch (error) { window.codefieldCoach?.notify?.(error.message,true); }
+  }));
+  const note=document.createElement('small');note.textContent='The offline coach reads the workspace in your browser. Use Share code with provider to send that context to your selected model.';
+  dialog.append(header,subtitle,label,actions,options,note);document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();goal.focus();
 }
 
@@ -204,7 +240,11 @@ export function reviewBrainChange(suggestion) {
 
 function mount() {
   if(location.pathname.endsWith('/demo.html') && new URLSearchParams(location.search).get('record')==='1')return;
-  const launch=button('✦ Help me move forward',openBrain,'brain-launch');launch.id='brain-launch';launch.title='Brain actions · Alt + /';document.body.append(launch);
+  if(!document.querySelector('#brain-launch') && !document.querySelector('[data-ws-dock]')) {
+    const launch=button('✦ Help me move forward',openBrain,'brain-launch');
+    launch.id='brain-launch';launch.title='Brain actions · Alt + /';
+    launch.setAttribute('aria-haspopup','dialog');document.body.append(launch);
+  }
   const header=document.querySelector('body > header');
   const existingToggle=document.querySelector('#coach-toggle');if(existingToggle)existingToggle.textContent='✦ Brain';
   if(header && !document.querySelector('#coach-toggle')){const toggle=button('✦ Brain',()=>ensureCoach().open(),'coach-toggle');toggle.id='coach-toggle';header.append(toggle);}
@@ -213,5 +253,5 @@ function mount() {
   setTimeout(()=>ensureCoach(),0);
 }
 document.addEventListener('keydown',event=>{if(event.altKey && event.key==='/'){event.preventDefault();openBrain();}});
-window.codefieldBrain=Object.freeze({open:openBrain,help:()=>askAction(brainActions(mode(),evidence?.kind)[0]),review:reviewBrainChange});
+window.codefieldBrain=Object.freeze({open:openBrain,help:()=>{const state=evidence||domFailureEvidence();if(state)evidence=state;return askAction(brainActions(mode(),state?.kind)[0],'',state);},review:reviewBrainChange});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

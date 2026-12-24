@@ -1,5 +1,7 @@
 import {mountWorkspaceRail} from './workspace-rail.js';
-import {PRIMARY_GROUPS, MORE_GROUPS, DESTINATION_SECTIONS, isPrimaryPage, isMorePage} from './navigation-model.js';
+import {PRIMARY_GROUPS, MORE_GROUPS, DESTINATION_SECTIONS, isPrimaryPage, isMorePage, workspaceHrefFor, rememberWorkspaceLocation, navIconPath, destinationIsCurrent} from './navigation-model.js';
+import {mountWorkspaceDock, loadBrain, loadShell} from './workspace-dock.js';
+import {mountGlobalEntries} from './global-entries.js';
 // Unified header and navigation.
 //
 // Every routed page mounts the same board-style header: brand, grouped nav,
@@ -13,17 +15,44 @@ import {whenIdleAfterPaint} from './first-intent.js';
 // Brain adds a button, a stylesheet and a nudge watcher. None of it is needed
 // to paint or navigate; load it after the page is interactive.
 const routeLateCss = () => window.__cfRouteStyles?.ensureLazy?.() || Promise.resolve();
-let brainPromise = null;
-function loadBrain() {
-  if (!brainPromise) brainPromise = routeLateCss().then(() => import('./brain.js')).catch(() => { brainPromise = null; });
-  return brainPromise;
-}
-// Brain adds a floating launcher and tooltips. Load it on the first gesture
-// or after the first paint has settled instead of competing with boot.
+// Brain adds a floating launcher and tooltips on routes without a shared dock.
+// Load it on the first gesture or after the first paint has settled instead of
+// competing with boot.
 if (document.body.dataset.core !== 'off') {
   // Wait for the click to finish before Brain adds header controls; otherwise
   // the first tap on More can miss when the header reflows under the pointer.
-  whenIdleAfterPaint(() => { loadBrain(); }, {events: ['click', 'keydown']});
+  whenIdleAfterPaint(() => { loadBrain().catch(() => {}); }, {events: ['click', 'keydown']});
+}
+
+function mountBrainLauncher() {
+  if (document.querySelector('#brain-launch')) return;
+  const launch = document.createElement('button');
+  launch.type = 'button';
+  launch.id = 'brain-launch';
+  launch.className = 'brain-launch';
+  launch.textContent = '✦ Help me move forward';
+  launch.title = 'Brain actions · Alt + /';
+  launch.setAttribute('aria-haspopup', 'dialog');
+  const open = async () => {
+    try {
+      await loadBrain();
+      delete launch.dataset.state;
+      launch.textContent = '✦ Help me move forward';
+      launch.title = 'Brain actions · Alt + /';
+      window.codefieldBrain.open();
+    } catch {
+      launch.dataset.state = 'error';
+      launch.textContent = '✦ Retry Brain';
+      launch.title = 'Brain tools could not load. Select to retry.';
+    }
+  };
+  launch.addEventListener('click', open);
+  document.addEventListener('keydown', event => {
+    if (window.codefieldBrain || !event.altKey || event.key !== '/') return;
+    event.preventDefault();
+    open();
+  });
+  document.body.append(launch);
 }
 
 
@@ -51,10 +80,57 @@ if (document.body.dataset.core !== 'off') {
 const path = location.pathname.split('/').pop() || 'index.html';
 const ALL_GROUPS = [...PRIMARY_GROUPS, ...MORE_GROUPS];
 
+function pageStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+
+function rememberCurrentWorkspaceLocation() {
+  if (path === 'index.html' || location.search) rememberWorkspaceLocation(pageStorage(), location);
+}
+
+function flushWorkspaceDrafts() {
+  try { window.dispatchEvent(new Event('cf:flush-drafts')); } catch {}
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createNavIcon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'unified-nav-icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', navIconPath(name));
+  svg.append(path);
+  return svg;
+}
+
+function navLabel(text) {
+  const label = document.createElement('span');
+  label.className = 'unified-nav-label';
+  label.textContent = text;
+  return label;
+}
+
+function menuActionIcon(name) {
+  const box = document.createElement('span');
+  box.className = 'unified-more-display-icon';
+  box.setAttribute('aria-hidden', 'true');
+  box.append(createNavIcon(name));
+  return box;
+}
+
+function menuActionKey(text) {
+  const key = document.createElement('kbd');
+  key.textContent = text;
+  return key;
+}
+
 function link(name, href, current) {
   const item = document.createElement('a');
   item.href = href;
-  item.textContent = name;
+  item.append(createNavIcon(name), navLabel(name));
   if (current) item.setAttribute('aria-current', 'page');
   return item;
 }
@@ -73,7 +149,7 @@ function buildNav() {
   const links = document.createElement('div');
   links.className = 'unified-links';
   for (const group of PRIMARY_GROUPS) {
-    const item = link(group.name, group.href, group.pages.includes(path));
+    const item = link(group.name, workspaceHrefFor(group, pageStorage()), group.pages.includes(path));
     item.dataset.navPrimary = 'true';
     links.append(item);
   }
@@ -81,7 +157,8 @@ function buildNav() {
   const more = document.createElement('details');
   more.className = 'unified-more';
   const summary = document.createElement('summary');
-  summary.textContent = 'More';
+  summary.setAttribute('aria-label', 'More');
+  summary.append(createNavIcon('More'), navLabel('More'));
   more.append(summary);
   const menu = document.createElement('div');
   // On a narrow rail some group links move into More. Repeat every group
@@ -89,7 +166,7 @@ function buildNav() {
   const menuGroups = document.createElement('div');
   menuGroups.className = 'unified-more-groups';
   for (const group of ALL_GROUPS) {
-    menuGroups.append(link(group.name, group.href, group.pages.includes(path)));
+    menuGroups.append(link(group.name, workspaceHrefFor(group, pageStorage()), group.pages.includes(path)));
   }
   // Display setup is an action, not a destination, so it sits above the
   // navigation list and never participates in the current-page state.
@@ -97,7 +174,7 @@ function buildNav() {
   display.type = 'button';
   display.className = 'unified-more-display';
   display.title = 'Configure a second monitor (Alt + Shift + M)';
-  display.innerHTML = '<span class="unified-more-display-icon" aria-hidden="true">▣</span><span>Second display</span><kbd>Alt ⇧ M</kbd>';
+  display.append(menuActionIcon('Second display'), navLabel('Second display'), menuActionKey('Alt ⇧ M'));
   display.onclick = async () => {
     more.open = false;
     const { openDisplaySettings } = await loadDisplaySetup();
@@ -132,8 +209,7 @@ function buildNav() {
     group.setAttribute('aria-label', section.title);
     group.append(heading(section.title));
     for (const item of section.links) {
-      const page = item.href.split('?')[0].replace('./', '');
-      group.append(link(item.name, item.href, page === path));
+      group.append(link(item.name, item.href, destinationIsCurrent(item.href, location)));
     }
     menu.append(group);
   }
@@ -236,7 +312,12 @@ function mountSkipLink() {
 function mount() {
   document.documentElement.dataset.boardUi = 'on';
   document.documentElement.dataset.page = path;
+  rememberCurrentWorkspaceLocation();
   mountSkipLink();
+  // Learn, Practice and Playground mount the shared Help/Terminal dock. Other
+  // routes keep the floating launchers.
+  if (document.querySelector('[data-ws-dock]')) mountWorkspaceDock();
+  else mountBrainLauncher();
   let header = document.querySelector('body > header');
   if (!header) {
     header = document.createElement('header');
@@ -255,6 +336,12 @@ function mount() {
   const nav = buildNav();
   if (previous) previous.replaceWith(nav);
   else header.append(nav);
+  document.addEventListener('click', event => {
+    const anchor = event.target?.closest?.('a[href]');
+    if (!anchor || !(nav.contains(anchor) || anchor.closest('.unified-header'))) return;
+    flushWorkspaceDrafts();
+    rememberCurrentWorkspaceLocation();
+  }, true);
 
   // Keep as many primary links as fit in the free header space, and move the
   // rest into More. This avoids a lone "More" button beside a large empty gap.
@@ -272,22 +359,46 @@ function mount() {
     const gap = parseFloat(railStyle.columnGap || railStyle.gap) || 0;
     const padding = (parseFloat(railStyle.paddingLeft) || 0) + (parseFloat(railStyle.paddingRight) || 0);
     const available = Math.max(0, rail.clientWidth - padding - 2);
+    const entries = primaryLinks.map((item, index) => ({ item, index, width: item.offsetWidth }));
+    const currentEntry = entries.find(entry => entry.item.getAttribute('aria-current') === 'page') || null;
+    const shown = new Set();
     let used = 0;
-    let visible = 0;
-    for (const item of primaryLinks) {
-      const next = used + (visible ? gap : 0) + item.offsetWidth;
-      if (next <= available + 0.5) {
-        used = next;
-        visible += 1;
-      } else {
-        break;
-      }
+    let shownCount = 0;
+    const fits = entry => used + (shownCount ? gap : 0) + entry.width <= available + 0.5;
+    const add = entry => {
+      used += (shownCount ? gap : 0) + entry.width;
+      shownCount += 1;
+      shown.add(entry.index);
+    };
+    // A narrow header must still show where the learner is. Reserve the
+    // current destination first, then fill the remaining room in page order.
+    if (currentEntry && fits(currentEntry)) add(currentEntry);
+    for (const entry of entries) {
+      if (shown.has(entry.index)) continue;
+      if (!fits(entry)) break;
+      add(entry);
     }
     primaryLinks.forEach((item, index) => {
-      if (index < visible) item.style.removeProperty('display');
+      if (shown.has(index)) item.style.removeProperty('display');
       else item.style.setProperty('display', 'none', 'important');
     });
-    const shownHrefs = new Set(primaryLinks.slice(0, visible).map(item => item.getAttribute('href')));
+    // Icons and late header actions can change measured widths. If the rail
+    // still overflows after the first pass, move the last non-current links
+    // into More instead of clipping them.
+    let overflowGuard = 0;
+    while (rail.scrollWidth > rail.clientWidth + 1 && overflowGuard < primaryLinks.length) {
+      let drop = -1;
+      for (let index = primaryLinks.length - 1; index >= 0; index -= 1) {
+        if (!shown.has(index) || primaryLinks[index].getAttribute('aria-current') === 'page') continue;
+        drop = index;
+        break;
+      }
+      if (drop < 0) break;
+      shown.delete(drop);
+      primaryLinks[drop].style.setProperty('display', 'none', 'important');
+      overflowGuard += 1;
+    }
+    const shownHrefs = new Set(primaryLinks.filter((_, index) => shown.has(index)).map(item => item.getAttribute('href')));
     let groupCount = 0;
     if (menuGroups) {
       for (const item of menuGroups.querySelectorAll('a')) {
@@ -303,7 +414,7 @@ function mount() {
       const active = summaryDestinationCurrent || currentHidden;
       summary.classList.toggle('is-current', active);
       if (active) summary.setAttribute('aria-label', 'More, current page');
-      else summary.removeAttribute('aria-label');
+      else summary.setAttribute('aria-label', 'More');
     }
   };
   const placeMenu = () => {
@@ -351,15 +462,15 @@ function mount() {
 
   const relayoutNav = () => layoutNavLinks();
   relayoutNav();
+  requestAnimationFrame(relayoutNav);
+  if (document.fonts?.ready) document.fonts.ready.then(relayoutNav).catch(() => {});
   if ('ResizeObserver' in window) {
-    let lastNavWidth = 0;
-    new ResizeObserver(() => {
-      const width = Math.round(nav.getBoundingClientRect().width * 100);
-      if (width === lastNavWidth) return;
-      lastNavWidth = width;
+    const observer = new ResizeObserver(() => {
       relayoutNav();
       placeMenu();
-    }).observe(nav);
+    });
+    observer.observe(nav);
+    observer.observe(header);
   }
   more?.addEventListener('toggle', () => {
     if (more.open) placeMenu();
@@ -371,6 +482,8 @@ function mount() {
     relayoutNav();
     placeMenu();
   }, {passive: true});
+  window.addEventListener('load', relayoutNav, {once: true});
+  setTimeout(relayoutNav, 450);
   window.addEventListener('scroll', () => {
     if (more?.open) placeMenu();
   }, {passive: true});
@@ -465,6 +578,9 @@ function mount() {
     header.append(actions);
   }
 
+  // Shared entries open global search and the shared Learn path picker.
+  mountGlobalEntries(header);
+
   // At phone width the header action rail is already full. Keep Motion in the
   // More menu there so the launcher cannot push navigation off-screen.
   const menuMotion = document.createElement('button');
@@ -474,7 +590,7 @@ function mount() {
   menuMotion.setAttribute('aria-controls', 'motion-guide');
   menuMotion.setAttribute('aria-pressed', motionButton.getAttribute('aria-pressed') || 'false');
   menuMotion.title = 'Open Motion mode (Alt+M)';
-  menuMotion.innerHTML = '<span class="unified-more-display-icon" aria-hidden="true">◈</span><span>Motion mode</span><kbd>Alt M</kbd>';
+  menuMotion.append(menuActionIcon('Motion mode'), navLabel('Motion mode'), menuActionKey('Alt M'));
   menuMotion.addEventListener('click', () => {
     more.open = false;
     motionButton.click();
@@ -517,30 +633,17 @@ function mount() {
 
   requestAnimationFrame(relayoutNav);
   document.fonts?.ready?.then(relayoutNav).catch(() => {});
-  if (document.body.dataset.core !== 'off') installShellLauncher();
+  if (document.body.dataset.core !== 'off' && !document.querySelector('[data-ws-dock]')) installShellLauncher();
 }
 
 // The shell is a lazy feature. Its launcher is tiny and always ready; the
 // session code and the full CSS are requested only after the first intent.
-let shellPromise = null;
-let shellApi = null;
-function loadShell() {
-  shellPromise ??= import('./code-terminal.js').then(module => {
-    shellApi = module.mountTerminal();
-    return shellApi;
-  }).catch(error => {
-    shellPromise = null;
-    throw error;
-  });
-  return shellPromise;
-}
-
 function installShellLauncher() {
   if (document.getElementById('cf-term-launch')) return;
   if (!document.querySelector('#cf-term-launch-style')) {
     const style = document.createElement('style');
     style.id = 'cf-term-launch-style';
-    style.textContent = `.cf-term-launch{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:47;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border:1px solid #35505c;border-radius:999px;background:linear-gradient(140deg,rgba(12,24,30,.94),rgba(8,16,22,.96));color:#9fe9d1;box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(10px);font:750 9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;opacity:.84;transition:opacity .15s,border-color .15s,background .15s}.cf-term-launch:hover,.cf-term-launch:focus-visible{opacity:1;border-color:#5c8d88;background:#10251f;outline:2px solid #9fe9d1;outline-offset:2px}.cf-term-launch[aria-expanded=true]{opacity:1;border-color:#5c8d88;background:#10251f}.cf-term-launch-glyph{font:800 12px/1 ui-monospace,monospace;letter-spacing:-.09em;color:#b9f7e4}.cf-term-launch-label{white-space:nowrap}.cf-term-launch-kbd{padding:2px 4px;border:1px solid #36515a;border-radius:3px;color:#7f9da1;font:500 8px/1 ui-monospace,monospace;letter-spacing:0}.cf-term-launch:hover .cf-term-launch-kbd{color:#afd8cf}@media(max-width:1100px){body.studio-page .cf-term-launch{bottom:52px}}@media(max-width:560px){.cf-term-launch{width:34px;height:34px;padding:0;justify-content:center;gap:0;left:10px;bottom:max(12px,env(safe-area-inset-bottom))}.cf-term-launch-label,.cf-term-launch-kbd{display:none}.cf-term-launch-glyph{font-size:13px}}@media(prefers-reduced-motion:reduce){.cf-term-launch{transition:none}}`;
+    style.textContent = `body:not(.learn-page) .cf-term-launch{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:47;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border:1px solid #35505c;border-radius:999px;background:linear-gradient(140deg,rgba(12,24,30,.94),rgba(8,16,22,.96));color:#9fe9d1;box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(10px);font:750 9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;opacity:.84;transition:opacity .15s,border-color .15s,background .15s}body:not(.learn-page) .cf-term-launch:hover,body:not(.learn-page) .cf-term-launch:focus-visible{opacity:1;border-color:#5c8d88;background:#10251f;outline:2px solid #9fe9d1;outline-offset:2px}body:not(.learn-page) .cf-term-launch[aria-expanded=true]{opacity:1;border-color:#5c8d88;background:#10251f}body:not(.learn-page) .cf-term-launch-glyph{font:800 12px/1 ui-monospace,monospace;letter-spacing:-.09em;color:#b9f7e4}body:not(.learn-page) .cf-term-launch-label{white-space:nowrap}body:not(.learn-page) .cf-term-launch-kbd{padding:2px 4px;border:1px solid #36515a;border-radius:3px;color:#7f9da1;font:500 8px/1 ui-monospace,monospace;letter-spacing:0}body:not(.learn-page) .cf-term-launch:hover .cf-term-launch-kbd{color:#afd8cf}@media(max-width:1100px){body.studio-page .cf-term-launch{bottom:52px}}@media(max-width:560px){body:not(.learn-page) .cf-term-launch{width:34px;height:34px;padding:0;justify-content:center;gap:0;left:10px;bottom:max(12px,env(safe-area-inset-bottom))}body:not(.learn-page) .cf-term-launch-label,body:not(.learn-page) .cf-term-launch-kbd{display:none}body:not(.learn-page) .cf-term-launch-glyph{font-size:13px}}@media(prefers-reduced-motion:reduce){body:not(.learn-page) .cf-term-launch{transition:none}}`;
     document.head.append(style);
   }
   const launch = document.createElement('button');

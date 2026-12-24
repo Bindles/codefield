@@ -61,7 +61,7 @@ async function mountOnce(status) {
 
   const styles = document.createElement('link');
   styles.rel = 'stylesheet';
-  styles.href = new URL('./free-ai-nudge.css?v=20261215-1', import.meta.url).href;
+  styles.href = new URL('./free-ai-nudge.css?v=20261219-2', import.meta.url).href;
   document.head.append(styles);
 
   const nudge = document.createElement('aside');

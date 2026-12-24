@@ -9,6 +9,7 @@ import {analyzeCode} from '../src/smart-errors.js';
 import {debugReport, languageLabel} from './debug-ladder.js';
 import {contextObject, offlineKnowledgeReply, resetOfflineSession} from './offline-knowledge.js';
 import {glossaryAnswer} from './offline-glossary.js';
+import {coachLadderBrief} from './coach-ladder.js';
 
 export const OFFLINE_PROVIDER = Object.freeze({
   id: 'offline',
@@ -196,6 +197,72 @@ function nextEvidence(context, failure) {
   return 'Run the smallest input and compare the observed value with the value you expected.';
 }
 
+function unclosedQuoteRow(structure) {
+  for (const row of structure.rows) {
+    let quote = '';
+    let escaped = false;
+    for (let index = 0; index < row.text.length; index += 1) {
+      const char = row.text[index];
+      if (escaped) { escaped = false; continue; }
+      if (char === '\\') { escaped = true; continue; }
+      if (quote) {
+        if (char === quote) quote = '';
+        continue;
+      }
+      if (!row.text.trim().startsWith('#') && char === '/' && row.text[index + 1] === '/') break;
+      if (char === "'" || char === '"') quote = char;
+    }
+    if (quote) return {row, quote};
+  }
+  return null;
+}
+
+// Turn a syntax diagnostic into one concrete edit the learner can run. The
+// diagnostic already locates the unclosed opener; only synthesize a line when
+// the repair is mechanical and visible in the excerpt.
+function runnableFix(context, failure, structure) {
+  const report = failure?.report;
+  if (!report || !structure?.active?.length) return '';
+  const language = structure.language || '';
+  const fence = '```' + (language ? language + '\n' : '\n');
+  const quote = unclosedQuoteRow(structure);
+  if (quote) {
+    const trimmed = quote.row.text.trimEnd();
+    const corrected = /[)\]};,]$/.test(trimmed)
+      ? trimmed.replace(/([)\]}]?)([;,]?)$/, quote.quote + '$1$2')
+      : trimmed + quote.quote;
+    return `Add the missing closing \`${quote.quote}\` on line ${quote.row.number}, then run it again.\n\n${fence}${corrected}\n\`\`\``;
+  }
+  const open = /the `([(\[{])` opened on line (\d+) is never closed/i.exec(report.help?.[0] || report.title || '');
+  if (open) {
+    const close = {'(': ')', '[': ']', '{': '}'}[open[1]];
+    const lineNumber = Number(open[2]);
+    const row = structure.rows[lineNumber - 1];
+    const trimmed = row?.text.trimEnd() || '';
+    if (close && trimmed && !trimmed.endsWith(close) && !/(^|[^:])\/\/\s/.test(trimmed) && !trimmed.startsWith('#')) {
+      const corrected = trimmed + close;
+      return `Add the missing \`${close}\` at the end of line ${lineNumber}, then run it again.\n\n${fence}${corrected}\n\`\`\``;
+    }
+  }
+  if (report.hint) return `Next action: ${clip(report.hint, 320)}`;
+  return '';
+}
+
+function ladderLine(context) {
+  const ladder = context?.ladder;
+  if (!ladder || typeof ladder !== 'object') return '';
+  const given = Math.max(0, Math.trunc(Number(ladder.given) || 0));
+  const attempts = Math.max(0, Math.trunc(Number(ladder.attempts) || 0));
+  const revealed = ladder.revealed === true;
+  if (!given && !attempts) return '';
+  const next = given >= 4 ? 'All ladder levels are shown.' : coachLadderNextLevel(given);
+  return `Ladder: ${coachLadderBrief({given, attempts, revealed})}\nNext: ${next}`;
+}
+
+function coachLadderNextLevel(given) {
+  return ['clarify', 'point', 'plan', 'reveal'][given] || 'done';
+}
+
 function contextualHint(context, failure, findings, structure) {
   if (failure) {
     const where = failureLocation(failure) || (failure.result ? 'the failing example' : 'the first reported failure');
@@ -266,7 +333,8 @@ function diagnoseBody(context, failure, findings, structure) {
   const likely = report.title
     ? `The first thing to test is **${clip(report.title, 180)}**.`
     : 'The first thing to test is the value used by the failing operation.';
-  return `### What was observed\n\n${observed}\n\n### Most likely next check\n\n${likely} ${nextEvidence(context, failure)}`;
+  const fix = runnableFix(context, failure, structure);
+  return `### What was observed\n\n${observed}\n\n### Most likely next check\n\n${likely}${fix ? `\n\n${fix}` : ` ${nextEvidence(context, failure)}`}`;
 }
 
 function complexityBody(structure) {
@@ -349,7 +417,10 @@ function clarityBody(structure) {
 }
 
 function nextBody(context, structure, findings, failure) {
-  if (failure) return `### Next move\n\nFix the failure first. ${contextualHint(context, failure, findings, structure)}`;
+  if (failure) {
+    const fix = runnableFix(context, failure, structure);
+    return `### Next move\n\nFix the failure first. ${contextualHint(context, failure, findings, structure)}${fix ? `\n\n${fix}` : ''}`;
+  }
   if (findings.length) return `### Next move\n\nStart with the local strict check on **line ${findings[0].line}**: ${clip(findings[0].title, 180)}. ${clip(findings[0].fix || findings[0].message, 240)}`;
   if (structure.functionNames.length) return `### Next move\n\nCall **${structure.functionNames[0]}** with the smallest valid input and write the expected result down. Then change one line and compare the result again.`;
   if (structure.active.length) return '### Next move\n\nName the value this code should produce for one concrete input. Run that case before adding another feature.';
@@ -386,7 +457,7 @@ export function offlineTaskForLabel(label = '', question = '') {
     [/syntax lesson|syntax/i, 'syntax'],
     [/go deeper|subtle/i, 'deeper'],
     [/recommend|which problem/i, 'recommend'],
-    [/why.*fail|failing|debug|find a bug|error|diagnos|broken|wrong|how.*fix/i, 'diagnose'],
+    [/why.*fail|failing|failed|failure|debug|find a bug|error|diagnos|broken|wrong|how.*fix|what.*wrong|syntaxerror|missing .*[)\]}]/i, 'diagnose'],
     [/review|check my|what works/i, 'review'],
     [/quiz/i, 'quiz'],
     [/recap|summar/i, 'recap'],
@@ -402,7 +473,7 @@ export function offlineTaskForLabel(label = '', question = '') {
   // knowledge, not reporting a failure in the current workspace. Keep the
   // broad diagnosis words for button labels and for a real failure report.
   const questionPatterns = patterns.map(([pattern, task]) => task === 'diagnose'
-    ? [/why.*fail|failing|failed|find a bug|what(?:'s| is) wrong|broken|how (?:do|can) i fix (?:this|my)|diagnos(?:e|is) (?:this|my)|stack trace|traceback/i, task]
+    ? [/why.*fail|failing|failed|failure|find a bug|what(?:'s| is) wrong|broken|how (?:do|can) i fix (?:this|my)|diagnos(?:e|is) (?:this|my)|stack trace|traceback/i, task]
     : [pattern, task]);
   return find(label) || find(question, questionPatterns);
 }
@@ -471,12 +542,17 @@ export function offlineReply({question = '', label = '', task = 'chat', context 
   const analysis = code ? analyzeCode({code, language: structure.language}) : {findings: [], total: 0};
   const findings = Array.isArray(analysis.findings) ? analysis.findings : [];
   const failure = failureOf(contextValue, includeCode !== false);
-  const intent = intentFor(task, question || lastUserMessage(messages), label);
+  const requestedIntent = intentFor(task, question || lastUserMessage(messages), label);
   const hasCode = structure.active.length > 0;
+  const intent = failure && failure.report?.code !== 'CF-TEST' && (requestedIntent === 'explain' || requestedIntent === 'chat')
+    ? 'diagnose'
+    : requestedIntent;
   let body = '';
 
   if (intent === 'hint') {
-    body = `### One next step\n\n${contextualHint(contextValue, failure, findings, structure)}${failure ? `\n\n${evidenceLine(failure)}` : ''}`;
+    const hintLadder = ladderLine(contextValue);
+    const fix = failure ? runnableFix(contextValue, failure, structure) : '';
+    body = `### One next step\n\n${hintLadder ? `${hintLadder}\n\n` : ''}${contextualHint(contextValue, failure, findings, structure)}${fix ? `\n\n${fix}` : ''}${failure ? `\n\n${evidenceLine(failure)}` : ''}`;
   } else if (intent === 'diagnose') {
     body = diagnoseBody(contextValue, failure, findings, structure);
   } else if (intent === 'review') {

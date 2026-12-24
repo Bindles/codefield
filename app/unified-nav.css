@@ -1,6 +1,9 @@
 .unified-nav{display:flex!important;align-items:center;gap:3px;min-width:0;overflow:visible!important;flex-wrap:nowrap}
+body:not(.learn-page) .brain-launch{position:fixed;right:20px;bottom:max(18px,env(safe-area-inset-bottom));z-index:48;padding:12px 17px;border:1px solid #c6a8ff;border-radius:24px;background:linear-gradient(120deg,#d6b8ff,#b5f2df);color:#241333;box-shadow:0 6px 30px #0007;font:750 13px system-ui;cursor:pointer}
+body.coach-open .brain-launch{display:none}
 .unified-links{display:flex;align-items:center;gap:3px;min-width:0}
 .unified-more{position:relative;flex:none;margin:0}
+body > header.unified-header{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
 body > header.unified-header .unified-nav{flex:1 1 0!important;min-width:0!important;margin-right:0!important}
 body > header.unified-header .unified-links{flex:1 1 auto!important;min-width:0!important;overflow:hidden!important}
 body > header.unified-header .unified-more-groups a.nav-in-rail{display:none}
@@ -12,6 +15,32 @@ body > header.unified-header .unified-more .is-searching .unified-more-groups a.
 .unified-more a{padding:8px 10px;color:#e7f3ef;text-decoration:none;font-size:.9rem;border-radius:5px}
 .unified-more a:hover,.unified-more a:focus-visible{background:#30453f}
 .unified-nav :focus-visible{outline:2px solid #f8cf81;outline-offset:2px}
+
+/* FLOW06: one stroke icon system, one focus ring and one current treatment for
+   every shared navigation entry. Icons are decorative; the visible label keeps
+   the link's accessible name. */
+.unified-nav .unified-nav-icon{display:block;flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.9;pointer-events:none}
+.unified-nav .unified-nav-label{min-width:0;white-space:nowrap}
+body > header.unified-header .unified-nav :is(a, summary){display:inline-flex!important;align-items:center!important;gap:6px!important}
+body > header.unified-header .unified-more > div :is(a, button){gap:7px!important}
+body > header.unified-header .unified-more > div :is(a, button) .unified-nav-label{min-width:0}
+body > header.unified-header .unified-more > div .unified-nav-icon{width:15px;height:15px;opacity:.84}
+body > header.unified-header .unified-more > div :is(a:hover, a[aria-current="page"], button:hover, button:focus-visible) .unified-nav-icon{opacity:1}
+body > header.unified-header .unified-more-display-icon .unified-nav-icon{width:15px;height:15px;opacity:1}
+body > header.unified-header .unified-more > summary .unified-nav-icon{opacity:.9}
+body > header.unified-header .unified-more > summary.is-current .unified-nav-icon{opacity:1}
+body > header.unified-header :is(a, button, summary, input, select, textarea):focus-visible{outline:2px solid #f8cf81!important;outline-offset:2px!important;box-shadow:0 0 0 3px rgba(248,207,129,.22)!important;border-radius:7px}
+@keyframes cf-nav-menu-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion="off"]) body > header.unified-header .unified-more[open] > div{animation:cf-nav-menu-in .16s cubic-bezier(.2,.7,.2,1) both}
+  html:not([data-motion="off"]) .unified-nav :is(a, summary){transition:background-color .14s ease, color .14s ease}
+}
+@media (prefers-reduced-motion:reduce){
+  body > header.unified-header .unified-more[open] > div{animation:none!important}
+  .unified-nav *, .unified-nav :is(a, summary){animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+html[data-motion="off"] body > header.unified-header .unified-more[open] > div{animation:none!important}
+html[data-motion="off"] .unified-nav *, html[data-motion="off"] .unified-nav :is(a, summary){animation:none!important;transition:none!important}
 
 /* Grouped workspace launcher. The workspace links sit above the destination
    sections; search filters every link and folds empty sections away. */
@@ -209,3 +238,14 @@ body.learn-page .cf-update-ready{bottom:calc(76px + env(safe-area-inset-bottom,0
 @media(min-width:600px){.cf-update-ready{left:auto;right:18px;transform:none}}
 
 
+
+
+/* Shared header entries: Search and Paths load their dialogs on demand. */
+body > header.unified-header .unified-entry{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:7px 10px;border:1px solid var(--ui-line,#35505c);border-radius:999px;background:var(--ui-panel,#12211c);color:var(--ui-text,#e2f4e9);font:700 11px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+body > header.unified-header .unified-entry:hover{background:#23322d;border-color:#567d6d;color:var(--ui-text,#e2f4e9)}
+body > header.unified-header .unified-entry:focus-visible{outline:2px solid var(--motion-accent,#a8ecd3);outline-offset:2px}
+body > header.unified-header .unified-entry-icon{font-size:14px;line-height:1;color:#9fe9d1}
+body > header.unified-header .unified-entry-kbd{padding:2px 4px;border:1px solid #36515a;border-radius:4px;color:#7f9da1;font:500 8.5px/1 var(--mono,ui-monospace,monospace);letter-spacing:0}
+@media(max-width:1360px){body > header.unified-header .unified-entry-kbd{display:none}}
+@media(max-width:760px){body > header.unified-header .unified-entry{padding:8px 9px;min-height:38px}}
+@media(max-width:700px){body > header.unified-header .unified-entry-label{display:none}body > header.unified-header .unified-entry{padding:0 10px;min-height:38px}}

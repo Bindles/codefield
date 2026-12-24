@@ -20,7 +20,10 @@ export function mountShell(markup, root = document) {
     else if (node.classList.contains('panel-bar')) panel && panel.insertBefore(node, panel.firstChild);
     else if (node.classList.contains('editor-foot')) panel && panel.append(node);
     else if (node.classList.contains('editor-tools') || node.id === 'find-bar') editor && panel && panel.insertBefore(node, editor);
-    else if (node.id === 'start-flow-host') workspace && layout && workspace.insertBefore(node, layout);
+    else if (node.id === 'start-flow-host') {
+      // The static shell may already carry the first-paint Continue host.
+      if (!root.querySelector('#start-flow-host')) workspace && layout && workspace.insertBefore(node, layout);
+    }
     else if (node.classList.contains('learning-shortcuts')) workspace && workspace.prepend(node);
     else if (node.id === 'problem-picker') workspace && layout && workspace.insertBefore(node, layout);
     else if (node.classList.contains('output-panel')) visualizer && visualizer.append(node);
