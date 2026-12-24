@@ -5,6 +5,7 @@ import {
   parseSqlResult,
   renderSqlResultTable,
   runSqlCell,
+  runSqlScript,
   mountSqlCell,
   SQL_CELL_DEFAULT_SQL
 } from '../app/sql-cell.js';
@@ -212,6 +213,48 @@ test('runSqlCell reports worker errors without throwing', async () => {
   assert.equal(result.ok, false);
   assert.match(result.error, /syntax error/);
   assert.equal(worker.terminated, true);
+});
+
+test('runSqlScript sends setup and statements, then terminates the worker', async () => {
+  const worker = new FakeWorker((self, message) => {
+    setTimeout(() => self.onmessage?.({
+      data: {
+        type: 'result', id: message.id, ok: true,
+        outcomes: [{ ok: true, columns: ['answer'], rows: [[1]], rowCount: 1 }, { ok: true, columns: [], rows: [], rowCount: 0 }]
+      }
+    }), 0);
+  });
+  const result = await runSqlScript('SELECT 1 AS answer;\nCREATE TABLE t(x);', {
+    setup: 'CREATE TABLE seed(x);',
+    workerFactory: () => worker
+  });
+  assert.equal(worker.message.type, 'run-script');
+  assert.equal(worker.message.setup, 'CREATE TABLE seed(x);');
+  assert.deepEqual(worker.message.statements.map(statement => statement.sql), ['SELECT 1 AS answer;', 'CREATE TABLE t(x);']);
+  assert.deepEqual(worker.message.statements.map(statement => statement.line), [1, 2]);
+  assert.equal(result.ok, true);
+  assert.equal(result.outcomes.length, 2);
+  assert.equal(worker.terminated, true);
+});
+
+test('runSqlScript reports worker errors and timeouts without throwing', async () => {
+  const errorWorker = new FakeWorker((self, message) => {
+    self.onmessage?.({data: {type: 'error', id: message.id, error: 'near "bad": syntax error'}});
+  });
+  const failed = await runSqlScript('bad sql', {workerFactory: () => errorWorker});
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /syntax error/);
+  assert.equal(errorWorker.terminated, true);
+
+  const timeoutWorker = new FakeWorker(() => {});
+  const timedOut = await runSqlScript('WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM x) SELECT * FROM x;', {
+    timeoutMs: 50,
+    workerFactory: () => timeoutWorker,
+    now: () => 0
+  });
+  assert.equal(timedOut.ok, false);
+  assert.equal(timedOut.timedOut, true);
+  assert.equal(timeoutWorker.terminated, true);
 });
 
 test('mountSqlCell renders a working UI and keeps data as text', async () => {

@@ -349,6 +349,20 @@ export async function handleApi(req, res, url) {
       const result = await listModels(String(body.provider || 'ollama'), { baseUrl: body.baseUrl, apiKey: body.apiKey });
       return json(res, 200, result);
     }
+    if (path === '/api/ai/hosted' && req.method === 'POST') {
+      const { hostedBrainReply } = await import('./hosted-brain.js');
+      const body = await readBody(req);
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      res.on('close', cancel);
+      try {
+        const text = await hostedBrainReply(body, controller.signal);
+        if (!res.destroyed) return json(res, 200, {text});
+      } finally {
+        res.off('close', cancel);
+      }
+      return;
+    }
     if (path === '/api/ai/chat' && req.method === 'POST') {
       return await chat(req, res);
     }

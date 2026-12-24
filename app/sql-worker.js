@@ -29,12 +29,37 @@ function loadSql() {
   return sqlPromise;
 }
 
+async function runScript(id, data) {
+  const SQL = await loadSql();
+  const db = new SQL.Database();
+  try {
+    db.exec('PRAGMA foreign_keys = ON;');
+    const setup = String(data.setup ?? '');
+    if (setup.trim()) db.exec(setup);
+    const outcomes = [];
+    for (const statement of Array.isArray(data.statements) ? data.statements : []) {
+      try {
+        outcomes.push({ok: true, exec: db.exec(String(statement.sql ?? ''))});
+      } catch (error) {
+        outcomes.push({ok: false, error: String(error?.message || error || 'The SQL statement failed.').slice(0, 500)});
+      }
+    }
+    self.postMessage({type: 'result', id, ok: true, outcomes});
+  } finally {
+    db.close();
+  }
+}
+
 self.onmessage = async event => {
   const data = event && typeof event === 'object' ? event.data : null;
-  if (!data || data.type !== 'run') return;
+  if (!data || (data.type !== 'run' && data.type !== 'run-script')) return;
   const id = data.id;
-  const sql = String(data.sql ?? '');
   try {
+    if (data.type === 'run-script') {
+      await runScript(id, data);
+      return;
+    }
+    const sql = String(data.sql ?? '');
     const SQL = await loadSql();
     const db = new SQL.Database();
     try {

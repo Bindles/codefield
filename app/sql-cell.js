@@ -4,6 +4,8 @@
 // module exports pure parsing and table rendering so Node tests can cover the
 // result shape without a browser. No SQL text or result leaves the tab.
 
+import { splitSqlStatements } from './sql-script.js';
+
 export const SQL_CELL_DEFAULT_SQL = [
   'CREATE TABLE scores (name TEXT, score INTEGER);',
   "INSERT INTO scores VALUES ('Ada', 42), ('Lin', 38), ('Sam', 31);",
@@ -296,6 +298,84 @@ export function runSqlCell(sql, options = {}) {
       worker.postMessage({type: 'run', id, sql: text});
     } catch (error) {
       finish({ok: false, error: String(error?.message || error || 'The SQL query could not be sent.')});
+    }
+  });
+}
+
+/**
+ * Run several SQL statements in one fresh worker database. Each statement
+ * returns its raw sql.js db.exec result or its error so the caller can show
+ * every statement's output, not only the last statement.
+ */
+export function runSqlScript(sql, options = {}) {
+  const statements = splitSqlStatements(sql);
+  const timeoutMs = Number.isFinite(options.timeoutMs)
+    ? Math.min(60_000, Math.max(50, Math.trunc(options.timeoutMs)))
+    : 5000;
+  const workerUrl = options.workerUrl || './sql-worker.js';
+  const factory = typeof options.workerFactory === 'function'
+    ? options.workerFactory
+    : (typeof Worker !== 'undefined' ? (url, config) => new Worker(url, config) : null);
+  if (!factory) {
+    return Promise.resolve({ ok: false, outcomes: [], error: 'This browser cannot start a SQL worker.' });
+  }
+
+  const id = `sql-script-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let worker = null;
+  let settled = false;
+  let timer = 0;
+  let detachMessage = () => {};
+  let detachError = () => {};
+
+  return new Promise(resolve => {
+    function finish(result) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      detachMessage();
+      detachError();
+      try { worker?.terminate?.(); } catch {}
+      resolve({
+        ok: result.ok !== false,
+        outcomes: Array.isArray(result.outcomes) ? result.outcomes : [],
+        error: typeof result.error === 'string' ? result.error : '',
+        timedOut: result.timedOut === true
+      });
+    }
+
+    try {
+      worker = factory(workerUrl, {name: 'codefield-sql-cell'});
+    } catch (error) {
+      finish({ok: false, error: String(error?.message || error || 'The SQL worker could not start.')});
+      return;
+    }
+    if (!worker || typeof worker.postMessage !== 'function') {
+      finish({ok: false, error: 'The SQL worker did not provide a message port.'});
+      return;
+    }
+
+    detachMessage = attachListener(worker, 'message', event => {
+      const data = event && typeof event === 'object' && 'data' in event ? event.data : event;
+      if (!data || typeof data !== 'object') return;
+      if (data.id && data.id !== id) return;
+      if (data.type === 'error' || data.ok === false) {
+        finish({ok: false, error: String(data.error || 'The SQL script failed.')});
+        return;
+      }
+      finish(data);
+    });
+    detachError = attachListener(worker, 'error', event => {
+      finish({ok: false, error: String(event?.message || event || 'The SQL worker failed to start.')});
+    });
+
+    timer = setTimeout(() => {
+      finish({ok: false, timedOut: true, error: `Query stopped after ${timeoutMs} ms.`});
+    }, timeoutMs);
+
+    try {
+      worker.postMessage({ type: 'run-script', id, setup: String(options.setup ?? ''), statements });
+    } catch (error) {
+      finish({ok: false, error: String(error?.message || error || 'The SQL script could not be sent.')});
     }
   });
 }

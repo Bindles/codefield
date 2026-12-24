@@ -41,6 +41,15 @@ self.onmessage = async ({data}) => {
       }
       observe.result = (line,reads,value) => { observe(line,'return',reads,value); return value; };
       observe.test = (line,reads,value) => { observe(line,'condition',reads,Boolean(value)); return value; };
+      // Keep iterator callbacks (map/filter/forEach/...) behaving the same and
+      // record the value each callback produced, matching app/trace.js.
+      observe.wrap = (line,names,outer,callback) => function(...args) {
+        const reads = [...(Array.isArray(outer) ? outer : []), ...names.map((name,index) => [name,() => args[index]])];
+        const value = callback.apply(this,args);
+        observe(line,'iteration',reads,value);
+        return value;
+      };
+      observe.throwError = (line,error) => error;
       const result = new Function(data.probe,'self',data.code);
       result(observe,{postMessage:report => self.postMessage({report,steps,omitted})});
       return;

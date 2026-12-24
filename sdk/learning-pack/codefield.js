@@ -15,6 +15,12 @@ import {
 
 const CONTENT_PACK_FORMAT = 'codefield-content-pack';
 const PROBLEM_PACK_FORMAT = 'codefield-problem-pack';
+const V2_TUTORIAL_FIELDS = ['conceptIds', 'prerequisites', 'steps', 'traceFixtures', 'practice', 'hints', 'variants'];
+const V2_PACK_FIELDS = ['concepts', 'projects', 'media', 'review'];
+
+function nonEmptyList(value) {
+  return Array.isArray(value) && value.length > 0 ? value : undefined;
+}
 
 function requireFunction(value, name) {
   if (typeof value !== 'function') throw new TypeError(name + ' must be a function');
@@ -132,27 +138,33 @@ export function createCodefieldAdapter(dependencies) {
       tags: [],
       authors: [],
       metadata: { importedFrom: contentPackFormat, sourceId: source.id },
-      tutorials: source.tutorials.map(tutorial => ({
-        id: tutorial.id,
-        title: tutorial.title,
-        summary: tutorial.summary,
-        language: tutorial.language,
-        level: tutorial.level,
-        minutes: tutorial.minutes,
-        tags: [...tutorial.tags],
-        objectives: [...tutorial.objectives],
-        prerequisites: [],
-        sections: tutorial.sections.map(section => ({ ...section })),
-        checkpoint: tutorial.checkpoint ? {
-          ...tutorial.checkpoint,
-          expect: { ...tutorial.checkpoint.expect },
-          hints: [...tutorial.checkpoint.hints]
-        } : null,
-        problem: tutorial.problem || null,
-        problems: tutorial.problem ? [tutorial.problem] : [],
-        references: [],
-        metadata: {}
-      })),
+      tutorials: source.tutorials.map(tutorial => {
+        const draftTutorial = {
+          id: tutorial.id,
+          title: tutorial.title,
+          summary: tutorial.summary,
+          language: tutorial.language,
+          level: tutorial.level,
+          minutes: tutorial.minutes,
+          tags: [...tutorial.tags],
+          objectives: [...tutorial.objectives],
+          prerequisites: [],
+          sections: tutorial.sections.map(section => ({ ...section })),
+          checkpoint: tutorial.checkpoint ? {
+            ...tutorial.checkpoint,
+            expect: { ...tutorial.checkpoint.expect },
+            hints: [...tutorial.checkpoint.hints]
+          } : null,
+          problem: tutorial.problem || null,
+          problems: tutorial.problem ? [tutorial.problem] : [],
+          references: [],
+          metadata: {}
+        };
+        for (const key of V2_TUTORIAL_FIELDS) {
+          if (nonEmptyList(tutorial[key])) draftTutorial[key] = tutorial[key];
+        }
+        return draftTutorial;
+      }),
       problems: source.problems.map(problem => ({
         ...problem,
         constraints: problem.constraints || [],
@@ -164,6 +176,9 @@ export function createCodefieldAdapter(dependencies) {
       paths,
       glossary: []
     };
+    for (const key of V2_PACK_FIELDS) {
+      if (nonEmptyList(source[key])) draft[key] = source[key];
+    }
     try {
       return defineLearningPack(draft);
     } catch (error) {
@@ -231,7 +246,7 @@ export function createCodefieldAdapter(dependencies) {
       }];
     }
 
-    return defineContentPack({
+    const native = {
       id: pack.id,
       title: pack.title,
       description: pack.description,
@@ -246,7 +261,7 @@ export function createCodefieldAdapter(dependencies) {
           expect: { ...tutorial.checkpoint.expect },
           hints: [...tutorial.checkpoint.hints]
         } : null;
-        return {
+        const output = {
           id: tutorial.id,
           title: tutorial.title,
           summary: tutorial.summary,
@@ -259,9 +274,17 @@ export function createCodefieldAdapter(dependencies) {
           checkpoint,
           problem: tutorial.problems[0] || null
         };
+        for (const key of V2_TUTORIAL_FIELDS) {
+          if (nonEmptyList(tutorial[key])) output[key] = tutorial[key];
+        }
+        return output;
       }),
       paths
-    });
+    };
+    for (const key of V2_PACK_FIELDS) {
+      if (nonEmptyList(pack[key])) native[key] = pack[key];
+    }
+    return defineContentPack(native);
   }
 
   /** Export only the problem shape, for the existing Practice importer. */

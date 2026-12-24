@@ -10,6 +10,13 @@ function traced(source,...args) {
   }
   take.result=(line,reads,value)=>{take(line,'return',reads);return value;};
   take.test=(line,reads,value)=>{take(line,'condition',reads);return value;};
+  take.wrap=(line,names,outer,callback)=>function(...args){
+    const reads=[...(Array.isArray(outer)?outer:[]),...names.map((name,index)=>[name,()=>args[index]])];
+    const value=callback.apply(this,args);
+    take(line,'iteration',reads);
+    return value;
+  };
+  take.throwError=(line,error)=>error;
   return {value:new Function(probe,code+'\nreturn solve')(take)(...args),steps};
 }
 test('replays repeated source lines, conditions and early returns without reevaluating expressions',()=>{
