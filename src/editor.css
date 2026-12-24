@@ -2,6 +2,9 @@
 .code-editor:focus-within { outline: 2px solid var(--cf-7aa2ff,#7aa2ff); outline-offset: 2px; }
 .code-input, .code-highlight { box-sizing: border-box; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 1rem; border: 0; font: 1rem/1.6 ui-monospace, monospace; letter-spacing: normal; tab-size: 2; white-space: pre; overflow: auto; }
 .code-input { display: block; resize: none; color: var(--cf-e5ecf8,#e5ecf8); background: transparent; outline: none; }
+/* Switching between the highlight layer and plain typing/fallback text must
+   be visible in the same frame; a motion rule must never transition color. */
+.code-editor .code-input, .code-editor .code-highlight { transition: none !important; }
 .code-highlight { color: var(--cf-e5ecf8,#e5ecf8); pointer-events: none; scrollbar-width: none; }
 .code-highlight::-webkit-scrollbar { display: none; }
 .code-editor--highlighted .code-input { color: transparent; caret-color: var(--cf-ffffff,#fff); }
@@ -911,3 +914,23 @@ html[data-editor-theme] .tok-effect { color: var(--editor-comment, #91a2b9); }
 }
 
 .code-highlight .code-linked-selection {background:rgba(116,153,255,.44);box-shadow:inset 0 -2px #a8caff;border-radius:2px}
+
+/* Never leave transparent text over an empty, stale or unavailable highlight
+   layer. These selectors must outrank the route-level transparency rules. */
+html body .code-editor.code-editor--highlighted:is(.code-editor--plain,.code-editor--typing) textarea.code-input {
+  color: var(--editor-foreground, var(--cf-e5ecf8, #e5ecf8)) !important;
+  -webkit-text-fill-color: var(--editor-foreground, var(--cf-e5ecf8, #e5ecf8)) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+html body .code-editor.code-editor--highlighted:is(.code-editor--plain,.code-editor--typing) .code-highlight {
+  display: none !important;
+  visibility: hidden !important;
+}
+@media (forced-colors: active) {
+  html body .code-editor.code-editor--highlighted textarea.code-input,
+  html body .code-editor.code-editor--highlighted:is(.code-editor--plain,.code-editor--typing) textarea.code-input {
+    color: CanvasText !important;
+    -webkit-text-fill-color: CanvasText !important;
+  }
+}

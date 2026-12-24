@@ -8,10 +8,9 @@
   body.playground-page #run { background: #b9a3f7 !important; border-color: #d6c5ff !important; color: #1b1230 !important; box-shadow: 0 1px 3px #0003 !important; }
   body.playground-page #run:not(:disabled):hover { background: #cbb9ff !important; color: #1b1230 !important; box-shadow: 0 2px 14px #b9a3f729 !important; }
   body.playground-page .code-editor:focus-within { box-shadow: inset 0 0 0 1px #c9b6ff55 !important; }
-  .editor-panel > .panel-bar, .editor-tools, .editor-foot, .code-map,
-  .method-dock, .method-dock-bar, .method-explorer-head, .selected-filter,
-  .playground-visualizer, .live-preview-tabs, .live-preview > .panel-bar,
-  .value-flow, .flow-head, .method-reader, .method-reader-head, .compact-runner-head {
+  .editor-tools, .method-dock, .method-dock-bar, .selected-filter,
+  .live-preview > .panel-bar, .value-flow, .flow-head, .method-reader,
+  .method-reader-head, .compact-runner-head {
     background: var(--field-panel) !important;
     color: var(--field-text) !important;
     border-color: var(--field-line) !important;
@@ -212,10 +211,6 @@
       height: 100% !important; min-height: 0 !important; max-height: none !important;
       width: 100% !important; min-width: 0 !important; max-width: none !important;
     }
-    .editor-panel > .panel-bar {
-      height: 56px !important; min-height: 56px !important;
-      padding: 0 14px !important; border-bottom: 1px solid var(--field-line) !important;
-    }
     #file-name { font: 600 14px var(--field-mono) !important; color: var(--field-text) !important; }
     #lang-dot { width: 11px !important; height: 11px !important; border-radius: 3px !important; transform: rotate(45deg); background: #ff806f !important; box-shadow: none !important; margin: 0 5px; }
     .editor-panel .actions { gap: 10px !important; }
@@ -231,12 +226,6 @@
     .editor-current-value span, .code-map-head .section-label { font-size: 11px !important; font-weight: 600 !important; letter-spacing: .065em !important; }
     .editor-current-value code, .map-chip { font: 500 13px/1.4 var(--field-mono) !important; }
     .editor-current-value small { display: none !important; }
-    .editor-foot {
-      display: flex !important; min-height: 38px !important; align-items: center !important;
-      gap: 16px !important; justify-content: flex-start !important; padding: 0 16px !important;
-      border-top: 1px solid var(--field-line) !important;
-      color: var(--field-soft) !important; font: 12px var(--field-sans) !important;
-    }
     .editor-foot > :last-child { margin-left: auto; }
     .editor-foot kbd { font: 11px var(--field-mono); border: 1px solid var(--field-edge); border-radius: 4px; padding: 2px 4px; }
     .pad-position { font: 12px var(--field-mono) !important; }
@@ -247,7 +236,7 @@
     .method-list-empty { border-color: var(--field-edge) !important; font: 14px/1.5 var(--field-sans) !important; color: var(--field-muted) !important; }
     .code-map-badge { font-size: 10px !important; }
     .map-chip { height: 29px !important; padding-inline: 9px !important; }
-    .method-rail { gap: 0 !important; background: none !important; border: 0 !important; }
+    .method-rail { gap: 0 !important; }
     .value-flow {
       flex: none !important; height: auto !important; max-height: max(202px,32%) !important;
       padding: 0 14px 12px !important; margin-bottom: var(--gap) !important;
@@ -265,10 +254,6 @@
     .flow-step:last-child code { color: var(--field-mint) !important; }
     .flow-step::before { background: var(--field-blue) !important; }
     .flow-step:last-child::before { background: var(--field-mint) !important; }
-    .method-explorer-head {
-      height: 47px !important; min-height: 47px !important; padding: 0 15px !important;
-      border: 1px solid var(--field-line) !important; border-bottom: 0 !important; border-radius: 12px 12px 0 0 !important;
-    }
     .method-explorer-head h2 { --glyph: var(--icon-book); }
     .flow-head::before, .method-explorer-head h2::before, .live-output-label::before { color: var(--field-soft) !important; }
     .method-dock-tabs { display: flex !important; }
@@ -290,7 +275,7 @@
     .history-result { font: 14px/1.65 var(--field-mono) !important; }
     .history-entry .type-chip { font-size: 12px !important; }
     .method-dock { border-radius: 0 0 12px 12px !important; border-top: none !important; }
-    .method-dock-bar, .live-preview-tabs { border-bottom: 1px solid var(--field-line) !important; padding: 0 10px !important; }
+    .method-dock-bar { border-bottom: 1px solid var(--field-line) !important; padding: 0 10px !important; }
     .method-dock-bar, .method-dock-tabs, .method-dock-tab { height: 37px !important; min-height: 37px !important; }
     .method-dock-tab, .live-preview-tab { font: 600 14px/1.3 var(--field-sans) !important; padding-inline: 12px !important; }
     .learning-panel, .selected-panel { padding: 0 !important; background: transparent !important; border: 0 !important; }
@@ -314,14 +299,8 @@
 @layer field {
   @media (min-width: 1100px) {
     .playground-visualizer {
-      border: 1px solid var(--field-line) !important;
-      border-radius: 12px !important; gap: 0 !important;
-      grid-template-rows: 55px minmax(0,1fr) !important;
-    }
-    .live-preview-tabs {
-      flex: 0 0 55px !important; height: 55px !important;
-      padding: 0 12px !important; border: 0 !important;
-      border-radius: 0 !important; border-bottom: 1px solid var(--field-line) !important;
+      gap: 0 !important;
+      grid-template-rows: var(--ws-pane-head-h) minmax(0,1fr) !important;
     }
     .live-preview-tab {
       display: flex !important; align-items: center !important; justify-content: center !important;
@@ -414,12 +393,9 @@
     html:not([data-focus=on]) #playground-editor-area:has(> .insights-panel) {
       grid-template-rows: minmax(0,1fr) 40px 44px !important;
     }
-    #playground-editor-area > .insights-panel {
+        #playground-editor-area > .insights-panel {
       grid-area: 3/1 !important; min-height: 0 !important;
       height: 100% !important; max-height: none !important;
-      border: 1px solid var(--field-line) !important;
-      color: var(--field-text) !important; background: var(--field-panel) !important;
-      box-shadow: none !important; border-radius: 11px !important;
     }
     [data-focus=on] #playground-editor-area > .insights-panel { display: none !important; }
     #playground-editor-area:has(.insights-panel:not(.insights-expanded)) :is(.method-rail,.playground-visualizer) {
@@ -570,7 +546,6 @@
   }
   @media(min-width:1100px) and (max-width:1279px) {
     .editor-tools .file-manager-trigger::before { display: none !important; }
-    .editor-foot { gap: 8px !important; }
     #editor-hint { display: none !important; }
   }
 }
@@ -581,7 +556,7 @@
   .rail .rail-item[href="#ai-studio"]::before { color: var(--trail-violet) !important; }
   .rail .rail-item[href="#practice"]::before { color: #ffd18a !important; }
   .rail .rail-item[href="#versions"]::before { color: #ffafcf !important; }
-  .method-rail .method-explorer-head, .method-rail .method-dock-bar {
+  .method-rail .method-dock-bar {
     background: var(--trail-panel) !important; border-color: var(--trail-edge) !important;
   }
   .method-rail .method-explorer-head h2::before, .method-rail .method-dock-tab[aria-selected=true],
@@ -620,9 +595,6 @@
 
 @layer field {
   @media(min-width:1100px) {
-    body.playground-page.playground-rail-collapsed .shell {grid-template-columns:0 minmax(0,1fr) !important;}
-    body.playground-page.playground-rail-collapsed .rail {visibility:hidden !important;padding:0 !important;overflow:hidden !important;}
-    body.playground-page.playground-rail-collapsed .rail-tab {display:none !important;}
     .method-rail .method-dock-tabs {width:100% !important;gap:1px !important;}
     .method-rail .method-dock-tab {flex:1 !important;min-width:0 !important;padding-inline:3px !important;font-size:clamp(12px,.95vw,15px) !important;}
   }
@@ -778,16 +750,16 @@
 
 @layer field {
   /* Each pane uses a single subject color, including the lower tools. */
-  body.playground-page #playground-editor-area :is(.editor-panel,.code-map,.insights-panel,.value-flow,.live-preview-tabs,.method-rail .method-explorer-head) {
-    border-top:2px solid var(--edge,#c9b6ff)!important;
+  #playground-editor-area .value-flow {
+    border-top:2px solid var(--edge,#99e9cd)!important;
   }
-  #playground-editor-area .editor-panel {--edge:#c9b6ff}
-  #playground-editor-area .code-map {--edge:#9ccfff}
-  #playground-editor-area .insights-panel {--edge:#f5accd}
+  #playground-editor-area .editor-panel {--ws-pane-edge:#c9b6ff}
+  #playground-editor-area .code-map {--ws-pane-edge:#9ccfff}
+  #playground-editor-area .insights-panel {--ws-pane-edge:#f5accd}
   #playground-editor-area .value-flow {--edge:#99e9cd}
-  #playground-editor-area .live-preview-tabs {--edge:#cdb3fa}
-  #playground-editor-area .method-explorer-head {--edge:#cdb3fa}
-  body.playground-page #playground-editor-area :is(.method-explorer-head,.method-dock-bar,.statement-tabs,.method-dock-tabs) {background:#171a20!important}
+  #playground-editor-area .method-rail {--ws-pane-edge:#cdb3fa}
+  #playground-editor-area .playground-visualizer {--ws-pane-edge:#cdb3fa}
+  body.playground-page #playground-editor-area :is(.method-dock-bar,.statement-tabs,.method-dock-tabs) {background:#171a20!important}
   #playground-editor-area .method-rail .method-dock-tab[aria-selected=true]{color:#d6bfff!important;border-color:#d6bfff!important}
   #playground-editor-area .method-rail .selected-methods .selected-method{
     border-inline-start:2px solid transparent!important;border-radius:6px!important;padding:8px 10px!important;
@@ -812,9 +784,7 @@
     }
     #playground-editor-area .editor-tools > button {padding:4px 6px!important;min-height:30px!important;font-size:13px!important}
     #playground-editor-area .editor-tools > button:hover{background:#292f38!important}
-    #playground-editor-area .editor-tools .editor-view-switch {height:32px!important;padding:1px!important}
-    #playground-editor-area .editor-tools .editor-view-switch button {font-size:12px!important;padding:3px 6px!important}
-    #playground-editor-area .method-rail .method-explorer-head {min-height:39px!important;height:39px!important;padding:7px 14px!important}
+    #playground-editor-area .method-dock-tabs {min-height:36px!important}
     #playground-editor-area .method-rail .method-dock-tabs {min-height:36px!important}
     #playground-editor-area .method-rail .method-dock-tabs button {padding-inline:3px!important}
   }
@@ -1020,5 +990,55 @@
     .live-insight .live-value-lens .flow-cell-value {max-width:38px!important;font-size:9.5px!important}
     .live-insight .live-value-lens .flow-cell[data-count]::after {top:1px!important;right:2px!important;font-size:6px!important}
     .live-insight .live-value-lens .flow-cell-more {min-width:26px!important;padding:2px 4px!important;font-size:8px!important}
+  }
+}
+
+@layer phone-polish {
+  /* Keep the collapsed Playground rail as a 44px attached handle. Earlier rules
+     collapsed the grid track and hid the tab at desktop widths, which left an
+     empty 44px column with its return control hidden from the rail. */
+  @media (min-width: 1100px) {
+    html body.playground-page.playground-rail-collapsed .shell {
+      grid-template-columns: 44px minmax(0, 1fr) !important;
+    }
+    html body.playground-page.playground-rail-collapsed .rail {
+      visibility: visible !important;
+      padding: 12px 5px !important;
+      overflow: visible !important;
+      z-index: 20 !important;
+    }
+    html body.playground-page.playground-rail-collapsed .rail > .rail-tab {
+      display: flex !important;
+    }
+  }
+  /* The 320-699px split leaves the editor column about 60% wide. At 430px and
+     below the five remaining toolbar controls need two rows instead of a
+     horizontal scroller so Run, the editor and every panel handle stay visible
+     together. This lives in the phone-polish layer because that is the layer
+     the phone frame uses for important declarations. */
+  @media (max-width: 430px) {
+    html body.playground-page #playground-editor-area > .editor-panel > .editor-tools {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      align-items: stretch !important;
+      flex-wrap: wrap !important;
+      gap: 2px !important;
+      padding: 2px 1px !important;
+      height: auto !important;
+      min-height: 36px !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    html body.playground-page #playground-editor-area > .editor-panel > .editor-tools > * {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      padding: 3px 4px !important;
+      justify-content: center !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      font-size: 11px !important;
+      line-height: 1.2 !important;
+    }
   }
 }

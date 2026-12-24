@@ -615,25 +615,6 @@ body.weblab-page .weblab-mobile-tabs button[aria-selected="true"] {
   width: auto;
 }
 
-/* Learning path chips that still carried the old green surface. */
-.workbench-lesson {
-  border-color: rgba(255, 150, 84, .2) !important;
-  background: var(--field-panel) !important;
-  box-shadow: inset 3px 0 0 rgba(255, 150, 84, .55);
-}
-.workbench-lesson .eyebrow,
-.workbench-lesson [class$="-kicker"] { color: var(--lyra-violet) !important; }
-.workbench-lesson strong { color: #fbf7ff !important; }
-.path-open-glyph {
-  border-color: rgba(255, 150, 84, .28) !important;
-  background: rgba(255, 150, 84, .1) !important;
-  color: var(--lyra-violet) !important;
-}
-.lc-count {
-  border-color: rgba(255, 150, 84, .2) !important;
-  color: #cdbdf0 !important;
-  background: rgba(255, 150, 84, .06) !important;
-}
 .study-action-link {
   border-color: rgba(255, 150, 84, .26) !important;
   color: var(--field-text) !important;

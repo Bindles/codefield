@@ -12,7 +12,7 @@
     }
     #playground-editor-area #run {font-size:0!important;min-width:42px!important;padding:0 6px!important}
     #playground-editor-area #run::after {font-size:12px!important}
-    #playground-editor-area .editor-panel .panel-bar {overflow-x:auto!important}
+    #playground-editor-area .editor-panel .panel-bar {position:static!important;inset:auto!important;overflow-x:auto!important}
     #playground-editor-area .execution-rail[data-sig-active=methods] > .playground-visualizer,
     #playground-editor-area .execution-rail:not([data-sig-active=methods]) > .method-rail {display:none!important}
     #playground-editor-area .execution-rail[data-sig-active=methods] > .method-rail {display:flex!important;min-height:0!important;max-height:none!important;flex:1!important}
@@ -171,6 +171,31 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
     overflow: auto !important;
   }
 
+  /* Expanded phone insights (including Terminal from the shared dock) keeps
+     the tab bar on one scrolling row and gives the active view real height. */
+  #playground-editor-area > .insights-panel.insights-expanded {
+    height: min(70dvh, 560px) !important;
+    min-height: 280px !important;
+    max-height: 70dvh !important;
+  }
+  #playground-editor-area > .insights-panel.insights-expanded .insights-tabbar {
+    flex: none !important;
+    min-height: 34px !important;
+    max-height: 34px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+  }
+  #playground-editor-area > .insights-panel.insights-expanded .insights-tabs {
+    flex-wrap: nowrap !important;
+    min-height: 34px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+  }
+  #playground-editor-area > .insights-panel.insights-expanded .insights-tabs button {
+    flex: none !important;
+    white-space: nowrap !important;
+  }
+
   #playground-editor-area > .result-links { display: none !important; }
   #playground-editor-area ~ .studio,
   #playground-editor-area ~ .toolkit { display: none !important; }
@@ -221,7 +246,7 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
    runner. The runner keeps the existing Live result / Run & atlas drawer and
    starts on Live result. This uses the width that the stacked phone layout
    wasted and keeps the result beside the code it explains. */
-@media (min-width: 360px) and (max-width: 699px) {
+@media (min-width: 320px) and (max-width: 699px) {
   html body.playground-page .workspace,
   html body.playground-page .workspace .layout,
   html body.playground-page .workspace .layout > .main-column,
@@ -442,13 +467,13 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
   #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .preview-toggle {
     flex: none !important;
     gap: 2px !important;
-    font-size: 8.5px !important;
+    font-size: 11px !important;
     white-space: nowrap !important;
   }
 
   #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .preview-toggle input {
-    width: 12px !important;
-    height: 12px !important;
+    width: 17px !important;
+    height: 17px !important;
     margin: 0 !important;
   }
 
@@ -490,6 +515,14 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
   }
 
 @media (max-width: 430px) {
+  #playground-editor-area > .editor-panel > .panel-bar {min-height: 44px !important; height:auto !important; padding:4px !important}
+  #playground-editor-area .editor-panel .editor-tools {display:flex !important; flex-wrap:nowrap !important; overflow-x:auto !important; min-height:36px !important; align-items:center !important}
+  #playground-editor-area .editor-panel .editor-tools > * {flex:none !important; width:auto !important; min-width:0 !important; padding-inline:6px !important}
+  #playground-editor-area .editor-panel .editor-tools {justify-content:flex-start !important; gap:3px !important; scrollbar-width:thin !important}
+  #playground-editor-area .editor-panel .editor-current-value code {white-space:nowrap !important; overflow-x:auto !important; scrollbar-width:none !important}
+  #playground-editor-area .code-editor .code-gutter {text-align:center !important}
+  #playground-editor-area .live-preview-tabs .live-preview-tab {font-size:11px !important}
+  #playground-editor-area .editor-current-value {min-width:0 !important; overflow-x:auto !important}
   #playground-editor-area .code-editor .code-input,
   #playground-editor-area .code-editor .code-highlight,
   #playground-editor-area .code-editor .code-gutter {
@@ -500,22 +533,305 @@ body.playground-page .top .focus-toggle::before { content: none !important; }
   }
 
   #playground-editor-area .code-editor .code-gutter {
-    width: 1.65rem !important;
+    width: 1.5rem !important;
     padding: .7rem 0 !important;
     border-right: 0 !important;
   }
 
   #playground-editor-area .code-editor .code-input,
   #playground-editor-area .code-editor .code-highlight {
-    padding: .7rem .5rem .7rem 1.9rem !important;
+    padding: .7rem .3rem .7rem 1.65rem !important;
   }
 
   #playground-editor-area .code-editor :is(.code-error-line, .code-trace-line, .code-review-line) {
-    left: 1.9rem !important;
+    left: 1.65rem !important;
   }
 
   #playground-editor-area > .execution-rail > .playground-visualizer > .live-preview .core-expand {
     display: none !important;
   }
 }
+}
+
+/* VIEW02: compact keyboard/short-landscape dual view.
+   Keep this block in the phone-polish layer: the older Playground frame rules
+   live there with !important, so a block in `field` lost to them. The selectors
+   below also repeat #playground-editor-area to outrank the frame rules. Kept
+   with a single comment so the order and layer reason are not repeated.
+   studio-layout.js adds .cf-compact-viewport when the usable visual viewport is
+   short or a soft keyboard overlays it. */
+@layer phone-polish {
+  html.cf-compact-viewport body.playground-page {
+    height: var(--cf-vv-height, 100dvh) !important;
+    max-height: var(--cf-vv-height, 100dvh) !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page .learning-shortcuts,
+  html.cf-compact-viewport body.playground-page .start-flow-host,
+  html.cf-compact-viewport body.playground-page #playground-editor-area > .code-map,
+  html.cf-compact-viewport body.playground-page #playground-editor-area > .insights-panel,
+  html.cf-compact-viewport body.playground-page .main-column > :not(#playground-editor-area#playground-editor-area),
+  html.cf-compact-viewport body.playground-page .layout > .side-column,
+  html.cf-compact-viewport body.playground-page .layout > .toolkit { display: none !important; }
+  html.cf-compact-viewport body.playground-page .workspace.ws-frame {
+    padding: 2px 6px 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  html.cf-compact-viewport body.playground-page .layout { margin: 0 !important; padding: 0 !important; }
+  html.cf-compact-viewport body.playground-page .main-column { display: block !important; margin: 0 !important; padding: 0 !important; }
+
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area {
+    display: grid !important;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    grid-template-areas: "pad runner" !important;
+    height: calc(var(--cf-vv-height, 100dvh) - 92px) !important;
+    min-height: 140px !important;
+    max-height: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    gap: 6px !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .editor-panel {
+    grid-area: pad !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .editor-panel > .panel-bar {
+    flex: 0 0 auto !important;
+    min-height: 32px !important;
+    height: auto !important;
+    padding: 2px 4px !important;
+    gap: 2px !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .editor-panel > .panel-bar .panel-title { display: none !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .editor-panel > .editor-tools {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 1px 2px !important;
+    gap: 2px !important;
+    overflow: visible !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .editor-tools > :is(button, label) {
+    min-height: 28px !important;
+    height: auto !important;
+    padding: 2px 5px !important;
+    font-size: 11px !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .editor-tools > .compiler-mode-toggle { display: none !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .editor-panel > #editor {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area #editor > .editor-preview-layout {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area #editor .editor-preview-layout > .code-editor {
+    flex: 1 1 auto !important;
+    min-height: 80px !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .editor-preview-layout > :not(.code-editor) { flex: 0 0 auto !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .mobile-pad-controls {
+    display: block !important;
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    padding: 0 2px !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .mobile-pad-row {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    gap: 2px !important;
+    overflow-x: auto !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .mobile-pad-row button {
+    flex: none !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 2px 6px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .mobile-pad-row :is([data-swipe], [data-command]) { display: none !important; }
+
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail {
+    grid-area: runner !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+    gap: 2px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail > .sig-rail-tabs {
+    display: flex !important;
+    flex: 0 0 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    padding: 2px !important;
+    gap: 2px !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail > .sig-rail-tabs .sig-rail-tab {
+    min-height: 22px !important;
+    height: 22px !important;
+    padding: 2px 3px !important;
+    font-size: 10px !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail > .playground-visualizer {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    grid-area: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail > .method-rail {
+    display: none !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    grid-area: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail.is-phone-methods > .playground-visualizer,
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail[data-sig-active="methods"] > .playground-visualizer { display: none !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail.is-phone-methods > .method-rail,
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area > .execution-rail[data-sig-active="methods"] > .method-rail { display: flex !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .playground-visualizer > .live-preview-tabs {
+    display: flex !important;
+    flex: 0 0 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    padding: 2px !important;
+    gap: 2px !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview-tabs .live-preview-tab {
+    min-height: 22px !important;
+    height: 22px !important;
+    padding: 2px 3px !important;
+    font-size: 10px !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .playground-visualizer > :is(.live-preview, .output-panel) {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .playground-visualizer > :is(.live-preview, .output-panel)[hidden] { display: none !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview > .panel-bar {
+    flex: 0 0 auto !important;
+    min-height: 28px !important;
+    height: auto !important;
+    padding: 2px 4px !important;
+    gap: 2px !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview > .panel-bar :is(.section-label, .preview-toggle, #live-preview-status) {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview > .live-preview-body {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+    gap: 4px !important;
+    padding: 4px !important;
+    overflow: auto !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview-body > .live-output-wrap {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview-body .live-output-label { font-size: 10px !important; }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview-body #live-preview-output {
+    flex: 1 1 auto !important;
+    min-height: 60px !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: auto !important;
+    padding: 6px !important;
+    font-size: 12px !important;
+    line-height: 1.45 !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .playground-visualizer > .output-panel .compact-runner,
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .playground-visualizer > .output-panel #output {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+  html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area #run {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+  }
+  html.cf-compact-viewport body.playground-page .ws-dock[data-ws-dock] {
+    height: calc(32px + env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 32px !important;
+    padding-block: 2px !important;
+    gap: 6px !important;
+  }
+  html.cf-compact-viewport body.playground-page .ws-dock[data-ws-dock] .ws-dock-button {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
+  /* Short landscape windows: the visualizer would push the live output below
+     the visible runner body. Let the output own the runner height instead. */
+  @media (max-height: 480px) {
+    html.cf-compact-viewport body.playground-page #playground-editor-area#playground-editor-area .live-preview-body > .live-visualizer {
+      display: none !important;
+    }
+  }
 }

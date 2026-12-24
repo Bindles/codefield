@@ -1,5 +1,368 @@
 @layer practice-overrides;
 
+/* ---------- Practice content: problem browser, workspace, results and briefing ---------- */
+/* ---------- practice ---------- */
+.practice-shell {
+  display: grid; grid-template-columns: 292px minmax(0, 1fr);
+  gap: 22px; width: min(1560px, 100%); margin: 0 auto; padding: 22px 22px 60px;
+}
+.problem-list-panel {
+  --ws-pane-position: sticky; top: 86px; align-self: start; max-height: calc(100vh - 108px);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.problem-filters { display: grid; gap: 8px; padding: 13px 13px 10px; border-bottom: 1px solid var(--line-soft); }
+.problem-filters input, .problem-filters select {
+  width: 100%; padding: 8px 9px; font-size: 12.5px; background: var(--cf-0d1420,#0d1420); border: 1px solid var(--cf-303a4d,#303a4d); border-radius: 7px;
+}
+.difficulty-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.difficulty-tabs button {
+  padding: 5px 2px; font-size: 10.5px; border-radius: 6px; border: 1px solid var(--cf-2c3546,#2c3546);
+  background: var(--cf-101722,#101722); color: var(--cf-97a5b9,#97a5b9);
+}
+.difficulty-tabs button[aria-pressed="true"] { background: var(--cf-2a2440,#2a2440); border-color: var(--cf-5c4d88,#5c4d88); color: var(--cf-ded4ff,#ded4ff); }
+.problem-list { overflow-y: auto; padding: 6px; }
+.problem-item {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 8px; width: 100%;
+  padding: 8px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: var(--cf-b6c3d5,#b6c3d5);
+}
+.problem-item:hover { background: var(--cf-1a2331,#1a2331); }
+.problem-item[aria-current="true"] { background: var(--cf-272139,#272139); }
+.problem-item .num { grid-row: span 2; font: 10.5px var(--mono); color: var(--cf-66748a,#66748a); padding-top: 2px; }
+.problem-item strong { font-size: 12.5px; font-weight: 550; color: var(--cf-cdd8e6,#cdd8e6); overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.3; }
+.problem-item[aria-current="true"] strong { color: var(--cf-e8e0ff,#e8e0ff); }
+.problem-item .meta { display: flex; gap: 6px; align-items: center; font-size: 9.5px; color: var(--cf-71809a,#71809a); }
+.problem-item .dot { width: 5px; height: 5px; border-radius: 50%; }
+.problem-item .dot.Easy { background: var(--cf-7fd8b0,#7fd8b0); }
+.problem-item .dot.Medium { background: var(--cf-f0c987,#f0c987); }
+.problem-item .dot.Hard { background: var(--cf-ff9aa8,#ff9aa8); }
+.list-foot { padding: 10px 12px; border-top: 1px solid var(--line-soft); display: grid; gap: 8px; font-size: 10.5px; color: var(--cf-74839a,#74839a); }
+.list-foot a { color: var(--cf-b7a1f9,#b7a1f9); }
+
+.problem-main { min-width: 0; display: grid; gap: 14px; align-content: start; }
+.problem-head { display: flex; align-items: start; gap: 12px; flex-wrap: wrap; }
+.problem-head h1 { margin: 0; font-size: clamp(22px, 2.6vw, 32px); letter-spacing: -.8px; line-height: 1.15; }
+.problem-head .sub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.problem-head .spacer { flex: 1; }
+.problem-grid { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 14px; align-items: start; }
+.statement {
+  overflow: hidden;
+  display: flex; flex-direction: column; max-height: calc(100vh - 210px);
+}
+.statement-body { overflow-y: auto; padding: 18px 20px 22px; font-size: 14px; line-height: 1.7; color: var(--cf-c9d4e2,#c9d4e2); }
+.statement-body p { margin: 0 0 12px; }
+.statement-body code { font: 12.5px/1.5 var(--mono); background: var(--cf-1d2635,#1d2635); padding: 1px 5px; border-radius: 4px; color: var(--cf-bfe3d0,#bfe3d0); }
+.statement-body pre { background: var(--cf-0d1420,#0d1420); border: 1px solid var(--cf-283244,#283244); border-radius: 8px; padding: 11px 12px; overflow-x: auto; font: 12.5px/1.65 var(--mono); color: var(--cf-d3e2da,#d3e2da); }
+.statement-body strong { color: var(--cf-eef3fa,#eef3fa); }
+.statement-body ul, .statement-body ol { padding-left: 20px; }
+.statement-body li { margin: 3px 0; }
+.statement-body a { color: var(--cf-c7b8ff,#c7b8ff); }
+.statement-body img { display: none; }
+.example-card { margin: 0 0 12px; padding: 11px 12px; border-radius: 9px; background: var(--cf-101926,#101926); border: 1px solid var(--cf-283346,#283346); }
+.example-card p { margin: 0 0 4px; font: 12px/1.6 var(--mono); color: var(--cf-b8c7d8,#b8c7d8); }
+.example-card p:last-child { margin-bottom: 0; }
+.example-card b { color: var(--cf-8fa2ba,#8fa2ba); font-family: inherit; }
+.statement-tabs { display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line-soft); }
+.statement-tabs button { padding: 7px 11px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--cf-8d9ab0,#8d9ab0); font-size: 12px; }
+.statement-tabs button[aria-selected="true"] { color: var(--cf-e2d9ff,#e2d9ff); border-bottom-color: var(--cf-a48cf1,#a48cf1); }
+.statement-note { padding: 10px 14px; border-top: 1px solid var(--line-soft); font-size: 10.5px; color: var(--cf-71809a,#71809a); }
+
+.workbench { overflow: hidden; }
+.workbench .panel-bar { min-height: 48px; }
+.workbench .code-editor { height: 340px; }
+.workbench-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--cf-283346,#283346); background: var(--cf-121a26,#121a26); }
+.workbench-actions .run { padding: 8px 14px; }
+.run-hint { font-size: 10.5px; color: var(--cf-71809a,#71809a); }
+.results { border-top: 1px solid var(--cf-283346,#283346); max-height: 300px; overflow-y: auto; }
+.results-head { display: flex; align-items: center; gap: 9px; padding: 9px 13px; background: var(--cf-121a26,#121a26); border-bottom: 1px solid var(--cf-232d3c,#232d3c); font-size: 11.5px; color: var(--cf-9dabc0,#9dabc0); position: sticky; top: 0; }
+.results-head strong { color: var(--cf-dce4f0,#dce4f0); }
+.results-head .chip { margin-left: auto; }
+.result-row { display: grid; gap: 3px; padding: 9px 13px; border-bottom: 1px solid var(--cf-1f2938,#1f2938); font: 11.5px/1.55 var(--mono); }
+.result-row:last-child { border-bottom: 0; }
+.result-row .line { display: flex; gap: 8px; align-items: baseline; }
+.result-row .badge { flex: none; width: 16px; text-align: center; font-weight: 700; }
+.result-row.pass .badge { color: var(--mint); }
+.result-row.fail .badge { color: var(--rose); }
+.result-row .label { color: var(--cf-7f8da2,#7f8da2); font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; min-width: 56px; }
+.result-row .value { color: var(--cf-c9d7e4,#c9d7e4); overflow-wrap: anywhere; }
+.result-row .value.bad { color: var(--cf-ffb3be,#ffb3be); }
+.result-row .value.good { color: var(--cf-b9efd4,#b9efd4); }
+.result-row .logs { color: var(--cf-8fa2ba,#8fa2ba); white-space: pre-wrap; }
+.practice-compiler-output {
+  margin: 8px 13px 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--cf-2b3a4d,#2b3a4d);
+  border-left: 2px solid var(--cf-9fb4d0,#9fb4d0);
+  border-radius: 6px;
+  background: var(--cf-0d141e,#0d141e);
+  color: var(--cf-d8e2ef,#d8e2ef);
+  font: 11.5px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow: auto;
+  /* #results is already the bounded scroll container; a second max-height
+     here creates a nested scrollbar and hides the diagnostic inside it. */
+  max-height: none;
+}
+
+/* The compiler block is the source of truth. This row only adds provenance,
+   an official error-code reference and a copy action; it never paraphrases the
+   diagnostic underneath. */
+.compiler-baseline-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 12px;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+  padding: 5px 8px;
+  border: 1px solid var(--cf-4b3c2b,#4b3c2b);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(100deg, var(--cf-1e1911,#1e1911), var(--cf-121a26,#121a26));
+  color: var(--cf-e8c07d,#e8c07d);
+  font: 10px/1.35 var(--mono);
+}
+.compiler-baseline-identity {
+  display: flex;
+  align-items: baseline;
+  gap: 5px 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.compiler-baseline-tool {
+  flex: none;
+  color: var(--cf-e8c07d,#e8c07d);
+  font: 800 8.5px/1.3 var(--mono);
+  letter-spacing: .13em;
+}
+.compiler-baseline-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--cf-f4e6c5,#f4e6c5);
+  font: 650 10.5px/1.35 var(--mono);
+}
+.compiler-baseline-note {
+  color: var(--cf-9c8f78,#9c8f78);
+  font: 500 9px/1.3 var(--mono);
+  letter-spacing: .02em;
+}
+.compiler-baseline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.compiler-baseline-reference,
+.compiler-baseline-copy {
+  min-height: 24px;
+  padding: 3px 7px;
+  border: 1px solid var(--cf-5a4930,#5a4930);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--cf-e8c07d,#e8c07d) 7%, transparent);
+  color: var(--cf-f0d9af,#f0d9af);
+  font: 650 9.5px/1.2 var(--mono);
+  text-decoration: none;
+  cursor: pointer;
+}
+.compiler-baseline-reference:hover,
+.compiler-baseline-reference:focus-visible,
+.compiler-baseline-copy:hover,
+.compiler-baseline-copy:focus-visible {
+  border-color: var(--cf-e8c07d,#e8c07d);
+  background: color-mix(in srgb, var(--cf-e8c07d,#e8c07d) 14%, transparent);
+  outline: none;
+}
+.compiler-baseline-copy:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+/* Keep the diagnostic itself intact and scrollable. :where keeps the zero
+   specificity so each surface can keep its own spacing and type scale. */
+:where(.compiler-baseline) {
+  display: block;
+  max-height: min(24rem, 55vh);
+  margin: 0;
+  padding: 9px 10px;
+  overflow: auto;
+  border: 1px solid var(--cf-4b3c2b,#4b3c2b);
+  border-left: 3px solid var(--cf-e8c07d,#e8c07d);
+  border-radius: 0 0 6px 6px;
+  background: var(--cf-0d141e,#0d141e);
+  color: var(--cf-d8e2ef,#d8e2ef);
+  font: 11.5px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+:where(.compiler-baseline):not(.compiler-baseline-guide + .compiler-baseline) {
+  border-radius: 6px;
+}
+.compiler-baseline-guide + .compiler-baseline {
+  margin-top: 0;
+}
+.compiler-baseline-guide + .practice-compiler-output {
+  border-radius: 0 0 6px 6px;
+}
+#results > .compiler-baseline-guide {
+  margin: 8px 13px 0;
+}
+@media (max-width: 520px) {
+  .compiler-baseline-guide {
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px 6px;
+  }
+  .compiler-baseline-note {
+    display: none;
+  }
+  .compiler-baseline-actions {
+    width: auto;
+    margin-left: auto;
+  }
+  .compiler-baseline-reference,
+  .compiler-baseline-copy {
+    min-height: 22px;
+    padding: 2px 5px;
+    font-size: 8.5px;
+  }
+}
+.results-empty { padding: 14px 13px; font-size: 12px; color: var(--cf-7f8da2,#7f8da2); }
+.hints-panel { border-top: 1px solid var(--cf-283346,#283346); padding: 12px 14px; background: var(--cf-101824,#101824); display: grid; gap: 7px; }
+.hints-panel .hint-item { background: var(--cf-172131,#172131); }
+.reveal-solution { border-top: 1px solid var(--cf-283346,#283346); padding: 10px 14px; }
+.reveal-solution pre { margin: 8px 0 0; padding: 11px; border-radius: 8px; background: var(--cf-0b121b,#0b121b); font: 12px/1.6 var(--mono); color: var(--cf-cfe3d8,#cfe3d8); overflow-x: auto; }
+.practice-banner {
+  display: flex; gap: 10px; align-items: center; padding: 9px 13px; border-radius: 9px;
+  border: 1px solid var(--cf-4a3c2a,#4a3c2a); background: var(--cf-1d1811,#1d1811); color: var(--cf-e4c898,#e4c898); font-size: 12px; line-height: 1.5;
+}
+.practice-banner button { margin-left: auto; }
+.practice-empty { padding: 40px 20px; text-align: center; color: var(--cf-8492a8,#8492a8); font-size: 13px; }
+.practice-empty strong { display: block; color: var(--cf-cbd6e4,#cbd6e4); font-size: 16px; margin-bottom: 6px; }
+
+/* Content primitives used by the Practice briefing lesson preview, hints and quiz.
+   Learn owns the canonical lesson versions in learn-redesign.css; Practice loads
+   only its own page sheet, so the shared blocks are repeated here. */
+.objectives {
+  display: grid; gap: 6px; margin: 0 0 26px; padding: 14px 16px;
+  border: 1px solid var(--cf-2c3546,#2c3546); border-radius: 10px; background: var(--cf-121a26,#121a26); list-style: none;
+}
+.objectives li { display: flex; gap: 9px; font-size: 13px; line-height: 1.5; color: var(--cf-c3cedd,#c3cedd); }
+.objectives li::before { content: "→"; color: var(--cf-a58cf0,#a58cf0); font-family: var(--mono); }
+.lesson-section { margin: 0 0 22px; }
+.lesson-prose { font-size: 15px; line-height: 1.75; color: var(--cf-cdd7e4,#cdd7e4); }
+.lesson-prose p { margin: 0 0 13px; }
+.lesson-prose code { font: 13px/1.5 var(--mono); background: var(--cf-1d2635,#1d2635); border: 1px solid var(--cf-2b3546,#2b3546); padding: 1px 5px; border-radius: 4px; color: var(--cf-bfe3d0,#bfe3d0); }
+.lesson-prose strong { color: var(--cf-f0f4fa,#f0f4fa); }
+.lesson-prose ul, .lesson-prose ol { padding-left: 22px; margin: 0 0 13px; }
+.lesson-prose li { margin: 4px 0; }
+.lesson-prose a { color: var(--cf-c7b8ff,#c7b8ff); }
+.lesson-callout {
+  display: grid; gap: 4px; padding: 13px 15px; border-radius: 10px;
+  border: 1px solid var(--cf-3a3352,#3a3352); background: var(--cf-1b1829,#1b1829); color: var(--cf-c8c0e6,#c8c0e6); font-size: 13.5px; line-height: 1.6;
+}
+.lesson-callout strong { color: var(--cf-e4dbff,#e4dbff); font-size: 12.5px; letter-spacing: .04em; }
+.lesson-callout--warn { border-color: var(--cf-5a4630,#5a4630); background: var(--cf-211b13,#211b13); color: var(--cf-e8d3b0,#e8d3b0); }
+.lesson-callout--note { border-color: var(--cf-2d4150,#2d4150); background: var(--cf-121d25,#121d25); color: var(--cf-b9d2df,#b9d2df); }
+.snippet {
+  border: 1px solid var(--cf-283244,#283244); border-radius: 11px; overflow: hidden; background: var(--cf-0b121c,#0b121c);
+}
+.snippet-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px;
+  background: var(--cf-121b27,#121b27); border-bottom: 1px solid var(--cf-263142,#263142); font-size: 11px; color: var(--cf-8494aa,#8494aa);
+}
+.snippet-bar strong { font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--cf-9fb0c6,#9fb0c6); }
+.snippet-bar button { margin-left: auto; }
+.snippet-bar .lesson-trace-toggle { color: #e0c7ff; white-space: nowrap; }
+.cpr-body .lesson-trace > summary { cursor: pointer; color: #e0c7ff; padding-block: 8px; }
+.snippet pre {
+  margin: 0; padding: 13px 14px; overflow-x: auto; font: 12.5px/1.7 var(--mono); color: var(--cf-cfe3d8,#cfe3d8);
+}
+.snippet-output {
+  border-top: 1px solid var(--cf-263142,#263142); padding: 10px 14px; font: 12px/1.6 var(--mono);
+  color: var(--cf-b9c9bd,#b9c9bd); white-space: pre-wrap; background: var(--cf-0e1520,#0e1520);
+}
+.snippet-output:empty { display: none; }
+.snippet-output.error { color: var(--cf-ffb3be,#ffb3be); }
+.snippet-caption { padding: 8px 12px 0; font-size: 12px; color: var(--cf-8d9ab0,#8d9ab0); }
+.quiz {
+  border: 1px solid var(--cf-2c3546,#2c3546); border-radius: 12px; padding: 15px 16px; background: var(--cf-121a26,#121a26);
+}
+.quiz h4 { margin: 0 0 10px; font-size: 14.5px; line-height: 1.45; }
+.quiz-options { display: grid; gap: 7px; }
+.quiz-option {
+  display: flex; gap: 9px; align-items: baseline; text-align: left;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid var(--cf-303a4d,#303a4d); background: var(--cf-0f1620,#0f1620);
+  color: var(--cf-c5d1e0,#c5d1e0); font-size: 13px;
+}
+.quiz-option:hover { border-color: var(--cf-4d5a72,#4d5a72); }
+.quiz-option b { font: 11px var(--mono); color: var(--cf-8d9ab0,#8d9ab0); }
+.quiz-option.correct { border-color: var(--cf-2f6b52,#2f6b52); background: var(--cf-13251d,#13251d); color: var(--cf-b6f0d3,#b6f0d3); }
+.quiz-option.wrong { border-color: var(--cf-64343d,#64343d); background: var(--cf-25161b,#25161b); color: var(--cf-ffc0c9,#ffc0c9); }
+.quiz-explain { margin: 10px 0 0; font-size: 12.5px; color: var(--cf-9fb0c3,#9fb0c3); line-height: 1.6; }
+.hint-list { display: grid; gap: 7px; margin-top: 10px; }
+.hint-item { padding: 8px 11px; border-radius: 8px; background: var(--cf-1a2231,#1a2231); border: 1px solid var(--cf-2f3a4d,#2f3a4d); color: var(--cf-b8c6d8,#b8c6d8); font-size: 12.5px; line-height: 1.55; }
+
+/* ---------- Practice responsive rules ---------- */
+@media (max-width: 1320px) {
+  .problem-grid { grid-template-columns: 1fr; }
+  .statement { max-height: 420px; }
+}
+@media (max-width: 900px) {
+  .practice-shell { grid-template-columns: 1fr; }
+  .problem-list-panel { --ws-pane-position: static; max-height: 340px; }
+}
+@media (max-width: 620px) {
+  .workbench .code-editor { height: 280px; }
+}
+
+/* Practice: open any problem and the pre-problem lesson. */
+.open-any { display: flex; gap: 6px; }
+.open-any input { flex: 1; min-width: 0; padding: 8px 9px; font-size: 12px; background: var(--cf-0d1420,#0d1420); border: 1px solid var(--cf-303a4d,#303a4d); border-radius: 7px; }
+.open-any button { flex: none; padding: 7px 10px; }
+.briefing { display: grid; gap: 12px; }
+.briefing-head { padding: 2px 2px 4px; }
+.briefing-head .eyebrow { margin: 0 0 6px; }
+.briefing-head h2 { margin: 0 0 8px; font-size: clamp(22px, 2.6vw, 32px); letter-spacing: -.7px; line-height: 1.15; }
+.briefing-idea { max-width: 78ch; margin: 0 0 10px; color: var(--cf-b5c2d3,#b5c2d3); font-size: 14.5px; line-height: 1.65; }
+.briefing-meta { display: flex; gap: 7px; flex-wrap: wrap; }
+.briefing-card { padding: 15px 17px; border: 1px solid var(--cf-2a3444,#2a3444); border-radius: 12px; background: var(--cf-121a26,#121a26); }
+.briefing-card h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--cf-a896ea,#a896ea); }
+.briefing-card p { margin: 0 0 9px; color: var(--cf-c3cedd,#c3cedd); font-size: 13.5px; line-height: 1.65; }
+.briefing-card ol, .briefing-card ul { margin: 0 0 8px; padding-left: 20px; color: var(--cf-c3cedd,#c3cedd); font-size: 13.5px; line-height: 1.65; }
+.briefing-card li { margin: 3px 0; }
+.briefing-card pre { margin: 0 0 8px; padding: 11px 12px; border-radius: 8px; border: 1px solid var(--cf-283244,#283244); background: var(--cf-0b121c,#0b121c); color: var(--cf-cfe3d8,#cfe3d8); font: 12px/1.65 ui-monospace, monospace; overflow-x: auto; white-space: pre; }
+.briefing-complexity { color: var(--cf-8ee0b8,#8ee0b8) !important; font-family: var(--mono); font-size: 11.5px !important; margin: 0 !important; }
+.briefing-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.briefing-result { color: var(--cf-b9efd4,#b9efd4) !important; border-left: 2px solid var(--cf-2f6b52,#2f6b52); padding-left: 10px; }
+.briefing-task { background: linear-gradient(160deg, var(--cf-1b1729,#1b1729), var(--cf-131a26,#131a26)); border-color: var(--cf-3c3358,#3c3358); }
+.briefing-task #briefing-task-text { white-space: pre-wrap; }
+.briefing-task .example-card { margin-top: 10px; }
+.briefing-quiz .quiz { border: 0; padding: 0; background: transparent; }
+.briefing-quiz .quiz h4 { font-size: 13.5px; }
+.briefing-lesson { border: 1px solid var(--cf-2a3444,#2a3444); border-radius: 12px; background: var(--cf-101824,#101824); overflow: hidden; }
+.briefing-lesson summary { cursor: pointer; padding: 13px 16px; color: var(--cf-d9d0ff,#d9d0ff); font-size: 13px; font-weight: 600; background: var(--cf-141d2b,#141d2b); }
+.briefing-lesson-body { padding: 12px 16px 16px; display: grid; gap: 14px; }
+.briefing-lesson-body .objectives { margin: 0; }
+.briefing-lesson-body .lesson-section { margin: 0; }
+.briefing-lesson-body .snippet { margin: 0; }
+.briefing-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0 10px; }
+.briefing-actions .run { padding: 10px 18px; }
+@media (max-width: 900px) { .briefing-grid { grid-template-columns: 1fr; } }
+
+
+/* Legacy shared layout rules that load after the base content block.
+   They used to sit in modern.css after shell.css; moving them here keeps the
+   same cascade until the rest of modern.css is page-owned. */
+@media (max-width: 1099px) {
+  .practice-shell { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 10px; }
+  .problem-list-panel { --ws-pane-position: static; max-height: 300px; }
+  .problem-grid { grid-template-columns: minmax(0, 1fr); }
+  .statement { max-height: 420px; }
+}
+.problem-grid { gap: 10px; }
+.statement-body { padding: 12px 14px; font-size: 13px; line-height: 1.55; }
+
 /* Practice without the permanent 292px problem browser.
    The browser becomes the left workspace drawer; the statement and code split
    the canvas. On phones the two panes become a real Study/Code window. */
@@ -44,8 +407,7 @@ body.practice-page .sig-brief-toggle[aria-pressed="true"] {
 body.practice-page .workbench { min-width: 0; }
 
 body.practice-page .space-drawer .problem-list-panel {
-  border: 0;
-  background: transparent;
+  --ws-pane-border-w: 0px;
 }
 
 /* Desktop workspace: when a problem is open, the code canvas owns the
@@ -270,7 +632,7 @@ body.practice-page .space-drawer .problem-list-panel {
   body.practice-page .problem-main { width: 100%; }
   body.practice-page .problems-toggle { display: none; }
   body.practice-page .problem-list-panel {
-    position: sticky;
+    --ws-pane-position: sticky;
     top: 86px;
     max-height: calc(100dvh - 108px);
   }
@@ -281,7 +643,7 @@ body.practice-page .space-drawer .problem-list-panel {
     gap: 14px;
   }
   body.practice-page.practice-problem-open .problem-list-panel {
-    position: static;
+    --ws-pane-position: static;
     height: 100%;
     max-height: none;
   }
@@ -1168,7 +1530,6 @@ body.practice-page .live-value-input {
   /* The statement is a study drawer, not a cover. Even while it is open the
      editor and result rail keep their own space below it. */
   html body.practice-page.practice-problem-open .problem-grid[class] > .statement[class] {
-    position: static !important;
     display: none !important;
     flex: 0 0 auto !important;
     width: 100% !important;
@@ -1176,8 +1537,6 @@ body.practice-page .live-value-input {
     max-height: clamp(176px, 28dvh, 220px) !important;
     min-height: 0 !important;
     overflow: auto !important;
-    border-radius: 9px !important;
-    background: #0f1a20 !important;
   }
 
   html body.practice-page.practice-problem-open[data-practice-tab="study"] .problem-grid[class] > .statement[class] {
@@ -2041,3 +2400,26 @@ html body.practice-page .code-editor .code-trace-line {
     }
   }
 }
+
+/* Shared pane position tokens keep the page's sticky and static roles. */
+@layer practice-overrides {
+  @media (min-width: 761px) and (max-width: 1049px) {
+    html body.practice-page.practice-problem-open[data-practice-tab] .problem-grid > .statement:not([hidden]) {
+      --ws-pane-position: sticky;
+    }
+    html body.practice-page .practice-display > .practice-result-rail {
+      --ws-pane-position: static;
+    }
+  }
+  @media (max-width: 599px), (max-width: 950px) and (max-height: 480px) {
+    html body.practice-page.practice-problem-open .problem-grid[class] > .statement[class],
+    html body.practice-page.practice-problem-open .problem-grid[class] > .workbench[class] {
+      --ws-pane-position: static;
+    }
+  }
+}
+
+/* ---------- Practice battle room base ---------- */
+#battle{margin:.6rem;padding:.65rem 1rem;background:var(--panel);border:1px solid var(--line);border-radius:.7rem}
+#battle summary{cursor:pointer;font-weight:700}
+#battle input,#battle button,#battle select{margin:.2rem;max-width:100%}

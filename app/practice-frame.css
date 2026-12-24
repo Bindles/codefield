@@ -3,22 +3,42 @@
 .practice-status-strip {
   position:fixed!important;z-index:45!important;inset:auto 0 0!important;
   height:calc(36px + env(safe-area-inset-bottom))!important;
-  padding:3px 10px calc(3px + env(safe-area-inset-bottom)) 158px!important;
+  padding:3px 10px calc(3px + env(safe-area-inset-bottom)) 10px!important;
   display:flex!important;align-items:center!important;gap:6px!important;overflow:auto hidden!important;
   margin:0!important;border-radius:0!important;background:var(--panel,#15111f)!important;box-sizing:border-box!important;
 }
-/* The bottom problem toolbar belongs to an open problem. On the library and
-   study briefing it covers the page and offers controls with no target. */
-html body.practice-page:not(.practice-problem-open) .practice-status-strip,
-html body.practice-page:not(.practice-problem-open) #cf-term-launch {display:none!important}
-/* Collapsing the search rail on the study briefing must leave a way back:
-   show the bottom strip with the rail's Search tab while the rail is closed. */
-html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip {display:flex!important}
-.practice-page #cf-term-launch {bottom:calc(3px + env(safe-area-inset-bottom))!important;left:8px!important;height:30px!important}
+/* The shared Help/Terminal dock stays in the bottom strip on every Practice
+   view. The problem status controls only appear when a problem is open. */
+html body.practice-page:not(.practice-problem-open) .practice-status-strip {display:flex!important}
+html body.practice-page:not(.practice-problem-open) .practice-status-strip > :not(.ws-dock):not(#problem-rail-tab) {display:none!important}
+/* Collapsing the search rail on the library or study briefing must leave a way
+   back: show the rail's Search tab while the rail is closed. */
+html body.practice-page:not(.practice-problem-open):not(.problem-rail-collapsed) .practice-status-strip #problem-rail-tab {display:none!important}
+.practice-status-strip > .ws-dock {order:-2!important;flex:0 1 auto!important;min-width:0!important;margin-right:2px!important}
+.practice-status-strip > .ws-dock .ws-dock-actions {min-width:0!important}
+@media(max-width:600px){
+  .practice-status-strip .ws-dock .ws-dock-actions {gap:4px!important}
+  .practice-status-strip .ws-dock .ws-dock-button {padding:0 7px!important;gap:4px!important;font-size:11px!important}
+}
+/* Keep the floating shell clear of the fixed Practice dock strip. */
+body.practice-page.has-ws-dock .cf-term:not(.is-embedded) {
+  bottom: calc(46px + env(safe-area-inset-bottom, 0px)) !important;
+  max-height: calc(100dvh - 60px) !important;
+}
+.practice-status-strip .ws-dock .ws-dock-button {
+  height:28px;min-height:28px;padding:0 8px;gap:5px;font-size:11px;
+}
 .practice-page #practice-status-problem {min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 @media(max-width:560px){
-  .practice-status-strip {padding-left:49px!important}
+  .practice-status-strip {padding-left:8px!important;padding-right:8px!important}
   .practice-status-strip #practice-status-progress {display:none!important}
+}
+@media(max-width:359px){
+  .practice-status-strip .ws-dock .ws-dock-button {padding:0 7px;gap:0}
+  .practice-status-strip .ws-dock .ws-dock-text {
+    position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
 }
 .practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle) {
   display:inline-flex!important;position:static!important;inset:auto!important;order:-1!important;
@@ -31,9 +51,9 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
 }
 .practice-status-strip #problem-rail-tab > * {display:none!important}
 .practice-status-strip #problem-rail-tab::before {content:"⌕  Search"!important}
-.practice-status-strip button[aria-expanded=false]::after {content:"+"!important}
-.practice-status-strip button[aria-expanded=true]::after {content:"−"!important}
-.practice-status-strip button[aria-expanded=true] {background:#9a8af136!important}
+.practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle)[aria-expanded=false]::after {content:"+"!important}
+.practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle)[aria-expanded=true]::after {content:"−"!important}
+.practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle)[aria-expanded=true] {background:#9a8af136!important}
 /* The strip tab is the return cue; let the existing rail pulse play on it. */
 @media (prefers-reduced-motion: no-preference) {
   html body.practice-page.problem-rail-calling .practice-status-strip #problem-rail-tab {
@@ -41,7 +61,6 @@ html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .prac
   }
 }
 .practice-status-strip #practice-status-run {margin-left:auto!important;flex:none!important;font-size:12px!important}
-.practice-page #brain-launch {display:none!important}
 .practice-page .practice-shell {gap:7px!important;padding:6px 8px calc(41px + env(safe-area-inset-bottom))!important;box-sizing:border-box!important}
 .practice-problem-open .problem-main {gap:4px!important;min-width:0!important;overflow:auto!important}
 .practice-problem-open .problem-head {min-height:0!important;padding:4px 8px!important;margin:0!important}

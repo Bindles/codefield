@@ -1,4 +1,5 @@
 import {instrumentScalars} from './scalar-trace.js';
+import {runNativeCode} from './bootdev-runners.js';
 import {runProgram} from './languages.js';
 import {instrumentRubyStructured, instrumentPracticeJavaScript, instrumentPythonStructured} from './trace.js';
 import {applyInferredConditions} from './practice-trace.js';
@@ -110,14 +111,51 @@ export function parseRuntimeOutput(text, language = 'javascript') {
  * Run and record one editor session. The returned trace is canonical and the
  * UI only stores/reads it through the editor model.
  */
-export async function recordExecution(editor, language, sourceOverride, {signal} = {}) {
+export async function recordExecution(editor, language, sourceOverride, {
+  signal,
+  lessonId = '',
+  fixtureId = '',
+  sectionIndex = -1,
+  execute,
+  sqlFactory
+} = {}) {
   const source = sourceOverride === undefined ? editor.getValue() : String(sourceOverride);
+  const nativeLanguage = language === 'shell' ? 'bash' : language;
+  if (['bash', 'git', 'sql'].includes(nativeLanguage)) {
+    const native = await runNativeCode(language, source, {
+      signal, lessonId, fixtureId, sectionIndex, sqlFactory
+    });
+    const errorText = native.ok ? '' : native.error || 'The example failed.';
+    const trace = buildTrace({
+      language,
+      source,
+      rawSteps: native.steps || [],
+      output: native.output || '',
+      error: errorText,
+      limits: {steps: 120}
+    });
+    const stepEvents = createStepEvents({source, language, trace});
+    return {
+      trace,
+      stepEvents,
+      source,
+      output: native.output || '',
+      error: errorText,
+      stderr: native.stderr || '',
+      diagnostics: native.diagnostics,
+      errorInfo: undefined,
+      inferred: []
+    };
+  }
   let code = source;
   if (language === 'javascript') code = instrumentPracticeJavaScript(source, true).code;
   if (language === 'ruby') code = instrumentRubyStructured(source);
   if (language === 'python') code = instrumentPythonStructured(source);
   if (!['ruby', 'javascript', 'python'].includes(language)) code = instrumentScalars(language, source);
-  let result = await runProgram(language, code, {signal});
+  const runner = typeof execute === 'function'
+    ? execute
+    : (lang, program, options) => runProgram(lang, program, options);
+  let result = await runner(language, code, {signal});
   // Instrumentation inserts probe lines into the source. If compilation fails,
   // retry the learner's own source so rustc's coordinates still point at the
   // editor, not at generated probes.
@@ -125,7 +163,7 @@ export async function recordExecution(editor, language, sourceOverride, {signal}
     || Boolean(result.diagnostics?.length)
     || /(?:^|\n)error(?:\[[A-Z]\d{4}\])?:/.test(result.stderr || '')
     || rustCompilerBaseline({...result, ok: false, language}, language) !== null;
-  if (!result.ok && code !== source && compileFailure) result = await runProgram(language, source, {signal});
+  if (!result.ok && code !== source && compileFailure) result = await runner(language, source, {signal});
   const parsed = parseRuntimeOutput(result.output || '', language);
   if (language === 'ruby' || language === 'python') applyInferredConditions(source, parsed.steps);
   const inferred = [...inferVariables(source, source.length, language)];

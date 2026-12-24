@@ -1,29 +1,45 @@
-/* Six equal Practice result tabs. The result rail is the only owner: the
+/* Six readable Practice result tabs. The result rail is the only owner: the
    tabs are direct children of the rail, not copies inside the dock.
    This sheet is declared first in the route's cascade layers (result-tabs)
    so these !important rules beat later route layers such as field,
    practiceFrame, workspacePriority and phone-polish. */
 @layer result-tabs {
+  .practice-result-rail { container: results / inline-size; }
   html body.practice-page.practice-problem-open .practice-result-rail[class] .practice-result-links[data-result-tabs="six"][class] {
     display: grid !important;
     grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     flex: none !important;
     gap: 3px !important;
     overflow: visible !important;
+    height:auto !important;
+    max-height:none !important;
   }
   html body.practice-page.practice-problem-open .practice-result-rail[class] .practice-result-links[data-result-tabs="six"][class] button {
     box-sizing: border-box !important;
     min-width: 0 !important;
     min-height: 30px !important;
     padding: 3px 2px !important;
-    white-space: normal !important;
-    overflow-wrap: anywhere !important;
-    word-break: break-word !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
     text-align: center !important;
     line-height: 1.15 !important;
-    font-size: 10px !important;
+    font-size: 11px !important;
   }
   @media (max-width: 600px) {
-    html body.practice-page.practice-problem-open .practice-result-rail[class] .practice-result-links[data-result-tabs="six"][class] button { font-size: 9px !important; }
+    html body.practice-page #practice-language {min-width:106px !important; width:106px !important;max-width:100% !important}
+    html body.practice-page .code-editor .code-gutter {width:1.6rem !important; padding-inline:0 !important; text-align:center !important}
+    html body.practice-page .code-editor :is(.code-input,.code-highlight) {padding-inline:1.8rem 5px !important}
+    html body.practice-page .code-editor :is(.code-trace-line,.code-error-line,.code-review-line) {left:1.8rem !important}
+  }
+  @container results (max-width: 329px) {
+    html body.practice-page.practice-problem-open .practice-result-rail[class] .practice-result-links[data-result-tabs="six"][class] {
+      grid-template-columns: repeat(3, minmax(0,1fr)) !important;
+    }
+  }
+  @container results (max-width: 157px) {
+    html body.practice-page.practice-problem-open .practice-result-rail[class] .practice-result-links[data-result-tabs="six"][class] {
+      grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    }
   }
 }

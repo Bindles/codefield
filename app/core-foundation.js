@@ -1,3 +1,4 @@
+import {mountEditorHelp} from './editor-help.js';
 import { executeCoreCommand, markCoreReady } from './core-commands.js';
 import { spokenApi } from './voice-core-bridge.js';
 // Quiet, model-free friction notes under the editor (loaded on every route).
@@ -10,7 +11,7 @@ try { applySavedPalette(); } catch {}
 if (!document.querySelector('link[data-core-sources],link[data-sources*="./core-foundation.css"]')) {
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet';
-  sheet.href = new URL('./core-foundation.css?v=20261210-3', import.meta.url).href;
+  sheet.href = new URL('./core-foundation.css?v=20261219-4', import.meta.url).href;
   const cockpit = document.createElement('link');
   cockpit.rel = 'stylesheet';
   cockpit.href = new URL('./playground-cockpit.css?v=20261211-14', import.meta.url).href;
@@ -139,6 +140,7 @@ export function groupStudyTools() {
 // Pages replace workspace nodes on lesson/problem changes. Batch enhancements
 // once per animation frame and never observe text, styles or attribute churn.
 const observeSelector = [
+  '.code-editor',
   '.editor-panel > .editor-tools',
   '.learn-workbench .workbench-head',
   '.problem-head',
@@ -163,7 +165,7 @@ const observeSelector = [
 const addedWorkspaceNode = node => node.nodeType === 1
   && (node.matches(observeSelector) || Boolean(node.querySelector(observeSelector)));
 let frame = 0;
-const enhance = () => { mountTools(); mountExpanders(); groupStudyTools(); };
+const enhance = () => { mountTools(); mountExpanders(); groupStudyTools(); mountEditorHelp(); };
 const observer = new MutationObserver(records => {
   if (frame) return;
   if (!records.some(record => [...record.addedNodes].some(addedWorkspaceNode))) return;

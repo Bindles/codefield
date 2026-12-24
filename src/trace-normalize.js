@@ -235,17 +235,18 @@ export function inferEntryLine(source, name) {
   const lines = String(source ?? '').split('\n');
   if (name) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp('(?:function\\s+|def\\s+|(?:const|let|var)\\s+)' + escaped + '\\b');
+    const pattern = new RegExp('(?:function\\s+|def\\s+|func\\s+|(?:const|let|var)\\s+)' + escaped + '\\b');
     const index = lines.findIndex(line => pattern.test(line));
     if (index >= 0) return index + 1;
   }
-  const index = lines.findIndex(line => /^\s*(?:function|def|class)\b/.test(line));
+  const index = lines.findIndex(line => /^\s*(?:function|def|class|func)\b/.test(line));
   return index >= 0 ? index + 1 : 1;
 }
 
 export function inferEntryName(source) {
   const text = String(source ?? '');
   const patterns = [
+    /^\s*func\s+(main)\s*\(/m,
     /\bfunction\s+([A-Za-z_$][\w$]*)/,
     /\bdef\s+([A-Za-z_][\w]*[!?]?)/,
     /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function|\()/,

@@ -2211,8 +2211,6 @@ html body.playground-page .insights-terminal > .cf-term { flex: 1 1 auto; }
       font-size: 10px !important;
     }
   }
-  /* The Terminal tab replaces the floating shortcut on the Playground. */
-  html body.playground-page #cf-term-launch { display: none !important; }
   /* Code insights has its own Expand control; the generic panel expander was
      adding a second 46px row above the heading and starving the shell. */
   html body.playground-page .insights-panel > .core-expand { display: none !important; }
@@ -2827,4 +2825,368 @@ html body.playground-page .method-rail .method-transform-note {
   html body.practice-page.practice-problem-open[data-practice-tab="code"] .practice-display[class][class] {
     grid-template-columns: minmax(0, 1fr) 200px !important;
   }
+}
+
+/* VIEW02: Learn keeps code and results visible at split widths and in compact
+   keyboard/landscape viewports. This file loads last on Learn and Practice, so
+   these field-layer rules win without editing the route-owned stylesheets. */
+@layer field {
+  /* VIEW02: Learn keeps its code and result both visible at split widths. */
+  @media (min-width: 760px) {
+    html body.learn-page .learn-workbench .checkpoint-editor .code-editor {
+      height: clamp(200px, 24dvh, 280px) !important;
+      min-height: 200px !important;
+      max-height: none !important;
+    }
+    html body.learn-page .learn-workbench .learning-output {
+      height: clamp(118px, 15dvh, 160px) !important;
+      min-height: 118px !important;
+      max-height: none !important;
+    }
+  }
+  @media (min-width: 760px) and (max-height: 860px) {
+    html body.learn-page .learn-workbench > .core-tools { display: none !important; }
+  }
+
+  /* VIEW02: Learn compact keyboard/short-landscape layout. */
+  html.cf-compact-viewport body.learn-page {
+    height: var(--cf-vv-height, 100dvh) !important;
+    max-height: var(--cf-vv-height, 100dvh) !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-shell {
+    display: flex !important;
+    flex-direction: column !important;
+    width: calc(100% - 10px) !important;
+    height: calc(var(--cf-vv-height, 100dvh) - 60px) !important;
+    max-height: none !important;
+    margin: 2px auto !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-shell > :is(.lesson-pane, .learn-workbench) {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench > .workbench-head,
+  html.cf-compact-viewport body.learn-page .learn-workbench > .core-tools { display: none !important; }
+  html.cf-compact-viewport body.learn-page .learn-workbench > .workbench-scroll {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: auto !important;
+    padding: 2px 4px !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-head {
+    display: block !important;
+    padding: 2px 6px 4px !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-head :is(.eyebrow, h2, .checkpoint-change-one, .checkpoint-change-next) { display: none !important; }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-head p:not(.eyebrow):not(.checkpoint-change-one):not(.checkpoint-change-next) {
+    margin: 0 !important;
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+    color: var(--field-text) !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-body { padding: 0 6px 4px !important; }
+  html.cf-compact-viewport body.learn-page .learn-workbench .lesson-language-note { display: none !important; }
+  html.cf-compact-viewport body.learn-page .learn-workbench .learning-workspace {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 5px !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-editor {
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-editor .code-editor {
+    height: clamp(130px, calc(var(--cf-vv-height, 100dvh) - 290px), 230px) !important;
+    min-height: 130px !important;
+    max-height: none !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .learning-output {
+    height: clamp(86px, calc(var(--cf-vv-height, 100dvh) - 360px), 130px) !important;
+    min-height: 86px !important;
+    max-height: none !important;
+    padding: 5px 6px !important;
+    overflow: auto !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench .learning-output h3 { margin: 0 0 2px !important; font-size: 10px !important; }
+  html.cf-compact-viewport body.learn-page .learn-workbench > .checkpoint-actions {
+    flex: 0 0 auto !important;
+    padding: 4px 6px !important;
+    gap: 4px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench > .checkpoint-actions button {
+    min-height: 30px !important;
+    padding: 4px 8px !important;
+    font-size: 12px !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-workbench > .checkpoint-actions .run-hint { display: none !important; }
+  html.cf-compact-viewport body.learn-page .learn-shell-foot {
+    padding: 2px 5px !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-shell-foot .mobile-learn-tabs button {
+    min-height: 30px !important;
+    padding: 3px 9px !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-shell-foot > .ws-dock {
+    min-height: 30px !important;
+    padding-block: 2px !important;
+  }
+  html.cf-compact-viewport body.learn-page .learn-shell-foot > .ws-dock .ws-dock-label { display: none !important; }
+  html.cf-compact-viewport body.learn-page .learn-shell-foot > .ws-dock .ws-dock-button {
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 8px !important;
+  }
+  @media (min-width: 700px) {
+    html.cf-compact-viewport body.learn-page .learn-workbench .learning-workspace {
+      grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.85fr) !important;
+      align-items: stretch !important;
+    }
+    html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-editor .code-editor {
+      height: clamp(130px, calc(var(--cf-vv-height, 100dvh) - 190px), 300px) !important;
+      min-height: 130px !important;
+    }
+    html.cf-compact-viewport body.learn-page .learn-workbench .learning-output {
+      height: clamp(110px, calc(var(--cf-vv-height, 100dvh) - 190px), 300px) !important;
+      min-height: 110px !important;
+    }
+  }
+  @media (max-height: 320px) {
+    html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-head { display: none !important; }
+    html.cf-compact-viewport body.learn-page .learn-workbench .checkpoint-editor .code-editor {
+      height: clamp(110px, calc(var(--cf-vv-height, 100dvh) - 160px), 300px) !important;
+      min-height: 110px !important;
+    }
+    html.cf-compact-viewport body.learn-page .learn-workbench .learning-output {
+      height: clamp(110px, calc(var(--cf-vv-height, 100dvh) - 160px), 300px) !important;
+      min-height: 110px !important;
+    }
+  }
+
+  /* VIEW02: Practice shows the touch pad on phones and keeps both dual
+     panes visible in short/keyboard viewports. */
+  @media (max-width: 759px) {
+    html body.practice-page #practice-editor {
+      display: flex !important;
+      flex-direction: column !important;
+      min-height: 0 !important;
+    }
+    html body.practice-page #practice-editor .editor-preview-layout {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+    }
+    html body.practice-page #practice-editor .mobile-pad-controls {
+      display: block !important;
+      flex: 0 0 auto !important;
+      min-height: 0 !important;
+      padding: 2px 4px !important;
+      border-top: 1px solid var(--field-line, #2b3038) !important;
+      background: var(--field-inset, #101317) !important;
+      overflow: hidden !important;
+    }
+    html body.practice-page #practice-editor .mobile-pad-row {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      gap: 3px !important;
+      overflow-x: auto !important;
+      min-height: 32px !important;
+    }
+    html body.practice-page #practice-editor .mobile-pad-row button {
+      flex: none !important;
+      min-height: 30px !important;
+      height: 30px !important;
+      padding: 2px 7px !important;
+      font-size: 11px !important;
+      white-space: nowrap !important;
+    }
+    html body.practice-page #practice-editor .mobile-pad-row :is([data-swipe], [data-command], [data-method]) { display: none !important; }
+  }
+
+  html.cf-compact-viewport body.practice-page.practice-problem-open {
+    height: var(--cf-vv-height, 100dvh) !important;
+    max-height: var(--cf-vv-height, 100dvh) !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-shell {
+    display: block !important;
+    height: calc(var(--cf-vv-height, 100dvh) - 56px) !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 4px 6px !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-shell > .problem-list-panel { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .problem-main {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open :is(.problem-head, .practice-quick, .progress-card, .battle-summary, .battle-panel, .checkpoint-progress, .approach-bar, .practice-banner, #source-banner, #problem-banner, .practice-mobile-tabs, .briefing, #briefing) { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-status-strip { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .problem-grid:not([hidden]) {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    grid-template-columns: none !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .problem-grid > .statement { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .problem-grid > .workbench {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .workbench > .panel-bar { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .workbench > .workbench-actions {
+    flex: 0 0 auto !important;
+    min-height: 32px !important;
+    height: auto !important;
+    max-height: 40px !important;
+    margin: 0 0 4px !important;
+    padding: 2px 4px !important;
+    flex-wrap: nowrap !important;
+    gap: 3px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .workbench-actions > * {
+    flex: none !important;
+    min-height: 28px !important;
+    padding: 2px 7px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-display {
+    flex: 1 1 auto !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    gap: 6px !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-display > :is(.practice-pad-column, .practice-result-rail) {
+    width: 100% !important;
+    height: 100% !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column > .panel-bar {
+    flex: 0 0 auto !important;
+    min-height: 34px !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 2px 4px !important;
+    gap: 2px !important;
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column > .panel-bar .panel-title strong { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column > .panel-bar :is(.actions, .panel-title) { gap: 2px !important; min-width: 0 !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column > .panel-bar button,
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column > .panel-bar select {
+    min-height: 30px !important;
+    padding: 2px 5px !important;
+    font-size: 11px !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column > .panel-bar #practice-reset,
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column .shared-editor-tools { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-pad-column #practice-editor {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open #practice-editor .editor-preview-layout {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open #practice-editor .editor-current-value { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open #practice-editor .code-editor {
+    flex: 1 1 auto !important;
+    min-height: 80px !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open #practice-editor .mobile-pad-controls { flex: 0 0 auto !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-result-rail > h2 { display: none !important; }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-result-links {
+    flex: 0 0 auto !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+    padding: 2px !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-result-links button {
+    min-height: 26px !important;
+    padding: 2px 3px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-result-rail > .practice-result-pane:not([hidden]) {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: auto !important;
+    padding: 4px 6px !important;
+  }
+  html.cf-compact-viewport body.practice-page.practice-problem-open .practice-result-rail > .practice-result-pane[hidden] { display: none !important; }
 }

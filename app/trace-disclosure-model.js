@@ -253,6 +253,158 @@ function normalizeFacts(scene) {
   return facts.slice(0, 20);
 }
 
+function hasOwn(value, key) {
+  return Boolean(value && Object.prototype.hasOwnProperty.call(value, key));
+}
+
+function rawStepVariables(step) {
+  if (!step || typeof step !== 'object') return null;
+  if (Array.isArray(step.variables)) return step.variables;
+  if (Array.isArray(step.snapshot?.vars)) return step.snapshot.vars;
+  return null;
+}
+
+function inspectPrevious(scene, options = {}) {
+  const previousStep = options.previousStep ?? scene.previousStep ?? scene.previous ?? null;
+  const explicit = hasOwn(options, 'previousVariables');
+  const sceneExplicit = hasOwn(scene, 'previousVariables');
+  const raw = explicit ? options.previousVariables
+    : sceneExplicit ? scene.previousVariables
+      : previousStep ? rawStepVariables(previousStep) : null;
+  const hasPrevious = typeof options.hasPrevious === 'boolean' ? options.hasPrevious
+    : previousStep ? true : Boolean(explicit || sceneExplicit);
+  const list = hasPrevious
+    ? variableList(raw)
+      .filter(item => item && !String(item.name || '').startsWith('__'))
+      .map((item, index) => normalizeVariable(item, `value-${index + 1}`))
+    : [];
+  return {hasPrevious, list};
+}
+
+function inspectStack(scene, options = {}) {
+  const raw = options.stack ?? scene.stack ?? scene.callStack ?? scene.frames ?? null;
+  const list = Array.isArray(raw) ? raw : [];
+  const frames = list
+    .filter(item => item && typeof item === 'object')
+    .map(item => ({
+      name: cleanText(item.name || item.function || item.fn || item.label || '', 80),
+      line: Number.isInteger(Number(item.line)) && Number(item.line) > 0 ? Number(item.line) : 0
+    }))
+    .filter(item => item.name);
+  const available = Array.isArray(raw) && frames.length > 0;
+  return {
+    available,
+    frames,
+    message: available
+      ? frames.map(frame => frame.line ? `${frame.name} · line ${frame.line}` : frame.name).join(' → ')
+      : 'Call stack unavailable: no stack was recorded for this step.'
+  };
+}
+
+function inspectOutput(scene, options = {}) {
+  let raw = null;
+  let present = false;
+  if (hasOwn(options, 'output')) { raw = options.output; present = true; }
+  else if (hasOwn(scene, 'output')) { raw = scene.output; present = true; }
+  else if (hasOwn(scene, 'outputDelta')) { raw = scene.outputDelta; present = true; }
+  if (!present || raw === null || raw === undefined) {
+    return {available: false, text: '', message: 'Output unavailable: no output was recorded for this step.'};
+  }
+  const text = cleanText(raw, 1200);
+  if (!text) return {available: false, text: '', message: 'No output was recorded at this step.'};
+  return {available: true, text, message: text};
+}
+
+function formatPreviousChange(change) {
+  if (change.kind === 'added') return `${change.name}: previous value not recorded → ${change.after ?? 'unknown'}`;
+  if (change.kind === 'removed') return `${change.name}: ${change.before ?? 'unknown'} → removed`;
+  if (change.kind === 'unknown') return `${change.name}: previous or current value not recorded`;
+  return `${change.name}: ${change.before} → ${change.after}`;
+}
+
+function inspectPreviousDetails(scene, options, variables, before) {
+  const {hasPrevious} = inspectPrevious(scene, options);
+  if (!hasPrevious) {
+    return {available: false, hasValue: false, changes: [], message: 'Previous value unavailable: no earlier recorded step.'};
+  }
+  const previous = new Map(before.map(item => [item.name, item]));
+  const current = new Map(variables.map(item => [item.name, item]));
+  const changes = [];
+  for (const item of variables) {
+    const old = previous.get(item.name);
+    if (!old) {
+      changes.push({name: item.name, before: null, after: item.missing ? null : item.value, kind: 'added', previousAvailable: false});
+    } else if (old.missing || item.missing) {
+      changes.push({name: item.name, before: old.missing ? null : old.value, after: item.missing ? null : item.value, kind: 'unknown', previousAvailable: false});
+    } else if (old.value !== item.value) {
+      changes.push({name: item.name, before: old.value, after: item.value, kind: 'changed', previousAvailable: true});
+    }
+  }
+  for (const old of before) {
+    if (!current.has(old.name)) {
+      changes.push({name: old.name, before: old.missing ? null : old.value, after: null, kind: 'removed', previousAvailable: !old.missing});
+    }
+  }
+  if (!changes.length) {
+    return {
+      available: true,
+      hasValue: false,
+      changes: [],
+      message: variables.length || before.length ? 'No value changed at this step.' : 'No values were recorded at this step.'
+    };
+  }
+  return {
+    available: true,
+    hasValue: changes.some(change => change.previousAvailable),
+    changes,
+    message: changes.map(formatPreviousChange).join('; ')
+  };
+}
+
+/**
+ * Build an on-demand inspect view from one recorded scene or beat. Every field
+ * is copied from the supplied run data; missing fields stay explicit.
+ */
+export function buildTraceInspect(scene = {}, options = {}) {
+  const source = scene && typeof scene === 'object' ? scene : {};
+  const {activeLine, codeLine} = normalizeCodeLine(source);
+  const event = eventText(source);
+  const rawVariables = normalizeVariables(source);
+  const {hasPrevious, list: before} = inspectPrevious(source, options);
+  const previousMap = new Map(before.map(item => [item.name, item]));
+  const variables = rawVariables.map(item => {
+    const old = previousMap.get(item.name);
+    const recorded = Boolean(old && !old.missing);
+    return {
+      ...item,
+      previous: recorded ? old.value : null,
+      previousAvailable: recorded
+    };
+  });
+  const previous = inspectPreviousDetails(source, options, variables, before);
+  const stack = inspectStack(source, options);
+  const output = inspectOutput(source, options);
+  const valuesText = variables.length
+    ? variables.map(item => `${item.name} = ${item.missing ? 'unknown' : item.value}${item.changed && item.previousAvailable ? ` (was ${item.previous})` : ''}`).join('; ')
+    : 'No values were recorded at this step.';
+  return {
+    activeLine,
+    codeLine,
+    event,
+    values: variables,
+    previous,
+    stack,
+    output,
+    summary: [
+      `Inspect line ${activeLine || 'unknown'} · ${event}.`,
+      `Values: ${valuesText}.`,
+      `Previous value: ${previous.message}`,
+      `Call stack: ${stack.message}`,
+      `Output: ${output.message}`
+    ].join(' ')
+  };
+}
+
 function factSummary(model) {
   const parts = [];
   if (model.heap.length) parts.push(`Heap objects: ${model.heap.length}.`);

@@ -146,7 +146,6 @@
 .method-dock #parent-path button {flex:none!important}
 .method-dock #selected-panel > :not(#selected-methods) {flex:none!important}
 .method-dock :is(.selected-method,.method-browse-all) {cursor:pointer}
-.playground-page #brain-launch {display:none!important}
 @media(max-width:1099px) {
   .editor-panel > .panel-bar :is(.saved,.pad-position) {display:none!important}
   .editor-tools .pad-more {margin-left:0}
@@ -706,6 +705,47 @@ html body.playground-page .workspace .layout .editor-area[class] > .execution-ra
   }
   body.playground-page .layout:not(.writing-focus-layout) #editor > .editor-preview-layout:not(:has(> .value-history-panel)) > .method-peek:not([hidden]) {
     grid-column:2!important;
+  }
+}
+
+/* Shared Help/Terminal dock pinned to the foot of the Playground workspace.
+   It stays visible in split and Write single-pane modes, and starts to the
+   right of the sticky Playground rail on wide screens. */
+body.playground-page .ws-dock[data-ws-dock] {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 46 !important;
+  height: calc(var(--ws-bottom-h, 40px) + env(safe-area-inset-bottom, 0px)) !important;
+  min-height: 0 !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  border-top: 1px solid var(--field-line, #2b3038) !important;
+  border-radius: 0 !important;
+  background: var(--field-inset, #101317) !important;
+}
+@media (min-width: 1100px) {
+  body.playground-page .ws-dock[data-ws-dock] { left: var(--rail-width, 80px) !important; }
+  body.playground-page.playground-rail-collapsed .ws-dock[data-ws-dock] { left: 44px !important; }
+}
+@media (max-width: 759px) {
+  body.playground-page .ws-dock[data-ws-dock] {
+    gap: 6px;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+}
+html body.playground-page .workspace.ws-frame {
+  padding-bottom: calc(var(--ws-bottom-h, 40px) + 48px + env(safe-area-inset-bottom, 0px)) !important;
+}
+@media (min-width: 1100px) {
+  html body.playground-page .workspace.ws-frame {
+    padding-bottom: calc(var(--ws-bottom-h, 40px) + var(--gap, 14px)) !important;
+  }
+}
+@media (max-width: 759px) {
+  html body.playground-page .workspace.ws-frame {
+    padding-bottom: calc(var(--ws-bottom-h, 40px) + 76px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

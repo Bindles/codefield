@@ -196,6 +196,78 @@
   white-space: pre-wrap;
 }
 
+.tw-player:focus-visible { outline: 2px solid var(--cf-85ddba, #85ddba); outline-offset: 2px; }
+.tw-inspect {
+  border: 1px solid var(--cf-26343d, #26343d);
+  border-radius: 7px;
+  background: var(--cf-111b22, #111b22);
+}
+.tw-inspect > summary {
+  cursor: pointer;
+  padding: 7px 9px;
+  color: var(--cf-a9dcc8, #a9dcc8);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.tw-inspect > summary:focus-visible { outline: 2px solid var(--cf-85ddba, #85ddba); outline-offset: 2px; }
+.tw-inspect-body {
+  display: grid;
+  gap: 6px;
+  max-height: min(32vh, 16rem);
+  overflow: auto;
+  padding: 0 9px 9px;
+}
+.tw-inspect-line { margin: 0; color: var(--cf-f0f4f3, #f0f4f3); font-size: 11px; font-weight: 600; }
+.tw-inspect-values {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: 2px 9px;
+  margin: 0;
+  font: 10.5px/1.45 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.tw-inspect-values dt { color: var(--cf-9fd8c2, #9fd8c2); }
+.tw-inspect-values dd { margin: 0; color: var(--cf-d6e2df, #d6e2df); overflow-wrap: anywhere; }
+.tw-inspect-values dd.is-changed { color: var(--cf-85ddba, #85ddba); }
+.tw-inspect-field {
+  padding: 5px 7px;
+  border-left: 2px solid var(--cf-2e4a41, #2e4a41);
+  border-radius: 0 4px 4px 0;
+  background: var(--cf-0c141a, #0c141a);
+}
+.tw-inspect-field.is-unavailable { border-left-style: dashed; border-left-color: var(--cf-445550, #445550); }
+.tw-inspect-label {
+  display: block;
+  color: var(--cf-85ddba, #85ddba);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.tw-inspect-text {
+  margin: 2px 0 0;
+  color: var(--cf-d6e2df, #d6e2df);
+  font: 10.5px/1.45 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tw-inspect-field.is-unavailable .tw-inspect-text { color: var(--cf-7f918f, #7f918f); font-style: italic; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tw-quiet,
+  .tw-play,
+  .tw-primary,
+  .tw-level,
+  .tw-inspect > summary { transition: border-color .14s ease, background-color .14s ease, color .14s ease; }
+  .tw-inspect[open] .tw-inspect-body { animation: tw-inspect-in .14s ease-out; }
+  @keyframes tw-inspect-in { from { opacity: .35; transform: translateY(-2px); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw, .tw * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+html[data-motion="off"] .tw,
+html[data-motion="off"] .tw * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+
 @media (max-width: 760px) {
   .tw { padding: 13px; }
   .tw-player { grid-template-columns: 1fr; }

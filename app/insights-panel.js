@@ -85,10 +85,17 @@ export function mountInsights(host,language,getEditor,getObservation){
     else root.style.setProperty('height','min(70dvh, 720px)','important');
   };
   window.addEventListener('resize',syncExpandedSize);
+  function syncTerminalLaunchState(){
+    for(const launch of document.querySelectorAll('#cf-term-launch')) launch.setAttribute('aria-expanded',String(active==='Terminal'));
+    if(!document.body.classList.contains('playground-page'))return;
+    const visible=active==='Terminal' && root.classList.contains('insights-expanded');
+    document.querySelector('[data-ws-dock-action="terminal"]')?.setAttribute('aria-expanded',String(visible));
+  }
   expand.onclick=()=>{
     const open=root.classList.toggle('insights-expanded');
     syncExpandedSize();
     expand.textContent=open?'Compact':'Expand';expand.setAttribute('aria-expanded',String(open));expand.setAttribute('aria-label',(open?'Compact':'Expand')+' Code insights');
+    syncTerminalLaunchState();
     if(open)requestAnimationFrame(()=>root.scrollIntoView({block:'nearest'}));
   };
   root.querySelector('.insights-heading').append(expand);
@@ -139,7 +146,7 @@ export function mountInsights(host,language,getEditor,getObservation){
     body.setAttribute('aria-labelledby','insights-tab-'+slug(active));
     root.classList.toggle('is-shell-view',active==='Terminal');
     root.classList.toggle('is-visual-view',active==='X-Ray');
-    document.getElementById('cf-term-launch')?.setAttribute('aria-expanded',String(active==='Terminal'));
+    syncTerminalLaunchState();
     if(active==='Terminal'){renderTerminal();return;}
     if(active==='X-Ray'){renderXRay(source,inferred,overview);return;}
     if(active==='Execution'){
@@ -216,8 +223,14 @@ export function mountInsights(host,language,getEditor,getObservation){
   }
 
   function openTerminalView(){
-    if(root.closest('#playground-editor-area') && matchMedia('(min-width:1100px)').matches){
-      if(document.documentElement.dataset.focus==='on')document.querySelector('.focus-toggle')?.click();
+    const area=root.closest('.editor-area');
+    // Write hides Code insights. Selecting Terminal from the shared dock or
+    // Ctrl + ` leaves Write so the shell tab is visible in that single-pane view.
+    if(area?.dataset.wsView==='single') area.querySelector('.ws-pane-switch [data-ws-view-action="split"]')?.click();
+    if(root.closest('#playground-editor-area')){
+      if(matchMedia('(min-width:1100px)').matches && document.documentElement.dataset.focus==='on')document.querySelector('.focus-toggle')?.click();
+      // The compact panel hides its body, including the Terminal tab. Expand it
+      // on every size so selecting Terminal always reveals the shell.
       if(!root.classList.contains('insights-expanded'))expand.click();
     }
     root.scrollIntoView({block:'nearest'});

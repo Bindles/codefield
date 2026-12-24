@@ -78,7 +78,7 @@ export function mountPaneWidths(grid,panes,minima,labels,key,minViewport){
   function reset(){ratios=null;clear();store();refresh()}
   const handles=labels.map((label,i)=>{
     const handle=document.createElement('div');
-    handle.className='pane-grip';
+    handle.className='pane-grip ws-splitter';
     handle.hidden=true;
     handle.tabIndex=0;
     handle.style.gridColumn=(i+1)+' / '+(i+2);

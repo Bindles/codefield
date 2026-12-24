@@ -210,7 +210,9 @@ await sleep(700);
 await evaluate(`(() => { try { localStorage.setItem('codefield.playground.method-card.v1','seeded'); } catch {} return true; })()`);
 await page('Page.reload');
 await waitFor(`document.readyState === 'complete' && !!document.querySelector('textarea[aria-label="ruby code editor"]')`, 20000);
-await sleep(500);
+// Type into the hydrated shared editor; the static placeholder resets on boot.
+await waitFor(`document.documentElement.dataset.cfHydrated === '1' && !!document.querySelector('#editor .code-editor textarea.code-input')`, 20000);
+await sleep(600);
 const seeded = await evaluate(`({ old: localStorage.getItem('codefield.playground.method-card.v1') })`);
 check('boot removes the retired method collapse key', seeded.old === null, JSON.stringify(seeded));
 // Drive the real editor so the Method explorer lists Ruby String methods.

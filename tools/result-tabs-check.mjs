@@ -163,9 +163,11 @@ for (const width of widths) {
   const noTextClip = data.buttons.every(button => button.sw <= button.cw + 1 && button.sh <= button.ch + 1);
   const noRailOverflow = data.linksScrollWidth <= data.linksClientWidth + 1;
   const tracks = data.columns.split(/\s+/).filter(Boolean).map(parseFloat);
-  const grid = data.display === 'grid' && tracks.length === 6 && Math.max(...tracks) - Math.min(...tracks) <= 1;
+  // Six equal tabs sit in one six-column row, or wrap to equal columns (3x2 or
+  // 2x3) when the result rail is narrower than one row of labels.
+  const grid = data.display === 'grid' && [2, 3, 6].includes(tracks.length) && Math.max(...tracks) - Math.min(...tracks) <= 1;
   check(data.count === 6, `${width}px: six visible result buttons`, `count ${data.count}`);
-  check(data.display === 'grid' && grid, `${width}px: computed six-column grid`, `${data.display} / ${data.columns}`);
+  check(data.display === 'grid' && grid, `${width}px: computed equal-column tab grid`, `${data.display} / ${data.columns}`);
   check(equalWidths, `${width}px: equal button widths`, widthsPx.join(', '));
   check(equalHeights, `${width}px: equal button heights`, heightsPx.join(', '));
   check(noRailOverflow, `${width}px: six tabs fit the rail`, `${data.linksScrollWidth} <= ${data.linksClientWidth}`);

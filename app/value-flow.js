@@ -182,10 +182,10 @@ export function mountValueFlow(rail,stage,inspect){
     frame=requestAnimationFrame(()=>{
       const source=editor.getValue(),caret=editor.getCaret();
       const next=source.length>100000?[]:stages(source,caret,language,editor.getObservedValues?.(),bindings);
-      const rows=next.map(([label,value,expr])=>({label,value,valueText:format(value),expr}));
-      const key=JSON.stringify([language,rows.map(row=>[row.label,row.valueText,row.expr])]);
+      const key=JSON.stringify([language,next.map(([label,value,expr])=>[label,format(value),expr])]);
       if(key===prev)return;
       prev=key;
+      const rows=next.map(([label,value,expr])=>({label,value,valueText:format(value)||'',expr}));
       const hidden=!next.length;
       if(flow.hidden!==hidden)flow.hidden=hidden;
       if(hidden){
@@ -194,7 +194,8 @@ export function mountValueFlow(rail,stage,inspect){
         return;
       }
       const header=ensureHead();
-      if(header.parentNode!==flow)flow.append(header);
+      let changed=false;
+      if(header.parentNode!==flow){flow.append(header);changed=true;}
       for(let index=0;index<rows.length;index+=1){
         const {label,valueText,expr}=rows[index];
         let row=steps[index];
@@ -205,31 +206,36 @@ export function mountValueFlow(rail,stage,inspect){
           button.append(labelNode,valueNode);
           row={button,labelNode,valueNode,label:undefined,value:undefined,title:undefined,expr};
           button.onclick=()=>inspect(row.expr);
-          steps.push(row);
+          steps.push(row);changed=true;
         }
-        if(row.label!==label){row.label=label;row.labelNode.textContent=label;}
-        if(row.value!==valueText){row.value=valueText;row.valueNode.textContent=valueText;}
+        if(row.label!==label){row.label=label;row.labelNode.textContent=label;changed=true;}
+        if(row.value!==valueText){row.value=valueText;row.valueNode.textContent=valueText;changed=true;}
         const title='Explore '+expr;
         if(row.title!==title){row.title=title;row.button.title=title;}
         row.expr=expr;
-        if(flow.children[index+1]!==row.button)flow.insertBefore(row.button,flow.children[index+1]||null);
+        if(flow.children[index+1]!==row.button){flow.insertBefore(row.button,flow.children[index+1]||null);changed=true;}
       }
-      while(steps.length>rows.length)steps.pop().button.remove();
+      while(steps.length>rows.length){steps.pop().button.remove();changed=true;}
       const last=rows.at(-1);
       const [,value,expr]=next.at(-1);
       const nextChartKey=JSON.stringify([expr,last.valueText]);
       if(!sample){
         sample=createView(chartView(expr,value));
-        chartKey=nextChartKey;
+        chartKey=nextChartKey;changed=true;
       } else if(nextChartKey!==chartKey){
         applyView(sample,chartView(expr,value));
-        chartKey=nextChartKey;
+        chartKey=nextChartKey;changed=true;
       }
       if(sample.parentNode!==stage){
         for(const old of stage.querySelectorAll('.flow-sample'))if(old!==sample)old.remove();
-        stage.append(sample);
+        stage.append(sample);changed=true;
       }
-      flow.scrollTop=flow.scrollHeight;
+      // Keep the newest step in view after the browser has painted the new
+      // rows. A scrollHeight read in this frame would force a full style
+      // recalc, and the flow sits in a second document, so it can cost ~28 ms.
+      if(changed){
+        frame=requestAnimationFrame(()=>{frame=0;flow.scrollTop=flow.scrollHeight;});
+      }
     });
   };
 }

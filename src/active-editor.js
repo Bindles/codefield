@@ -4,6 +4,8 @@
 const editors = new Map();
 let focusedEditor = null;
 
+export function editorFor(root) { return editors.get(root); }
+
 export function activeEditor() {
   if (focusedEditor?.isConnected && focusedEditor.getClientRects().length && editors.has(focusedEditor)) return editors.get(focusedEditor);
   return [...editors.entries()].find(([root]) => root.isConnected && root.getClientRects().length)?.[1] || null;

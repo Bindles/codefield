@@ -57,6 +57,19 @@ export function normalizeErrorLines(lines, {max = ERROR_LINE_LIMIT, lineCount = 
   }
   return [...found].sort((left, right) => left - right).slice(0, limit);
 }
+/**
+ * Run a tokenizer only when its output can rebuild the source exactly. A
+ * failing or lossy tokenizer throws so the editor can show the native plain
+ * text instead of hiding or rewriting the learner's draft.
+ */
+export function tokenizeForDisplay(source, tokenize) {
+  if (typeof tokenize !== 'function') throw new TypeError('Editor tokenizer is not callable');
+  const tokens = [...tokenize(source)];
+  const exact = tokens.every(token => token && typeof token.text === 'string')
+    && tokens.map(token => token.text).join('') === source;
+  if (!exact) throw new Error('Tokenizer output did not match the source');
+  return tokens;
+}
 /** A small native-input editor. Language tokenizers are supplied separately. */
 export function createEditor(target, options = {}) {
   const container = typeof target === 'string' ? document.querySelector(target) : target;
@@ -150,7 +163,7 @@ export function createEditor(target, options = {}) {
   compactGutter?.addEventListener?.('change', onGutterModeChange);
   const tokensFor = value => {
     if (value !== cachedTokenValue) {
-      const tokens = [...options.tokenize(value)];
+      const tokens = tokenizeForDisplay(value, options.tokenize);
       cachedTokenValue = value;
       cachedTokens = tokens;
     }
@@ -168,7 +181,7 @@ export function createEditor(target, options = {}) {
   let autoIndent = !!options.autoIndent;
   let formatOnEnter = options.formatOnEnter ?? !!language;
   let tabEscape = false, tabEscapeTimer;
-  let renderFrame = 0, renderedValue = null, renderedCaret = -1, syncedGutterScrollTop = -1;
+  let renderFrame = 0, renderedValue = null, renderedCaret = -1, renderedSelectionEnd = -1, syncedGutterScrollTop = -1;
   let traceLineNumber = null;
   if (options.complete) {
     completion = document.createElement('div');
@@ -263,6 +276,8 @@ export function createEditor(target, options = {}) {
   };
   const onWindowResize = refreshMetrics;
   window.addEventListener('resize', onWindowResize);
+  const sizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(refreshMetrics) : null;
+  sizeObserver?.observe(root);
   // Appearance and theme controls update editor CSS variables on the root.
   // Invalidate now; measure on the next frame after the browser applies them.
   const styleObserver = typeof MutationObserver === 'function' ? new MutationObserver(refreshMetricsNextFrame) : null;
@@ -467,7 +482,8 @@ export function createEditor(target, options = {}) {
     }
     return ranges;
   };
-  let plainTyping = false;
+  // The first render must paint the same text the transparent input contains.
+  let overlayHidden = false;
   const paintHighlight = (source, metrics) => {
     if (!display) return;
     const ranges = decorations().sort((a, b) => a.start - b.start);
@@ -513,8 +529,21 @@ export function createEditor(target, options = {}) {
     positionOverlays(metrics, lineNumberAt(source, input.selectionStart));
     renderedValue = source;
     renderedCaret = input.selectionStart;
-    if (!display || plainTyping) return;
-    paintHighlight(source, metrics);
+    renderedSelectionEnd = input.selectionEnd;
+    if (!display || overlayHidden) return;
+    try {
+      paintHighlight(source, metrics);
+      root.classList.remove('code-editor--plain');
+    } catch {
+      // A tokenizer failure must leave the native editing surface readable
+      // and remove any stale highlight text from the DOM.
+      if (display.childElementCount || display.textContent) display.replaceChildren();
+      paintedRows = [];
+      paintedHtml = [];
+      cachedTokenValue = null;
+      cachedTokens = null;
+      root.classList.add('code-editor--plain');
+    }
   };
   // insertText uses the browser's editing history when supported, preserving undo.
   const insertText = text => {
@@ -537,59 +566,32 @@ export function createEditor(target, options = {}) {
     renderFrame = requestAnimationFrame(() => {
       renderFrame = 0;
       if (destroyed) return;
-      if (renderedValue === input.value && renderedCaret === input.selectionStart) return;
+      if (renderedValue === input.value && renderedCaret === input.selectionStart && renderedSelectionEnd === input.selectionEnd) return;
       render();
     });
   };
+  const flushPendingRender = () => { if (renderFrame) render(); };
   const scheduleHints = () => {
     scheduleRender();
   };
-  // While a burst of typing is in flight, hide and skip the tokenized overlay
-  // and paint the textarea text directly. Rebuilding a 90-row highlight layer
-  // costs more than a frame; painting it once when typing pauses gives instant
-  // input and restores syntax colours once the caret settles.
-  let typingIdleTimer = 0, restoreScrollFrame = 0;
-  const setPlainTyping = active => {
-    if (!display || active === plainTyping) return;
-    if (active) {
-      plainTyping = true;
-      if (restoreScrollFrame) { cancelAnimationFrame(restoreScrollFrame); restoreScrollFrame = 0; }
-      root.classList.add('code-editor--typing');
-      return;
-    }
-    // Paint once while the overlay is hidden. Always leave typing mode even
-    // if tokenization fails; the stylesheet owns the visible text colours.
-    try {
-      paintHighlight(input.value, measureInput());
-    } finally {
-      plainTyping = false;
-      root.classList.remove('code-editor--typing');
-    }
-    restoreScrollFrame = requestAnimationFrame(() => {
-      restoreScrollFrame = 0;
-      if (destroyed || plainTyping || !display) return;
-      const scrollTop = input.scrollTop, scrollLeft = input.scrollLeft;
-      display.scrollTop = scrollTop;
-      display.scrollLeft = scrollLeft;
-      syncedScrollTop = scrollTop;
-      syncedScrollLeft = scrollLeft;
-    });
-  };
+  // While the learner types, the overlay stays hidden and the textarea text is
+  // the visible text. Rebuilding a 90-row highlight layer costs more than a
+  // frame, so paint it once when typing pauses.
+  let typingIdleTimer = 0;
   const stopPlainTyping = () => {
-    if (typingIdleTimer) {
-      clearTimeout(typingIdleTimer);
-      typingIdleTimer = 0;
-    }
-    setPlainTyping(false);
+    clearTimeout(typingIdleTimer);
+    typingIdleTimer = 0;
+    if (!overlayHidden) return;
+    overlayHidden = false;
+    root.classList.remove('code-editor--typing');
+    if (!destroyed) render();
   };
   const noteTyping = () => {
-    if (!display) return;
-    setPlainTyping(true);
+    if (!display || (input.value.length < 5000 && paintedRows.length < 90 && !overlayHidden)) return;
     clearTimeout(typingIdleTimer);
-    typingIdleTimer = setTimeout(() => {
-      typingIdleTimer = 0;
-      if (!destroyed) setPlainTyping(false);
-    }, 120);
+    overlayHidden = true;
+    root.classList.add('code-editor--typing');
+    typingIdleTimer = setTimeout(stopPlainTyping, 120);
   };
   const onInput = (event) => {
     noteTyping();
@@ -874,6 +876,7 @@ export function createEditor(target, options = {}) {
   input.addEventListener('keydown', onKeyDown);
   input.addEventListener('pointerdown',finishLinked);
   input.addEventListener('blur',finishLinked);
+  input.addEventListener('blur',flushPendingRender);
   input.addEventListener('beforeinput',linkedInput);
   input.addEventListener('input', onInput);
   input.addEventListener('scroll', onScroll);
@@ -1039,6 +1042,11 @@ export function createEditor(target, options = {}) {
     getCaret: () => input.selectionStart,
     getSelectionRange: () => ({ start: input.selectionStart, end: input.selectionEnd }),
     getLanguage: () => language,
+    setDisabled(disabled) {
+      input.disabled = Boolean(disabled);
+      if (disabled) input.setAttribute('aria-disabled', 'true');
+      else input.removeAttribute('aria-disabled');
+    },
     showErrorLine,
     showErrorLines,
     clearErrorLine,
@@ -1117,14 +1125,13 @@ export function createEditor(target, options = {}) {
       clearTimeout(tabEscapeTimer);
       clearTimeout(typingIdleTimer);
       typingIdleTimer = 0;
-      cancelAnimationFrame(restoreScrollFrame);
-      restoreScrollFrame = 0;
       cancelAnimationFrame(renderFrame);
       renderFrame = 0;
       cancelAnimationFrame(metricsFrame);
       input.removeEventListener('keydown', onKeyDown);
       input.removeEventListener('pointerdown',finishLinked);
       input.removeEventListener('blur',finishLinked);
+      input.removeEventListener('blur',flushPendingRender);
       input.removeEventListener('beforeinput',linkedInput);
       input.removeEventListener('input', onInput);
       input.removeEventListener('scroll', onScroll);
@@ -1142,6 +1149,7 @@ export function createEditor(target, options = {}) {
       stopTokenizerWatch?.();
       stopTokenizerWatch = null;
       styleObserver?.disconnect();
+      sizeObserver?.disconnect();
       root.remove(); completion?.remove();
     }
   };

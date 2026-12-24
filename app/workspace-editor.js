@@ -623,7 +623,7 @@ export function createEditor(target,options) {
     if(!has('insights') || insights || insightsShell) return;
     const pad=host.querySelector('.editor-preview-layout') || host.querySelector('.code-editor');
     const root=document.createElement('section');
-    root.className='insights-panel';
+    root.className=options.playground?'insights-panel ws-pane':'insights-panel';
     root.setAttribute('aria-label','Code insights');
     root.innerHTML='<div class="insights-heading"><strong>Code insights</strong><span class="insights-health" data-tone="good">—</span><span class="insights-summary"></span><span class="insights-position"></span><button type="button" class="insights-expand" aria-expanded="false" aria-label="Expand Code insights">Expand</button></div><div class="insights-tabbar"><div class="insights-tabs" role="tablist" aria-label="Insight views"></div></div><div class="insights-body" role="tabpanel" id="insights-view"></div>';
     if(pad) pad.after(root); else host.append(root);
@@ -635,6 +635,21 @@ export function createEditor(target,options) {
     root.addEventListener('click',hydrate);
     root.addEventListener('focusin',hydrate);
   }
+  async function openPlaygroundTerminal(){
+    const area=host.closest('.editor-area') || document.querySelector('#playground-editor-area');
+    if(area?.dataset.wsView==='single'){
+      const split=viewSwitch?.querySelector('[data-ws-view-action="split"]') || area.querySelector('.ws-pane-switch [data-ws-view-action="split"]');
+      split?.click();
+    }
+    await mountOptional();
+    if(!insights && !insightsShell) await mountOptional();
+    if(!insights && insightsShell) await mountInsightsLazy();
+    if(typeof window.__codefieldInsightsOpenTerminal==='function'){
+      window.__codefieldInsightsOpenTerminal();
+      return true;
+    }
+    return false;
+  }
   function mountInsightsLazy(){
     if(editorDestroyed || !has('insights') || insights) return Promise.resolve(insights);
     if(insightsPending) return insightsPending;
@@ -644,6 +659,7 @@ export function createEditor(target,options) {
       if(!host.isConnected){optionalMounted=false;armOptionalIntent();return null;}
       const shell=insightsShell;
       insights=module.mountInsights(host,language,()=>editor,observation);
+      if(options.playground) insights.element?.classList.add('ws-pane');
       if(shell?.isConnected) shell.replaceWith(insights.element);
       insightsShell=null;
       if(pendingTrace){insights.setTrace?.(...pendingTrace);pendingTrace=null;}
@@ -666,10 +682,11 @@ export function createEditor(target,options) {
   }
   let editorDestroyed=false;
   const optionalEvents=new AbortController();
-  let optionalMounted=false;
+  let optionalMounted=false, optionalPromise=null;
   function mountOptional(){
-    if(optionalMounted||editorDestroyed)return;
-    if(!host.isConnected){armOptionalIntent();return;}
+    if(editorDestroyed)return Promise.resolve(null);
+    if(optionalMounted)return optionalPromise || Promise.resolve(insights);
+    if(!host.isConnected){armOptionalIntent();return Promise.resolve(null);}
     optionalMounted=true;
     // The Playground hides its legacy explorer strips (the method rail and
     // insights panel replaced them), so do not download those modules or
@@ -681,14 +698,15 @@ export function createEditor(target,options) {
       filesTriggered=true;
       removeFiles=mountFileManagerTrigger(host,language,()=>editor);
     }
-    Promise.all([
+    optionalPromise=Promise.all([
       !playground && has('values')?import('./type-actions.js'):null,
       has('insights')&&!playground?import('./insights-panel.js'):null,
       !playground && has('values')?import('./value-explorer.js'):null,
       !playground && has('insights')?import('./model-panel.js'):null
     ]).then(([typeModule,insightsModule,valueModule,modelModule])=>{
-      if(editorDestroyed)return;
-      if(!host.isConnected){optionalMounted=false;armOptionalIntent();return;}
+      optionalPromise=null;
+      if(editorDestroyed)return null;
+      if(!host.isConnected){optionalMounted=false;armOptionalIntent();return null;}
       if(typeModule){
         typeActions=typeModule.mountTypeActions(host,language,editor,observation);
         if(options.surface==='projects'||options.surface==='documentation'){
@@ -709,7 +727,9 @@ export function createEditor(target,options) {
       }
       options.onOptionalMount?.();
       mountViewControls();
-    }).catch(()=>{optionalMounted=false;armOptionalIntent()});
+      return insights;
+    }).catch(()=>{optionalPromise=null;optionalMounted=false;armOptionalIntent();return null;});
+    return optionalPromise;
   }
   function armOptionalIntent(){
     if(editorDestroyed)return;
@@ -721,6 +741,7 @@ export function createEditor(target,options) {
   const optionalIntent=()=>mountOptional();
   // Mount at once so the Playground panels are not blank while the editor
   // settles. A failed import or a detached host arms the retry listeners.
+  if(options.playground) window.__codefieldOpenPlaygroundTerminal=openPlaygroundTerminal;
   mountOptional();
   tools.ontoggle=()=>{if(tools.open) renderMap();};
   const [find,indent,undo,redo,download]=tools.querySelectorAll('.edit-actions button');
@@ -868,11 +889,11 @@ export function createEditor(target,options) {
       // remove the method explorer from a learner's workspace.
       let writingFocus=false;
       viewSwitch=document.createElement('div');
-      viewSwitch.className='editor-view-switch';
+      viewSwitch.className='editor-view-switch ws-pane-switch';
       viewSwitch.setAttribute('role','group');
       viewSwitch.setAttribute('aria-label','Editor view');
       const write=document.createElement('button'), explore=document.createElement('button');
-      write.type='button';write.textContent='Write';explore.type='button';explore.textContent='Explore';
+      write.type='button';write.textContent='Write';write.dataset.wsViewAction='single';explore.type='button';explore.textContent='Explore';explore.dataset.wsViewAction='split';
       viewSwitch.append(write,explore);
       const applyWriting=()=>{
         write.setAttribute('aria-pressed',String(writingFocus));
@@ -887,19 +908,24 @@ export function createEditor(target,options) {
         // never the result of the run the learner just started.
         const area=host.closest('.editor-area');
         if(!area)return;
-        if(!viewSwitch.outputPanel){
-          viewSwitch.outputPanel=area.querySelector('.output-panel');
-          viewSwitch.outputHidden=viewSwitch.outputPanel?.hidden;
-        }
-        if(viewSwitch.outputPanel)viewSwitch.outputPanel.hidden=writingFocus?false:viewSwitch.outputHidden;
-        if(!viewSwitch.writeSurfaces){
-          viewSwitch.writeSurfaces=[...area.querySelectorAll('.code-map,.insights-panel,.method-rail,.live-preview')]
-            .map(el=>({el,display:el.style.getPropertyValue('display'),priority:el.style.getPropertyPriority('display')}));
-        }
-        for(const item of viewSwitch.writeSurfaces){
-          if(writingFocus)item.el.style.setProperty('display','none','important');
-          else if(item.display)item.el.style.setProperty('display',item.display,item.priority);
+        area.dataset.wsView=writingFocus?'single':'split';
+        if(writingFocus && !viewSwitch.outputPanel)viewSwitch.outputPanel=area.querySelector('.output-panel');
+        if(viewSwitch.outputPanel && (writingFocus || viewSwitch.outputHidden !== undefined)) viewSwitch.outputPanel.hidden=writingFocus?false:viewSwitch.outputHidden;
+        // Restore every surface hidden by the previous pass, then collect the
+        // current surfaces. Insights can hydrate into a new element after the
+        // first Write pass, so a cached element list would miss the new panel.
+        for(const item of viewSwitch.hiddenSurfaces || []){
+          if(item.display)item.el.style.setProperty('display',item.display,item.priority);
           else item.el.style.removeProperty('display');
+        }
+        viewSwitch.hiddenSurfaces=[];
+        if(writingFocus){
+          viewSwitch.hiddenSurfaces=[...area.querySelectorAll('.code-map,.insights-panel,.method-rail,.live-preview')]
+            .map(el=>{
+              const item={el,display:el.style.getPropertyValue('display'),priority:el.style.getPropertyPriority('display')};
+              el.style.setProperty('display','none','important');
+              return item;
+            });
         }
         if(writingFocus){
           area.style.setProperty('grid-template-columns','minmax(0,1fr)','important');
@@ -914,7 +940,11 @@ export function createEditor(target,options) {
           area.style.removeProperty('height');
         }
       };
-      write.onclick=()=>{writingFocus=true;applyWriting();};
+      write.onclick=()=>{
+        const output=host.closest('.editor-area')?.querySelector('.output-panel');
+        if(output){viewSwitch.outputPanel=output;viewSwitch.outputHidden=output.hidden;}
+        writingFocus=true;applyWriting();
+      };
       explore.onclick=()=>{writingFocus=false;applyWriting();};
       applyWriting();
       const spacer=toolbar.querySelector('.tool-spacer');
@@ -1016,6 +1046,6 @@ export function createEditor(target,options) {
   }
   mountCellsToolbarButton();
   editor.mountViewControls=mountViewControls;
-  editor.destroy=()=>{editorDestroyed=true;cellLab?.close?.();cellLab=null;cancelAnimationFrame(previewFrame);previewFrame=0;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();cellsToolbarButton?.remove();cellsToolbarButton=null;typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
+  editor.destroy=()=>{editorDestroyed=true;if(window.__codefieldOpenPlaygroundTerminal===openPlaygroundTerminal)delete window.__codefieldOpenPlaygroundTerminal;cellLab?.close?.();cellLab=null;cancelAnimationFrame(previewFrame);previewFrame=0;stopAnalysisReady?.();pendingTrace=null;optionalEvents.abort();mobileQuery.removeEventListener?.('change', syncMobile);removeMobile?.();removeMobile=null;if(activateDisplay)host.removeEventListener('focusin',activateDisplay);displayBridge?.disconnect();atlasOff?.();atlas?.destroy();sceneOff?.();scene?.destroy();atlasLaunch?.remove();sceneLaunch?.remove();removeViewSwitch();cellsToolbarButton?.remove();cellsToolbarButton=null;typeActions?.destroy();history?.destroy?.();insightsShell?.remove();insightsShell=null;insights?.destroy();selectionRevision++;detailRevision++;removeValueExplorer();explorerDock?.remove();removeFiles();host.removeEventListener('input',wakeExpression);host.removeEventListener('keyup',wakeExpression);host.removeEventListener('click',wakeExpression);expressionCard?.remove();tools.remove();model?.destroy();session.destroy();destroy();previewLayout?.remove();};
   return editor;
 }

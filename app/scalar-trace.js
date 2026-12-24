@@ -12,7 +12,7 @@ export function instrumentScalars(language, source) {
     const trimmed=line.trim();
     let name;
     if(depth>0 && !/[{}"'#]/.test(trimmed) && !/\/\//.test(trimmed)){
-      if(language==='go')name=trimmed.match(/^([A-Za-z_]\w*)\s*:=\s*[\w+*/% .()\-]+$/)?.[1];
+      if(language==='go')name=trimmed.match(/^([A-Za-z_]\w*)\s*(?::=|\+=|=)\s*[\w+*/% .,()\-]+$/)?.[1];
       else if(language==='rust')name=trimmed.match(/^let\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:\s*(?:i32|i64|u32|u64|usize|f32|f64|bool)\s*=\s*[^;]+;$/)?.[1];
       else if(language==='crystal')name=trimmed.match(/^([a-z_]\w*)\s*=\s*[\d.+*\/() \-]+$/)?.[1];
       else name=trimmed.match(/^(?:int|long|float|double|bool|boolean)\s+([A-Za-z_]\w*)\s*=\s*[^;]+;$/)?.[1];

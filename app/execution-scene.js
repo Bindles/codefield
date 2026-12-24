@@ -5,7 +5,8 @@
 // along the bottom. It is deliberately data-driven so Practice, LeetCode and
 // the editor can all light the same canvas from the same steps.
 
-import {buildSceneModel, iterationOutcome, sceneCaption, sceneSummary} from './execution-scene-model.js';
+import {buildSceneModel, eventLabel, iterationOutcome, sceneCaption, sceneSummary} from './execution-scene-model.js';
+import {buildTraceInspect} from './trace-disclosure-model.js';
 import {createStepEvents} from './step-events.js';
 
 const TAU = Math.PI * 2;
@@ -1402,7 +1403,8 @@ export function mountExecutionScene(host, options = {}) {
   const hud = Boolean(options.hud || options.captions);
   const listeners = new AbortController();
   const motionPreference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let reduceMotion = Boolean(motionPreference?.matches);
+  const motionIsOff = () => Boolean(motionPreference?.matches) || document.documentElement.dataset.motion === 'off';
+  let reduceMotion = motionIsOff();
   const wrapper = modal ? element('div', 'xscene-overlay') : null;
   if (wrapper) {
     wrapper.hidden = true;
@@ -1422,17 +1424,41 @@ export function mountExecutionScene(host, options = {}) {
   stateChip.dataset.state = 'idle';
   heading.querySelector('.xscene-title').prepend(stateChip);
   const actions = element('div', 'xscene-actions');
-  const expandButton = button('Expand', 'xscene-button xscene-expand', () => toggleExpanded());
+  const explainButton = button('✦ Explain step', 'xscene-button', async () => {
+    if (model.empty || explainButton.disabled) return;
+    if (playing) stopPlayback();
+    const selected = {
+      source, index: model.index + 1, line: model.activeLine, event: model.eventLabel,
+      codeLine: model.code.lines.find(line => line.active)?.text || '',
+      values: model.variables.filter(value => !value.missing).map(({name, display, previous}) => ({name, value: display, previous})),
+      output: model.output, condition: model.condition?.truth
+    };
+    explainButton.disabled = true;
+    try {
+      const {explainBrainTrace} = await import('./brain.js');
+      if (destroyed) return;
+      if (modal) close();
+      else if (expanded) collapse();
+      await explainBrainTrace(selected);
+    } catch {
+      if (!destroyed) live.textContent = 'The Brain could not open. Try Explain step again.';
+    } finally {
+      if (!destroyed) explainButton.disabled = false;
+    }
+  });
+  const expandButton = button('⛶ Expand', 'xscene-button xscene-expand', () => toggleExpanded());
+  expandButton.setAttribute('aria-expanded', 'false');
   expandButton.hidden = modal;
   const closeButton = button('Close', 'xscene-button xscene-close', () => modal ? close() : collapse());
   closeButton.hidden = !modal;
-  actions.append(expandButton, closeButton);
+  actions.append(explainButton, expandButton, closeButton);
   head.append(heading, actions);
 
   const stage = element('div', 'xscene-stage');
   const canvas = document.createElement('canvas');
   canvas.className = 'xscene-canvas';
   canvas.setAttribute('role', 'img');
+  canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'No execution yet. Run the code to wake the scene.');
   const empty = element('div', 'xscene-empty');
   const emptyMark = element('span', 'xscene-empty-mark', '✦');
@@ -1459,13 +1485,16 @@ export function mountExecutionScene(host, options = {}) {
   const caption = options.captions ? element('p', 'xscene-caption') : null;
   if (caption) section.classList.add('has-caption');
   const transport = element('div', 'xscene-transport');
-  const previousButton = button('←', 'xscene-icon', () => setIndex(index - 1));
+  const restartButton = button('↺', 'xscene-icon', () => seek(0));
+  restartButton.setAttribute('aria-label', 'Restart trace');
+  restartButton.title = 'Restart trace';
+  const previousButton = button('←', 'xscene-icon', () => seek(index - 1));
   previousButton.setAttribute('aria-label', 'Previous execution step');
   const playButton = button('▶', 'xscene-play', () => togglePlay());
   playButton.setAttribute('aria-label', 'Play execution');
-  const nextButton = button('→', 'xscene-icon', () => setIndex(index + 1));
+  const nextButton = button('→', 'xscene-icon', () => seek(index + 1));
   nextButton.setAttribute('aria-label', 'Next execution step');
-  transport.append(previousButton, playButton, nextButton);
+  transport.append(restartButton, previousButton, playButton, nextButton);
   const range = document.createElement('input');
   range.type = 'range';
   range.min = '0';
@@ -1473,20 +1502,36 @@ export function mountExecutionScene(host, options = {}) {
   range.value = '0';
   range.className = 'xscene-range';
   range.setAttribute('aria-label', 'Execution step');
-  range.oninput = () => {
-    const target = Number(range.value);
-    if (playing) stopPlayback();
-    setIndex(target);
-  };
+  range.oninput = () => seek(Number(range.value));
+  const speed = element('select', 'xscene-select');
+  speed.setAttribute('aria-label', 'Playback speed');
+  for (const value of [0.5, 1, 1.5, 2]) speed.add(new Option(value + '×', String(value), value === 1, value === 1));
+  speed.onchange = () => startPlaybackTimer();
   const meta = element('div', 'xscene-meta');
   const stepLabel = element('span', 'xscene-step', 'Step 0 / 0');
   const lineLabel = element('span', 'xscene-line', 'Waiting for a run');
   meta.append(stepLabel, lineLabel);
   if (caption) foot.append(caption);
-  foot.append(transport, range, meta);
+  foot.append(transport, range, speed, meta);
+  const inspector = element('details', 'xscene-inspector');
+  const inspectTitle = element('summary', '', '◇ Inspect this step');
+  const inspectorBody = element('div', 'xscene-inspector-body');
+  const jumpLabel = element('label', 'xscene-jump', 'Jump to event');
+  const jump = element('select', 'xscene-select');
+  jumpLabel.append(jump);
+  const evidence = element('div', 'xscene-evidence');
+  inspectorBody.append(jumpLabel, evidence);
+  const pair = element('span', 'xscene-pair');
+  const sourceCell = element('code', 'xscene-source-cell');
+  const valueCell = element('code', 'xscene-value-cell');
+  pair.append(sourceCell, valueCell);
+  inspectTitle.append(pair);
+  inspector.append(inspectTitle, inspectorBody);
+  inspector.ontoggle = () => { if (inspector.open) renderEvidence(); };
+  jump.onchange = () => { if (jump.value) seek(Number(jump.value)); };
   const live = element('p', 'sr-only');
   live.setAttribute('aria-live', 'polite');
-  section.append(head, stage, changeWrap, foot, live);
+  section.append(head, stage, changeWrap, foot, inspector, live);
   (wrapper || host).append(section);
 
   const context = canvas.getContext('2d');
@@ -1525,6 +1570,53 @@ export function mountExecutionScene(host, options = {}) {
     return next;
   }
 
+  function renderEvidence() {
+    if (model.empty) return;
+    const current = model.code.lines.find(line => line.active);
+    const step = model.step || {};
+    const recordedStack = Array.isArray(step.stack) ? step.stack
+      : Array.isArray(step.callStack) ? step.callStack
+        : Array.isArray(step.snapshot?.stack) ? step.snapshot.stack : null;
+    const recordedOutput = Object.prototype.hasOwnProperty.call(step, 'outputDelta')
+      ? step.outputDelta : (model.output ? model.output : null);
+    const inspect = buildTraceInspect({
+      activeLine: model.activeLine,
+      codeLine: current?.text || '',
+      eventLabel: model.eventLabel,
+      variables: model.variables
+    }, {
+      previousStep: model.previous || null,
+      previousVariables: model.previousVariables || [],
+      hasPrevious: Boolean(model.previous),
+      stack: recordedStack,
+      output: recordedOutput
+    });
+    const code = element('code', 'xscene-evidence-code', inspect.codeLine || current?.text || '');
+    const entries = [element('p', 'xscene-evidence-line', `Line ${inspect.activeLine} · ${inspect.event}`), code];
+    const previous = element('p', 'xscene-evidence-previous' + (inspect.previous.available && inspect.previous.hasValue ? '' : ' is-unavailable'), 'Previous value · ' + inspect.previous.message);
+    previous.dataset.inspectField = 'previous';
+    entries.push(previous);
+    const values = inspect.values.filter(value => !value.missing);
+    if (values.length) {
+      const list = element('dl', 'xscene-evidence-values');
+      for (const value of values) {
+        const display = value.changed && value.previousAvailable ? `${value.previous} → ${value.value}` : value.value;
+        const detail = element('dd', value.changed ? 'is-changed' : '', display);
+        list.append(element('dt', '', value.name), detail);
+      }
+      entries.push(list);
+    } else {
+      entries.push(element('p', 'xscene-evidence-empty', 'No values were recorded at this step.'));
+    }
+    const stack = element('p', 'xscene-evidence-stack' + (inspect.stack.available ? '' : ' is-unavailable'), 'Call stack · ' + inspect.stack.message);
+    stack.dataset.inspectField = 'stack';
+    entries.push(stack);
+    const output = element('p', 'xscene-evidence-output' + (inspect.output.available ? '' : ' is-unavailable'), 'Output · ' + inspect.output.message);
+    output.dataset.inspectField = 'output';
+    entries.push(output);
+    evidence.replaceChildren(...entries);
+  }
+
   function syncUI() {
     const emptyState = model.empty;
     stateChip.textContent = emptyState ? (pending ? 'TRACING' : 'IDLE') : 'LIVE';
@@ -1541,7 +1633,10 @@ export function mountExecutionScene(host, options = {}) {
     const max = Math.max(0, model.total - 1);
     range.max = String(max);
     range.value = String(model.index);
+    range.setAttribute('aria-valuetext', emptyState ? 'No steps captured' : `Step ${model.index + 1} of ${model.total}, line ${model.activeLine}`);
     range.disabled = emptyState;
+    speed.disabled = emptyState;
+    restartButton.disabled = emptyState || (model.index === 0 && !playing);
     previousButton.disabled = emptyState || model.index <= 0;
     nextButton.disabled = emptyState || model.index >= max;
     playButton.disabled = emptyState;
@@ -1549,6 +1644,19 @@ export function mountExecutionScene(host, options = {}) {
     playButton.setAttribute('aria-label', playing ? 'Pause execution' : 'Play execution');
     stepLabel.textContent = emptyState ? 'Step 0 / 0' : 'Step ' + (model.index + 1) + ' / ' + model.total;
     lineLabel.textContent = emptyState ? 'Waiting for a run' : 'Line ' + model.activeLine + ' · ' + model.eventLabel;
+    inspector.hidden = emptyState;
+    const active = model.code?.lines?.find(line => line.active);
+    pair.hidden = emptyState || !active?.text;
+    if (!pair.hidden) {
+      const value = model.variables.find(v => v.changed && !v.missing);
+      sourceCell.textContent = active.text.trim();
+      valueCell.textContent = value ? value.name + ' ' + (value.previous ? value.previous + ' → ' : '= ') + value.display
+        : model.output || model.eventLabel;
+    }
+    explainButton.hidden = emptyState;
+    jump.value = String(model.index);
+    if (!jump.value) jump.value = '';
+    if (inspector.open) renderEvidence();
     const summary = pending ? pendingMessage || 'Tracing this run.' : sceneSummary(model);
     canvas.setAttribute('aria-label', summary);
     if (live.textContent !== summary) live.textContent = summary;
@@ -1653,7 +1761,7 @@ export function mountExecutionScene(host, options = {}) {
         return;
       }
       setIndex(index + 1);
-    }, 760);
+    }, 760 / Number(speed.value || 1));
   }
 
   function beginMotion(fromModel, toModel) {
@@ -1735,10 +1843,22 @@ export function mountExecutionScene(host, options = {}) {
     setIndex(next, true);
   }
 
+  function seek(target) {
+    if (playing) stopPlayback();
+    setIndex(target);
+  }
+
   function setSteps(nextSteps, nextSource = source, nextIndex = null, nextStepEvents = null) {
     stopPlayback();
     resetOutcome();
     steps = Array.isArray(nextSteps) ? nextSteps.filter(step => step && typeof step === 'object') : [];
+    const landmarks = steps.flatMap((step, position) => {
+      if (!step.event || ['start', 'line', 'end'].includes(step.event)) return [];
+      const label = `${position + 1} · ${eventLabel(step.event)}` + (step.line ? ` · line ${step.line}` : '');
+      return [new Option(label, String(position))];
+    });
+    jump.replaceChildren(new Option('Choose an observed event', ''), ...landmarks);
+    jumpLabel.hidden = !landmarks.length;
     source = String(nextSource || '');
     currentStepEvents = Array.isArray(nextStepEvents) ? nextStepEvents : null;
     pending = false;
@@ -1749,13 +1869,13 @@ export function mountExecutionScene(host, options = {}) {
     rebuild();
   }
 
-  function setTrace(trace, {autoplay = false} = {}) {
+  function setTrace(trace, {autoplay = false, startAt = null} = {}) {
     if (!trace || !Array.isArray(trace.steps) || !trace.steps.length) {
       clear('Run the code to wake the scene.');
       return;
     }
     const events = createStepEvents({source: trace.source || source, language: trace.language || '', trace}).events;
-    setSteps(trace.steps, trace.source || source, null, events);
+    setSteps(trace.steps, trace.source || source, startAt, events);
     if (autoplay) play({restart: true});
   }
 
@@ -1803,7 +1923,7 @@ export function mountExecutionScene(host, options = {}) {
   function play({restart = false} = {}) {
     if (!steps.length) return;
     if (playing) return;
-    if (restart || index >= steps.length - 1) setIndex(0, true);
+    if (restart || index >= steps.length - 1) setIndex(0);
     playing = true;
     syncUI();
     startPlaybackTimer();
@@ -1861,13 +1981,14 @@ export function mountExecutionScene(host, options = {}) {
     lastFocus = document.activeElement;
     section.classList.add('is-expanded');
     closeButton.hidden = true;
-    expandButton.textContent = 'Shrink';
+    expandButton.textContent = '↙ Shrink';
+    expandButton.setAttribute('aria-expanded', 'true');
     document.body.classList.add('xscene-expanded');
     document.addEventListener('keydown', onKeydown);
     measure();
     requestAnimationFrame(() => {
       measure();
-      closeButton.focus();
+      expandButton.focus();
     });
   }
 
@@ -1877,7 +1998,8 @@ export function mountExecutionScene(host, options = {}) {
     section.classList.remove('is-expanded');
     document.body.classList.remove('xscene-expanded');
     closeButton.hidden = true;
-    expandButton.textContent = 'Expand';
+    expandButton.textContent = '⛶ Expand';
+    expandButton.setAttribute('aria-expanded', 'false');
     document.removeEventListener('keydown', onKeydown);
     measure();
     requestAnimationFrame(measure);
@@ -1899,12 +2021,23 @@ export function mountExecutionScene(host, options = {}) {
     listeners.abort();
     observer?.disconnect();
     intersectionObserver?.disconnect();
+    motionAttributeObserver?.disconnect();
     wrapper?.remove();
     if (!modal) section.remove();
   }
 
   section.addEventListener('keydown', event => {
-    if (event.key === 'Escape') onKeydown(event);
+    if (event.key === 'Escape') {
+      onKeydown(event);
+      return;
+    }
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('input, select, textarea, button, a, summary, [contenteditable="true"]')) return;
+    if (model.empty) return;
+    event.preventDefault();
+    seek(index + (event.key === 'ArrowRight' ? 1 : -1));
   }, {signal: listeners.signal});
 
   if (typeof ResizeObserver === 'function') {
@@ -1912,8 +2045,10 @@ export function mountExecutionScene(host, options = {}) {
     observer.observe(canvas);
   }
   globalThis.addEventListener?.('resize', measure, {signal: listeners.signal});
-  motionPreference?.addEventListener?.('change', event => {
-    reduceMotion = Boolean(event.matches);
+  const syncMotionPreference = () => {
+    const next = motionIsOff();
+    if (next === reduceMotion) return;
+    reduceMotion = next;
     if (reduceMotion) {
       motion = null;
       stopAnimation();
@@ -1921,7 +2056,12 @@ export function mountExecutionScene(host, options = {}) {
     } else {
       startAnimation();
     }
-  }, {signal: listeners.signal});
+  };
+  motionPreference?.addEventListener?.('change', syncMotionPreference, {signal: listeners.signal});
+  const motionAttributeObserver = typeof MutationObserver === 'function'
+    ? new MutationObserver(syncMotionPreference)
+    : null;
+  motionAttributeObserver?.observe(document.documentElement, {attributes: true, attributeFilter: ['data-motion']});
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopAnimation();
@@ -1949,11 +2089,7 @@ export function mountExecutionScene(host, options = {}) {
     intersectionObserver.observe(section);
   }
 
-  index = chooseInitialIndex(steps);
-  model = buildSceneModel({source, steps, index});
-  if (!steps.length) emptyMessage = 'Run the code to wake the scene.';
-  syncUI();
-  measure();
+  setSteps(steps, source);
   globalThis.requestAnimationFrame?.(() => { measure(); paint(); });
   if (!modal && visible) startAnimation();
 

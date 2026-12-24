@@ -655,6 +655,7 @@ export function buildSceneModel({source = '', steps = [], index = 0, trace = nul
     total: list.length,
     step,
     previous,
+    previousVariables,
     event: String(step.event || 'line'),
     eventLabel: eventLabel(step.event),
     tone: eventTone(step.event),

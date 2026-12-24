@@ -1,0 +1,484 @@
+/* Shared workspace frame and pane rules.
+   One contract for Learn, Practice and Playground: app header marker, main
+   area, pane surfaces, pane headers, pane bodies, splitter, single-pane switch
+   and bottom row. Playground uses separate pane cards. Learn uses flush panes
+   inside one joined frame. Practice uses pane cards with accent top edges and
+   inset panes for code and results. */
+
+@layer field {
+  :root {
+    --ws-header-h: 56px;
+    --ws-pane-radius: 12px;
+    --ws-pane-border: var(--field-line, #2b3038);
+    --ws-pane-border-w: 1px;
+    --ws-pane-top-w: 2px;
+    --ws-pane-bg: var(--field-panel, #16191e);
+    --ws-pane-color: var(--field-text, #f2f4f7);
+    --ws-pane-shadow: none;
+    --ws-pane-head-h: 48px;
+    --ws-pane-head-pad: 0 12px;
+    --ws-pane-head-gap: 8px;
+    --ws-pane-head-bg: var(--field-inset, #101317);
+    --ws-bottom-h: 40px;
+    --ws-bottom-gap: 12px;
+    --ws-bottom-pad: 0 12px;
+    --ws-bottom-bg: var(--field-inset, #101317);
+    --ws-switch-h: 32px;
+    --ws-switch-ink: #1b1230;
+  }
+  @media (max-width: 1099px) {
+    :root {
+      --ws-pane-head-h: 40px;
+      --ws-pane-head-pad: 0 10px;
+    }
+  }
+  @media (max-width: 759px) {
+    :root {
+      --ws-pane-head-h: 36px;
+      --ws-pane-head-pad: 0 8px;
+    }
+  }
+
+  /* App header and main area markers keep one frame contract without taking
+     over the existing unified header or each page's tier grid. */
+  .ws-app-header { min-height: var(--ws-header-h); }
+  .ws-main,
+  .ws-frame { min-width: 0; box-sizing: border-box; }
+  .ws-pane-grid { position: relative; min-width: 0; }
+
+  /* Pane rules: one border, radius, background and top edge for a pane. */
+  body .ws-pane {
+    position: var(--ws-pane-position, relative) !important;
+    min-width: 0;
+    box-sizing: border-box;
+    border: var(--ws-pane-border-w, 1px) solid var(--ws-pane-border) !important;
+    border-top: var(--ws-pane-top-w, 2px) solid var(--ws-pane-edge, var(--ws-pane-border)) !important;
+    border-right: var(--ws-pane-divider-w, var(--ws-pane-border-w, 1px)) solid var(--ws-pane-divider-color, var(--ws-pane-border)) !important;
+    border-radius: var(--ws-pane-radius) !important;
+    background: var(--ws-pane-bg) !important;
+    color: var(--ws-pane-color, var(--field-text, #f2f4f7)) !important;
+    box-shadow: var(--ws-pane-shadow, none) !important;
+  }
+
+  /* Flush panes share one outer frame and divider; they add no own border,
+     radius or shadow. Reset the surface tokens so nested panes start clean. */
+  body .ws-pane.ws-pane--flush {
+    --ws-pane-border-w: 0px;
+    --ws-pane-top-w: 0px;
+    --ws-pane-divider-w: 0px;
+    --ws-pane-radius: 0px;
+    --ws-pane-bg: var(--field-panel, #16191e);
+    --ws-pane-color: var(--field-text, #f2f4f7);
+    --ws-pane-shadow: none;
+    --ws-pane-edge: var(--ws-pane-border);
+    --ws-pane-position: relative;
+  }
+
+  /* Inset panes sit inside a pane card for nested code or results surfaces.
+     They reset every inherited surface token, so nesting inside a flush pane
+     keeps all four 1 px borders. */
+  body .ws-pane.ws-pane--inset {
+    --ws-pane-border-w: 1px;
+    --ws-pane-top-w: 1px;
+    --ws-pane-divider-w: 1px;
+    --ws-pane-radius: 9px;
+    --ws-pane-bg: var(--field-inset, #101317);
+    --ws-pane-color: var(--field-muted, #c0c6d0);
+    --ws-pane-shadow: none;
+    --ws-pane-edge: var(--ws-pane-border);
+    --ws-pane-position: relative;
+  }
+
+  /* A plain pane nested inside another pane starts from the base surface, not
+     from its parent's border, radius, position or background tokens. Zero
+     specificity lets page accents and responsive roles still win. */
+  :where(body .ws-pane .ws-pane:not(.ws-pane--flush):not(.ws-pane--inset)) {
+    --ws-pane-border-w: 1px;
+    --ws-pane-top-w: 2px;
+    --ws-pane-divider-w: 1px;
+    --ws-pane-radius: 12px;
+    --ws-pane-bg: var(--field-panel, #16191e);
+    --ws-pane-color: var(--field-text, #f2f4f7);
+    --ws-pane-shadow: none;
+    --ws-pane-edge: var(--ws-pane-border);
+    --ws-pane-position: relative;
+  }
+
+  /* Pane header: fixed row that every working pane shares. Display stays
+     normal so a compact or phone rule can still hide a pane header. */
+  body .ws-pane > .ws-pane-head {
+    display: flex;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap !important;
+    gap: var(--ws-pane-head-gap) !important;
+    height: var(--ws-pane-head-h) !important;
+    min-height: var(--ws-pane-head-h) !important;
+    max-height: none !important;
+    padding: var(--ws-pane-head-pad) !important;
+    box-sizing: border-box !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--ws-pane-border) !important;
+    border-radius: 0 !important;
+    background: var(--ws-pane-head-bg) !important;
+    color: var(--field-text, #f2f4f7) !important;
+    box-shadow: none !important;
+  }
+
+  /* Pane body: the flex child that owns the remaining height and its scroll. */
+  .ws-pane .ws-pane-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* Single-pane switch: segmented two-state control used in a pane header or
+     toolbar. State is exposed with aria-pressed, and the frame records the
+     current view in data-ws-view="split|single". */
+  .ws-pane-switch {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 2px;
+    height: var(--ws-switch-h);
+    margin: 0 4px;
+    padding: 2px;
+    box-sizing: border-box;
+    border: 1px solid var(--ws-pane-border) !important;
+    border-radius: 999px !important;
+    background: var(--field-inset, #101317) !important;
+  }
+  .ws-pane-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: calc(var(--ws-switch-h) - 6px);
+    margin: 0;
+    padding: 0 9px;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: var(--field-muted, #c0c6d0) !important;
+    font: 650 11px/1 var(--field-sans, "Segoe UI", system-ui, sans-serif) !important;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ws-pane-switch button[aria-pressed="true"] {
+    background: var(--field-accent, #ff995c) !important;
+    color: var(--ws-switch-ink) !important;
+    box-shadow: none !important;
+  }
+  .ws-pane-switch button:focus-visible {
+    outline: 2px solid var(--field-accent, #ff995c) !important;
+    outline-offset: 2px;
+  }
+
+  /* Bottom row: shared status or utility strip at the foot of a frame or pane.
+     Display stays normal so compact rules can hide the row. */
+  @media (min-width: 1100px) {
+    body .ws-bottom-row { display: flex !important; }
+  }
+  body .ws-bottom-row {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: var(--ws-bottom-gap) !important;
+    min-height: var(--ws-bottom-h) !important;
+    padding: var(--ws-bottom-pad) !important;
+    box-sizing: border-box !important;
+    border-top: 1px solid var(--ws-pane-border) !important;
+    background: var(--ws-bottom-bg) !important;
+    color: var(--field-soft, #99a3b2) !important;
+    font: 550 11.5px/1.2 var(--field-sans, "Segoe UI", system-ui, sans-serif) !important;
+  }
+
+  /* One splitter rule for every resizable workspace. pane-widths.js adds both
+     classes, so older routes and the shared contract use the same handle. */
+  [data-resizable] { position: relative !important; }
+  [data-resizable] > :is(.pane-grip, .ws-splitter)[hidden] { display: none !important; }
+  [data-resizable] > :is(.pane-grip, .ws-splitter):not([hidden]) {
+    position: absolute !important;
+    grid-row: 1/-1;
+    right: calc(-5px - var(--split-gap, 10px)/2);
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    display: grid !important;
+    place-items: center;
+    z-index: 4;
+    touch-action: none;
+    cursor: col-resize;
+    outline: none;
+    user-select: none;
+  }
+  :is(.pane-grip, .ws-splitter)::before {
+    content: "";
+    display: block;
+    height: 38px;
+    width: 3px;
+    border-radius: 4px;
+    background: #424a54;
+  }
+  :is(.pane-grip, .ws-splitter):is(:hover, :focus-visible, .dragging)::before {
+    background: #9de7d2;
+    height: min(130px, 60%);
+    box-shadow: 0 0 8px #9de7d244;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-motion=off]) :is(.pane-grip, .ws-splitter)::before {
+      transition: height .16s var(--cf-ease), background-color .16s;
+    }
+  }
+}
+
+/* Shared Help, Run, Results and Terminal dock. This block stays unlayered so
+   the page frame sheets (Learn, Practice, Playground) can position the same
+   component in their own bottom row with normal cascade rules. */
+.ws-dock {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: auto;
+  min-width: 0;
+  min-height: var(--ws-bottom-h, 40px);
+  margin: 0;
+  padding: 4px 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-top: 1px solid var(--field-line, #2b3038);
+  border-radius: 0;
+  background: var(--field-inset, #101317);
+  color: var(--field-muted, #c0c6d0);
+  box-shadow: none;
+  font: 550 11.5px/1.2 var(--field-sans, "Segoe UI", system-ui, sans-serif);
+  text-align: left;
+}
+.ws-dock-label {
+  margin-right: auto;
+  color: var(--field-soft, #99a3b2);
+  font: 700 9.5px/1 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ws-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.ws-dock .ws-dock-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  width: auto;
+  height: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 7px;
+  background: var(--field-raised, #1d2127);
+  box-shadow: none;
+  color: var(--field-muted, #c0c6d0);
+  font: 600 11.5px/1 var(--field-sans, "Segoe UI", system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-dock .ws-dock-button:hover {
+  border-color: var(--field-edge, #404751);
+  background: var(--field-hover, #272c34);
+  color: var(--field-text, #f2f4f7);
+}
+.ws-dock .ws-dock-button:focus-visible {
+  outline: 2px solid var(--field-accent, #ff995c);
+  outline-offset: 2px;
+}
+.ws-dock .ws-dock-button[aria-expanded="true"] {
+  border-color: var(--field-edge, #404751);
+  color: var(--field-text, #f2f4f7);
+}
+.ws-dock-glyph {
+  color: var(--field-soft, #99a3b2);
+  font: 700 11px/1 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: -.06em;
+}
+.ws-dock-glyph-help {
+  color: var(--field-accent, #ff995c);
+  font-family: var(--field-sans, "Segoe UI", system-ui, sans-serif);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.ws-dock-glyph-run {
+  color: var(--field-mint, #9de7d2);
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.ws-dock-glyph-results {
+  color: var(--field-soft, #99a3b2);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.ws-dock-run[data-state="unavailable"],
+.ws-dock-results[data-state="unavailable"] {
+  opacity: .65;
+}
+.ws-dock-terminal[aria-expanded="true"] .ws-dock-glyph {
+  color: var(--field-mint, #9de7d2);
+}
+.ws-dock-help[data-state="error"] {
+  border-color: #8b4f50;
+  color: #ffc7c2;
+}
+.ws-dock-help[data-state="error"] .ws-dock-glyph {
+  display: none;
+}
+.ws-dock--inline {
+  flex: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ws-dock--inline .ws-dock-label {
+  display: none;
+}
+.ws-dock--inline .ws-dock-actions {
+  gap: 6px;
+}
+.ws-dock--inline .ws-dock-button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 11px;
+}
+@media (max-width: 759px) {
+  .ws-dock:not(.ws-dock--inline) {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+  body .ws-dock:not(.ws-dock--inline) .ws-dock-button {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .ws-dock-glyph {
+    font-size: 12px;
+  }
+  .ws-dock-glyph-help {
+    font-size: 13px;
+  }
+}
+
+/* Four shared controls must fit the same row on phone widths in all three
+   workspaces. Hide only the decorative dock label; button names and
+   accessible labels stay visible. */
+@media (max-width: 600px) {
+  body .ws-dock {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  body .ws-dock .ws-dock-label {
+    display: none;
+  }
+  body .ws-dock .ws-dock-actions {
+    gap: 4px;
+    min-width: 0;
+  }
+  body .ws-dock .ws-dock-button,
+  body .ws-dock.ws-dock--inline .ws-dock-button {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  body .ws-dock .ws-dock-glyph {
+    font-size: 11px;
+  }
+}
+@media (max-width: 359px) {
+  body .ws-dock .ws-dock-button,
+  body .ws-dock.ws-dock--inline .ws-dock-button {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  body .ws-dock .ws-dock-actions {
+    gap: 3px;
+  }
+}
+
+/* FLOW06: shared shell motion. Only opacity and transform animate, so opening
+   panels, showing results and mounting the dock never change a layout box or
+   scroll position. Reduced motion and the Motion off setting disable the
+   animations and transitions while keeping every action available. */
+@keyframes cf-shell-panel-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cf-shell-result-in {
+  from { opacity: .65; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .ws-dock {
+    animation: cf-shell-panel-in .18s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  html:not([data-motion="off"]) :is(
+    .playground-visualizer > .output-panel:not([hidden]),
+    .playground-visualizer > .live-preview:not([hidden]),
+    .learning-output:not([hidden]),
+    .checkpoint-result:not([hidden]),
+    .practice-result-pane:not([hidden]),
+    .practice-output-panel:not([hidden])
+  ) {
+    animation: cf-shell-result-in .16s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  /* Route field sheets reset animation on some pane containers. Animate their
+     visible children with the same opacity/transform keyframes so the reveal
+     still works without touching layout or the owner sheet. */
+  html:not([data-motion="off"]) :is(
+    .playground-visualizer > .output-panel:not([hidden]) > *,
+    .playground-visualizer > .live-preview:not([hidden]) > *,
+    .learning-output:not([hidden]) > *,
+    .checkpoint-result:not([hidden]) > *,
+    .practice-result-pane:not([hidden]) > *,
+    .practice-output-panel:not([hidden]) > *
+  ) {
+    animation: cf-shell-result-in .16s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  html:not([data-motion="off"]) .ws-dock .ws-dock-button {
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .12s ease;
+  }
+  html:not([data-motion="off"]) .ws-dock .ws-dock-button:active {
+    transform: translateY(1px);
+  }
+  html:not([data-motion="off"]) .ws-pane-switch button {
+    transition: background-color .14s ease, color .14s ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-dock,
+  .ws-dock *,
+  :is(.playground-visualizer > .output-panel, .playground-visualizer > .live-preview, .learning-output, .checkpoint-result, .practice-result-pane, .practice-output-panel),
+  :is(.playground-visualizer > .output-panel, .playground-visualizer > .live-preview, .learning-output, .checkpoint-result, .practice-result-pane, .practice-output-panel) > *,
+  .ws-pane-switch button {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html[data-motion="off"] .ws-dock,
+html[data-motion="off"] .ws-dock *,
+html[data-motion="off"] :is(.playground-visualizer > .output-panel, .playground-visualizer > .live-preview, .learning-output, .checkpoint-result, .practice-result-pane, .practice-output-panel),
+html[data-motion="off"] :is(.playground-visualizer > .output-panel, .playground-visualizer > .live-preview, .learning-output, .checkpoint-result, .practice-result-pane, .practice-output-panel) > *,
+html[data-motion="off"] .ws-pane-switch button {
+  animation: none !important;
+  transition: none !important;
+}

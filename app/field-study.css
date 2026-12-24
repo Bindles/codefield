@@ -1,16 +1,15 @@
 @layer field {
   /* Reading, examples and editable code have distinct depth. */
-  :is(.lesson-pane,.learn-workbench,.lesson-pane-head,.workbench-head,.checkpoint,.checkpoint-actions,
-      .problem-list-panel,.statement,.statement-tabs,.workbench,.workbench-actions,
-      .practice-result-rail,.practice-result-rail h2,.practice-result-links,.practice-status-strip,
+  :is(.statement-tabs,.workbench-actions,
+      .practice-result-rail h2,.practice-result-links,.practice-status-strip,
       .problem-main,.problem-head,.practice-pad-column .panel-bar,.battle-panel,.battle-summary) {
     background: var(--field-panel) !important;
     color: var(--field-text) !important;
     border-color: var(--field-line) !important;
     box-shadow: none !important;
   }
-  :is(.workbench-lesson,.objectives,.lesson-callout,.lesson-walkthrough,.core-study-tools,.snippet,
-      .learning-output,.checkpoint-result,.practice-result-pane,.practice-pad-column,.method-peek,
+  :is(.objectives,.lesson-callout,.lesson-walkthrough,.core-study-tools,.snippet,
+      .learning-output,.checkpoint-result,.method-peek,
       .practice-dock,.statement-body pre,.problem-search-free,.problem-search-key) {
     background: var(--field-inset) !important;
     border: 1px solid var(--field-line) !important;
@@ -18,29 +17,20 @@
     border-radius: 9px !important;
     box-shadow: none !important;
   }
-  .lesson-main, .workbench-scroll, .learning-workspace {
-    color: var(--field-text) !important;
-    border-color: var(--field-line) !important;
-    background: var(--field-panel) !important;
-  }
-  :is(.lesson-pane,.learn-workbench,.problem-main,.problem-list-panel,.statement,.workbench,.practice-result-rail) {
-    border-radius: 12px !important;
-  }
-  .lesson-summary, .lesson-language-switch, .statement-body, .checkpoint-head p,
-  .problem-item strong, .problem-list-panel label, .battle-summary-title { color: var(--field-muted) !important; }
-  .lesson-top .crumb, .workbench-lesson span, .path-open-copy small, .path-open-chevron,
+  .problem-main { border-radius: 12px !important; }
+  .statement-body, .problem-item strong, .problem-list-panel label, .battle-summary-title { color: var(--field-muted) !important; }
   .problem-item .meta, .problem-item .num, #problem-count, #problem-filter-state,
-  .statement-note, .practice-status-progress, .problem-search-foot, .lesson-pane-progress {
+  .statement-note, .practice-status-progress, .problem-search-foot {
     color: var(--field-soft) !important;
   }
-  .lesson-pane-head, .checkpoint-progress, .problem-filters, .workbench-actions, .statement-tabs {
+  .checkpoint-progress, .problem-filters, .workbench-actions, .statement-tabs {
     border-bottom: 1px solid var(--field-line) !important;
   }
-  .workbench-badge, .chip--easy, .problem-item .Easy + span { color: var(--field-mint) !important; }
+  .chip--easy, .problem-item .Easy + span { color: var(--field-mint) !important; }
   .problem-item .Hard + span { color: #ff99a7 !important; }
   .problem-item .Medium + span { color: #ffcc85 !important; }
-  .lesson-callout, .workbench-lesson { border-left: 3px solid var(--field-accent) !important; }
-  .path-open-glyph, .path-open-copy strong, .lesson-callout h3, .lesson-walkthrough summary,
+  .lesson-callout { border-left: 3px solid var(--field-accent) !important; }
+  .lesson-callout h3, .lesson-walkthrough summary,
   .core-study-tools summary, .practice-result-rail h2 span { color: var(--field-text) !important; }
   .battle-summary-state, .difficulty-tabs button, .practice-result-links button,
   .practice-status-strip button, .practice-page .file-manager-trigger, .search-minimize {
@@ -61,40 +51,6 @@
   .checkpoint-progress { color: var(--field-muted) !important; background: var(--field-inset) !important; }
   .practice-page .editor-current-value { border-radius: 0 !important; background: #142321 !important; border-color: #263e38 !important; }
   @media (min-width: 1000px) {
-    .learn-shell {
-      width: 100% !important; max-width: 2400px !important; margin: 0 auto !important;
-      padding: clamp(12px,1vw,22px) !important; gap: clamp(12px,1vw,22px) !important;
-    }
-    .lesson-pane-head { min-height: 62px !important; padding-inline: 18px !important; }
-    .path-open-copy small, .lesson-top .crumb, .eyebrow, .lesson-pane-progress span { font-size: 11px !important; }
-    .path-open-copy strong, .lesson-language-switch { font-size: 14px !important; }
-    .lesson-main { padding: clamp(24px,2vw,42px) clamp(26px,2.4vw,60px) 54px !important; }
-    .lesson-main h1 { font-size: clamp(31px,2.5vw,48px) !important; line-height: 1.18 !important; }
-    .lesson-summary { margin: 0 0 16px !important; text-align: left !important; font-size: clamp(16px,1vw,19px) !important; max-width: 68ch !important; }
-    .objectives li, .lesson-section p:not(.eyebrow), .lesson-walkthrough summary, .core-study-tools summary { font-size: clamp(14px,.91vw,18px) !important; line-height: 1.6 !important; }
-    .lesson-callout { padding: 16px 20px !important; }
-    .lesson-callout .pill-button { width: fit-content !important; color: var(--field-accent) !important; }
-    .learn-workbench { padding-top: 0 !important; }
-    .learn-workbench > .core-expand { position: absolute !important; top: 15px !important; right: 14px !important; }
-    .workbench-head { min-height: 62px !important; padding: 10px 60px 10px 18px !important; }
-    .workbench-head h2 { font-size: 18px !important; }
-    .workbench-head .sig-docs-button { min-height: 32px !important; }
-    .learn-workbench > .core-tools {
-      display: flex !important; flex-wrap: wrap !important; height: auto !important;
-      min-height: 0 !important; max-height: none !important; flex: none !important;
-      padding: 10px 15px !important; border-radius: 0 !important; gap: 6px !important;
-    }
-    .core-tools button { font-size: 12px !important; min-height: 30px !important; padding: 5px 9px !important; }
-    .workbench-scroll { padding: 14px !important; }
-    .workbench-lesson { margin-bottom: 12px !important; }
-    .learn-workbench .checkpoint { margin: 0 !important; padding: 0 !important; width: 100% !important; }
-    .checkpoint-head { padding: 15px 18px !important; }
-    .checkpoint-head p:not(.eyebrow) { font-size: 15px !important; }
-    .learning-workspace { padding: 0 15px 10px !important; gap: 12px !important; }
-    .learning-output { min-height: 160px !important; padding: 14px !important; }
-    .checkpoint-result { font: 14px/1.55 var(--field-mono) !important; }
-    .checkpoint-actions { padding: 12px 14px !important; border-top: 1px solid var(--field-line) !important; }
-    .checkpoint-actions button { font-size: 14px !important; }
     .practice-problem-open:not(.practice-insights-open) .practice-shell { padding-bottom: 46px !important; }
     .problem-main { padding-inline: 9px !important; }
     .practice-page .problem-head { padding: 5px 4px !important; }
@@ -149,18 +105,16 @@
     .problem-head :is(button,a), .workbench-actions button, .statement-tabs button,
     .practice-result-links button, .difficulty-tabs button, .problem-search-control select,
     .problem-search-free, .path-disclosure summary, .practice-status-strip button,
-    .checkpoint-progress strong, .core-tools button { font-size: 14px !important; }
+    .checkpoint-progress strong, body:not(.learn-page) .core-tools button { font-size: 14px !important; }
     .practice-status-strip span, .statement-body pre, .problem-item .meta { font-size: 13px !important; }
     .practice-pad-column .panel-bar, .practice-result-rail h2 { min-height: 52px !important; }
   }
 }
 
 @layer field {
-  .learn-shell .lesson-pane-head, .learn-shell .workbench-lesson,
   .practice-page .statement-tabs, .practice-page .checkpoint-progress {
     background: var(--trail-panel) !important; border-color: var(--trail-edge) !important;
   }
-  .learn-shell .path-open-copy small, .learn-shell .lesson-top .crumb,
   .practice-page .statement-tabs [aria-selected=true] {
     color: var(--trail-violet) !important; border-bottom-color: currentColor !important;
   }
@@ -215,7 +169,7 @@
 
 @layer field {
   @media (min-width:761px) {
-    .practice-page .practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle) {
+    .practice-page.practice-problem-open .practice-status-strip :is(#problem-rail-tab,.practice-insight-toggle) {
       display: inline-flex !important; align-items: center !important; flex-flow: row nowrap !important;
       white-space: nowrap !important; width: auto !important; gap: 5px !important;
     }
@@ -377,13 +331,7 @@
 }
 
 @layer field {
-  :is(.practice-page,.learn-page) > header.top:not(.unified-header) {height:56px !important; visibility:hidden !important}
-  .learn-page .learn-workbench #checkpoint-editor:empty { min-height:245px !important; }
-  @media(min-width:1100px){
-    .learn-page .workbench-head h2 {white-space:nowrap !important;}
-    .learn-page .workbench-head > div:first-child {flex:none !important;}
-    .learn-page .workbench-tools-reserve {height:88px !important;}
-  }
+  :is(.practice-page) > header.top:not(.unified-header) {height:56px !important; visibility:hidden !important}
 }
 
 @layer field {
@@ -414,16 +362,16 @@
 
 
 @layer field {
-  .practice-page .problem-list-panel,.learn-page .lesson-pane {border-top:2px solid var(--cf-mint)!important}
-  .practice-page .problem-main .statement {border-top:2px solid var(--cf-lilac)!important}
+  .practice-page .problem-list-panel {--ws-pane-edge:var(--cf-mint)}
+  .practice-page .problem-main .statement {--ws-pane-edge:var(--cf-lilac)}
   .practice-page .problem-main .statement-tabs {background:#191c22!important}
   .practice-page .problem-main .statement-tabs [aria-selected=true]{color:#decaff!important}
-  .practice-page .problem-main .workbench,.learn-page .learn-workbench {border-top:2px solid #ffa572!important}
+  .practice-page .problem-main .workbench {--ws-pane-edge:#ffa572}
   .practice-page .problem-main .practice-result-rail{
-    border-top:2px solid var(--cf-blue)!important;container-type:inline-size;
+    --ws-pane-edge:var(--cf-blue);container-type:inline-size;
     min-width:0;gap:6px!important;
   }
-  .practice-page .problem-main .practice-result-rail[data-view=tests]{border-top-color:var(--cf-lilac)!important}
+  .practice-page .problem-main .practice-result-rail[data-view=tests]{--ws-pane-edge:var(--cf-lilac)}
   .practice-page .checkpoint-progress {min-height:40px!important;line-height:1.3}
   .practice-page .checkpoint-progress.is-partial {--verdict:#ffca89}
   .practice-page .checkpoint-progress.is-pass {--verdict:#91eac9}
@@ -573,26 +521,9 @@
     position:sticky!important;top:0!important;z-index:2!important;background:#161b22!important;
     padding-block:3px!important;min-height:36px!important;border-color:#303845!important;
   }
-  .learn-page .learn-shell .lesson-pane-head{background:#181b21!important;border-bottom-color:#303640!important}
-  .learn-page .learn-shell .lesson-pane-head .path-open-copy small{color:var(--cf-mint)!important}
-  .learn-page .learn-shell .workbench-head {background:#171a20!important}
-  .learn-page .learn-shell .lesson-pane-progress progress{accent-color:var(--cf-mint)}
-  .learn-page .learn-shell .checkpoint {border-top-color:var(--cf-blue)!important}
-  .learn-page .learn-shell :is(.lesson-main,.workbench-scroll) {scrollbar-width:thin;scrollbar-color:#485362 transparent}
-  @media(min-width:1200px){
-    .learn-page .learn-shell .lesson-main :is(p,li) {line-height:1.65!important}
-  }
-  /* Wide desktop: cap the reading surface so the lesson text does not drift
-     away from the workbench on very large screens. */
-  @media (min-width: 1600px) {
-    .learn-shell {
-      max-width: 1540px !important;
-      margin-inline: auto !important;
-    }
-  }
   /* In the collapsed study-briefing rail only the Search tab is a live control. */
   @media (min-width: 1200px) {
-    html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip > :not(#problem-rail-tab) {
+    html body.practice-page:not(.practice-problem-open).problem-rail-collapsed .practice-status-strip > :not(#problem-rail-tab):not(.ws-dock) {
       display: none !important;
     }
   }
@@ -605,3 +536,4 @@
     }
   }
 }
+

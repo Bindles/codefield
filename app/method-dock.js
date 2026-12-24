@@ -121,7 +121,7 @@ export function mountMethodDock({ host, methods, inspector, record = undefined }
   if (!host || !methods || !inspector) return null;
 
   const dock = document.createElement('section');
-  dock.className = 'method-dock';
+  dock.className = 'method-dock ws-pane-body';
   dock.setAttribute('aria-label', 'Methods and result inspector');
 
   const bar = document.createElement('div');

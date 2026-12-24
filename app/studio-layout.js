@@ -100,7 +100,7 @@ function setup(){
   };
   for(const name of ['input','keyup','select','pointerup','focus'])input.addEventListener(name,schedule);
   update();
-  panel.querySelector('[id="insights-tab-x-ray"]')?.click();
+  if(!panel.classList.contains('is-shell-view') && !panel.querySelector('.cf-term')) panel.querySelector('[id="insights-tab-x-ray"]')?.click();
   return true;
 }
 let pending=false;
@@ -110,4 +110,22 @@ const observer=new MutationObserver(records=>{
   pending=true;requestAnimationFrame(()=>{pending=false;setup();});
 });
 observer.observe(document.body,{childList:true,subtree:true});setup();
+})();
+(()=>{
+  const root=document.documentElement;
+  const sync=()=>{
+    const vv=window.visualViewport;
+    const vh=Math.max(1,Math.round(vv?.height||window.innerHeight||root.clientHeight||1));
+    const vw=Math.max(1,Math.round(vv?.width||window.innerWidth||root.clientWidth||1));
+    root.style.setProperty('--cf-vv-height',vh+'px');
+    const overlay=Boolean(vv && window.innerHeight-vv.height>120 && vw<=1024);
+    const compact=vh<=520 || overlay || window.innerHeight<=520;
+    root.classList.toggle('cf-compact-viewport',compact);
+    root.dataset.cfViewport=compact?'compact':'full';
+  };
+  sync();
+  addEventListener('resize',sync,{passive:true});
+  addEventListener('orientationchange',sync,{passive:true});
+  window.visualViewport?.addEventListener('resize',sync,{passive:true});
+  window.visualViewport?.addEventListener('scroll',sync,{passive:true});
 })();

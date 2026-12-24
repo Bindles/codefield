@@ -195,8 +195,6 @@ body :focus-visible { outline: 2px solid #ffd58b !important; outline-offset: 2px
 .panel,
 .studio,
 .workbench,
-.lesson-pane,
-.learn-workbench,
 .problem-list-panel,
 .statement,
 .practice-shell .problem-head,
@@ -208,7 +206,6 @@ body :focus-visible { outline: 2px solid #ffd58b !important; outline-offset: 2px
   box-shadow: var(--sig-shadow) !important;
 }
 .panel, .workbench, .problem-list-panel, .statement { border-radius: var(--sig-radius) !important; }
-.lesson-pane, .learn-workbench { border-radius: 20px !important; }
 .panel-bar {
   border-color: var(--sig-line) !important;
   background: linear-gradient(100deg, rgba(48, 34, 78, .52), rgba(24, 17, 42, .08)) !important;
@@ -216,7 +213,6 @@ body :focus-visible { outline: 2px solid #ffd58b !important; outline-offset: 2px
 .panel-title,
 .section-label,
 .eyebrow,
-.workbench-head,
 .selected-caption {
   letter-spacing: .13em;
 }
@@ -1227,63 +1223,6 @@ body.practice-page .practice-mobile-tabs button[aria-selected="true"] { border-c
   body.practice-page .workbench-actions .sig-docs-button { display: inline-flex !important; }
 }
 
-/* ── Learn: the same warm room, still a reading + practice split ──────────── */
-body.learn-page { height: 100dvh; overflow: hidden; }
-body.learn-page .learn-shell {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1.35fr) minmax(330px, .8fr) !important;
-  gap: 12px !important;
-  width: 100%;
-  max-width: none !important;
-  height: calc(100dvh - 56px) !important;
-  min-height: 0;
-  padding: 10px clamp(10px, 1.4vw, 22px) 12px !important;
-  overflow: hidden;
-}
-body.learn-page .lesson-pane { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-body.learn-page .lesson-pane-head {
-  flex: none;
-  border-bottom: 1px solid rgba(255, 255, 255, .07) !important;
-  background: linear-gradient(100deg, rgba(53, 38, 85, .38), rgba(22, 16, 39, .04)) !important;
-}
-body.learn-page .lesson-main { flex: 1; min-height: 0; overflow: auto; padding: clamp(18px, 2.2vw, 36px) clamp(18px, 2.4vw, 42px) 46px !important; }
-body.learn-page .lesson-main > * { width: min(100%, 800px); }
-body.learn-page .lesson-main h1 {
-  color: #fbf5ff;
-  font-size: clamp(29px, 3.1vw, 46px) !important;
-  background: linear-gradient(110deg, #fff6df 2%, #ffe5f5 42%, #dcd7ff 76%, #c9efff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-body.learn-page .lesson-summary { color: #bdafd0 !important; }
-body.learn-page .lesson-main p, body.learn-page .lesson-main li { color: #d0c4e0; }
-body.learn-page .lesson-main code { color: #a9f4d2; background: rgba(142, 240, 195, .08); border: 1px solid rgba(142, 240, 195, .13); border-radius: 5px; padding: 1px 4px; }
-body.learn-page .learn-workbench { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-body.learn-page .workbench-head {
-  flex: none;
-  min-height: 47px !important;
-  border-bottom: 1px solid rgba(255, 255, 255, .07) !important;
-  background: rgba(255, 255, 255, .018) !important;
-}
-body.learn-page .workbench-scroll { flex: 1; min-height: 0; overflow: auto; }
-body.learn-page .checkpoint {
-  margin: 10px !important;
-  padding: 12px !important;
-  border: 1px solid rgba(255, 255, 255, .09) !important;
-  border-radius: 13px !important;
-  background:
-    radial-gradient(ellipse 100% 80% at 100% 0, rgba(200, 176, 255, .09), transparent 60%),
-    rgba(15, 10, 26, .4) !important;
-}
-body.learn-page .workbench-badge { color: #ffd58b !important; border-color: rgba(255, 213, 139, .26) !important; background: rgba(255, 213, 139, .07) !important; }
-body.learn-page .learn-workbench textarea,
-body.learn-page .learn-workbench .code-input { background: var(--editor-background, #110c20) !important; }
-body.learn-page .learn-workbench .run,
-body.learn-page .learn-workbench .checkpoint-run { border-radius: 9px !important; }
-body.learn-page .lesson-main .doc-frame { border-radius: 12px; }
-body.learn-page .mobile-learn-tabs { background: rgba(14, 10, 25, .94) !important; }
-
 /* ── Documentation reader ─────────────────────────────────────────────────── */
 .doc-reader {
   width: min(1160px, calc(100vw - 30px)) !important;
@@ -1421,18 +1360,10 @@ html[data-sig-tier="compact"] body.playground-page .editor-panel .actions .run {
   body.practice-page .problem-grid { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr) !important; }
   body.practice-page .practice-display { grid-template-columns: minmax(0, 1fr) clamp(280px, 34%, 340px) !important; }
 }
-@media (max-width: 900px) {
-  body.learn-page .learn-shell { grid-template-columns: minmax(0, 1.25fr) minmax(300px, .8fr) !important; }
-}
 @media (max-width: 760px) {
   body.practice-page .practice-shell { padding: 4px 5px 5px !important; }
   body.practice-page .problem-head h1 { font-size: 16px !important; }
   body.practice-page .practice-display { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
-  body.learn-page { height: 100dvh; overflow: hidden; }
-  body.learn-page .learn-shell { display: block !important; height: calc(100dvh - 56px) !important; padding: 5px 6px 6px !important; }
-  body.learn-page .lesson-pane,
-  body.learn-page .learn-workbench { height: 100%; border-radius: 14px !important; }
-  body.learn-page .mobile-learn-tabs { display: flex !important; }
   html[data-sig-tier="compact"] body.playground-page .editor-area { height: calc(100dvh - 98px) !important; }
   body.playground-page .heading .language-wrap select { max-width: 116px; }
   .doc-reader {
@@ -1481,28 +1412,6 @@ html[data-sig-tier="compact"] body.playground-page .editor-panel .actions .run {
 @media (min-width: 761px) {
   body.practice-page.practice-problem-open .practice-mobile-tabs { display: none !important; }
 }
-@media (min-width: 700px) and (max-width: 980px) {
-  body.learn-page .learn-shell {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1.12fr) minmax(310px, .88fr) !important;
-    height: calc(100dvh - 56px) !important;
-    max-height: calc(100dvh - 56px) !important;
-    min-height: 0 !important;
-    padding: 7px !important;
-    gap: 7px !important;
-    overflow: hidden !important;
-  }
-  body.learn-page .lesson-pane,
-  body.learn-page .learn-workbench {
-    display: flex !important;
-    height: 100% !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-  }
-  body.learn-page .mobile-learn-tabs { display: none !important; }
-  body.learn-page[data-learn-tab="lesson"] .learn-workbench,
-  body.learn-page[data-learn-tab="code"] .lesson-pane { display: flex !important; }
-}
 @media (max-width: 900px) {
   body.practice-page #draft-status,
   body.practice-page .practice-output-jump,
@@ -1512,32 +1421,12 @@ html[data-sig-tier="compact"] body.playground-page .editor-panel .actions .run {
   body.practice-page .practice-pad-column .panel-title { flex: 1 1 auto; min-width: 0; }
   body.practice-page .practice-pad-column #practice-language { max-width: 112px; }
 }
-@media (min-width: 700px) and (max-width: 860px) {
-  body.learn-page .learn-shell { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
-}
-
 @media (max-width: 699px) {
   html[data-sig-tier="compact"] body.playground-page .workspace { height: 100%; min-height: 0; padding-bottom: 8px !important; }
   html[data-sig-tier="compact"] body.playground-page .editor-area {
     height: calc(100dvh - 108px) !important;
     min-height: 0 !important;
   }
-  body.learn-page .learn-shell {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: minmax(0, .92fr) minmax(0, 1.08fr) !important;
-    height: calc(100dvh - 56px) !important;
-    max-height: calc(100dvh - 56px) !important;
-    min-height: 0 !important;
-    padding: 5px 6px 6px !important;
-    gap: 5px !important;
-    overflow: hidden !important;
-  }
-  body.learn-page .lesson-pane,
-  body.learn-page .learn-workbench { display: flex !important; height: auto !important; min-height: 0 !important; overflow: hidden !important; }
-  body.learn-page[data-learn-tab="lesson"] .learn-workbench,
-  body.learn-page[data-learn-tab="code"] .lesson-pane { display: flex !important; }
-  body.learn-page .mobile-learn-tabs { display: none !important; }
   body.practice-page .practice-display {
     height: calc(100dvh - 390px) !important;
     min-height: 320px !important;
@@ -2275,46 +2164,6 @@ body.practice-page.statement-rail-calling .statement-rail-tab .collapsible-tab-h
   body.practice-page .statement.is-collapsed .statement-rail-tab .collapsible-tab-hint { opacity: 1 !important; }
 }
 
-/* Playground problem picker: search the same catalog Practice uses without
-   losing the free-play draft. */
-body.playground-page .problem-picker-dialog {
-  width: min(620px, calc(100vw - 24px));
-  max-height: min(720px, calc(100dvh - 24px));
-  padding: 16px;
-  border: 1px solid rgba(255, 255, 255, .12);
-  border-radius: 16px;
-  background: linear-gradient(160deg, #221936, #120d20);
-  color: #eee6fb;
-  box-shadow: 0 24px 80px #000c;
-}
-body.playground-page .problem-picker-dialog::backdrop { background: #08060ecc; backdrop-filter: blur(4px); }
-body.playground-page .problem-picker-dialog header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
-body.playground-page .problem-picker-dialog h2 { margin: 2px 0 12px; font-size: 18px; }
-body.playground-page .problem-picker-dialog label { display: block; margin: 10px 0 5px; color: #b9aacb; font-size: 11px; }
-body.playground-page .problem-picker-dialog input { width: 100%; }
-body.playground-page #problem-picker-status { margin: 8px 0; color: #a99bbd; font-size: 11px; }
-body.playground-page #problem-picker-results { display: grid; gap: 5px; max-height: min(440px, 52dvh); margin: 0; padding: 0; overflow: auto; list-style: none; }
-body.playground-page .problem-picker-result {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  align-items: start;
-  gap: 2px;
-  padding: 9px 10px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, .035);
-  color: #eee6fb;
-  text-align: left;
-  cursor: pointer;
-}
-body.playground-page .problem-picker-result:hover,
-body.playground-page .problem-picker-result:focus-visible { border-color: #70dfb366; background: rgba(112, 223, 179, .08); }
-body.playground-page .problem-picker-result strong { font-size: 12px; }
-body.playground-page .problem-picker-result span { color: #a99bbd; font-size: 10px; }
-body.playground-page .problem-picker-empty { padding: 12px; color: #a99bbd; font-size: 11px; }
-body.playground-page .learning-shortcuts #problem-picker-open { flex: none; }
-body.playground-page .backup-note { margin: 4px 0 0; color: #8f81a6; font-size: 10px; line-height: 1.35; }
 /* A 390 px phone cannot fit two result panes or two tab groups side by side.
    Stack them, let the panel scroll, and keep the run status readable. */
 @media (max-width: 480px) {

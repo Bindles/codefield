@@ -181,7 +181,7 @@ test('generated route HTML points at content-hashed, existing assets', async () 
 
     assert.doesNotMatch(markup, /workspace-palette\.js/, `${page} does not load the palette eagerly`);
   }
-  assert.equal(routed, 30, 'every routed page including the two Scene Lab views was checked');
+  assert.equal(routed, 32, 'every routed page including the two Scene Lab views and two static pages was checked');
 });
 
 test('build manifest is deterministic and records sorted route assets', () => {

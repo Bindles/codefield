@@ -31,7 +31,12 @@ function fallbackBeats(source, notes, limit) {
       variables: [],
       event: 'line',
       result: undefined,
-      note: noteFor(row.text, notes)
+      note: noteFor(row.text, notes),
+      stack: null,
+      output: null,
+      hasPreviousStep: false,
+      previousVariables: [],
+      traceIndex: null
     }));
 }
 
@@ -54,6 +59,13 @@ export function planWalkthrough(source, steps = [], {notes = [], limit = WALKTHR
   if (lastStep && chosen.length && !chosen.some(step => step.line === lastStep.line)) {
     chosen[chosen.length - 1] = lastStep;
   }
+  // A final step that printed output can share a line with an earlier beat.
+  // Keep that real recording so the output is visible on demand rather than
+  // hiding it behind line de-duplication.
+  if (lastStep && chosen.length && !chosen.includes(lastStep) && chosen.length < budget
+      && typeof lastStep.outputDelta === 'string' && lastStep.outputDelta.trim()) {
+    chosen.push(lastStep);
+  }
   if (!chosen.length) {
     return {
       code,
@@ -63,16 +75,25 @@ export function planWalkthrough(source, steps = [], {notes = [], limit = WALKTHR
       source: 'code'
     };
   }
+  const rawSteps = Array.isArray(steps) ? steps : [];
+  const readVariables = step => {
+    const raw = Array.isArray(step?.variables) ? step.variables
+      : Array.isArray(step?.snapshot?.vars) ? step.snapshot.vars : [];
+    return raw
+      .filter(item => item && item.name && !String(item.name).startsWith('__'))
+      .slice(0, 12)
+      .map(item => ({name: String(item.name), value: String(item.value ?? item.display ?? '')}));
+  };
   const beats = chosen.map((step, index) => {
     const sourceLine = lines[step.line - 1] || '';
     // Canonical trace steps keep values in snapshot.vars with display strings;
     // raw adapter steps carry a flat variables list with value strings.
-    const rawVariables = Array.isArray(step.variables) ? step.variables
-      : Array.isArray(step.snapshot?.vars) ? step.snapshot.vars : [];
-    const variables = rawVariables
-      .filter(item => item && item.name && !String(item.name).startsWith('__'))
-      .slice(0, 12)
-      .map(item => ({name: String(item.name), value: String(item.value ?? item.display ?? '')}));
+    const variables = readVariables(step);
+    const rawIndex = rawSteps.indexOf(step);
+    const previousStep = rawIndex > 0 ? rawSteps[rawIndex - 1] : null;
+    const stack = Array.isArray(step.stack) ? step.stack
+      : Array.isArray(step.snapshot?.stack) ? step.snapshot.stack
+        : Array.isArray(step.callStack) ? step.callStack : null;
     return {
       line: step.line,
       code: sourceLine.trim(),
@@ -80,7 +101,12 @@ export function planWalkthrough(source, steps = [], {notes = [], limit = WALKTHR
       event: step.event || 'line',
       result: step.result,
       note: noteFor(sourceLine, notes),
-      index
+      index,
+      traceIndex: rawIndex >= 0 ? rawIndex : (Number.isInteger(step.index) ? step.index : null),
+      stack,
+      output: typeof step.outputDelta === 'string' ? step.outputDelta : null,
+      hasPreviousStep: Boolean(previousStep),
+      previousVariables: previousStep ? readVariables(previousStep) : []
     };
   });
   return {

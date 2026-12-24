@@ -253,7 +253,6 @@ body .voice-grid > aside,
 body .layout > aside,
 body .layout > article,
 body .problem-main,
-body .lesson-main,
 body .practice-banner {
   border: 1px solid var(--sb-line);
   border-radius: calc(var(--ui-radius) + 2px);

@@ -1997,3 +1997,64 @@ Card **PF02 · Trim critical assets.** Defer unused languages and rare inspector
 | Cold-load median | 74 ms load, 104 ms LCP, 0.56 MB heap | 73 ms load, 104 ms LCP, 0.56 MB heap | timing within noise |
 
 `node --test tests/lazy-tokenizers.test.js` plus `ruby`, `ruby-lazy`, `editor-tools`, `editor-paint`, `backup`, `portable-helpers`: 54/54 pass. `node tools/asset-trim-check.mjs`: 33/33 browser checks pass (`.cache/perf/asset-trim.json`). `npm run perf:budget`: 6/6 pass on build `route-index.80D69E7745.bundle.js` (load 77 ms, LCP 128 ms, heap 0.6 MB, transfer 7.8 KiB, 0 resources, 0 ms longest long task). The cold load stops at the static shell, so the deferred chunks load only after hydration or first use; Ruby is the default language and fetches its tokenizer right after hydration. Limits: local headless Edge only, 5 samples, timing changes are directional; `app/practice.js`, `app/studio.js` and `app/languages.js` still import tokenizers directly and are outside this boot graph.
+
+## PF06 typing frame spike — 19 December 2026
+
+After a typing pause the editor took a ~100 ms frame in `tools/typing-benchmark.mjs`
+(frame max 99.9 ms, frame median 16.7 ms, sync median 0.60 ms on
+`route-index.5344847999.bundle.js`). Two costs were found:
+
+1. `src/editor.js`: the 120 ms idle timer un-hid the highlight overlay and
+   re-painted all 90 rows (`paintHighlight` in `setPlainTyping(false)`), then
+   copied scroll positions on the next animation frame.
+2. `app/value-flow.js`: the value-flow animation frame read
+   `flow.scrollHeight` in the same frame after writing the flow DOM. The flow
+   lives in a second document, so that read forced a full style recalc. Probe
+   (`opt-inner.mjs`): `scrollHeight` read 24–28 ms, the rest of the call under
+   1 ms; with the getter and the scroll write no-op the frame cost fell under
+   the 4 ms threshold. Hiding the chart with `display:none` halved it (14.7 ms).
+
+### Changes
+
+- `src/editor.js` `noteTyping`: only the first keystroke (before the overlay is
+  painted once) hides the overlay. After a pause the editor types on the plain
+  textarea over an already-painted overlay and restores without re-painting or
+  toggling the class.
+- `app/value-flow.js`: the scroll write (`flow.scrollTop = flow.scrollHeight`)
+  now runs in the next animation frame after a pass that changed the DOM. The
+  flow content is the same; only the timing of the scroll changes. Also, a pass
+  over unchanged source on the same caret line returns before `stages()`.
+
+### Measure
+
+`node tools/typing-benchmark.mjs --base=http://127.0.0.1:8765 --rounds=3`,
+same 90-line Ruby draft:
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Sync median | 0.60 ms | 0.60 ms |
+| Frame median | 16.70 ms | 16.70 ms |
+| Frame max per run | 99.9 ms | 99.9 / 100.0 / 83.4 ms |
+| Probe: slowest flow rAF (after a 5-key burst) | 27–37 ms | no frame over 4 ms |
+
+The harness frame max did not drop. After the change, three 3-round runs
+showed 99.9, 100.0 and 83.4 ms; two later 1-round runs showed 100.0 ms each.
+The flow callback no longer causes a slow frame, so the remaining spike is
+a different cost in the typing session. Flow scroll: probe checks `flow.scrollTop` 389 of 648
+(`clientHeight` 259) after the next animation frame, same as before.
+
+### Checks
+
+- `node tools/build-routes.js`: 28 route entries, 395 JS files (11,092 KiB),
+  33 CSS files (5,267 KiB); new index bundle and flow chunk, stale files removed.
+- `node --test tests/editor-paint.test.js tests/editor-tools.test.js
+  tests/performance-playbook.test.js`: 32/32 pass.
+- `node --test tests/live-values.test.js tests/method-preview.test.js
+  tests/value-lens.test.js`: 26/26 pass.
+- `node tools/perf-module-check.mjs`: ran, no failures printed.
+- `node tools/layout-audit.js http://127.0.0.1:8765 --routes=playground`: 330 passed, 0 failed.
+- `node tools/core-audit.js http://127.0.0.1:8765`: exit 0, no console or request errors, Ruby and Python run.
+
+Not verified: visual check of the editor while typing (syntax colours after a
+pause, caret overlay alignment, flow scroll on screen), full `npm test`, and
+the other ~100 ms frame source in the typing benchmark.

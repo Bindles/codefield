@@ -1428,7 +1428,7 @@ export function mountTerminal(options = {}) {
     }
     open = true;
     panel.hidden = false;
-    document.getElementById('cf-term-launch')?.setAttribute('aria-expanded', 'true');
+    for (const launch of document.querySelectorAll('#cf-term-launch, [data-ws-dock-action="terminal"]')) launch.setAttribute('aria-expanded', 'true');
     syncChrome();
     updateWelcome();
     renderTranscript();
@@ -1451,12 +1451,12 @@ export function mountTerminal(options = {}) {
     if (embedded || !open) return;
     open = false;
     panel.hidden = true;
-    document.getElementById('cf-term-launch')?.setAttribute('aria-expanded', 'false');
+    for (const launch of document.querySelectorAll('#cf-term-launch, [data-ws-dock-action="terminal"]')) launch.setAttribute('aria-expanded', 'false');
     clearTimeout(liveTimer);
     closeCompletions();
     refs.lens.classList.remove('is-open');
     lensReturnFocus = null;
-    if (focus && panel.contains(document.activeElement)) document.getElementById('cf-term-launch')?.focus?.();
+    if (focus && panel.contains(document.activeElement)) (document.querySelector('[data-ws-dock-action="terminal"]') || document.getElementById('cf-term-launch'))?.focus?.();
   }
 
   function toggleTerminal() {

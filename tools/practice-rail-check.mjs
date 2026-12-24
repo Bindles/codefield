@@ -113,7 +113,8 @@ check('real click collapses to 44px', Math.abs(collapsed.panel - 44) <= 1, JSON.
 check('collapsed state is saved', collapsed.key === '1' && collapsed.expanded === 'false', JSON.stringify(collapsed));
 check('panel content is inert and hidden', collapsed.details === 'none' && collapsed.inert === true, JSON.stringify(collapsed));
 check('return cue is active', /problem-rail-calling/.test(collapsed.body) && collapsed.tab[0] > 0 && collapsed.tabAnimations.includes('problem-rail-call'), JSON.stringify(collapsed));
-check('collapsed strip leaves only the Search tab', collapsed.stripVisible.length === 1 && collapsed.stripVisible[0] === 'problem-rail-tab', JSON.stringify(collapsed.stripVisible));
+const railTabs = collapsed.stripVisible.filter(name => !/ws-dock/.test(name));
+check('collapsed strip leaves only the Search tab', railTabs.length === 1 && railTabs[0] === 'problem-rail-tab', JSON.stringify(collapsed.stripVisible));
 await shot('.cache/rail-cue.png');
 
 await sleep(4600);

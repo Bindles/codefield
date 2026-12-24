@@ -9,7 +9,7 @@ import {tokenizeJavaScript} from '../src/languages/javascript.js';
 import {runProgram} from './languages.js';
 import {traceFromPracticeLogs} from './practice-trace.js';
 import {planWalkthrough, beatWindow} from './trace-walkthrough-model.js';
-import {TRACE_DISCLOSURE_LEVELS, buildTraceDisclosure, disclosureSummary} from './trace-disclosure-model.js';
+import {TRACE_DISCLOSURE_LEVELS, buildTraceDisclosure, buildTraceInspect, disclosureSummary} from './trace-disclosure-model.js';
 
 function node(tag, className, text) {
   const item = document.createElement(tag);
@@ -53,6 +53,8 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
   const intro = node('p', 'tw-intro', config.intro);
 
   const player = node('div', 'tw-player');
+  player.tabIndex = 0;
+  player.setAttribute('aria-label', 'Trace walkthrough steps: use Left and Right arrow keys to step');
   const narrative = node('div', 'tw-narrative');
   const controls = node('div', 'tw-controls');
   const prev = button('← Previous', 'tw-quiet', () => move(-1));
@@ -83,10 +85,15 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
   const nowCard = node('div', 'tw-now');
   const statePanel = node('div', 'tw-state');
   const modelPanel = node('div', 'tw-model');
+  const inspector = node('details', 'tw-inspect');
+  const inspectSummary = node('summary', undefined, '◇ Inspect this step');
+  const inspectBody = node('div', 'tw-inspect-body');
+  inspector.append(inspectSummary, inspectBody);
+  inspector.addEventListener('toggle', () => { if (inspector.open) renderInspect(); });
   const disclosureLive = node('p', 'tw-disclosure-summary', '');
   disclosureLive.setAttribute('aria-live', 'polite');
   disclosureLive.setAttribute('aria-atomic', 'true');
-  narrative.append(controls, stepTitle, eventLine, levelControls, nowCard, stepNote, variables, statePanel, modelPanel, disclosureLive);
+  narrative.append(controls, stepTitle, eventLine, levelControls, nowCard, inspector, stepNote, variables, statePanel, modelPanel, disclosureLive);
 
   const focus = node('div', 'tw-focus');
   const focusLabel = node('p', 'tw-focus-label', 'CODE AT THIS BEAT');
@@ -232,6 +239,49 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
     disclosureLive.textContent = disclosureSummary(disclosure);
   }
 
+  function inspectField(label, block, field) {
+    const wrap = node('div', 'tw-inspect-field' + (block.available ? '' : ' is-unavailable'));
+    wrap.dataset.inspectField = field;
+    wrap.append(node('span', 'tw-inspect-label', label), node('p', 'tw-inspect-text', block.message));
+    return wrap;
+  }
+
+  function renderInspect() {
+    const beat = plan.beats[index];
+    if (!beat) {
+      inspectBody.replaceChildren(node('p', 'tw-block-empty', 'No trace beat is available.'));
+      return;
+    }
+    const inspect = buildTraceInspect({
+      activeLine: beat.line,
+      codeLine: beat.code,
+      eventLabel: stepEventLabel(beat),
+      variables: (beat.variables || []).map(item => ({name: item.name, value: item.value}))
+    }, {
+      hasPrevious: Boolean(beat.hasPreviousStep),
+      previousVariables: (beat.previousVariables || []).map(item => ({name: item.name, value: item.value})),
+      stack: beat.stack,
+      output: beat.output
+    });
+    inspectBody.replaceChildren();
+    inspectBody.append(node('p', 'tw-inspect-line', `Line ${inspect.activeLine} · ${inspect.event}`));
+    if (inspect.values.length) {
+      const values = node('dl', 'tw-inspect-values');
+      for (const value of inspect.values) {
+        const display = value.changed && value.previousAvailable ? `${value.previous} → ${value.value}` : value.value;
+        values.append(node('dt', undefined, value.name), node('dd', value.changed && value.previousAvailable ? 'is-changed' : undefined, display));
+      }
+      inspectBody.append(values);
+    } else {
+      inspectBody.append(node('p', 'tw-block-empty', 'No values were recorded at this step.'));
+    }
+    inspectBody.append(
+      inspectField('Previous value', inspect.previous, 'previous'),
+      inspectField('Call stack', inspect.stack, 'stack'),
+      inspectField('Output', inspect.output, 'output')
+    );
+  }
+
   function renderBeat() {
     const beat = plan.beats[index];
     if (!beat) {
@@ -242,11 +292,18 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
       variables.hidden = true;
       statePanel.hidden = true;
       modelPanel.hidden = true;
+      inspector.hidden = true;
+      inspectBody.replaceChildren();
       nowCard.replaceChildren();
       disclosureLive.textContent = 'No trace beat is available.';
+      root.dataset.step = '0';
+      root.dataset.total = '0';
       for (const item of levelButtons.values()) item.setAttribute('aria-pressed', 'false');
       return;
     }
+    inspector.hidden = false;
+    root.dataset.step = String(index + 1);
+    root.dataset.total = String(plan.beats.length);
     stepTitle.textContent = `Step ${index + 1} of ${plan.beats.length} · line ${beat.line}`;
     eventLine.textContent = stepEventLabel(beat);
     variables.replaceChildren();
@@ -266,7 +323,21 @@ export function mountTraceWalkthrough(host, {lesson, config, language = 'javascr
     next.disabled = index >= plan.beats.length - 1;
     play.disabled = plan.beats.length < 2;
     renderFocus(beat);
+    if (inspector.open) renderInspect();
   }
+
+  player.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('input, textarea, select, button, a, summary, [contenteditable="true"]')) return;
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      move(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      move(-1);
+    }
+  });
 
   function move(delta) {
     if (!plan.beats.length) return;

@@ -288,6 +288,11 @@ const backup = await ev(`(async () => {
   const original = URL.createObjectURL;
   URL.createObjectURL = value => { blob = value; return 'blob:audit'; };
   document.querySelector('#backup-export')?.click();
+  // Export is async (it gathers stored files and composes the backup).
+  const waitStart = performance.now();
+  while (performance.now() - waitStart < 6000 && !(blob && /backup exported/i.test(document.querySelector('#backup-status')?.textContent || ''))) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
   const text = blob ? await blob.text() : '';
   URL.createObjectURL = original;
   const entries = text ? JSON.parse(text).entries || {} : {};
@@ -1200,6 +1205,10 @@ await ev(`(() => {
   const saved = JSON.parse(localStorage.getItem(key) || '{}');
   for (const completed of Object.keys(saved.completed || {})) if (completed.startsWith('ltl-01-loop')) delete saved.completed[completed];
   localStorage.setItem(key, JSON.stringify(saved));
+  const ledger = JSON.parse(localStorage.getItem('codefield.learner.v1') || '{}');
+  for (const id of Object.keys(ledger.progress?.lessons || {})) if (id.startsWith('ltl-01-loop')) delete ledger.progress.lessons[id];
+  for (const [id, item] of Object.entries(ledger.activity || {})) if (String(item?.targetId || '').startsWith('ltl-01-loop')) delete ledger.activity[id];
+  localStorage.setItem('codefield.learner.v1', JSON.stringify(ledger));
   return true;
 })()`);
 await goto(`${base}/app/learn.html?lesson=ltl-01-loop&language=javascript`);
@@ -1212,7 +1221,7 @@ const trackBefore = await readTrack();
 check('a reading-only lesson offers mark done before a run', reading?.found === true && reading.visible === true && /Mark this lesson done/i.test(reading.text), JSON.stringify(reading));
 await ev(`document.querySelector('.checkpoint-actions [data-mark]')?.click()`);
 await sleep(300);
-const readingStored = await ev(`(() => { const saved = JSON.parse(localStorage.getItem(${JSON.stringify(LEARN_PROGRESS_KEY)}) || '{}'); return { marked: Object.keys(saved.completed || {}).some(key => key.startsWith('ltl-01-loop')), button: document.querySelector('.checkpoint-actions [data-mark]')?.textContent?.trim() || '' }; })()`);
+const readingStored = await ev(`(() => { const ledger = JSON.parse(localStorage.getItem('codefield.learner.v1') || '{}'); return { marked: Object.keys(ledger.progress?.lessons || {}).some(key => key.startsWith('ltl-01-loop') && Boolean(ledger.progress.lessons[key]?.completedAt)), button: document.querySelector('.checkpoint-actions [data-mark]')?.textContent?.trim() || '' }; })()`);
 const trackAfter = await readTrack();
 check('marking a reading lesson saves completion', readingStored?.marked === true && /Marked complete/i.test(readingStored.button), JSON.stringify(readingStored));
 check('marking a reading lesson updates its track count, dot and meter', /^0\//.test(trackBefore?.count || '') && /^1\//.test(trackAfter?.count || '') && trackAfter?.dot === true && trackAfter?.meter > trackBefore?.meter, JSON.stringify({ trackBefore, trackAfter }));
