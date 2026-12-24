@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boot.dev Path roadmap · Codefield</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0d1013;--panel:#12161b;--line:#2a323c;--text:#f3f6fb;--muted:#bdc7d6;--done:#99edd2;--work:#ffca88;--plan:#8fa3bd;--open:#ff9d9d;--part:#ffd27a;--accent:#b3d7ff}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1500px;margin:auto;padding:clamp(14px,3vw,44px)}
+h1{font-size:clamp(26px,3vw,42px);letter-spacing:-.04em;margin:14px 0 4px}
+h2{font-size:20px;margin:34px 0 8px;border-top:1px solid var(--line);padding-top:22px}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:6px 0 14px;color:var(--muted);max-width:80ch}
+a{color:var(--accent)}
+small{font-size:13px;color:#b8c7db}
+code{font:13px ui-monospace,Consolas,monospace;color:#d7e3f4}
+.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:#9fb2c8;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tot{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 14px}
+.tot b{display:block;font-size:26px;letter-spacing:-.03em}
+.tot span{font-size:12px;color:#9fb2c8;text-transform:uppercase;letter-spacing:.04em}
+.bar{height:10px;background:#1c232c;border-radius:6px;overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:var(--work);border-radius:6px}
+.bar.full i{background:var(--done)}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;border:1px solid currentColor;white-space:nowrap}
+.s-complete{color:var(--done)}.s-in-progress{color:var(--work)}.s-planned{color:var(--plan)}
+.q-passed{color:var(--done)}.q-partial{color:var(--part)}.q-open{color:var(--open)}
+.sl-done{color:var(--done)}.sl-next{color:var(--work)}.sl-planned{color:var(--plan)}
+details.stage{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:10px 0}
+details.stage summary{cursor:pointer;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;list-style:none}
+details.stage summary::-webkit-details-marker{display:none}
+details.stage summary b{font-size:17px}
+details.stage .body{padding:0 16px 16px}
+.gate{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0 12px}
+.gate div{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#0f1318}
+.gate span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#9fb2c8}
+:focus-visible{outline:2px solid var(--work);outline-offset:2px}
+footer{margin-top:36px;color:#8a9ab0;font-size:13px}
+@media(max-width:600px){th,td{padding:7px 8px}details.stage summary{padding:12px}}
+</style>
+<main>
+<header>
+<h1>The Boot.dev Path roadmap</h1>
+<p id="lede"></p>
+<p><a href="./learn.html?lesson=bd-py-variables&amp;language=python">Start Python foundations</a> · <a href="./learning-paths.html?path=backend-service-labs&amp;language=python">Open the Backend Service Lab</a></p>
+</header>
+
+<div class="totals" id="totals" aria-label="Status totals"></div>
+
+<h2>Stages</h2>
+<p>Each stage ends with one artifact the learner can show. Open a stage to see its tracks.</p>
+<div id="stages"></div>
+
+<h2>Slices</h2>
+<p>The next batches of work. Each slice names its tracks and the check that proves it done.</p>
+<div class="wrap"><table id="slices"><thead><tr><th>Slice</th><th>Name</th><th>Status</th><th>Tracks</th><th>Exit check</th></tr></thead><tbody></tbody></table></div>
+
+<h2>Quality gates</h2>
+<p>The 2.0 lesson contract. A gate is passed only when a test or a recorded session proves it.</p>
+<div class="wrap"><table id="quality"><thead><tr><th>Gate</th><th>Status</th><th>Evidence</th></tr></thead><tbody></tbody></table></div>
+
+<h2>Against Boot.dev</h2>
+<div class="wrap"><table id="compare"><thead><tr><th>Point</th><th>Boot.dev</th><th>The Boot.dev Path</th></tr></thead><tbody></tbody></table></div>
+<h3>What Boot.dev has that we do not have yet</h3>
+<p id="gapsNote"></p>
+<ul id="gaps"></ul>
+
+<h2>Projects</h2>
+<div class="wrap"><table id="projects"><thead><tr><th>Project</th><th>Track</th><th>Goal</th><th>Milestones</th></tr></thead><tbody></tbody></table></div>
+
+<footer id="foot"></footer>
+</main>
+<script>
+const data={"date":"2026-12-21","checked":"2026-12-20","gaps":["Training Grounds: the practice page says \"over 40,000 student-rated challenges\". It has four types: write code, fix the bug, mock interviews, and quizzes. We have one write problem per lesson plus 157 non-write practice items across all six kinds for every concept.","Boots, the built-in AI tutor: a Socratic chat helper. Boot.dev says it helps you find the answer and does not give the answer. We have no tutor.","Explainer videos: short animated videos inside the lessons. Boot.dev says its courses are text-first, and video is not the main medium. We have no videos.","A certificate of completion for members. Boot.dev says it is an informal certificate, not an accredited credential."],"goal":566,"done":60,"percent":11,"hours":258,"chapters":86,"chaptersDone":8,"byStatus":{"complete":0,"in-progress":7,"planned":17},"facts":{"lessons":60,"problems":60,"tests":238,"hints":120,"checkpoints":60,"runnableCode":77,"textCode":6,"textCodeTracks":["bd-debug","bd-git","bd-sql"],"minutes":1895,"chaptersDone":8},"stages":[{"id":"bd-stage-0","title":"Stage 0 · Start and study","summary":"Learn how to study before the first line of code: attention, memory, spacing, retrieval, and self-explanation.","hours":4,"artifact":"A written study plan and the first prediction + trace explanation.","unlock":"Plan one week of study and explain the predict-run-explain loop.","rows":[{"id":"learning-to-learn","title":"Learning to Learn","blurb":"The study skills the rest of the path uses: attention, memory, retrieval, and spacing.","kind":"course","planned":10,"lessons":0,"problems":0,"chapters":1,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"10 Lessons On Attention, Memory, Retrieval, And Spacing, Already Shipped As The Learning To Learn Track.","nextLesson":"","project":""}]},{"id":"bd-stage-1","title":"Stage 1 · Python foundations","summary":"Python from values to files, the shell, and Git. The tools every later idea stands on.","hours":46,"artifact":"BookBot CLI: reads a file, counts words, reports top words, and handles a missing file.","unlock":"Run BookBot from the command line and pass its checks.","rows":[{"id":"bd-python","title":"Python: Build It Twice","blurb":"Python from the first print to files and errors, then the same tool in two styles.","kind":"course","planned":30,"lessons":16,"problems":16,"chapters":4,"status":"in-progress","percent":53,"nextChapter":2,"nextChapterTitle":"Lists, Dictionaries, Strings, And The Cost Of Each Lookup.","nextLesson":"","project":""},{"id":"bookbot-path","title":"BookBot","blurb":"Read a text file, count words, report the top words, and tell the user when the file is missing.","kind":"project","planned":1,"lessons":0,"problems":0,"chapters":1,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"1 Guided Lesson With Three Milestones: Parse, Count, And Report.","nextLesson":"","project":"bookbot"},{"id":"bd-linux","title":"Linux 1: The Shell","blurb":"The command line, files and paths, pipes and redirection, packages, and editors.","kind":"course","planned":28,"lessons":7,"problems":7,"chapters":4,"status":"in-progress","percent":25,"nextChapter":1,"nextChapterTitle":"Pipes, Redirection, Filters, And Text Tools.","nextLesson":"","project":""},{"id":"bd-linux2","title":"Linux 2: Processes and Signals","blurb":"Processes, the proc filesystem, signals, networking basics, and scripting the shell.","kind":"course","planned":26,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"A Process, Its Fork, And Its Exit Code.","nextLesson":"","project":""},{"id":"bd-git","title":"Git 1: Commits and Branches","blurb":"Commits, branches, merges, and the object model behind them.","kind":"course","planned":28,"lessons":7,"problems":7,"chapters":4,"status":"in-progress","percent":25,"nextChapter":1,"nextChapterTitle":"Blobs, Trees, And Commits, And How They Form One Graph.","nextLesson":"","project":""},{"id":"bd-git2","title":"Git 2: Teams and History","blurb":"Rebase, remotes, worktrees, bisect, and how to work on a team.","kind":"course","planned":24,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Remotes, Fetch, Pull, Push, And Tracking Branches.","nextLesson":"","project":""}]},{"id":"bd-stage-2","title":"Stage 2 · Read, model, debug","summary":"How the machine holds values and how to find a wrong value without guessing.","hours":24,"artifact":"Fix-It Pack: repair five failing programs, each with a trace and a test.","unlock":"All five repairs pass, and you can state the cause of each bug.","rows":[{"id":"bd-models","title":"Programming Models","blurb":"The machine behind the language: values, memory, references, trade-offs, and growth.","kind":"course","planned":30,"lessons":8,"problems":8,"chapters":4,"status":"in-progress","percent":27,"nextChapter":1,"nextChapterTitle":"References, Aliasing, Copying, And Mutation.","nextLesson":"","project":""},{"id":"bd-debug","title":"Debugging Lab","blurb":"Reproduce, isolate, fix, prevent. Stack traces, traces, tests, and quick fixes.","kind":"course","planned":26,"lessons":7,"problems":7,"chapters":4,"status":"in-progress","percent":27,"nextChapter":1,"nextChapterTitle":"Reproduce, Isolate, Fix, And Prevent.","nextLesson":"","project":""},{"id":"fix-it-debug-path","title":"Fix-It Pack","blurb":"Five small Python programs with real bugs: a loop, a branch, an alias, a return, and a guard.","kind":"project","planned":5,"lessons":0,"problems":0,"chapters":1,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"5 Guided Repairs: Off-By-One, Wrong Branch, Alias, Missing Return, Bad Guard.","nextLesson":"","project":""}]},{"id":"bd-stage-3","title":"Stage 3 · Design and abstraction","summary":"Object-oriented and functional design, the core data structures, and the cost of each choice.","hours":40,"artifact":"Asteroids game: game loop, player, asteroids, score, and tests.","unlock":"The game starts from one command, and its scoring tests pass.","rows":[{"id":"bd-oop","title":"Object-Oriented Programming","blurb":"Classes, encapsulation, composition, polymorphism, and the alternative to OOP.","kind":"course","planned":30,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Classes, Objects, State, And Methods.","nextLesson":"","project":""},{"id":"bd-fp","title":"Functional Programming","blurb":"Pure functions, closures, recursion, decorators, and lazy pipelines.","kind":"course","planned":28,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Pure Functions, First-Class Functions, And Functions As Values.","nextLesson":"","project":""},{"id":"bd-dsa","title":"Data Structures and Algorithms","blurb":"Big-O, sorting, stacks, queues, linked lists, trees, tries, hash maps, graphs, and P vs NP.","kind":"course","planned":36,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Algorithms, Big-O, And The Cost Of A Loop.","nextLesson":"","project":""}]},{"id":"bd-stage-4","title":"Stage 4 · Go and services","summary":"Go from first program to a service: types, errors, concurrency, HTTP clients, and SQL.","hours":40,"artifact":"Pokedex CLI and Blog Aggregator: one reads a remote API, one stores feeds in a database.","unlock":"Both tools run end to end against a local database.","rows":[{"id":"bd-go","title":"Go: Build It Properly","blurb":"Types, interfaces, errors, slices, maps, pointers, generics, and concurrency.","kind":"course","planned":30,"lessons":8,"problems":8,"chapters":4,"status":"in-progress","percent":27,"nextChapter":1,"nextChapterTitle":"Structs, Interfaces, And Errors.","nextLesson":"","project":""},{"id":"bd-http-clients","title":"HTTP Clients","blurb":"DNS, URIs, headers, methods, JSON, caching, and errors, in Go.","kind":"course","planned":22,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"HTTP Concepts, DNS, And URIs.","nextLesson":"","project":""},{"id":"bd-sql","title":"SQL and Data Modelling","blurb":"Relational modelling first, then queries, joins, transactions, indexes, and query plans.","kind":"course","planned":28,"lessons":7,"problems":7,"chapters":4,"status":"in-progress","percent":25,"nextChapter":1,"nextChapterTitle":"SELECT, Filtering, Grouping, And Subqueries.","nextLesson":"","project":""}]},{"id":"bd-stage-5","title":"Stage 5 · Servers and the web","summary":"HTTP servers, storage, sessions, authentication, file servers, and one guided agent project.","hours":32,"artifact":"Static Site Generator and the AI Agent project.","unlock":"A Markdown folder builds to a servable site, and the agent answers with a tool.","rows":[{"id":"bd-http-servers","title":"HTTP Servers","blurb":"Servers, routing, JSON, storage, sessions, authentication, authorization, and docs.","kind":"course","planned":30,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Servers, Routing, And Handlers.","nextLesson":"","project":""},{"id":"bd-files","title":"File Servers and Caches","blurb":"Static files, fetching remote files, object storage, streaming, and cache rules.","kind":"course","planned":22,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Serving Files, MIME Types, And Path Safety.","nextLesson":"","project":""}]},{"id":"bd-stage-6","title":"Stage 6 · Run it for real","summary":"Containers, continuous integration, logs, metrics, and health checks.","hours":28,"artifact":"A Docker image, a CI pipeline, and a log query or dashboard.","unlock":"One command builds and starts the service from a clean checkout.","rows":[{"id":"bd-docker","title":"Docker","blurb":"Images, layers, volumes, networks, Compose, and debugging containers.","kind":"course","planned":24,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Containers, Images, And How They Differ.","nextLesson":"","project":""},{"id":"bd-cicd","title":"CI/CD","blurb":"Continuous integration, build artifacts, reproducible builds, and release checks.","kind":"course","planned":20,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Continuous Integration, Tests, And The Build Gate.","nextLesson":"","project":""},{"id":"bd-observability","title":"Logging and Observability","blurb":"Log levels, structured logs, metrics, health checks, and one debug trace.","kind":"course","planned":20,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Logs, Levels, And Structured Log Lines.","nextLesson":"","project":""}]},{"id":"bd-stage-7","title":"Stage 7 · Security and scale","summary":"Web security from authentication to incident response, then queues and pub/sub.","hours":24,"artifact":"A security review and a queue-backed worker.","unlock":"The worker retries a failed job without losing it, and the review has no open issue.","rows":[{"id":"bd-security","title":"Web Security","blurb":"Authentication, authorization, injection, XSS, secrets, secure transport, and incident response.","kind":"course","planned":26,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Authentication, Authorization, And The OWASP List.","nextLesson":"","project":""},{"id":"bd-pubsub","title":"Pub/Sub Architecture","blurb":"Queues, topics, delivery rules, routing, retries, and durable consumers.","kind":"course","planned":24,"lessons":0,"problems":0,"chapters":4,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"Queues, Topics, And The Message Broker.","nextLesson":"","project":""}]},{"id":"bd-stage-8","title":"Stage 8 · Capstone and career","summary":"Use AI tools without losing the skill, present your work, and ship a capstone service.","hours":20,"artifact":"Capstone: a deployable service with database, auth, tests, CI, a container, and a README that runs.","unlock":"A second person can run it from the README alone.","rows":[{"id":"bd-career","title":"AI Coding and Job Search","blurb":"Use AI tools without losing the skill, present your projects, and apply well.","kind":"course","planned":18,"lessons":0,"problems":0,"chapters":3,"status":"planned","percent":0,"nextChapter":0,"nextChapterTitle":"AI Coding: Pipelines, Tools, Prompts, Context, And Feedback Loops.","nextLesson":"","project":""}]}],"slices":[{"id":"RM0","name":"Foundation","status":"done","tracks":"all","evidence":"The path manifest, the chapter plan, and the 7 shipped tracks: 34 lessons, 34 problems, 134 tests."},{"id":"RM1","name":"Finish the shipped tracks","status":"next","tracks":"bd-python, bd-linux, bd-git, bd-models, bd-debug, bd-go, bd-sql","evidence":"Match each count to the chapter plan: 30 + 28 + 28 + 30 + 26 + 30 + 28 = 200 lessons."},{"id":"RM2","name":"Learn placement","status":"done","tracks":"all","evidence":"Show every Boot.dev Path track in the learning-paths page and the Learn hub. 7 of 7 tracks appear in Learn and as 7 catalog paths in the learning-paths page."},{"id":"RM3","name":"2.0 lesson contract","status":"next","tracks":"all","evidence":"Add predict, a trace fixture, and six practice kinds to each shipped lesson. All 60 shipped lessons now carry steps, predictions, native trace fixtures, native code runners, six-kind per-concept practice, hints, misconceptions and sources; a human screen-reader session and later-stage content remain."},{"id":"RM4","name":"Stage 1 finish","status":"planned","tracks":"bd-linux2, bd-git2, bookbot-path","evidence":"Linux 2 and Git 2 written. BookBot milestones tested."},{"id":"RM5","name":"Stage 2–3","status":"planned","tracks":"fix-it-debug-path, bd-oop, bd-fp, bd-dsa","evidence":"Fix-It Pack, OOP, functional, DSA, and the Asteroids project shipped."},{"id":"RM6","name":"Stage 4–5","status":"planned","tracks":"bd-http-clients, bd-http-servers, bd-files","evidence":"HTTP clients, HTTP servers, file servers, Pokedex, Blog Aggregator, Static Site Generator, AI Agent."},{"id":"RM7","name":"Stage 6–7","status":"planned","tracks":"bd-docker, bd-cicd, bd-observability, bd-security, bd-pubsub","evidence":"Docker, CI/CD, logging, web security, pub/sub, each with a stage artifact."},{"id":"RM8","name":"Stage 8 and capstone","status":"planned","tracks":"bd-career","projects":"capstone","evidence":"AI coding and job-search lessons, plus the capstone with a README that runs."}],"quality":[{"id":"structure","title":"Lesson structure","status":"partial","evidence":"All 60 lessons have 10–12 sections, 1 quiz, 1 retrieval prompt, 5–6 callouts, 3 objectives, and a checkpoint with 2 hints. Every lesson takes 30–45 minutes."},{"id":"problem","title":"Graded problem per lesson","status":"partial","evidence":"60 of 60 lessons link one problem. Each has a starter, a solution, 2 hints, and 2–4 test cases (238 in total)."},{"id":"runnable-code","title":"Runnable code in every lesson","status":"passed","evidence":"77 of 83 code sections run in the page: 36 Python, 14 bash, 11 SQL, and 16 Go. Shell, Git, SQL, and Go have native runners; Git commands run through the Git runner from the bash sections. 6 sections are read-only by design: 2 git example outputs (git log and a commit graph), 2 text transcripts (Git conflict markers and a Python traceback), 1 SQL 'Counting' explanation note, and 1 Python example that fails on purpose."},{"id":"code-gate","title":"Every code block runs in the validator","status":"passed","evidence":"tests/bootdev-path.test.js runs all 77 runnable sections: 36 Python sections with Python, 14 shell sections (7 Linux and 7 Git blocks) with the native shell and Git runner, 11 SQL sections with the local SQLite runner, and 16 Go sections with the Go toolchain. Two SQL sections are checked as intentional errors, and the 6 documented read-only sections stay skipped. The Python and Go tests skip only when their runtime is missing."},{"id":"predict","title":"Predict before reveal","status":"passed","evidence":"All 60 lessons have a predict step, an explicit prediction lock, and a concept link in the learning graph. The prediction lock is shipped in Learn for all 60 lessons. Tests validate each lock and step contract."},{"id":"trace","title":"Trace fixture for each stateful example","status":"passed","evidence":"All 60 lessons ship a trace fixture (60 total); contract tests check exact output. The fixtures use native languages: 23 Python, 7 shell, 7 Git, 7 SQL, and 16 Go, with no Python models left for shell, Git, SQL, or Go. An integration test runs every fixture through the normalized Learn loop and the native trace runners for each language. A 21 December headless Edge probe recorded pass evidence for 34 of 34 with the native runners, and the 60-lesson automated Edge access check covers all 60 lessons for layout, keyboard, and ARIA semantics."},{"id":"practice-mix","title":"Six practice kinds per concept","status":"passed","evidence":"Every concept has all six practice kinds: 157 non-write items (47 predict, 47 explain, 21 trace, 21 debug, 21 extend) across 60 lessons and 21 concepts. In every lesson, write comes from the linked graded problem; tests run every debug/extend solution and starter."},{"id":"hints","title":"Graduated hints that name the evidence","status":"passed","evidence":"All 60 lessons set the v2 hints field with three levels (Clarify, Point, Plan) and an evidence note. Existing checkpoint hints stay in place, and each of the 60 problems still maps its 2 hints to the Point and Plan levels."},{"id":"misconception","title":"One named misconception and counterexample","status":"passed","evidence":"All 60 lessons have a structured misconception and counterexample field, grounded in each lesson's Trap callout. The original 60 Trap callouts remain."},{"id":"sources","title":"Source link and review date per lesson","status":"passed","evidence":"All 60 lessons have an HTTPS source link and a reviewed date (2026-12-20 for the first 34 lessons, 2026-12-21 for the 26 new lessons). Contract tests check every link is HTTPS and every review date is present."},{"id":"access","title":"Keyboard, screen reader, phone at 390 px","status":"partial","evidence":"Automated Edge check (tools/bootdev-access-check.mjs) was run on all 60 lessons at 390 px: no overflow or clipped controls, visible Tab stops, keyboard-operable prediction lock, and ARIA semantics for the prediction and lesson loop. The recorded result (tools/bootdev-access-results.json) covers all 60 lessons. A human screen-reader session is still open."},{"id":"locate","title":"Find the tracks in Learn","status":"passed","evidence":"The 7 tracks load in the Learn catalog and appear as 7 catalog paths in the learning-paths page, with chapter-based stages and their shipped lessons. tools/bootdev-quality-check.mjs verifies that each generated stage title and lesson list matches the explicit lesson chapter map."}],"compare":[{"point":"Order of skills","bootdev":"Python, Linux, Git, OOP, FP, DSA, Go, HTTP, SQL, servers, Docker, security, pub/sub, AI, capstone, job search.","ours":"The same order in 9 stages and 24 tracks. Each track has a chapter plan and each stage has a gate."},{"point":"Lessons","bootdev":"16 courses, mostly short lessons and coding exercises.","ours":"566 planned lessons in 86 chapters; 60 shipped. Each shipped lesson has 10–12 sections, a quiz, retrieval, and a checkpoint."},{"point":"Practice","bootdev":"Write-and-pass exercises and Training Grounds: over 40,000 student-rated challenges in four types.","ours":"One graded write problem per lesson plus 157 non-write practice items: predict, trace, debug, explain, and extend for every concept."},{"point":"Projects","bootdev":"8 projects in the Backend path, often grouped at the end.","ours":"10 projects placed between courses, with one artifact per stage (BookBot, Fix-It Pack, Asteroids, Pokedex, Blog Aggregator, Static Site Generator, AI Agent, Capstone)."},{"point":"Depth of each topic","bootdev":"One Linux course; two Git courses (Learn Git and Learn Git 2); SQL as query syntax.","ours":"Linux 1 and 2, Git 1 and 2, a separate Programming Models track, and SQL that starts with data modelling."},{"point":"Debugging","bootdev":"No dedicated debugging course. Debugging is a chapter in Learn Docker, and Training Grounds has a \"Fix the bug\" challenge type.","ours":"Debugging Lab (26 lessons) and the Fix-It Pack (5 repairs)."},{"point":"Proof of work","bootdev":"Pass the tests and finish the path.","ours":"Every stage ends with a named artifact and an unlock check. A second person must run the capstone from its README."}],"projects":[{"id":"bookbot","title":"BookBot","track":"bookbot-path","goal":"Read a text file, count words, report the top words, and handle a missing file.","milestones":["bookbot-parse","bookbot-count","bookbot-report"]},{"id":"fix-it-pack","title":"Fix-It Pack","track":"fix-it-debug-path","goal":"Repair five failing Python programs: a loop, a branch, an alias, a return, and a guard.","milestones":["fix-off-by-one","fix-wrong-branch","fix-alias-mutation","fix-missing-return","fix-bad-boundary"]},{"id":"deeper-python","title":"Deeper Python Tool","track":"bd-python","goal":"Write the same text-report tool twice: once with functions and once with classes.","milestones":[]},{"id":"asteroids","title":"Asteroids","track":"bd-oop","goal":"Build a small game with a loop, a player, and moving targets.","milestones":[]},{"id":"pokedex","title":"Pokedex","track":"bd-http-clients","goal":"Build a command-line tool that fetches data, caches it, and reports it.","milestones":[]},{"id":"blog-aggregator","title":"Blog Aggregator","track":"bd-sql","goal":"Build a Go service with a database that reads feeds and lists posts.","milestones":[]},{"id":"static-site-generator","title":"Static Site Generator","track":"bd-http-servers","goal":"Turn text nodes into a static site: nodes, inline, blocks, then files.","milestones":[]},{"id":"ai-agent","title":"AI Agent","track":"bd-http-servers","goal":"An optional project: models, tools, function calling, and a loop that uses them.","milestones":[]},{"id":"personal-project","title":"Personal Project","track":"bd-dsa","goal":"Build something of your own with the tools from Stages 1–3.","milestones":[]},{"id":"capstone","title":"Capstone Service","track":"bd-career","goal":"A deployable service with database, auth, tests, CI, a container, and a README that runs.","milestones":[]}]};
+const $=id=>document.getElementById(id);
+const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
+const cell=(row,text,num)=>{const td=node('td',text);if(num)td.className='num';row.append(td);return td};
+const pill=(text,cls)=>{const s=node('span',text);s.className='pill '+cls;return s};
+const STATUS={'complete':'complete','in-progress':'in progress','planned':'planned'};
+const n=(v)=>Number(v).toLocaleString('en');
+
+$('lede').textContent='Status on '+data.date+'. '+n(data.done)+' of '+n(data.goal)+' planned lessons are shipped ('+data.percent+'%). Every status comes from the shipped lesson packs, not from a checkbox.';
+$('foot').textContent='Source: src/bootdev-path.js, src/bootdev-roadmap.js, and the shipped packs. Boot.dev facts checked '+(data.checked||'')+'. Rebuild with: node tools/bootdev-roadmap.mjs build';
+$('gapsNote').textContent='Checked on '+(data.checked||'')+' against the live Boot.dev site.';
+for(const gap of data.gaps||[]){$('gaps').append(node('li',gap));}
+
+const totals=[
+  ['Planned lessons',n(data.goal)],
+  ['Shipped lessons',n(data.done)],
+  ['Progress',data.percent+'%'],
+  ['Tracks in progress',n(data.byStatus['in-progress'])],
+  ['Tracks complete',n(data.byStatus.complete)],
+  ['Tracks planned',n(data.byStatus.planned)],
+  ['Chapters',n(data.chapters)],
+  ['Chapters full',n(data.chaptersDone)],
+  ['Guided hours',n(data.hours)],
+  ['Lesson minutes',n(data.facts.minutes)],
+  ['Problems',n(data.facts.problems)],
+  ['Problem tests',n(data.facts.tests)]
+];
+for(const [label,value] of totals){const box=node('div');box.className='tot';box.append(node('b',value),node('span',label));$('totals').append(box);}
+
+// Chapter 1 is not "next" before the track starts: only a track in progress
+// names a chapter to finish.
+const chapterText=r=>r.lessons===0?'—':(r.nextChapterTitle||'All chapters done');
+
+function trackTable(rows){
+  const wrap=node('div');wrap.className='wrap';
+  const table=node('table');table.className='track-table';
+  const head=node('thead');const hr=node('tr');
+  for(const [text,cls] of [['Track',''],['Title',''],['Planned','num'],['Shipped','num'],['Status',''],['Progress',''],['Next chapter','']]){const th=node('th',text);if(cls)th.className=cls;hr.append(th);}
+  head.append(hr);table.append(head);
+  const body=node('tbody');
+  for(const r of rows){
+    const tr=node('tr');
+    const id=cell(tr,r.id);const c=node('code',r.id);id.replaceChildren(c);
+    cell(tr,r.title);
+    cell(tr,n(r.planned),true);cell(tr,n(r.lessons),true);
+    const st=cell(tr,'');st.append(pill(STATUS[r.status]||r.status,'s-'+r.status));
+    const pg=cell(tr,'');const bar=node('div');bar.className='bar'+(r.status==='complete'?' full':'');const fill=node('i');fill.style.width=Math.max(0,Math.min(100,r.percent))+'%';bar.append(fill);pg.append(bar,node('small',' '+r.percent+'%'));
+    cell(tr,chapterText(r));
+    body.append(tr);
+  }
+  table.append(body);wrap.append(table);return wrap;
+}
+
+// The next lesson of a track in progress, as a short line under its stage.
+function nextLessonLine(rows){
+  const next=rows.filter(r=>r.lessons>0&&r.nextLesson);
+  if(!next.length)return document.createDocumentFragment();
+  const p=node('p');
+  p.append(node('small','Next lesson: '+next.map(r=>r.id+' → '+r.nextLesson).join(' · ')));
+  return p;
+}
+
+for(const stage of data.stages){
+  const d=node('details');d.className='stage';if(stage.id==='bd-stage-1')d.open=true;
+  const s=node('summary');
+  const left=node('span');left.append(node('b',stage.title),node('br'),node('small',stage.summary));
+  const right=node('span');
+  const planned=stage.rows.reduce((t,r)=>t+r.planned,0),shipped=stage.rows.reduce((t,r)=>t+r.lessons,0);
+  right.append(node('small',stage.hours+' h · '+stage.rows.length+' tracks · '+shipped+' / '+planned+' lessons'));
+  s.append(left,right);d.append(s);
+  const body=node('div');body.className='body';
+  const gate=node('div');gate.className='gate';
+  const a=node('div');a.append(node('span','Artifact'),node('p',stage.artifact));
+  const u=node('div');u.append(node('span','Unlock'),node('p',stage.unlock));
+  gate.append(a,u);body.append(gate,nextLessonLine(stage.rows),trackTable(stage.rows));d.append(body);
+  $('stages').append(d);
+}
+
+{
+  const body=$('slices').tBodies[0];
+  for(const s of data.slices){
+    const tr=node('tr');cell(tr,s.id);cell(tr,s.name);
+    const st=cell(tr,'');st.append(pill(s.status,'sl-'+s.status));
+    cell(tr,s.tracks==='all'?'all tracks':(s.tracks+(s.projects?', + project '+s.projects:'')));
+    cell(tr,s.evidence);body.append(tr);
+  }
+}
+{
+  const body=$('quality').tBodies[0];
+  for(const q of data.quality){
+    const tr=node('tr');cell(tr,q.title);
+    const st=cell(tr,'');st.append(pill(q.status,'q-'+q.status));
+    cell(tr,q.evidence);body.append(tr);
+  }
+}
+{
+  const body=$('compare').tBodies[0];
+  for(const c of data.compare){const tr=node('tr');cell(tr,c.point);cell(tr,c.bootdev);cell(tr,c.ours);body.append(tr);}
+}
+{
+  const body=$('projects').tBodies[0];
+  for(const p of data.projects){const tr=node('tr');cell(tr,p.title);cell(tr,p.track);cell(tr,p.goal);cell(tr,(p.milestones||[]).join(', ')||'—');body.append(tr);}
+}
+</script>

@@ -1,0 +1,369 @@
+{
+  "generatedAt": "2026-12-21T09:32:37.082Z",
+  "base": "http://127.0.0.1:8766",
+  "mode": "automated Edge check: 390 px, keyboard, ARIA semantics; no human screen reader",
+  "passed": 60,
+  "failed": 0,
+  "lessons": [
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-variables",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-types",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-conditionals",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-while-until",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-loops",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-functions",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-strings",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-bug-hunt-branch",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-lists",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-dicts",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-files",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-files-missing",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-oop-intro",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-classes",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-scope",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-python",
+      "lessonId": "bd-py-early-return",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-files",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-pipes",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-permissions",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-find",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-packages",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-ls",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-linux",
+      "lessonId": "bd-linux-quotes",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-commit",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-branch",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-merge",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-init",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-stage",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-message",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-git",
+      "lessonId": "bd-git-history",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-basics",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-errors",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-concurrency",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-variables",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-functions",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-if",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-for",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-go",
+      "lessonId": "bd-go-switch",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-relations",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-where",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-join",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-payments",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-indexes",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-constraints",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-sql",
+      "lessonId": "bd-sql-crud",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-stack",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-references",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-bits",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-integers",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-floats",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-text",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-values",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-models",
+      "lessonId": "bd-models-memory",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-errors",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-reproduce",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-error-types",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-frames",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-logs",
+      "passed": true,
+      "predictionStatus": "incorrect"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-structured-logs",
+      "passed": true,
+      "predictionStatus": "correct"
+    },
+    {
+      "trackId": "bd-debug",
+      "lessonId": "bd-debug-assertions",
+      "passed": true,
+      "predictionStatus": "correct"
+    }
+  ]
+}

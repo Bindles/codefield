@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boot.dev Path roadmap · Codefield</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0d1013;--panel:#12161b;--line:#2a323c;--text:#f3f6fb;--muted:#bdc7d6;--done:#99edd2;--work:#ffca88;--plan:#8fa3bd;--open:#ff9d9d;--part:#ffd27a;--accent:#b3d7ff}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1500px;margin:auto;padding:clamp(14px,3vw,44px)}
+h1{font-size:clamp(26px,3vw,42px);letter-spacing:-.04em;margin:14px 0 4px}
+h2{font-size:20px;margin:34px 0 8px;border-top:1px solid var(--line);padding-top:22px}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:6px 0 14px;color:var(--muted);max-width:80ch}
+a{color:var(--accent)}
+small{font-size:13px;color:#b8c7db}
+code{font:13px ui-monospace,Consolas,monospace;color:#d7e3f4}
+.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:#9fb2c8;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tot{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 14px}
+.tot b{display:block;font-size:26px;letter-spacing:-.03em}
+.tot span{font-size:12px;color:#9fb2c8;text-transform:uppercase;letter-spacing:.04em}
+.bar{height:10px;background:#1c232c;border-radius:6px;overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:var(--work);border-radius:6px}
+.bar.full i{background:var(--done)}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;border:1px solid currentColor;white-space:nowrap}
+.s-complete{color:var(--done)}.s-in-progress{color:var(--work)}.s-planned{color:var(--plan)}
+.q-passed{color:var(--done)}.q-partial{color:var(--part)}.q-open{color:var(--open)}
+.sl-done{color:var(--done)}.sl-next{color:var(--work)}.sl-planned{color:var(--plan)}
+details.stage{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:10px 0}
+details.stage summary{cursor:pointer;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;list-style:none}
+details.stage summary::-webkit-details-marker{display:none}
+details.stage summary b{font-size:17px}
+details.stage .body{padding:0 16px 16px}
+.gate{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0 12px}
+.gate div{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#0f1318}
+.gate span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#9fb2c8}
+:focus-visible{outline:2px solid var(--work);outline-offset:2px}
+footer{margin-top:36px;color:#8a9ab0;font-size:13px}
+@media(max-width:600px){th,td{padding:7px 8px}details.stage summary{padding:12px}}
+</style>
+<main>
+<header>
+<h1>The Boot.dev Path roadmap</h1>
+<p id="lede"></p>
+<p><a href="./learn.html?lesson=bd-py-variables&amp;language=python">Start Python foundations</a> · <a href="./learning-paths.html?path=backend-service-labs&amp;language=python">Open the Backend Service Lab</a></p>
+</header>
+
+<div class="totals" id="totals" aria-label="Status totals"></div>
+
+<h2>Stages</h2>
+<p>Each stage ends with one artifact the learner can show. Open a stage to see its tracks.</p>
+<div id="stages"></div>
+
+<h2>Slices</h2>
+<p>The next batches of work. Each slice names its tracks and the check that proves it done.</p>
+<div class="wrap"><table id="slices"><thead><tr><th>Slice</th><th>Name</th><th>Status</th><th>Tracks</th><th>Exit check</th></tr></thead><tbody></tbody></table></div>
+
+<h2>Quality gates</h2>
+<p>The 2.0 lesson contract. A gate is passed only when a test or a recorded session proves it.</p>
+<div class="wrap"><table id="quality"><thead><tr><th>Gate</th><th>Status</th><th>Evidence</th></tr></thead><tbody></tbody></table></div>
+
+<h2>Against Boot.dev</h2>
+<div class="wrap"><table id="compare"><thead><tr><th>Point</th><th>Boot.dev</th><th>The Boot.dev Path</th></tr></thead><tbody></tbody></table></div>
+<h3>What Boot.dev has that we do not have yet</h3>
+<p id="gapsNote"></p>
+<ul id="gaps"></ul>
+
+<h2>Projects</h2>
+<div class="wrap"><table id="projects"><thead><tr><th>Project</th><th>Track</th><th>Goal</th><th>Milestones</th></tr></thead><tbody></tbody></table></div>
+
+<footer id="foot"></footer>
+</main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id);
+const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
+const cell=(row,text,num)=>{const td=node('td',text);if(num)td.className='num';row.append(td);return td};
+const pill=(text,cls)=>{const s=node('span',text);s.className='pill '+cls;return s};
+const STATUS={'complete':'complete','in-progress':'in progress','planned':'planned'};
+const n=(v)=>Number(v).toLocaleString('en');
+
+$('lede').textContent='Status on '+data.date+'. '+n(data.done)+' of '+n(data.goal)+' planned lessons are shipped ('+data.percent+'%). Every status comes from the shipped lesson packs, not from a checkbox.';
+$('foot').textContent='Source: src/bootdev-path.js, src/bootdev-roadmap.js, and the shipped packs. Boot.dev facts checked '+(data.checked||'')+'. Rebuild with: node tools/bootdev-roadmap.mjs build';
+$('gapsNote').textContent='Checked on '+(data.checked||'')+' against the live Boot.dev site.';
+for(const gap of data.gaps||[]){$('gaps').append(node('li',gap));}
+
+const totals=[
+  ['Planned lessons',n(data.goal)],
+  ['Shipped lessons',n(data.done)],
+  ['Progress',data.percent+'%'],
+  ['Tracks in progress',n(data.byStatus['in-progress'])],
+  ['Tracks complete',n(data.byStatus.complete)],
+  ['Tracks planned',n(data.byStatus.planned)],
+  ['Chapters',n(data.chapters)],
+  ['Chapters full',n(data.chaptersDone)],
+  ['Guided hours',n(data.hours)],
+  ['Lesson minutes',n(data.facts.minutes)],
+  ['Problems',n(data.facts.problems)],
+  ['Problem tests',n(data.facts.tests)]
+];
+for(const [label,value] of totals){const box=node('div');box.className='tot';box.append(node('b',value),node('span',label));$('totals').append(box);}
+
+// Chapter 1 is not "next" before the track starts: only a track in progress
+// names a chapter to finish.
+const chapterText=r=>r.lessons===0?'—':(r.nextChapterTitle||'All chapters done');
+
+function trackTable(rows){
+  const wrap=node('div');wrap.className='wrap';
+  const table=node('table');table.className='track-table';
+  const head=node('thead');const hr=node('tr');
+  for(const [text,cls] of [['Track',''],['Title',''],['Planned','num'],['Shipped','num'],['Status',''],['Progress',''],['Next chapter','']]){const th=node('th',text);if(cls)th.className=cls;hr.append(th);}
+  head.append(hr);table.append(head);
+  const body=node('tbody');
+  for(const r of rows){
+    const tr=node('tr');
+    const id=cell(tr,r.id);const c=node('code',r.id);id.replaceChildren(c);
+    cell(tr,r.title);
+    cell(tr,n(r.planned),true);cell(tr,n(r.lessons),true);
+    const st=cell(tr,'');st.append(pill(STATUS[r.status]||r.status,'s-'+r.status));
+    const pg=cell(tr,'');const bar=node('div');bar.className='bar'+(r.status==='complete'?' full':'');const fill=node('i');fill.style.width=Math.max(0,Math.min(100,r.percent))+'%';bar.append(fill);pg.append(bar,node('small',' '+r.percent+'%'));
+    cell(tr,chapterText(r));
+    body.append(tr);
+  }
+  table.append(body);wrap.append(table);return wrap;
+}
+
+// The next lesson of a track in progress, as a short line under its stage.
+function nextLessonLine(rows){
+  const next=rows.filter(r=>r.lessons>0&&r.nextLesson);
+  if(!next.length)return document.createDocumentFragment();
+  const p=node('p');
+  p.append(node('small','Next lesson: '+next.map(r=>r.id+' → '+r.nextLesson).join(' · ')));
+  return p;
+}
+
+for(const stage of data.stages){
+  const d=node('details');d.className='stage';if(stage.id==='bd-stage-1')d.open=true;
+  const s=node('summary');
+  const left=node('span');left.append(node('b',stage.title),node('br'),node('small',stage.summary));
+  const right=node('span');
+  const planned=stage.rows.reduce((t,r)=>t+r.planned,0),shipped=stage.rows.reduce((t,r)=>t+r.lessons,0);
+  right.append(node('small',stage.hours+' h · '+stage.rows.length+' tracks · '+shipped+' / '+planned+' lessons'));
+  s.append(left,right);d.append(s);
+  const body=node('div');body.className='body';
+  const gate=node('div');gate.className='gate';
+  const a=node('div');a.append(node('span','Artifact'),node('p',stage.artifact));
+  const u=node('div');u.append(node('span','Unlock'),node('p',stage.unlock));
+  gate.append(a,u);body.append(gate,nextLessonLine(stage.rows),trackTable(stage.rows));d.append(body);
+  $('stages').append(d);
+}
+
+{
+  const body=$('slices').tBodies[0];
+  for(const s of data.slices){
+    const tr=node('tr');cell(tr,s.id);cell(tr,s.name);
+    const st=cell(tr,'');st.append(pill(s.status,'sl-'+s.status));
+    cell(tr,s.tracks==='all'?'all tracks':(s.tracks+(s.projects?', + project '+s.projects:'')));
+    cell(tr,s.evidence);body.append(tr);
+  }
+}
+{
+  const body=$('quality').tBodies[0];
+  for(const q of data.quality){
+    const tr=node('tr');cell(tr,q.title);
+    const st=cell(tr,'');st.append(pill(q.status,'q-'+q.status));
+    cell(tr,q.evidence);body.append(tr);
+  }
+}
+{
+  const body=$('compare').tBodies[0];
+  for(const c of data.compare){const tr=node('tr');cell(tr,c.point);cell(tr,c.bootdev);cell(tr,c.ours);body.append(tr);}
+}
+{
+  const body=$('projects').tBodies[0];
+  for(const p of data.projects){const tr=node('tr');cell(tr,p.title);cell(tr,p.track);cell(tr,p.goal);cell(tr,(p.milestones||[]).join(', ')||'—');body.append(tr);}
+}
+</script>
