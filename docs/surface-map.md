@@ -23,9 +23,9 @@ Every HTML route in `app/` has one record: its job, main action, owner, and stat
 | alias | 4 | Old URL that redirects to the canonical route for the same job. |
 | lab | 7 | Exploratory or experimental tool. Not a core learner job. |
 | utility | 7 | Support page opened from another surface. |
-| internal | 5 | Delivery, history, demo, or launch page. Not learner work. |
+| internal | 6 | Delivery, history, demo, or launch page. Not learner work. |
 
-**Total:** 42 routes. 19 canonical, 4 alias, 7 lab, 7 utility, 5 internal.
+**Total:** 43 routes. 19 canonical, 4 alias, 7 lab, 7 utility, 6 internal.
 
 ## Canonical (19)
 
@@ -84,10 +84,11 @@ Every HTML route in `app/` has one record: its job, main action, owner, and stat
 | `snapshot.html` | Codefield snapshot | View a read-only shared snapshot or embed. | Open the copy in Playground. | workspace | — | — |
 | `voice-guide.html` | Voice integration | Read how external voice clients use the core command interface. | Read the integration guide. | assistant | — | Opened from the Voice workspace. |
 
-## Internal (5)
+## Internal (6)
 
 | Route | Name | Job | Main action | Owner | Navigation | Note |
 | --- | --- | --- | --- | --- | --- | --- |
+| `bootdev-roadmap.html` | Boot.dev Path roadmap | Track the Boot.dev Path, its shipped lessons, and its quality gates. | Open the bootdev-roadmap.html file in a browser. | learning | — | Offline board built by tools/bootdev-roadmap.mjs; no route entry. |
 | `delivery-board.html` | Delivery Pulse | Track weighted delivery status and open project cards. | Review the delivery board. | project | More · Reference · Delivery board | Project status page, not learner work. |
 | `demo.html` | Phase One demo | Play the recorded Phase One walkthrough. | Play the demo. | project | More · Reference · Phase One demo | Walkthrough for the Phase One launch. |
 | `project-map.html` | Project Map | Map project areas, cards, and proof from delivery data. | Inspect the delivery project map. | project | — | Delivery map, not the code project map (scene-project.html). |
@@ -113,4 +114,4 @@ These non-canonical routes have links in the shared navigation today. This map d
 
 ## Route build
 
-`tools/route-catalog.js` lists 28 routes for the main route build. These map routes are not in that catalog: `beginner.html`, `blog.html`, `doc-window.html`, `first-problem.html`, `how.html`, `iron-engine/index.html`, `learn-v2.html`, `offline.html`, `practice.html`, `roadmap/index.html`, `scene-lab.html`, `scene-project.html`, `snapshot.html`, `voice-guide.html`.
+`tools/route-catalog.js` lists 30 routes for the main route build. These map routes are not in that catalog: `beginner.html`, `bootdev-roadmap.html`, `doc-window.html`, `first-problem.html`, `iron-engine/index.html`, `learn-v2.html`, `offline.html`, `practice.html`, `roadmap/index.html`, `scene-lab.html`, `scene-project.html`, `snapshot.html`, `voice-guide.html`.

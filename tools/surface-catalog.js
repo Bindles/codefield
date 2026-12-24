@@ -55,6 +55,16 @@ export const SURFACES = Object.freeze([
     owner: 'learning'
   },
   {
+    route: 'bootdev-roadmap.html',
+    name: 'Boot.dev Path roadmap',
+    state: 'internal',
+    jobId: 'bootdev-roadmap',
+    job: 'Track the Boot.dev Path, its shipped lessons, and its quality gates.',
+    primaryAction: 'Open the bootdev-roadmap.html file in a browser.',
+    owner: 'learning',
+    note: 'Offline board built by tools/bootdev-roadmap.mjs; no route entry.'
+  },
+  {
     route: 'bug-hunt.html',
     name: 'Bug Hunt',
     state: 'canonical',

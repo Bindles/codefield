@@ -19,11 +19,20 @@ dialog::backdrop{background:#030507c9}dialog h2{font-size:25px;margin:16px 0}dia
 #summary{color:#a1edd7;margin:14px 0;font-size:14px}
 @media(max-width:1150px){#lanes{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:740px){#lanes{display:block}section{margin-bottom:16px}.stack{max-height:55dvh;min-height:0}nav>*{flex:auto}}
+aside{margin:16px 0;padding:18px;border:1px solid #50426e;border-radius:14px;background:linear-gradient(115deg,#251c39,#121c26)}
+aside b{font-size:18px;color:#e7dcff}aside a{display:inline-block;padding:9px 14px;border-radius:9px;text-decoration:none;color:#ded7ff}
+aside a[aria-current]{background:#dbccff;color:#211335;font-weight:700}
+@media(prefers-reduced-motion:no-preference){.card{transition:transform .16s,background .16s}.card:hover{transform:translateY(-2px)}}
 </style>
 <main>
 <header><b>Codefield &nbsp; / &nbsp; <strong>Delivery</strong></b><a href="../delivery-board.html">Delivery overview</a></header>
 <h1>Workspace Kanban</h1>
 <p>December 2026 – December 2027 &nbsp; · &nbsp; Six months of core work, then six months of extensions and release checks.</p>
+<aside>
+  <b>Next milestone · First session</b>
+  <p>Predict a result, run the code, see why it happened and solve a small challenge in ten minutes. Keep code and results together, with free help from the first click.</p>
+  <a href="?focus=first" id="focusFirst">First session</a> <a href="?focus=replay" id="focusReplay">Agent replay &amp; Iron</a> <a href="?focus=all" id="focusAll">Full backlog</a>
+</aside>
 <nav aria-label="Board filters">
 <input type="search" id="query" placeholder="Search cards, owners or files" aria-label="Search cards">
 <select id="month" aria-label="Planning month"><option value="">All months</option></select>
@@ -42,15 +51,19 @@ const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;r
 const modal=document.querySelector('dialog');
 const columns=[['Ready','#99edd2'],['Active','#cdb3ff'],['Waiting','#ffca88'],['Review','#a2cfff'],['Done','#ffaac3']];
 const filters=['month','role','priority'];
+const focus=new URLSearchParams(location.search).get('focus');
+const area=focus==='first'?'First session':focus==='replay'?'Agent replay':'';
+$(focus==='first'?'focusFirst':focus==='replay'?'focusReplay':'focusAll').setAttribute('aria-current','page');
+const scope=area?cards.filter(c=>c.area===area):cards;
 for(const k of filters){
-  const values=[...new Set(cards.map(c=>c[k]))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+  const values=[...new Set(scope.map(c=>c[k]))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
   for(const value of values)$(k).add(new Option(k==='month'?value+' · '+cards.find(c=>c.month===value).dates:value,value));
   $(k).onchange=render;
 }
 function render(){
   const q=$('query').value.toLowerCase().trim();
-  const results=cards.filter(c=>filters.every(k=>!$(k).value||$(k).value===c[k])&&Object.values(c).join(' ').toLowerCase().includes(q));
-  $('summary').textContent=results.length+' of '+cards.length+' cards · '+results.filter(c=>c.state==='Ready').length+' ready to claim · '+results.filter(c=>c.state==='Blocked').length+' blocked';
+  const results=scope.filter(c=>filters.every(k=>!$(k).value||$(k).value===c[k])&&Object.values(c).join(' ').toLowerCase().includes(q));
+  $('summary').textContent=results.length+' of '+scope.length+' cards · '+results.filter(c=>c.state==='Ready').length+' ready to claim · '+results.filter(c=>c.state==='Blocked').length+' blocked';
   $('lanes').replaceChildren();
   for(const [stage,color] of columns){
     const section=node('section',''),stack=node('div','');
@@ -96,7 +109,7 @@ $('close').onclick=()=>modal.close();
 $('help').onclick=()=>{
   openPanel('Team workflow','How to take a card');
   $('detail').append(node('p','This view reflects the last repository build. Pull the current branch and check docs/WORKSPACE-KANBAN.md. Open a Ready card and copy its handoff. Replace YOUR_NAME with your agent ID.'),
-    node('code','node tools/roadmap.mjs check\nnode tools/roadmap.mjs claim QA01 YOUR_NAME'),
+    node('code','node tools/roadmap.mjs check\nnode tools/roadmap.mjs claim <ID> YOUR_NAME'),
     node('p','Commit the claim, complete the acceptance check and attach evidence with the review command. A reviewer verifies the work and marks it done. Rebuild after merging the Markdown. Waiting cards unlock when all dependencies are done.'));
 };
 render();

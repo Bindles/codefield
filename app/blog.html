@@ -415,6 +415,15 @@
       </ul>
       <p>The first 2.0 pass is a foundation, not a finished school. Packs are not loaded into the default Learn catalog yet. Today does not read an active project. The hint ladder is ready but the coach UI still uses its older path. Project Studio, visual SQL/Git/HTTP models, Tier B trace and Stage 3–8 content are still ahead.</p>
 
+      <h2>The 24 December editor and journey pass</h2>
+      <p>Every Codefield workspace surface that edits code now mounts the same Codefield editor. The Learn lesson-loop practice cards, which had their own textarea, gutter and syntax painter, now load the shared editor lazily and use it for auto-checked Python and JavaScript practice. Run tests reads the shared editor, locks typing while the harness runs, unlocks on return, and keeps the shared Editor tools, find, format and completion in the card. One exception stays outside this: the separate Iron UP lab page (<code>app/iron-engine/index.html</code>) still has its own textareas and is listed in the capability matrix.</p>
+      <ul class="feature-list">
+        <li><strong>One editor.</strong> Playground, Learn checkpoints, lesson-loop practice, Practice, Documentation Lab, Ruby Trail, Voice and the rest of the Codefield workspace share one editor module and one run-lock API.</li>
+        <li><strong>The first journey passes end to end.</strong> A fresh-profile browser audit completes all 9 steps at 390 and 1440 px with 0 console errors while the model provider is blocked and the offline coach answers instead.</li>
+        <li><strong>Phone and landscape layouts hold.</strong> The Playground compact rules now win in the right cascade layer, so the dual-view check passes 373 of 373 checks including keyboard-height viewports.</li>
+      </ul>
+      <p>The full capability matrix, documented exceptions and reproduce commands live in <code>docs/editor-parity.md</code>. Human usability study and five-viewer review are still open.</p>
+
       <h2>Not just a playground</h2>
       <p>Codefield grew into one workspace with several kinds of attention. The same editor appears in lessons, practice, books, and the reference shelf, so a concept can move from reading to running without a new tool.</p>
       <ul class="feature-list">
@@ -462,5 +471,7 @@
   <footer class="site-foot">
     <span>Codefield · See your code think. · </span><a href="./">Playground</a> · <a href="./how">How it works</a> · <a href="./roadmap/">Roadmap</a> · <a href="./ui-history">Living UI map</a>
   </footer>
+  <link rel="modulepreload" href="./route-blog.7096B9F0F2.bundle.js">
+  <script type="module" src="./route-blog.7096B9F0F2.bundle.js" data-modules="global-entries.js"></script>
 </body>
 </html>

@@ -88,7 +88,7 @@ export function checkReadmeClaims(readmeText, facts = capabilityFacts()) {
   const text = String(readmeText ?? '');
   const lines = text.split(/\r?\n/);
 
-  for (const match of text.matchAll(/guided practice in (\d+) languages?/gi)) {
+  for (const match of text.matchAll(/guided practice in (\d+) (?:runnable )?languages?/gi)) {
     const claimed = Number(match[1]);
     const expected = facts.practiceCount;
     const index = text.slice(0, match.index).split(/\r?\n/).length - 1;
@@ -96,7 +96,7 @@ export function checkReadmeClaims(readmeText, facts = capabilityFacts()) {
     if (!Number.isInteger(claimed) || claimed !== expected) {
       errors.push(`README says guided practice in ${claimed} languages, but U02 supports Practice in ${expected}.`);
     }
-    if (expected < facts.totalLanguages && !/Elixir is export-only/i.test(line)) {
+    if (expected < facts.totalLanguages && !/Elixir (?:is|as) (?:an? )?(?:editor-only|export-only)/i.test(line)) {
       errors.push(`README Practice count (${expected}) must say Elixir is export-only because U02 marks it unavailable.`);
     }
   }

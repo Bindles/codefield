@@ -61,7 +61,7 @@ function buildSitemap() {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [origin + '/app/', origin + '/app/blog', origin + '/app/how'];
   for (const route of Object.keys(routes)) {
-    if (route === 'index') continue;
+    if (route === 'index' || route === 'how' || route === 'blog') continue;
     urls.push(origin + '/app/' + route);
   }
   const entries = urls.map((url, index) => {

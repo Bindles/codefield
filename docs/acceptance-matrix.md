@@ -234,6 +234,47 @@ Evidence files:
   which U02 marks `unavailable` for Practice. `app/language-path.js` now filters
   its picker with `capabilityWorks(language, 'lessonExamples')`.
 
+## 24 December 2026 additions
+
+- Editor unification: lesson-loop auto-checked practice cards now mount the
+  shared `createEditor` module instead of a private textarea/gutter/highlighter.
+  The shared editor API gains `setDisabled(disabled)`, which locks input while
+  Python tests run. `tools/editor-unification-check.mjs` passes 68 checks at
+  390×844 and 1440×900 across lesson-loop, Playground, Practice, Documentation
+  Lab, Ruby Trail and Voice. The capability matrix and authoring exceptions are
+  in [editor-parity.md](editor-parity.md).
+- VIEW02 compact landscape: in a short landscape window (for example the phone
+  soft keyboard at 844×260), the live visualizer pushed `#live-preview-output`
+  below the visible runner body. The compact phone-polish block now hides the
+  visualizer at `max-height: 480px`, so the output owns the runner height.
+  `tools/view02-dual-view-check.mjs` passes 373 checks, 0 failed.
+- Shared learner ledger: independent-practice, first-session-audit,
+  learn-first-loop, flow05 and core workflow checks read `codefield.learner.v1`
+  (lesson completion in `progress.lessons`, drafts in `drafts["learn:<id>"]`)
+  instead of the retired `codefield.learn.v1` mirror. Flow09 passes 82 checks
+  and 14 destination link checks; first-session-audit passes 9/9 steps at 390
+  and 1440 px with 0 console errors.
+- Workflow checks aligned with the current layout: result tabs may wrap to an
+  equal 2×3 or 3×2 grid in the narrow result rail; the Practice rail strip may
+  include the inline workspace dock; the Playground rail check waits for the
+  collapsed header handle after late hydration; the collapse-tabs check types
+  into the hydrated shared editor; the core backup check waits for the async
+  export to finish.
+- LeetCode extension: `local-worker.js` now provides `observe.wrap` and
+  `observe.throwError` to match the trace contract; extension tests pass 6/6 and
+  the dist bundle was rebuilt with `node build.mjs`.
+- Claim bounding after audit: "one editor" now names Codefield workspace
+  surfaces, and the separate Iron UP lab (`app/iron-engine/index.html`, three
+  local textareas) is explicitly listed as an exception in
+  [editor-parity.md](editor-parity.md) and tracked as EDIT03. First-session
+  friction found by the audit (Practice in the phone More menu; 3.7 s Resume
+  delay) was closed by FLOW11 and FLOW12 (Done): the phone header shows
+  Playground, Learn and Practice beside More, and the static Resume host shows
+  the Continue link at first paint (35 ms at 390 px in the first-session audit).
+  Script names in [WORKSPACE-READINESS.md](WORKSPACE-READINESS.md) now match
+  the real files (`flow06-shell-check.mjs`, `flow08-guided-retry-check.mjs`,
+  `view03-trace-details-check.mjs`).
+
 ## Not tested
 
 - Astra layout, CSS, spacing, and responsive visual checks (owned by Astra 6.3).

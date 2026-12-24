@@ -29,6 +29,27 @@ Use Node with npm, run `npm ci`, then `npm run build` and `npm start`. Open [Pla
 | UP-02 | Select Find an overflow and open Compare languages | All 15 projections reproduced the same checked overflow with a line location. Arbitrary source programs and all native diagnostic types are outside this coverage. |
 | SCENE-01 | Send a supported script and inputs to Scene Lab, edit a property and replay | The handoff kept the program and input. Test drag assignment, scale changes, save and restore in a project before release. |
 
+## 24 December 2026 verification pass
+
+Built-app browser checks on the local server (`CODEFIELD_PORT=8766 node server.js`):
+
+| Check | Result |
+| --- | --- |
+| `tools/editor-unification-check.mjs` | 68 checks, 0 failed at 390×844 and 1440×900: lesson-loop practice cards, Playground, Practice, Documentation Lab, Ruby Trail and Voice mount the shared editor; input locks while tests run and unlocks after. |
+| `tools/view02-dual-view-check.mjs` | 373 checks, 0 failed: 9 widths × 3 surfaces plus compact phone 390×420 and landscape keyboard 844×260. |
+| `tools/first-session-audit.mjs` | 9/9 steps at 390 and 1440 px, 0 console errors, 16 blocked provider requests expected, frictionCount 0. Practice is a visible header link at 390 px (1 click from Learn) and "Resume Two Sum" appears in 35 ms at 390 px and 31 ms at 1440 px. `check-workspace-layout` exits 0; focused `layout-audit` passes 356/377 with 21 remaining failures on other surfaces tracked as UI12 (none from the phone header at 390 or 360 px). |
+| `tools/flow09-independent-practice-check.mjs` | 82 checks + 14 destination link checks, 0 failed; reload midway restores lesson completion and the Practice draft from the shared `codefield.learner.v1` ledger. |
+| `tools/learn-first-loop-check.mjs`, `tools/flow04-shell-check.mjs --strict`, `tools/flow06-shell-check.mjs`, `tools/flow08-guided-retry-check.mjs`, `tools/view03-trace-details-check.mjs` | Pass in the 24 December battery (run before the final CSS-only VIEW02 short-landscape rule; that rule does not touch these flows). |
+| `tools/core-workflow.js --core-only` | 177/177 checks pass after waiting for the async backup export. |
+| `tools/result-tabs-check.mjs` | Pass at 1440, 1024, 780, 390 and 320 px; tabs wrap to an equal 2×3 or 3×2 grid in the narrow rail. |
+| `tools/practice-rail-check.mjs` | 28/28 checks pass; the collapsed strip may include the inline workspace dock. |
+| `tools/playground-rail-check.mjs` | 19/19 checks pass; the collapsed rail is the 44 px attached handle. |
+| `tools/collapse-tabs-check.mjs` | Pass after typing into the hydrated shared editor. |
+| `leetcode-extension` | `node --test *.test.mjs` 6/6; dist rebuilt with `node build.mjs`. |
+| `npm run test:unit` | Final run: 2,176 tests, 2,172 pass, 0 fail, 4 skipped. The Go trace-diff test in `tests/local-execution-stream.test.js` flaked once under parallel load earlier and passes in isolation. The stale VIEW02 static assertion (`tests/view02-dual-view.test.js`) now expects the `phone-polish` layer, the ID-scoped hide selectors and the short-landscape visualizer hide; `view02-dual-view` + `lesson-loop` pass 31/31. |
+
+The editor capability matrix, documented authoring exceptions and the separate Iron UP lab exception are in [editor-parity.md](editor-parity.md). The first-session friction found by the audit is closed: FLOW11 (Practice visible in the phone header beside Playground, Learn and More) and FLOW12 (static early Resume host) are Done in `docs/WORKSPACE-KANBAN.md`; the UP lab editor gap remains tracked as EDIT03, and the remaining focused layout-audit failures as UI12.
+
 ## Open release work
 
 - [ ] Run a fresh release check on a frozen checkout, including all generated bundles. Check the skipped tests and confirm production asset limits.
