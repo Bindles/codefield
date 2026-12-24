@@ -1,0 +1,1 @@
+var n=new Map,t=null;function r(e){return n.get(e)}function o(){return t?.isConnected&&t.getClientRects().length&&n.has(t)?n.get(t):[...n.entries()].find(([e])=>e.isConnected&&e.getClientRects().length)?.[1]||null}function c(e,i){n.set(e,i)}function u(e){t=e}function s(e){n.delete(e),t===e&&(t=null)}export{r as a,o as b,c,u as d,s as e};

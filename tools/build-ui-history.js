@@ -120,7 +120,9 @@ const SURFACES = [
       ['floating.html', 'Second display'],
       ['delivery-board.html', 'Delivery board'],
       ['project-map.html', 'Project map'],
-      ['ui-history.html', 'UI history']
+      ['ui-history.html', 'UI history'],
+      ['how.html', 'How it works'],
+      ['blog.html', 'Blog']
     ]
   }
 ];

@@ -42,7 +42,7 @@ const purgeSafelist = {
     // Runtime state and theme attributes/classes. These never appear in the
     // static HTML, so PurgeCSS would otherwise remove Focus view and the
     // semantic editor-colour map from every route.
-    /data-focus/, /focus-toggle/, /data-editor-theme/, /data-transform/, /data-sig-active/, /data-sig-pane/, /tok-/, /code-color/, /p-(?:keyword|string|number|symbol|comment|type|function|property|constant|identifier|operator|punctuation|method)/
+    /data-focus/, /focus-toggle/, /data-editor-theme/, /data-transform/, /data-sig-active/, /data-sig-pane/, /data-state/, /tok-/, /code-color/, /p-(?:keyword|string|number|symbol|comment|type|function|property|constant|identifier|operator|punctuation|method)/
   ]
 };
 // Modules whose cream and feature panels sit behind a user gesture or an

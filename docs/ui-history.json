@@ -339,13 +339,40 @@
       "fingerprint": "1df01bc758804d0938d398c425670a76a4526e88e2df43f504ca286d107cf4fb"
     },
     {
-      "id": "d9f33232e5af",
+      "id": "ef6f15d6d7c9",
       "capturedAt": "2026-12-19",
       "routes": 30,
       "surfaces": 11,
-      "sourceFiles": 479,
-      "bytes": 7424837,
-      "fingerprint": "d9f33232e5afaf9190d93833b90e37e60c233c9bb51ea148ce38850b6aec0f39"
+      "sourceFiles": 482,
+      "bytes": 7479372,
+      "fingerprint": "ef6f15d6d7c9c3a32dd96277e8159d4ce22e666bc6265c5ebf41e6bc9d7a5d83"
+    },
+    {
+      "id": "b4c10f89168f",
+      "capturedAt": "2026-12-20",
+      "routes": 30,
+      "surfaces": 11,
+      "sourceFiles": 488,
+      "bytes": 7592099,
+      "fingerprint": "b4c10f89168ff87a644562f1896791f65d4f54979f0208bdb3f1e0a6702b942d"
+    },
+    {
+      "id": "fb7e7c338cd9",
+      "capturedAt": "2026-12-21",
+      "routes": 32,
+      "surfaces": 11,
+      "sourceFiles": 503,
+      "bytes": 7866724,
+      "fingerprint": "fb7e7c338cd9e1e7013f31771f5aa464aa5a4dff8d0b75e1083cd79cbd24b140"
+    },
+    {
+      "id": "efbf6814d552",
+      "capturedAt": "2026-12-24",
+      "routes": 32,
+      "surfaces": 11,
+      "sourceFiles": 503,
+      "bytes": 7918079,
+      "fingerprint": "efbf6814d5526d871fe459a31db86129aada88601652391a938c71c2d27fb0c9"
     }
   ]
 }
