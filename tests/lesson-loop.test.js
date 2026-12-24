@@ -360,6 +360,29 @@ async function withFakeDocument(fn) {
   }
 }
 
+// Stands in for workspace-editor.createEditor in the fake DOM: records the
+// options the lesson loop gives the shared editor and exposes the small API
+// the loop uses (read the code, lock it while tests run, destroy on unmount).
+function fakeLessonEditor(instances) {
+  return (host, options) => {
+    const textarea = new FakeNode('textarea');
+    textarea.className = 'code-input';
+    textarea.value = String(options.value ?? '');
+    host.append(textarea);
+    const instance = {
+      host,
+      options,
+      textarea,
+      getValue: () => textarea.value,
+      setValue: value => { textarea.value = String(value); },
+      setDisabled: disabled => { textarea.disabled = Boolean(disabled); },
+      destroy: () => { textarea.remove(); }
+    };
+    instances.push(instance);
+    return instance;
+  };
+}
+
 test('mountLessonLoop offers an in-session retry after a wrong option and records both attempts', () => withFakeDocument(() => {
   const storage = fakeStorage();
   let tick = 0;
@@ -475,18 +498,20 @@ test('mountLessonLoop auto-checks written code, shows test results, and records 
     };
   };
   const host = new FakeNode('div');
+  const created = [];
   const mounted = mountLessonLoop(host, {
     lesson: lesson('bookbot-guide'),
     projects: content.projects,
     storage,
     now: () => '2026-12-20T00:00:00.000Z',
-    runPractice
+    runPractice,
+    createEditor: fakeLessonEditor(created)
   });
   const item = mounted.model.practice.find(entry => entry.id === 'bookbot-practice-write-top-word');
   const card = all(host, 'lesson-loop-practice').find(node => node.dataset.practiceId === item.id);
   assert.ok(card);
   assert.match(all(card, 'lesson-loop-meta')[0].textContent, /auto-checked/);
-  const editor = byTag(card, 'textarea')[0];
+  const editor = created[0].textarea;
   assert.ok(editor);
   assert.equal(editor.value, item.starter);
   assert.equal(editor.disabled, false);
@@ -566,15 +591,17 @@ test('mountLessonLoop records no evidence on blocked or failed test runs and abo
     return new Promise(resolve => { resolvePending = resolve; });
   };
   const host = new FakeNode('div');
+  const created = [];
   const mounted = mountLessonLoop(host, {
     lesson: lesson('bookbot-guide'),
     projects: content.projects,
     storage,
     now: () => '2026-12-20T00:00:00.000Z',
-    runPractice
+    runPractice,
+    createEditor: fakeLessonEditor(created)
   });
   const card = all(host, 'lesson-loop-practice').find(node => node.dataset.practiceId === 'bookbot-practice-write-top-word');
-  const editor = byTag(card, 'textarea')[0];
+  const editor = created[0].textarea;
   const run = findByText(card, 'lesson-loop-action', 'Run tests');
   const reveal = findByText(card, 'lesson-loop-action', 'Show solution');
   const status = all(card, 'lesson-loop-status')[0];
@@ -616,33 +643,34 @@ test('mountLessonLoop records no evidence on blocked or failed test runs and abo
   assert.equal(listLearningEvidence(readLearnerState(storage)).length, 0);
 }));
 
-test('code practice uses the shared editor frame and updates line numbers while typing', () => withFakeDocument(() => {
+test('code practice mounts the shared Codefield editor inside the lesson editor frame', () => withFakeDocument(() => {
   const storage = fakeStorage();
   const host = new FakeNode('div');
-  const mounted = mountLessonLoop(host, { lesson: lesson('bookbot-guide'), projects: content.projects, storage });
+  const created = [];
+  const mounted = mountLessonLoop(host, { lesson: lesson('bookbot-guide'), projects: content.projects, storage, createEditor: fakeLessonEditor(created) });
+  const item = mounted.model.practice.find(entry => entry.id === 'bookbot-practice-write-top-word');
   const card = all(host, 'lesson-loop-practice').find(node => node.dataset.practiceId === 'bookbot-practice-write-top-word');
-  const editor = byTag(card, 'textarea')[0];
   const frame = all(card, 'lesson-loop-editor')[0];
-  const gutter = all(card, 'lesson-loop-editor-gutter')[0];
-  const highlight = all(card, 'lesson-loop-editor-highlight')[0];
   const tab = all(card, 'lesson-loop-editor-tab')[0];
   assert.ok(frame, 'practice code sits in an editor frame');
   assert.equal(tab.textContent, 'solution.py');
   assert.equal(all(card, 'lesson-loop-editor-lang')[0].textContent, 'Python');
-  assert.equal(gutter.textContent, String(editor.value).split('\n').map((_, index) => index + 1).join('\n'));
-  assert.match(highlight.innerHTML, /code-token-keyword/, 'starter code uses the shared syntax classes');
   assert.equal(all(card, 'lesson-loop-editor-status')[0].textContent, 'Tests run locally');
-  editor.value = 'def top_word(counts):\n    return max(counts, key=counts.get)\n# done';
-  editor.oninput();
-  assert.equal(gutter.textContent, '1\n2\n3');
-  assert.match(highlight.innerHTML, /code-token-comment/);
-  editor.value = 'def top_word(counts):';
-  let prevented = false;
-  editor.onkeydown({ key: 'Enter', preventDefault() { prevented = true; } });
-  assert.equal(prevented, true);
-  assert.equal(editor.value, 'def top_word(counts):\n    ');
-  assert.equal(gutter.textContent, '1\n2');
+  assert.equal(created.length, all(host, 'lesson-loop-editor').length, 'each auto-checked item mounts one shared editor');
+  const editor = created.find(instance => descendants(card).includes(instance.host));
+  assert.ok(editor, 'the card owns one shared editor instance');
+  assert.equal(editor.options.language, 'python');
+  assert.equal(editor.options.surface, 'learn');
+  assert.equal(editor.options.autoIndent, true);
+  assert.equal(editor.options.value, item.starter);
+  assert.equal(editor.options.label, `Your code for: ${item.prompt.slice(0, 120)}`);
+  assert.equal(typeof editor.options.tokenize, 'function', 'the language tokenizer is passed to the shared editor');
+  const editorHost = all(frame, 'lesson-loop-editor-host')[0];
+  assert.ok(editorHost && editorHost.childNodes.includes(editor.textarea), 'the shared editor mounts in the host');
+  assert.equal(all(frame, 'lesson-loop-editor-loading').length, 0, 'the loading note is removed after mount');
+  assert.equal(all(frame, 'lesson-loop-editor-gutter').length, 0, 'the old hand-rolled gutter is gone');
   mounted.destroy();
+  assert.equal(editorHost.childNodes.includes(editor.textarea), false, 'unmount destroys the shared editor');
 }));
 
 test('mountLessonLoop records milestones once, restores them on reload, and destroys cleanly', () => withFakeDocument(() => {
@@ -932,22 +960,26 @@ test('mountLessonLoop auto-checks JavaScript write, debug and extend practice it
     ]
   };
   const host = new FakeNode('div');
+  const created = [];
   const mounted = mountLessonLoop(host, {
     lesson: jsLesson,
     projects: [],
     storage,
     now: () => '2026-12-20T00:00:00.000Z',
-    runPractice
+    runPractice,
+    createEditor: fakeLessonEditor(created)
   });
   const cards = all(host, 'lesson-loop-practice');
   assert.equal(cards.length, 3);
   const expectedFiles = { 'js-write': 'solution.js', 'js-debug': 'debug.js', 'js-extend': 'extend.js' };
-  for (const card of cards) {
+  for (const [index, card] of cards.entries()) {
     const id = card.dataset.practiceId;
     assert.match(all(card, 'lesson-loop-meta')[0].textContent, /auto-checked/, id);
     assert.equal(all(card, 'lesson-loop-editor-tab')[0].textContent, expectedFiles[id]);
     assert.equal(all(card, 'lesson-loop-editor-lang')[0].textContent, 'JavaScript');
-    const editor = byTag(card, 'textarea')[0];
+    assert.equal(created[index].options.language, 'javascript', `${id} uses the shared editor`);
+    assert.equal(created[index].options.surface, 'learn');
+    const editor = created[index].textarea;
     assert.ok(editor, `${id} has a code editor`);
     assert.equal(findByText(card, 'lesson-loop-action', 'I tried this'), undefined);
     editor.value = 'function sumAll(values) {\n  return values.reduce((total, value) => total + value, 0);\n}\n';

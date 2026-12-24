@@ -457,7 +457,7 @@ test('Learn source wiring mounts the lock and lesson data supplies predictions',
   assert.match(learnJs, /mountPredictionLock\(predictionHost, \{/);
   assert.match(learnJs, /onEvidence: \(\) => \{/);
   assert.doesNotMatch(learnJs, /checkpoint.*disabled.*prediction/i);
-  assert.match(learnHtml, /data-sources="\.\/learning-board\.css,\.\/recall-deck\.css,\.\/learning-loop\.css,\.\/prediction-lock\.css,\.\/learn-today\.css"/);
+  assert.match(learnHtml, /data-sources="\.\/learning-board\.css,\.\/recall-deck\.css,\.\/learning-loop\.css,\.\/prediction-lock\.css,\.\/learn-today\.css,\.\/lesson-loop\.css"/);
   assert.match(curriculum, /id: 'values-types::predict-1'/);
   assert.match(curriculum, /id: 'arrays-loops::predict-1'/);
   for (const selector of ['.prediction-lock', '.prediction-options', '.prediction-feedback', '.prediction-actions']) {

@@ -26,7 +26,7 @@ import {
   toProblemPack
 } from '../app/learning-pack.js';
 import { contentCurriculum, defineContentPack } from '../app/content-sdk.js';
-import { contentPacks } from '../app/content/index.js';
+import { bundledContent, contentPacks } from '../app/content/index.js';
 import { makeProblemPack } from '../app/problem-sdk.js';
 import { parseContentPackDraft, STARTER_CONTENT_PACK } from '../app/content-pack-editor.js';
 
@@ -34,6 +34,8 @@ const examplePath = new URL('../examples/learning-packs/python-arrays.learning-p
 const example = JSON.parse(readFileSync(examplePath, 'utf8'));
 const v2ExamplePath = new URL('../examples/learning-packs/learning-loop-2.0.learning-pack.json', import.meta.url);
 const v2Example = JSON.parse(readFileSync(v2ExamplePath, 'utf8'));
+const bookbotExample = JSON.parse(readFileSync(new URL('../examples/learning-packs/bookbot.learning-pack.json', import.meta.url), 'utf8'));
+const fixItExample = JSON.parse(readFileSync(new URL('../examples/learning-packs/fix-it-pack.learning-pack.json', import.meta.url), 'utf8'));
 const clone = value => JSON.parse(JSON.stringify(value));
 
 function v2Issues(mutator) {
@@ -346,6 +348,62 @@ test('the Codefield adapter converts a universal pack into a usable Learn curric
   assert.equal(back.problems.length, 3);
   assert.equal(back.problemSets.length, 2);
   assert.deepEqual(back.paths[0].problemIds, ['py-index-of', 'py-running-sum', 'py-max-subarray']);
+});
+
+test('the Codefield adapter keeps v2 steps, trace fixtures, and pack-level 2.0 data', () => {
+  for (const [id, draft] of [['learning-loop-v2', v2Example], ['bookbot', bookbotExample], ['fix-it-pack', fixItExample]]) {
+    const original = readLearningPack(draft);
+    const content = toContentPack(original);
+    assert.equal(content.tutorials.length, original.tutorials.length, id + ' keeps its tutorials');
+    for (const [index, tutorial] of original.tutorials.entries()) {
+      const native = content.tutorials[index];
+      assert.deepEqual(native.steps, tutorial.steps, id + ' keeps steps for ' + tutorial.id);
+      assert.deepEqual(native.traceFixtures, tutorial.traceFixtures, id + ' keeps trace fixtures for ' + tutorial.id);
+      assert.deepEqual(native.practice || [], tutorial.practice, id + ' keeps practice for ' + tutorial.id);
+      assert.deepEqual(native.hints || [], tutorial.hints, id + ' keeps hints for ' + tutorial.id);
+      assert.deepEqual(native.conceptIds || [], tutorial.conceptIds, id + ' keeps concept ids for ' + tutorial.id);
+    }
+    assert.deepEqual(content.concepts || [], original.concepts, id + ' keeps concepts');
+    assert.deepEqual(content.projects || [], original.projects, id + ' keeps projects');
+    assert.deepEqual(content.media || [], original.media, id + ' keeps media');
+    assert.deepEqual(content.review || [], original.review, id + ' keeps reviews');
+
+    const back = fromContentPack(content);
+    assert.deepEqual(back.tutorials[0].steps, original.tutorials[0].steps, id + ' round-trips steps');
+    assert.deepEqual(back.tutorials[0].traceFixtures, original.tutorials[0].traceFixtures, id + ' round-trips trace fixtures');
+    assert.deepEqual(back.tutorials[0].practice, original.tutorials[0].practice, id + ' round-trips practice');
+    assert.deepEqual(back.tutorials[0].hints, original.tutorials[0].hints, id + ' round-trips hints');
+    assert.deepEqual(back.tutorials[0].variants, original.tutorials[0].variants, id + ' round-trips variants');
+    assert.deepEqual(back.tutorials[0].prerequisites, original.tutorials[0].prerequisites, id + ' round-trips prerequisites');
+    assert.deepEqual(back.concepts, original.concepts, id + ' round-trips concepts');
+    assert.deepEqual(back.projects, original.projects, id + ' round-trips projects');
+    assert.deepEqual(back.media, original.media, id + ' round-trips media');
+    assert.deepEqual(back.review, original.review, id + ' round-trips reviews');
+  }
+  const v1Native = toContentPack(readLearningPack(example));
+  for (const key of ['steps', 'traceFixtures', 'practice', 'hints', 'conceptIds', 'prerequisites', 'variants']) {
+    assert.equal(Object.hasOwn(v1Native.tutorials[0], key), false, 'v1 native tutorial has no ' + key);
+  }
+  for (const key of ['concepts', 'projects', 'media', 'review']) {
+    assert.equal(Object.hasOwn(v1Native, key), false, 'v1 native pack has no ' + key);
+  }
+});
+
+test('the merged Learn catalog keeps one entry per v2 id and converts back to a v2 pack', () => {
+  for (const key of ['concepts', 'projects', 'media', 'review']) {
+    const ids = (bundledContent[key] || []).map(item => item.id);
+    assert.equal(new Set(ids).size, ids.length, key + ' ids are unique in the merged catalog');
+  }
+  assert.equal(bundledContent.projects.length, 1);
+  assert.equal(bundledContent.concepts.length, 51);
+  const back = fromContentPack(bundledContent);
+  assert.equal(back.tutorials.length, bundledContent.tutorials.length);
+  assert.equal(back.concepts.length, bundledContent.concepts.length);
+  assert.equal(back.projects.length, 1);
+  const bookbotLesson = back.tutorials.find(tutorial => tutorial.id === 'bookbot-guide');
+  assert.equal(bookbotLesson.steps.length, 7);
+  assert.equal(bookbotLesson.traceFixtures.length, 2);
+  assert.equal(bookbotLesson.practice.length, 5);
 });
 
 test('the Content Pack Maker accepts a universal pack and the legacy starter still works', () => {

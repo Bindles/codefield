@@ -2,6 +2,7 @@ import {filterCatalog, seedDetail} from './catalog.js';
 import {problems} from './problems.js';
 import {defineProblem} from './problem-sdk.js';
 import { originalProblems } from './original-problems.js';
+import { independentChallenges, independentQuestions } from './independent-challenges.js';
 import { problemIds } from './content/problem-index.js';
 
 const authoredKey = 'codefield.authored.problems.v1';
@@ -43,18 +44,21 @@ function authoredDetail(input) {
 
 function mergeAuthored(data, query, append) {
   if ((query.get('source') || 'all') === 'catalog') return data;
-  const mine = filterCatalog(authoredQuestions(), {
+  const filters = {
     query: query.get('query') || '',
     difficulty: query.get('difficulty') || '',
     tag: query.get('tag') || '',
     skip: 0,
     limit: 1000
-  }).questions;
+  };
+  const mine = filterCatalog(authoredQuestions(), filters).questions;
   if (query.get('source') === 'mine') return { ...data, total: mine.length, questions: mine, source: 'authored' };
   if (append) return data;
+  const independent = filterCatalog(independentQuestions(), filters).questions;
+  const extra = [...independent, ...mine];
+  const seen = new Set(extra.map(item => item.slug));
   const base = Array.isArray(data.questions) ? data.questions : [];
-  const seen = new Set(mine.map(item => item.slug));
-  return { ...data, total: (Number(data.total) || base.length) + mine.length, questions: [...mine, ...base.filter(item => !seen.has(item.slug))], source: data.source || 'live' };
+  return { ...data, total: (Number(data.total) || base.length) + extra.length, questions: [...extra, ...base.filter(item => !seen.has(item.slug))], source: data.source || 'live' };
 }
 
 let index;
@@ -73,15 +77,16 @@ export async function practiceData(route, parameters, signal) {
   if (route !== 'problems') {
     const slug = (query.get('slug') || query.get('q') || '').trim();
     const fromOriginal = originalProblems.find(p=>p.id===slug);
+    const fromIndependent = independentChallenges.find(p=>p.id===slug);
     // The generated index keeps this check cheap: only a known content problem
     // pays for the curriculum import. A broken pack must not break the catalog.
     let bundledProblems = [];
-    if (!fromOriginal && problemIds.has(slug)) {
+    if (!fromOriginal && !fromIndependent && problemIds.has(slug)) {
       try { bundledProblems = (await import('./content/index.js')).bundledProblems; }
       catch { bundledProblems = []; }
     }
-    const authored = fromOriginal || bundledProblems.find(p=>p.id===slug);
-    if(authored){const detail=seedDetail(authored);return {...detail,id:authored.id,slug:authored.id,source:fromOriginal?'original':'sdk'};}
+    const authored = fromOriginal || fromIndependent || bundledProblems.find(p=>p.id===slug);
+    if(authored){const detail=seedDetail(authored);return {...detail,id:authored.id,slug:authored.id,source:fromOriginal?'original':fromIndependent?'independent':'sdk'};}
     const found = authoredProblems().find(p => p.id === slug);
     if (found) return authoredDetail(found);
   }
@@ -102,7 +107,7 @@ export async function practiceData(route, parameters, signal) {
   }
   if (route === 'problems') {
     if (query.get('source') === 'mine') return { ...filterCatalog(authoredQuestions(), Object.fromEntries(query)), source: 'authored' };
-    const questions = query.get('source') === 'catalog' ? await catalogIndex() : [...authoredQuestions(), ...(await catalogIndex())];
+    const questions = query.get('source') === 'catalog' ? await catalogIndex() : [...authoredQuestions(), ...independentQuestions(), ...(await catalogIndex())];
     return filterCatalog(questions, Object.fromEntries(query));
   }
   const questions = await catalogIndex();

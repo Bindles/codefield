@@ -25,10 +25,14 @@ import {
   recordLearningEvidence
 } from '../app/learning-evidence.js';
 
-test('the shipped concept catalog is valid and covers stages 0 to 2', () => {
+test('the shipped concept catalog is valid and covers stages 0 to 8', () => {
   assert.deepEqual(validateConceptCatalog(), {ok: true, issues: []});
   assert.equal(CONCEPTS.length >= 14, true);
   for (const stage of [0, 1, 2]) assert.ok(listConcepts({stage}).length >= 3, `stage ${stage} has concepts`);
+  for (const stage of [3, 4, 5, 6, 7, 8]) assert.ok(listConcepts({stage}).length >= 2, `stage ${stage} has concepts`);
+  assert.equal(listConcepts({stage: 4}).some(item => item.id === 'sql-joins-and-aggregation'), true);
+  assert.equal(stageForConcept('git-commits-branches-merges').slug, 'backend');
+  assert.equal(conceptOrder('sql-null-cte-indexes').includes('sql-tables-and-keys'), true);
   assert.equal(STAGE_DEFINITIONS.length, 9);
   assert.deepEqual(CONCEPT_LEVELS.map(level => level.id), ['recognize', 'predict', 'trace', 'debug', 'build', 'explain', 'transfer']);
   assert.deepEqual(EVIDENCE_RESULTS, ['pass', 'fail', 'partial']);

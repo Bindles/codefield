@@ -2,14 +2,14 @@ const tracks = [
   {
     id: 'start',
     title: 'Start here',
-    blurb: 'Get oriented, then read your first program.',
-    lessonIds: ['welcome', 'reading-code']
+    blurb: 'Get oriented, read your first program, and learn how values behave.',
+    lessonIds: ['welcome', 'reading-code', 'values-types']
   },
   {
     id: 'core',
     title: 'Programming fundamentals',
-    blurb: 'Values, functions, collections, and text.',
-    lessonIds: ['values-types', 'functions-scope', 'arrays-loops', 'problem-contract', 'objects-maps', 'strings-regex']
+    blurb: 'Functions, collections, and text.',
+    lessonIds: ['functions-scope', 'arrays-loops', 'problem-contract', 'objects-maps', 'strings-regex']
   },
   {
     id: 'patterns',
@@ -38,6 +38,9 @@ const lessons = [
       'Run a program and find its output.',
       'Explain why text needs quotes and numbers do not.',
       'Print text and a computed value with console.log.'
+    ],
+    prerequisites: [
+      { text: 'No prior lesson needed. Start here with a browser and a few minutes.', lessonId: null }
     ],
     sections: [
       {
@@ -91,13 +94,73 @@ console.log('Lessons done: ' + lessons);`
       starter: `// One console.log per line.
 `,
       expect: { kind: 'output', value: 'Ready to learn\nLesson 1' },
+    changeOne: {
+      text: "Replace 'Lesson 1' with 'Lesson 2', then run again.",
+      find: "Lesson 1",
+      replace: "Lesson 2",
+      expected: "Ready to learn\nLesson 2"
+    },
       hints: [
         'Text that should print exactly goes inside quotes.',
         'Each console.log call writes one line, in the order it runs.',
         "Two calls: console.log('Ready to learn') and console.log('Lesson 1')."
       ],
       solution: `console.log('Ready to learn');
-console.log('Lesson 1');`
+console.log('Lesson 1');`,
+      guidedRetry: {
+        mistakes: [
+          {
+            id: 'welcome-unquoted-text',
+            label: 'Text without quotes',
+            exampleCode: `console.log(Ready to learn);`,
+            match: {codePattern: 'console\\.log\\(\\s*Ready\\b'},
+            keywords: ['Line 1', 'quotes'],
+            hint: 'Line 1: text needs quotes. In console.log(Ready to learn), JavaScript looks for variables named Ready, to, and learn, so the run stops before printing. Put the message in quotes, then run again.',
+            worked: {
+              title: 'Smaller example: quote one message',
+              code: `console.log('Hello');`,
+              output: 'Hello',
+              note: 'Quotes mark text. Without quotes, JavaScript looks for a variable with that name.'
+            }
+          },
+          {
+            id: 'welcome-one-line',
+            label: 'Only one line printed',
+            exampleCode: `console.log('Ready to learn');`,
+            match: {outputPattern: '^Ready to learn$'},
+            keywords: ['two lines', 'second console.log'],
+            hint: 'One line printed: "{actual}". The task asks for two lines: "{expected}". Keep line 1 and add a second console.log call for Lesson 1 on line 2.',
+            worked: {
+              title: 'Smaller example: two calls, two lines',
+              code: `console.log('Ready to learn');\nconsole.log('Lesson 1');`,
+              output: 'Ready to learn\nLesson 1',
+              note: 'Each console.log call writes one line, in the order the calls run.'
+            }
+          }
+        ],
+        generic: {
+          id: 'welcome-generic',
+          label: 'Compare the lines',
+          hint: 'Not yet. Expected: "{expected}". Observed: "{actual}". Compare the first line that differs, change one thing, and run again.',
+          errorHint: 'The run stopped with: {error}. Read the first line of that error, change one thing, and run again. Expected output: "{expected}".',
+          worked: {
+            title: 'Smaller example: one message per call',
+            code: `console.log('Hello');\nconsole.log('World');`,
+            output: 'Hello\nWorld',
+            note: 'Start with one quoted message per console.log call.'
+          }
+        }
+      }
+    },
+    prediction: {
+      id: 'welcome::predict-1',
+      conceptId: 'run-and-read',
+      kind: 'choice',
+      prompt: 'Before you run, what will this program print?',
+      input: "console.log('Ready to learn');\nconsole.log('Lesson 1');",
+      options: ['Two lines: Ready to learn / Lesson 1', 'One line: Ready to learnLesson 1', 'Nothing', 'A syntax error'],
+      answer: 0,
+      explanation: 'Each console.log writes one line. Two calls print two lines in order, exactly as written inside the quotes.'
     },
     next: 'reading-code'
   },
@@ -113,6 +176,9 @@ console.log('Lesson 1');`
       'Trace a short program with a table of names and values.',
       'Predict output before running it.',
       'Explain the difference between = and ===.'
+    ],
+    prerequisites: [
+      { text: 'Run one console.log line and read its output.', lessonId: 'welcome' }
     ],
     sections: [
       {
@@ -162,6 +228,12 @@ a = b * 2;
 // Print a + b here.
 `,
       expect: { kind: 'output', value: '15' },
+    changeOne: {
+      text: 'Replace 3 on line 1 with 4, then run again.',
+      find: 'let a = 3;',
+      replace: 'let a = 4;',
+      expected: '18'
+    },
       hints: [
         'Work down the lines with a table: a is 3, then b is 5.',
         'b is computed while a is still 3, so changing a later does not change b.',
@@ -170,13 +242,67 @@ a = b * 2;
       solution: `let a = 3;
 let b = a + 2;
 a = b * 2;
-console.log(a + b);`
+console.log(a + b);`,
+      guidedRetry: {
+        mistakes: [
+          {
+            id: 'reading-code-print-only-a',
+            label: 'Printed only a',
+            exampleCode: `let a = 3;\nlet b = a + 2;\na = b * 2;\nconsole.log(a);`,
+            match: {outputPattern: '^10$'},
+            keywords: ['only a', 'a + b'],
+            hint: 'The output is "{actual}" because line 4 prints only a. Add b too: a + b is 10 + 5 = 15. Change only the printed expression, then rerun.',
+            worked: {
+              title: 'Smaller example: print the sum',
+              code: `let a = 10;\nlet b = 5;\nconsole.log(a + b);`,
+              output: '15',
+              note: 'After a becomes 10, b is still 5. Print a + b to see 15.'
+            }
+          },
+          {
+            id: 'reading-code-quoted-five',
+            label: 'Quoted the number 5',
+            exampleCode: `let a = 3;\nlet b = a + 2;\na = b * 2;\nconsole.log(a + '5');`,
+            match: {outputPattern: '^105$'},
+            keywords: ['Quotes', 'glues'],
+            hint: 'The output is "{actual}". Quotes turned 5 into text, so a + \'5\' glues characters (105) instead of adding. Use the number b (or 5) without quotes: console.log(a + b);',
+            worked: {
+              title: 'Smaller example: add two numbers',
+              code: `console.log(10 + 5);`,
+              output: '15',
+              note: 'Numbers without quotes add. The string \'5\' glues text instead.'
+            }
+          }
+        ],
+        generic: {
+          id: 'reading-code-generic',
+          label: 'Compare the printed value',
+          hint: 'Not yet. Expected: "{expected}". Observed: "{actual}". Check which variable holds each value after line 3, then print the sum.',
+          errorHint: 'The run stopped with: {error}. Check the added print line and the variable names, change one thing, and run again.',
+          worked: {
+            title: 'Smaller example: print a sum',
+            code: `console.log(10 + 5);`,
+            output: '15',
+            note: 'Print the computed sum, not just one value or a quoted expression.'
+          }
+        }
+      }
+    },
+    prediction: {
+      id: 'reading-code::predict-1',
+      conceptId: 'run-and-read',
+      kind: 'choice',
+      prompt: 'Before you run, what will this program print?',
+      input: 'let a = 3;\nlet b = a + 2;\na = b * 2;\nconsole.log(a + b);',
+      options: ['10', '15', '25', 'undefined'],
+      answer: 1,
+      explanation: 'b is computed while a is still 3, so b stays 5. Then a becomes b * 2 = 10, and a + b prints 15.'
     },
     next: 'values-types'
   },
   {
     id: 'values-types',
-    track: 'core',
+    track: 'start',
     title: 'Values, types, and the console',
     summary: 'The five values you use daily, what typeof reports, and why "2" + 1 is not 3.',
     level: 'beginner',
@@ -186,6 +312,9 @@ console.log(a + b);`
       'Name the five common value types and what typeof reports for each.',
       'Predict the result of adding a number to a string.',
       'Build one line of output with a template literal.'
+    ],
+    prerequisites: [
+      { text: 'Trace assignment and comparison in order, one line at a time.', lessonId: 'reading-code' }
     ],
     sections: [
       {
@@ -235,6 +364,12 @@ const count = 3;
 // Print: tea x 3 = 360
 `,
       expect: { kind: 'output', value: 'tea x 3 = 360' },
+    changeOne: {
+      text: 'Replace count = 3 with count = 4, then run again.',
+      find: 'const count = 3;',
+      replace: 'const count = 4;',
+      expected: 'tea x 4 = 480'
+    },
       hints: [
         'A template literal uses backticks and puts values inside ${...}.',
         'Compute the total with price * count inside the template.',
@@ -243,7 +378,51 @@ const count = 3;
       solution: `const item = 'tea';
 const price = 120;
 const count = 3;
-console.log(\`\${item} x \${count} = \${price * count}\`);`
+console.log(\`\${item} x \${count} = \${price * count}\`);`,
+      guidedRetry: {
+        mistakes: [
+          {
+            id: 'values-types-single-quotes',
+            label: 'Single quotes instead of backticks',
+            exampleCode: `const item = 'tea';\nconst price = 120;\nconst count = 3;\nconsole.log('\${item} x \${count} = \${price * count}');`,
+            match: {codeIncludes: "console.log('\${item}"},
+            keywords: ['Single quotes', 'backticks'],
+            hint: 'The output is "{actual}". Single quotes print the \${...} placeholders as literal text. Use backticks for a template literal so item, count, and price * count become values.',
+            worked: {
+              title: 'Smaller example: backticks fill in a value',
+              code: "const item = 'tea';\nconsole.log(`item: \${item}`);",
+              output: 'item: tea',
+              note: 'Backticks interpolate values. Single quotes keep the characters as typed.'
+            }
+          },
+          {
+            id: 'values-types-added-instead-of-multiplied',
+            label: 'Added price and count',
+            exampleCode: `const item = 'tea';\nconst price = 120;\nconst count = 3;\nconsole.log(\`\${item} x \${count} = \${price + count}\`);`,
+            match: {codeIncludes: '\${price + count}'},
+            keywords: ['price + count', 'price * count'],
+            hint: 'The output is "{actual}", expected "{expected}". price + count adds 120 + 3 = 123; the total needs multiplication: price * count = 360.',
+            worked: {
+              title: 'Smaller example: multiply before printing',
+              code: `const price = 120;\nconst count = 3;\nconsole.log(price * count);`,
+              output: '360',
+              note: 'Multiplication happens before the value enters the template literal.'
+            }
+          }
+        ],
+        generic: {
+          id: 'values-types-generic',
+          label: 'Compare the template line',
+          hint: 'Not yet. Expected: "{expected}". Observed: "{actual}". Check the template literal and the total expression, then change one thing.',
+          errorHint: 'The run stopped with: {error}. Check the template literal, variable names, and backticks, then run again.',
+          worked: {
+            title: 'Smaller example: one template line',
+            code: "console.log(`tea x 3 = \${120 * 3}`);",
+            output: 'tea x 3 = 360',
+            note: 'Use backticks and compute the total inside \${...}.'
+          }
+        }
+      }
     },
     prediction: {
       id: 'values-types::predict-1',
@@ -254,6 +433,7 @@ console.log(\`\${item} x \${count} = \${price * count}\`);`
       answer: 1,
       explanation: 'The + operator glues text when either side is a string, so \'2\' + 1 becomes \'21\'. The other arithmetic operators try to convert both sides to numbers.'
     },
+    problem: 'cf-receipt-line',
     next: 'functions-scope'
   },
   {
@@ -1453,3 +1633,65 @@ console.log(countEven(nums));`
 ];
 
 export const curriculum = { tracks, lessons };
+
+const GUIDED_RETRY_TOKEN = /\{(expected|actual|error)\}/g;
+
+function retryText(template, context) {
+  return String(template ?? '').replace(GUIDED_RETRY_TOKEN, (_, key) => String(context?.[key] ?? ''));
+}
+
+function retryPattern(pattern, value, flags = '') {
+  if (!pattern) return true;
+  try {
+    return new RegExp(pattern, flags).test(String(value ?? ''));
+  } catch {
+    return false;
+  }
+}
+
+/** Match a wrong checkpoint attempt to a targeted hint and smaller worked example. */
+export function guidedRetryFor(lesson, attempt = {}) {
+  const retry = lesson?.checkpoint?.guidedRetry;
+  if (!retry || typeof retry !== 'object') return null;
+  const code = String(attempt.code ?? '').replace(/\r\n?/g, '\n').trimEnd();
+  const output = String(attempt.output ?? '').replace(/\r\n?/g, '\n').trim();
+  const error = String(attempt.error ?? '').replace(/\r\n?/g, '\n').trim();
+  const rawExpected = attempt.expected ?? (lesson.checkpoint?.expect?.kind === 'output' ? lesson.checkpoint.expect.value : '');
+  const context = {
+    expected: String(rawExpected ?? ''),
+    actual: output || '(no output)',
+    error: error || '(no error message)'
+  };
+  const mistakes = Array.isArray(retry.mistakes) ? retry.mistakes : [];
+  for (const mistake of mistakes) {
+    if (!mistake || typeof mistake !== 'object') continue;
+    const match = mistake.match || {};
+    if (match.codeIncludes && !code.includes(match.codeIncludes)) continue;
+    if (match.codeExcludes && code.includes(match.codeExcludes)) continue;
+    if (match.outputIncludes && !output.includes(match.outputIncludes)) continue;
+    if (match.errorPattern && !retryPattern(match.errorPattern, error, match.flags || 'i')) continue;
+    if (match.outputPattern && !retryPattern(match.outputPattern, output, match.flags || 'm')) continue;
+    if (match.codePattern && !retryPattern(match.codePattern, code, match.flags || 'm')) continue;
+    return {
+      id: mistake.id,
+      label: mistake.label || 'Common mistake',
+      matched: true,
+      mistakeId: mistake.id,
+      hint: retryText(mistake.hint, context),
+      worked: mistake.worked || retry.generic?.worked || null,
+      retryLabel: mistake.retryLabel || 'Retry with my code'
+    };
+  }
+  const generic = retry.generic;
+  if (!generic) return null;
+  const template = error && !output && generic.errorHint ? generic.errorHint : generic.hint;
+  return {
+    id: generic.id || `${lesson.id}-generic`,
+    label: generic.label || 'Check the first difference',
+    matched: false,
+    mistakeId: '',
+    hint: retryText(template, context),
+    worked: generic.worked || null,
+    retryLabel: generic.retryLabel || 'Retry with my code'
+  };
+}

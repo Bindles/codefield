@@ -456,6 +456,25 @@ export function nextBestAction({
   const currentIndex = currentLessonId ? ordered.findIndex(lesson => lesson.id === currentLessonId) : -1;
   const nextLesson = ordered.slice(Math.max(0, currentIndex + 1)).find(lesson => !completed.has(lesson.id))
     || ordered.find(lesson => !completed.has(lesson.id));
+  const problem = path?.nextProblem?.slug ? path.nextProblem : null;
+  // A challenge tied to the lesson just finished comes before the next lesson:
+  // the learner applies the idea on their own while it is fresh.
+  const problemIsCurrent = Boolean(problem && problem.lessonId && problem.lessonId === currentLessonId);
+  const pushNextProblem = () => {
+    if (!problem) return;
+    actions.push({
+      id: 'next-problem',
+      kind: 'problem',
+      title: `Solve “${problem.title || problem.slug}”`,
+      why: problemIsCurrent
+        ? 'It is the independent practice challenge for this lesson. Apply the idea on your own while it is fresh, then compare approaches.'
+        : `It is the next unsolved problem in ${path.title || 'this path'}. Apply the idea while it is fresh, then compare approaches.`,
+      href: problemHref(base.practice, problem.slug, languageId),
+      label: 'Open the problem',
+      evidence: `${problem.stage ? problem.stage + ' · ' : ''}${problem.difficulty || 'practice'}`
+    });
+  };
+  if (problemIsCurrent) pushNextProblem();
   if (nextLesson && nextLesson.id !== currentLessonId) {
     actions.push({
       id: 'next-tutorial',
@@ -467,18 +486,7 @@ export function nextBestAction({
       evidence: `${nextLesson.minutes || 10} min · ${nextLesson.level || 'beginner'}`
     });
   }
-
-  if (path?.nextProblem?.slug) {
-    actions.push({
-      id: 'next-problem',
-      kind: 'problem',
-      title: `Solve “${path.nextProblem.title || path.nextProblem.slug}”`,
-      why: `It is the next unsolved problem in ${path.title || 'this path'}. Apply the idea while it is fresh, then compare approaches.`,
-      href: problemHref(base.practice, path.nextProblem.slug, languageId),
-      label: 'Open the problem',
-      evidence: `${path.nextProblem.stage ? path.nextProblem.stage + ' · ' : ''}${path.nextProblem.difficulty || 'practice'}`
-    });
-  }
+  if (!problemIsCurrent) pushNextProblem();
 
   const fresh = newRecallCards(state, cards, {completedIds: completed, scope: 'completed'});
   if (!due.length && fresh.length) {

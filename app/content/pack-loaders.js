@@ -15,7 +15,18 @@ const loaders = {
   'learning-to-learn': () => import('./learning-to-learn-path.js').then(pack => pack.learningToLearnPack),
   'forge-line': () => import('./forge-path.js').then(pack => pack.forgePack),
   'rustlings-rebuilt': () => import('./rustlings-path.js').then(pack => pack.rustlingsPack),
-  'rustlings-original': () => import('./rustlings-path.js').then(pack => pack.rustlingsPack)
+  'rustlings-original': () => import('./rustlings-path.js').then(pack => pack.rustlingsPack),
+  'learning-loop-path': () => import('./learning-loop-v2-path.js').then(pack => pack.learningLoopV2Pack),
+  'bookbot-path': () => import('./bookbot-path.js').then(pack => pack.bookbotPack),
+  'fix-it-debug-path': () => import('./fix-it-pack-path.js').then(pack => pack.fixItPack),
+  'backend-service-labs': () => import('./backend-service-labs.js').then(pack => pack.backendLabPack),
+  'bd-python': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-python']),
+  'bd-linux': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-linux']),
+  'bd-git': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-git']),
+  'bd-models': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-models']),
+  'bd-debug': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-debug']),
+  'bd-go': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-go']),
+  'bd-sql': () => import('./bootdev-tracks.js').then(pack => pack.bootdevTrackPacks['bd-sql'])
 };
 
 export const contentPackTrackIds = Object.keys(loaders);

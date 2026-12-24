@@ -307,7 +307,8 @@ test('Learn source mounts Today, merges ledger evidence, keeps prediction CSS, a
   assert.match(learnJs, /learnToday\?\.destroy\(\)/);
   assert.match(learnJs, /learnToday\?\.refresh\?\.\(\)/);
   assert.match(learnJs, /activity: ledger\.activity \|\| \{\}/);
-  assert.match(learnJs, /activeProject: null,\n    plan: null,/);
+  assert.match(learnJs, /import \{ resolveActiveProject \} from '\.\/active-project\.js'/);
+  assert.match(learnJs, /activeProject: resolveActiveProject\(\{progress, now: Date\.now\(\)\}\),\n    plan: null,/);
   assert.match(todayJs, /addEventListener\?\.\(name, refresh\)/);
   assert.match(todayJs, /removeEventListener\?\.\(name, refresh\)/);
   assert.match(todayJs, /RECALL_UPDATED_EVENT/);
@@ -316,7 +317,7 @@ test('Learn source mounts Today, merges ledger evidence, keeps prediction CSS, a
   assert.ok(learnJs.includes('RECALL_UPDATED_EVENT') && learnJs.includes('learn-today.js'));
   assert.match(learnJs, /import \{ mountPredictionLock, predictionForLesson \} from '\.\/prediction-lock\.js'/);
 
-  assert.match(learnHtml, /data-sources="\.\/learning-board\.css,\.\/recall-deck\.css,\.\/learning-loop\.css,\.\/prediction-lock\.css,\.\/learn-today\.css"/);
+  assert.match(learnHtml, /data-sources="\.\/learning-board\.css,\.\/recall-deck\.css,\.\/learning-loop\.css,\.\/prediction-lock\.css,\.\/learn-today\.css,\.\/lesson-loop\.css"/);
   assert.equal((learnHtml.match(/<link rel="stylesheet" href="\.\/route-learn/g) || []).length, 2);
   assert.equal(css.includes('.learn-today'), true);
   assert.equal(css.includes('.learn-today-link'), true);

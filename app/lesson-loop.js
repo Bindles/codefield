@@ -10,7 +10,14 @@
 import {listLearningEvidence, recordLearningEvidence} from './learning-evidence.js';
 import {readLearnerState, writeLearnerState} from './learner-state.js';
 import {practiceHarnessSupport, practiceTestCases} from './practice-harness.js';
-import {highlightCode} from './code-tokens.js';
+import {tokenizers} from './languages.js';
+
+// The shared editor is loaded on first use so the Learn route keeps its small
+// initial bundle, matching the lazy checkpoint editor in learn.js.
+let editorModulePromise = null;
+function loadLessonEditorModule() {
+  return editorModulePromise ??= import('./workspace-editor.js');
+}
 
 export const LESSON_STEP_TYPES = Object.freeze(['read', 'predict', 'trace', 'debug', 'build', 'explain', 'quiz']);
 export const LESSON_MEDIA_TYPES = Object.freeze(['diagram', 'narration', 'image', 'chart']);
@@ -516,11 +523,6 @@ function practiceFileName(kind, language) {
   return `${stem}.${PRACTICE_EXTENSIONS[key] || 'txt'}`;
 }
 
-function lineNumbers(value) {
-  const count = Math.max(1, String(value ?? '').split('\n').length);
-  return Array.from({length: count}, (_, index) => String(index + 1)).join('\n');
-}
-
 let mountCount = 0;
 
 function hintsNode(item) {
@@ -645,74 +647,45 @@ function renderPracticeItem(item, lesson, context) {
   card.append(head, el('h4', 'lesson-loop-prompt', item.prompt));
 
   let editor = null;
+  let editorReady = null;
   if (isAutoChecked) {
-    const editorId = `loop-code-${context.instance}-${context.safe(item.id)}`;
     const frame = el('div', 'lesson-loop-editor');
     const bar = el('div', 'lesson-loop-editor-bar');
-    const tab = el('label', 'lesson-loop-editor-tab');
-    tab.setAttribute('for', editorId);
+    const tab = el('span', 'lesson-loop-editor-tab');
     const dot = el('i', 'lesson-loop-editor-dot');
     dot.setAttribute('aria-hidden', 'true');
     tab.append(dot, el('span', '', practiceFileName(item.kind, item.language)));
     bar.append(tab, el('span', 'lesson-loop-editor-lang', practiceLanguageLabel(item.language)));
     const body = el('div', 'lesson-loop-editor-body');
-    const gutter = el('pre', 'lesson-loop-editor-gutter');
-    gutter.setAttribute('aria-hidden', 'true');
-    const highlight = el('pre', 'lesson-loop-editor-highlight');
-    highlight.setAttribute('aria-hidden', 'true');
-    editor = document.createElement('textarea');
-    editor.id = editorId;
-    editor.className = 'lesson-loop-code-input';
-    editor.value = item.starter || item.solution || '';
-    editor.spellcheck = false;
-    editor.wrap = 'off';
-    editor.rows = Math.min(12, Math.max(4, editor.value.split('\n').length + 1));
-    editor.setAttribute('aria-label', `Your code for: ${item.prompt.slice(0, 120)}`);
-    gutter.textContent = lineNumbers(editor.value);
-    highlight.innerHTML = highlightCode(editor.value, item.language);
-    const syncGutter = () => {
-      const numbers = lineNumbers(editor.value);
-      if (gutter.textContent !== numbers) gutter.textContent = numbers;
-    };
-    const paintHighlight = () => {
-      highlight.innerHTML = highlightCode(editor.value, item.language);
-    };
-    const syncScroll = () => {
-      if (!('scrollTop' in editor)) return;
-      gutter.scrollTop = editor.scrollTop || 0;
-      highlight.scrollTop = editor.scrollTop || 0;
-      highlight.scrollLeft = editor.scrollLeft || 0;
-    };
-    const refreshEditor = () => {
-      syncGutter();
-      paintHighlight();
-      syncScroll();
-    };
-    editor.oninput = refreshEditor;
-    editor.onscroll = syncScroll;
-    editor.onkeydown = event => {
-      if (!event || event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-      const value = editor.value;
-      const start = Number.isInteger(editor.selectionStart) ? editor.selectionStart : value.length;
-      const end = Number.isInteger(editor.selectionEnd) ? editor.selectionEnd : start;
-      const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-      const before = value.slice(lineStart, start);
-      const indent = before.match(/^[ \t]*/)?.[0] || '';
-      const extra = /[:{[(]$/.test(before.trimEnd()) ? '    ' : '';
-      if (!indent && !extra) return;
-      event.preventDefault();
-      const insert = `\n${indent}${extra}`;
-      editor.value = value.slice(0, start) + insert + value.slice(end);
-      const caret = start + insert.length;
-      if (typeof editor.setSelectionRange === 'function') editor.setSelectionRange(caret, caret);
-      if (typeof editor.dispatchEvent === 'function' && typeof Event === 'function') editor.dispatchEvent(new Event('input', {bubbles: true}));
-      else refreshEditor();
-    };
-    body.append(gutter, highlight, editor);
+    const host = el('div', 'lesson-loop-editor-host');
+    const loading = el('p', 'lesson-loop-editor-loading', 'Loading the Codefield editor…');
+    host.append(loading);
+    body.append(host);
     const foot = el('div', 'lesson-loop-editor-foot');
     foot.append(el('span', 'lesson-loop-editor-status', 'Tests run locally'), el('span', '', 'Spaces: 4'));
     frame.append(bar, body, foot);
     card.append(frame);
+    let disposed = false;
+    context.cleanup(() => { disposed = true; });
+    const attach = factory => {
+      if (disposed || editor) return;
+      loading.remove();
+      editor = factory(host, {
+        language: item.language,
+        surface: 'learn',
+        value: item.starter || item.solution || '',
+        label: `Your code for: ${item.prompt.slice(0, 120)}`,
+        tokenize: tokenizers[item.language],
+        autoIndent: true,
+        onChange: () => {}
+      });
+      if (editor && typeof editor.destroy === 'function') context.cleanup(() => editor.destroy());
+      editorReady?.();
+    };
+    if (context.makeEditor) attach(context.makeEditor);
+    else loadLessonEditorModule().then(module => attach(module.createEditor)).catch(() => {
+      if (!disposed) loading.textContent = 'The shared editor could not load. Reload the lesson to try again.';
+    });
   } else {
     const starter = codeNode(item.starter, item.kind === 'write' || item.kind === 'debug' || item.kind === 'extend' ? 'Starter code' : 'Code to inspect', {open: true});
     if (starter) card.append(starter);
@@ -794,6 +767,10 @@ function renderPracticeItem(item, lesson, context) {
     reveal.type = 'button';
     reveal.disabled = true;
     if (!item.solution) reveal.hidden = true;
+    if (!editor) {
+      run.disabled = true;
+      editorReady = () => { run.disabled = false; };
+    }
     actions.append(run, reveal);
     card.append(actions);
     const resultsHost = el('ul', 'lesson-loop-test-results');
@@ -838,7 +815,7 @@ function renderPracticeItem(item, lesson, context) {
       if (running) return;
       running = true;
       run.disabled = true;
-      editor.disabled = true;
+      editor?.setDisabled?.(true);
       const controller = new AbortController();
       activeController = controller;
       status.classList.remove('is-wrong');
@@ -849,7 +826,7 @@ function renderPracticeItem(item, lesson, context) {
       try {
         outcome = await context.runPractice({
           item: {...item, tests: item.testCases},
-          code: editor.value,
+          code: editor?.getValue ? editor.getValue() : (item.starter || item.solution || ''),
           signal: controller.signal
         });
       } catch (error) {
@@ -859,7 +836,7 @@ function renderPracticeItem(item, lesson, context) {
       if (activeController === controller) activeController = null;
       running = false;
       run.disabled = false;
-      editor.disabled = false;
+      editor?.setDisabled?.(false);
       if (!outcome || outcome.ok !== true) {
         const errorText = cleanText(outcome?.error || 'The tests could not run.', 400);
         status.classList.add('is-wrong');
@@ -1236,6 +1213,7 @@ export function mountLessonLoop(host, options = {}) {
     },
     record: input => writeEvidence(options.storage, input, {now: options.now, onEvidence: options.onEvidence}),
     runPractice: typeof options.runPractice === 'function' ? options.runPractice : runPracticeTests,
+    makeEditor: typeof options.createEditor === 'function' ? options.createEditor : null,
     cleanup: fn => cleanups.push(fn),
     status: text => {
       const status = root.querySelector('.lesson-loop-global-status');

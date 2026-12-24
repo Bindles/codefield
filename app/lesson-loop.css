@@ -1,0 +1,608 @@
+/* Codefield 2.0 lesson loop: one workspace with the Learn editor. */
+
+body.learn-page .lesson-loop-host {
+  margin: 26px 0 22px;
+}
+
+.lesson-loop {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--field-line, #2b3038);
+  border-radius: 0;
+  background: transparent;
+  color: var(--field-text, #f2f4f7);
+}
+
+.lesson-loop *,
+.lesson-loop *::before,
+.lesson-loop *::after {
+  box-sizing: border-box;
+}
+
+.lesson-loop-head {
+  display: grid;
+  gap: 4px;
+}
+
+.lesson-loop-kicker {
+  margin: 0;
+  font: 700 10px/1.2 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: .12em;
+  color: var(--field-accent, #ff995c);
+}
+
+.lesson-loop-heading {
+  margin: 0;
+  font-size: clamp(17px, 1.4vw, 19px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+  color: var(--field-text, #f2f4f7);
+}
+
+body.learn-page .lesson-loop :is(.lesson-loop-intro, .lesson-loop-text, .lesson-loop-step-prompt) {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--field-muted, #c0c6d0);
+}
+
+body.learn-page .lesson-loop .lesson-loop-step-prompt {
+  font-size: 12.5px;
+  color: var(--field-text, #f2f4f7);
+}
+
+.lesson-loop-block {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.lesson-loop-group-title {
+  margin: 4px 0 0;
+  font: 700 10.5px/1.3 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-steps {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 9px;
+  background: var(--field-inset, #101317);
+  overflow: hidden;
+}
+
+.lesson-loop-milestones,
+.lesson-loop-hint-list,
+.lesson-loop-detail-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-loop-step {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: start;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--field-line, #2b3038);
+  border-radius: 0;
+  background: transparent;
+}
+
+.lesson-loop-step:last-child {
+  border-bottom: 0;
+}
+
+.lesson-loop-step-head {
+  display: contents;
+}
+
+.lesson-loop-step-type {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  align-self: center;
+}
+
+.lesson-loop-step-title {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.lesson-loop-step > .lesson-loop-step-prompt,
+.lesson-loop-step > .lesson-loop-meta {
+  grid-column: 2;
+}
+
+.lesson-loop-card,
+.lesson-loop-milestone {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 10px;
+  background: var(--field-panel, #16191e);
+}
+
+.lesson-loop-milestone {
+  background: var(--field-inset, #101317);
+}
+
+.lesson-loop-card-head,
+.lesson-loop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.lesson-loop-step-title,
+.lesson-loop-milestone-title {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--field-text, #f2f4f7);
+}
+
+.lesson-loop-step-type,
+.lesson-loop-kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 2px 6px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 5px;
+  background: var(--field-raised, #1d2127);
+  font: 700 9px/1.2 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--field-accent, #ff995c);
+}
+
+.lesson-loop-kind--predict,
+.lesson-loop-step-type--predict { color: var(--field-accent, #ff995c); }
+.lesson-loop-kind--trace,
+.lesson-loop-step-type--trace { color: var(--field-mint, #70dfb3); }
+.lesson-loop-kind--debug,
+.lesson-loop-step-type--debug { color: #ff99a7; }
+.lesson-loop-kind--write,
+.lesson-loop-kind--extend,
+.lesson-loop-step-type--build { color: var(--field-blue, #91c3ff); }
+.lesson-loop-kind--explain,
+.lesson-loop-step-type--explain { color: #cbb8ea; }
+.lesson-loop-kind--project { color: var(--field-blue, #91c3ff); }
+
+body.learn-page .lesson-loop .lesson-loop-meta {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-prompt {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  color: var(--field-text, #f2f4f7);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lesson-loop-options {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lesson-loop-legend {
+  padding: 0;
+  margin: 0 0 2px;
+  font-size: 11px;
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 7px;
+  background: var(--field-inset, #101317);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--field-text, #f2f4f7);
+  overflow-wrap: anywhere;
+}
+
+.lesson-loop-option:hover {
+  border-color: var(--field-edge, #404751);
+  background: var(--field-raised, #1d2127);
+}
+
+.lesson-loop-option:focus-within {
+  outline: 2px solid var(--field-accent, #ff995c);
+  outline-offset: 1px;
+}
+
+.lesson-loop-option b {
+  font: 700 11px/1 var(--field-mono, ui-monospace, Consolas, monospace);
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-option.is-correct {
+  border-color: #2f6b52;
+  background: #142321;
+  color: #b6f0d3;
+}
+
+.lesson-loop-option.is-wrong {
+  border-color: #64343d;
+  background: #25161b;
+  color: #ffc0c9;
+}
+
+.lesson-loop-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 7px;
+  background: var(--field-raised, #1d2127);
+  color: var(--field-text, #f2f4f7);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.lesson-loop-action:hover:not(:disabled) {
+  border-color: var(--field-edge, #404751);
+  background: var(--field-hover, #272c34);
+}
+
+.lesson-loop-action:focus-visible {
+  outline: 2px solid var(--field-accent, #ff995c);
+  outline-offset: 1px;
+}
+
+.lesson-loop-action--primary {
+  border-color: var(--field-accent, #ff995c);
+  background: var(--field-accent, #ff995c);
+  color: #231307;
+  font-weight: 700;
+}
+
+.lesson-loop-action--primary:hover:not(:disabled) {
+  border-color: #ffb07e;
+  background: #ffb07e;
+}
+
+.lesson-loop-action:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+body.learn-page .lesson-loop .lesson-loop-status {
+  margin: 0;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--field-soft, #99a3b2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+body.learn-page .lesson-loop .lesson-loop-status:empty {
+  display: none;
+}
+
+body.learn-page .lesson-loop .lesson-loop-status.is-wrong {
+  color: #ffc0c9;
+}
+
+.lesson-loop-hints {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+body.learn-page .lesson-loop .lesson-loop-hint-list {
+  width: 100%;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--field-muted, #c0c6d0);
+}
+
+.lesson-loop-details,
+.lesson-loop-code-wrap {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-details summary,
+.lesson-loop-code-wrap summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  cursor: pointer;
+  color: var(--field-soft, #99a3b2);
+  font: 600 11px/1.4 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: .02em;
+}
+
+.lesson-loop-details summary:hover,
+.lesson-loop-code-wrap summary:hover {
+  color: var(--field-text, #f2f4f7);
+}
+
+.lesson-loop-detail-list {
+  margin-top: 4px;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--field-muted, #c0c6d0);
+}
+
+.lesson-loop-code {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 7px;
+  background: var(--field-base, #0c0e11);
+  color: var(--field-text, #f2f4f7);
+  font: 12.5px/1.6 var(--field-mono, Consolas, monospace);
+  white-space: pre;
+}
+
+.lesson-loop-code code {
+  font: inherit;
+}
+
+body.learn-page .lesson-loop pre.lesson-loop-code code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.lesson-loop-answer {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 7px;
+  background: var(--field-inset, #101317);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--field-text, #f2f4f7);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.lesson-loop-answer strong {
+  color: var(--field-mint, #70dfb3);
+}
+
+.lesson-loop-answer .lesson-loop-code {
+  white-space: pre;
+}
+
+.lesson-loop-trace-host {
+  min-width: 0;
+}
+
+.lesson-loop-milestones {
+  gap: 8px;
+}
+
+.lesson-loop-milestone .lesson-loop-action {
+  justify-self: start;
+}
+
+/* Code practice uses the same editor frame as the checkpoint workbench. */
+.lesson-loop-editor {
+  min-width: 0;
+  border: 1px solid var(--field-edge, #404751);
+  border-radius: 8px;
+  background: var(--field-base, #0c0e11);
+  overflow: hidden;
+}
+
+.lesson-loop-editor:focus-within {
+  border-color: var(--field-accent, #ff995c);
+  box-shadow: 0 0 0 2px #ff995c33;
+}
+
+.lesson-loop-editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--field-line, #2b3038);
+  background: var(--field-inset, #101317);
+  font: 600 10px/1.3 var(--field-mono, ui-monospace, Consolas, monospace);
+  letter-spacing: .04em;
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-editor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--field-muted, #c0c6d0);
+  cursor: default;
+}
+
+.lesson-loop-editor-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--field-accent, #ff995c);
+}
+
+.lesson-loop-editor-lang {
+  flex: none;
+  font-size: 9px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-editor-body {
+  position: relative;
+  min-width: 0;
+}
+
+.lesson-loop-editor-loading {
+  margin: 0;
+  padding: 12px 10px;
+  color: var(--field-soft, #99a3b2);
+  font: 12px/1.4 var(--field-mono, ui-monospace, Consolas, monospace);
+}
+
+.lesson-loop-editor-host {
+  min-width: 0;
+}
+
+/* Code practice runs the shared Codefield editor (workspace-editor.js). */
+.lesson-loop .lesson-loop-editor-host .code-editor {
+  height: 220px;
+  min-height: 180px;
+  max-height: 60vh;
+  border: 0;
+  border-radius: 0;
+}
+
+.lesson-loop .lesson-loop-editor-host .code-editor:focus-within {
+  outline: none;
+}
+
+.lesson-loop-editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--field-line, #2b3038);
+  background: var(--field-inset, #101317);
+  font: 10px/1.3 var(--field-mono, ui-monospace, Consolas, monospace);
+  color: var(--field-soft, #99a3b2);
+}
+
+.lesson-loop-test-results {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-loop-test-results[hidden] {
+  display: none;
+}
+
+.lesson-loop-test-result {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 7px;
+  background: var(--field-inset, #101317);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--field-muted, #c0c6d0);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lesson-loop-test-result strong {
+  display: block;
+  color: var(--field-text, #f2f4f7);
+}
+
+.lesson-loop-test-result.is-correct {
+  border-color: #2f6b52;
+  background: #142321;
+  color: #b6f0d3;
+}
+
+.lesson-loop-test-result.is-correct strong {
+  color: #b6f0d3;
+}
+
+.lesson-loop-test-result.is-wrong {
+  border-color: #64343d;
+  background: #25161b;
+  color: #ffc0c9;
+}
+
+.lesson-loop-test-result.is-wrong strong {
+  color: #ffc0c9;
+}
+
+@media (max-width: 600px) {
+  body.learn-page .lesson-loop-host {
+    margin: 22px 0 18px;
+  }
+  .lesson-loop {
+    gap: 12px;
+    padding-top: 16px;
+  }
+  .lesson-loop-step {
+    grid-template-columns: 64px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 9px 10px;
+  }
+  .lesson-loop-card {
+    padding: 12px;
+  }
+  .lesson-loop .lesson-loop-editor-host .code-editor {
+    height: 240px;
+    min-height: 200px;
+  }
+  .lesson-loop-option {
+    min-height: 44px;
+  }
+  .lesson-loop-action {
+    min-height: 40px;
+  }
+}

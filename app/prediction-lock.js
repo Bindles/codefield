@@ -402,6 +402,8 @@ export function mountPredictionLock(host, options = {}) {
     const section = el('section', `prediction-lock is-${view.status}`);
     section.setAttribute('aria-label', 'Prediction before you run');
     section.setAttribute('data-prediction-status', view.status);
+    section.setAttribute('data-prediction-id', view.id);
+    section.setAttribute('data-prediction-kind', view.kind);
 
     const head = el('div', 'prediction-head');
     head.append(el('p', 'prediction-kicker', 'PREDICT'), el('h3', 'prediction-prompt', view.prompt));

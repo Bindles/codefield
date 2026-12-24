@@ -140,21 +140,22 @@ body.learn-page .lesson-prediction-host {
 .prediction-secondary {
   min-height: 38px;
   padding: 8px 13px;
-  border-radius: 9px;
+  border-radius: 7px;
   font: 600 12px/1.2 ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
 }
 
 .prediction-primary {
-  border: 1px solid transparent;
-  background: var(--sig-mint, #8bffda);
-  color: #0b141e;
+  border: 1px solid var(--field-accent, #ff995c);
+  background: var(--field-accent, #ff995c);
+  color: #231307;
+  font-weight: 700;
 }
 
 .prediction-secondary {
-  border: 1px solid var(--sig-line, #3b3450);
-  background: transparent;
-  color: var(--sig-text, #f3eefb);
+  border: 1px solid var(--field-line, #2b3038);
+  background: var(--field-raised, #1d2127);
+  color: var(--field-text, #f2f4f7);
 }
 
 .prediction-primary:focus-visible,

@@ -135,6 +135,55 @@ test('a path problem is included with its stage in the evidence line', () => {
   assert.match(result.primary.evidence, /Build an index/);
 });
 
+test('a problem tied to the current lesson comes before the next tutorial', () => {
+  const result = nextBestAction({
+    state: normalizeRecallState(),
+    cards: [],
+    lessons,
+    completedIds: new Set(['arrays']),
+    currentLessonId: 'arrays',
+    path: {
+      title: 'Learn',
+      nextProblem: {
+        slug: 'cf-receipt-line',
+        title: 'Receipt Line',
+        stage: 'Arrays',
+        difficulty: 'Easy',
+        lessonId: 'arrays'
+      }
+    },
+    now
+  });
+  assert.equal(result.primary.kind, 'problem');
+  assert.equal(result.primary.id, 'next-problem');
+  assert.match(result.primary.href, /p=cf-receipt-line/);
+  assert.ok(result.alternatives.some(action => action.id === 'next-tutorial'));
+});
+
+test('a problem from another lesson stays after the next tutorial', () => {
+  const result = nextBestAction({
+    state: normalizeRecallState(),
+    cards: [],
+    lessons,
+    completedIds: new Set(['arrays']),
+    currentLessonId: 'arrays',
+    path: {
+      title: 'Learn',
+      nextProblem: {
+        slug: 'two-sum',
+        title: 'Two Sum',
+        stage: 'Maps',
+        difficulty: 'Easy',
+        lessonId: 'maps'
+      }
+    },
+    now
+  });
+  assert.equal(result.primary.kind, 'learn');
+  assert.match(result.primary.title, /Maps/);
+  assert.ok(result.alternatives.some(action => action.id === 'next-problem'));
+});
+
 test('loop cards include ledger cards without duplicating quiz content', () => {
   const state = normalizeRecallState({
     cards: {'checkpoint::arrays::javascript': {kind: 'checkpoint', prompt: 'Explain the loop.', answerText: 'It visits each index once.'}}

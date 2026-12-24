@@ -1,0 +1,119 @@
+/* Shared Learn path picker. Opened by Learn's path button and by the Paths
+   entry on other pages. Tokens come from field.css when present; every rule
+   keeps a fallback so the picker works on any page. */
+
+.path-modal {
+  width: min(900px, 94vw);
+  max-width: none;
+  max-height: 88dvh;
+  margin: auto;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--field-text, #f2f4f7);
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 14px;
+  background: var(--field-panel, #16191e);
+}
+.path-modal::backdrop { background: #05070ac9; backdrop-filter: blur(5px); }
+.path-modal-shell { display: flex; flex-direction: column; max-height: 88dvh; }
+.path-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--field-line, #2b3038);
+}
+.path-modal-head .eyebrow { margin: 0 0 5px; color: var(--field-soft, #99a3b2); font-size: 9px; letter-spacing: .16em; text-transform: uppercase; }
+.path-modal-head h2 { margin: 0 0 3px; color: var(--field-text, #f2f4f7); font-size: 18px; letter-spacing: -.02em; }
+.path-modal-head p { margin: 0; color: var(--field-soft, #99a3b2); font-size: 11.5px; }
+.path-close {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 8px;
+  background: var(--field-raised, #1d2127);
+  color: var(--field-muted, #c0c6d0);
+  font: 14px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.path-close:hover, .path-close:focus-visible { border-color: var(--field-edge, #404751); color: var(--field-text, #f2f4f7); outline: none; }
+.path-modal-body { min-height: 0; overflow: auto; padding: 0 22px 18px; }
+.path-search-row { display: flex; align-items: center; gap: 10px; padding: 0 22px 14px; }
+.path-search-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--field-line, #2b3038);
+  border-radius: 9px;
+  background: var(--field-inset, #101317);
+  color: var(--field-text, #f2f4f7);
+  font: 12px/1.3 var(--field-mono, ui-monospace, Consolas, monospace);
+}
+.path-search-row input:focus { outline: 2px solid var(--field-accent, #ff995c); outline-offset: 1px; }
+.path-search-count { color: var(--field-soft, #99a3b2); font: 10px var(--field-mono, ui-monospace, Consolas, monospace); white-space: nowrap; }
+.path-search-empty { padding: 12px 2px; color: var(--field-soft, #99a3b2); font-size: 12px; }
+.path-modal .track-group[hidden], .path-modal .lesson-link[hidden] { display: none !important; }
+
+.path-modal .track-panel {
+  position: static;
+  width: 100%;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.path-modal .track-head { padding: 14px 0 12px; border-bottom: 1px solid var(--field-line, #2b3038); }
+.path-modal .track-head .progress-meter { width: 100%; margin-top: 11px; height: 5px; border-radius: 99px; background: var(--cf-232b3b, #232b3b); overflow: hidden; }
+.path-modal .track-head .progress-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cf-8d74e8, #8d74e8), var(--cf-c9b8ff, #c9b8ff)); transition: width .4s; }
+.path-modal .track-progress-label { margin: 7px 0 9px; color: var(--field-soft, #99a3b2); font-size: 10.5px; }
+.path-modal .spark-meter { margin: 0; color: var(--cf-7f8fa6, #7f8fa6); font-size: 10px; }
+.path-modal .spark-dot { color: var(--cf-e0c7ff, #e0c7ff); }
+.path-modal .spark-sep { margin: 0 5px; opacity: .55; }
+.path-modal .track-scroll { max-height: none; overflow: visible; padding: 6px 2px 10px 0; }
+.path-modal .track-group { margin: 0; padding: 8px 0 4px; }
+.path-modal .track-group h3 {
+  display: flex; align-items: center; gap: 7px; margin: 6px 8px 5px;
+  font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--cf-8d9ab0, #8d9ab0);
+}
+.path-modal .track-group h3 em { margin-left: auto; font-style: normal; font-family: var(--field-mono, ui-monospace, Consolas, monospace); font-size: 9.5px; color: var(--cf-5f6d82, #5f6d82); }
+.path-modal .lesson-link {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 8px 9px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--cf-aab7c9, #aab7c9);
+  text-align: left; font-size: 12.5px; text-decoration: none; cursor: pointer;
+}
+.path-modal .lesson-link:hover { background: var(--cf-1b2331, #1b2331); color: var(--cf-eef2f9, #eef2f9); }
+.path-modal .lesson-link > span:nth-child(2) { min-width: 0; overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.3; }
+.path-modal .lesson-link .lesson-dot { margin-top: 5px; }
+.path-modal .lesson-link small { padding-top: 1px; margin-left: auto; font: 9.5px var(--field-mono, ui-monospace, Consolas, monospace); color: var(--cf-66748a, #66748a); }
+.path-modal .lesson-link[aria-current="true"] { background: var(--cf-26203a, #26203a); color: var(--cf-e6ddff, #e6ddff); }
+.path-modal .lesson-link[aria-current="true"] small { color: var(--cf-a895e3, #a895e3); }
+.path-modal .lesson-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1px solid var(--cf-4a5568, #4a5568); }
+.path-modal .lesson-dot.done { background: var(--mint, #9ee5ca); border-color: var(--mint, #9ee5ca); box-shadow: 0 0 7px var(--cf-7fd8b055, #7fd8b055); }
+.path-modal .rust-atlas-track-link { margin: 0 2px; width: calc(100% - 4px); border: 1px solid var(--field-line, #2b3038); border-radius: 8px; }
+.path-modal .rust-atlas-track-link:hover { border-color: var(--field-edge, #404751); }
+.path-modal .rust-atlas-track-link .lesson-dot { background: var(--field-blue, #91c3ff); }
+.path-modal .rust-atlas-track-link small { color: var(--field-blue, #91c3ff); }
+
+@media (max-width: 600px) {
+  .path-modal {
+    inset: 6px;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border-radius: 12px;
+  }
+  .path-modal-shell { height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); }
+  .path-modal-head { padding: 14px 14px 12px; }
+  .path-close { width: 44px; height: 44px; font-size: 17px; }
+  .path-modal-body { flex: 1; min-height: 0; padding: 0 14px 16px; }
+  .path-search-row { padding: 0 14px 10px; }
+  .path-search-count { display: none; }
+}

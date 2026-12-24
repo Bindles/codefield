@@ -178,10 +178,65 @@ export function mountCheckpointReplay(host) {
   const caption = node('p', 'cpr-caption');
   caption.setAttribute('aria-live', 'polite');
   const meta = node('div', 'cpr-meta');
-  body.append(grid, caption, meta);
+  const inspect = node('details', 'lesson-trace');
+  inspect.hidden = true;
+  const inspectLabel = node('summary', '', '◇ Trace my checkpoint');
+  const sceneHost = node('div', 'cpr-scene-host');
+  inspect.append(inspectLabel, sceneHost);
+  body.append(grid, caption, meta, inspect);
+  let lastTrace = null;
+  let scene = null;
+  let opening = 0;
+  function closeScene() {
+    opening += 1;
+    scene?.destroy();
+    scene = null;
+    sceneHost.replaceChildren();
+  }
+  inspect.ontoggle = async () => {
+    if (!inspect.open) { closeScene(); return; }
+    if (!lastTrace || scene) return;
+    const request = ++opening;
+    const status = node('p', '', 'Opening the checkpoint trace…');
+    status.setAttribute('role', 'status');
+    sceneHost.append(status);
+    try {
+      const {mountExecutionScene} = await import('./execution-scene.js');
+      if (request !== opening || !inspect.isConnected || !inspect.open) return;
+      status.remove();
+      scene = mountExecutionScene(sceneHost, {title: 'Checkpoint trace', captions: true});
+      scene.setTrace(lastTrace, {startAt: 0});
+    } catch {
+      if (request === opening) status.textContent = 'The trace could not open. Close it and try again.';
+    }
+  };
 
   root.append(head, body);
   host.append(root);
+
+  function appendObserved(grid, model, actual, error) {
+    const observed = node('div', 'cpr-generic-block cpr-single cpr-observed');
+    observed.dataset.observedValues = 'true';
+    observed.setAttribute('aria-label', 'Observed values from this run');
+    observed.append(node('span', 'cpr-generic-label', 'OBSERVED VALUES'));
+    const shownOutput = error || actual ? displayLines(error || actual).join('\n') : '(no output)';
+    const output = node('pre', 'cpr-output');
+    output.dataset.observedOutput = 'true';
+    output.textContent = shownOutput;
+    observed.append(output);
+    const variables = Array.isArray(model?.variables) ? model.variables.filter(value => value && !value.missing) : [];
+    const changed = variables.filter(value => value.changed).slice(0, 4);
+    const rows = changed.length ? changed : variables.slice(-4);
+    if (rows.length) {
+      const list = node('div', 'cpr-observed-values');
+      list.dataset.observedVariables = 'true';
+      for (const value of rows) {
+        list.append(node('span', 'cpr-meta-value', `${value.name} = ${value.display}`));
+      }
+      observed.append(list);
+    }
+    grid.append(observed);
+  }
 
   function renderGrid(model, expected, actual, passed, error) {
     grid.replaceChildren();
@@ -209,6 +264,7 @@ export function mountCheckpointReplay(host) {
         + Math.max(0, rawActual.length - rawExpected.length);
       if (mismatches === 0) grid.classList.add('is-match');
       else grid.classList.add('is-mismatch');
+      appendObserved(grid, model, actual, error);
       return;
     }
 
@@ -224,6 +280,7 @@ export function mountCheckpointReplay(host) {
       actualBox.append(node('span', 'cpr-generic-label', error ? 'ERROR' : 'ACTUAL OUTPUT'), node('pre', 'cpr-output', displayLines(error || actual).join('\n')));
       grid.append(expectedBox, actualBox);
       grid.classList.add(passed ? 'is-match' : 'is-mismatch');
+      appendObserved(grid, model, actual, error);
       return;
     }
 
@@ -234,6 +291,7 @@ export function mountCheckpointReplay(host) {
       actualBox.append(node('span', 'cpr-generic-label', error ? 'ERROR' : 'ACTUAL OUTPUT'), node('pre', 'cpr-output', displayLines(error || actual).join('\n')));
       grid.append(expectedBox, actualBox);
       grid.classList.add(passed ? 'is-match' : 'is-mismatch');
+      appendObserved(grid, model, actual, error);
       return;
     }
 
@@ -241,6 +299,7 @@ export function mountCheckpointReplay(host) {
     actualBox.append(node('span', 'cpr-generic-label', error ? 'ERROR' : 'YOUR OUTPUT'), node('pre', 'cpr-output', displayLines(error || actual).join('\n')));
     grid.append(actualBox);
     grid.classList.add(error ? 'is-mismatch' : 'is-review');
+    appendObserved(grid, model, actual, error);
   }
 
   function renderMeta(model) {
@@ -258,6 +317,10 @@ export function mountCheckpointReplay(host) {
   }
 
   function show(result = {}) {
+    closeScene();
+    inspect.open = false;
+    lastTrace = result.trace?.steps?.some(step => !['start', 'end'].includes(step.event)) ? result.trace : null;
+    inspect.hidden = !lastTrace;
     const expected = expectation(result.expect || {});
     const error = result.error || '';
     const actual = String(result.output ?? '');
@@ -292,6 +355,10 @@ export function mountCheckpointReplay(host) {
   }
 
   function reset() {
+    closeScene();
+    inspect.open = false;
+    lastTrace = null;
+    inspect.hidden = true;
     root.hidden = true;
     root.className = 'cpr';
     delete root.dataset.state;
@@ -303,6 +370,7 @@ export function mountCheckpointReplay(host) {
   }
 
   function destroy() {
+    closeScene();
     host.replaceChildren();
   }
 
